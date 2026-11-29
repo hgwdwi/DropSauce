@@ -3,7 +3,6 @@ package org.koitharu.kotatsu.legado
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.runBlocking
-import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.MediaType.Companion.toMediaType
@@ -25,7 +24,7 @@ internal class LegadoHttpReader(
     cookieDirectory: File? = null,
 ) {
 
-    private val origin = source.url.toHttpUrl()
+    private val origin = LegadoUrl.parse(source.url)
     private val cookieJar = cookieDirectory?.let { LegadoCookieJar.forSource(it, source.url) } ?: LegadoCookieJar()
     private val client = OkHttpClient.Builder()
         .cookieJar(cookieJar)
@@ -80,7 +79,7 @@ internal class LegadoHttpReader(
         require(url.length in 1..MAX_AJAX_URL_CHARS) { "Invalid AJAX URL length" }
         val timeout = timeoutMs ?: DEFAULT_AJAX_TIMEOUT_MS
         require(timeout in MIN_AJAX_TIMEOUT_MS..MAX_AJAX_TIMEOUT_MS) { "AJAX timeout out of range" }
-        var current = origin.resolve(url) ?: throw IOException("Invalid AJAX URL")
+        var current = LegadoUrl.resolve(origin, url) ?: throw IOException("Invalid AJAX URL")
         require(LegadoRedirectPolicy.isSameOrigin(origin, current)) { "Cross-origin AJAX request is not supported" }
         val ajaxClient = client.newBuilder().callTimeout(timeout.toLong(), TimeUnit.MILLISECONDS).build()
         var redirects = 0
@@ -130,7 +129,7 @@ internal class LegadoHttpReader(
     private suspend fun fetch(url: String): String = fetchSpec(LegadoRequestRule.Spec(url, headers = LegadoRequestRule.sourceHeaders(source.original)))
 
     private suspend fun fetchSpec(spec: LegadoRequestRule.Spec): String = withContext(Dispatchers.IO) {
-        var current = spec.url.toHttpUrl()
+        var current = LegadoUrl.parse(spec.url)
         require(LegadoRedirectPolicy.isSameOrigin(origin, current)) { "Cross-origin book request is not supported" }
         var method = spec.method
         var requestBody = spec.body
