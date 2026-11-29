@@ -66,7 +66,7 @@ The first implementation should expose **All / Comics / Novels** as a view filte
 ### Phase 3 — Comic import and reading acceptance (source audit + ordering regression added)
 
 - Existing parser supports CBZ/ZIP image archives, image folders and PDF; CBR/RAR are import formats and are repacked before local reading.
-- Existing folder scan finds nested volume/chapter images up to its documented depth limit; regression coverage already exists in `MangaContentScanTest`.
+- Existing folder scan finds nested volume/chapter images up to its documented depth limit; regression coverage already exists in `MangaContentScanTest`. The shelf classifier now uses the same three-level traversal bound and has a matching depth-limit test.
 - Existing page enumeration and first-cover selection both use `AlphanumComparator`; added a regression test for 1, 2, 10 ordering.
 - Added the numeric-order regression test to the manual Preview Build workflow so it runs with the rest of the unit suite when that workflow is dispatched on this branch.
 - Still pending: execute the workflow, verify corrupt archive behavior, and manually verify page/scroll modes, RTL, Webtoon and double-page settings on Android.
