@@ -28,6 +28,20 @@ class LegadoRedirectPolicyTest {
         assertEquals("https://example.com/search?page=2", query.url.toString())
     }
 
+    @Test fun canonicalizesInternationalizedSameOriginRedirectLocation() {
+        val idnOrigin = LegadoUrl.parse("https://例え.テスト")
+        val target = LegadoRedirectPolicy.resolve(
+            idnOrigin,
+            idnOrigin,
+            302,
+            "https://例え.テスト/redirected",
+            "GET",
+            null,
+        )
+        assertEquals("xn--r8jz45g.xn--zckzah", target.url.host)
+        assertEquals("/redirected", target.url.encodedPath)
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun rejectsCrossOriginRedirects() {
         LegadoRedirectPolicy.resolve(origin, current, 302, "https://other.example/login", "GET", null)
