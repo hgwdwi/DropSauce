@@ -48,6 +48,7 @@ This checklist is for a real Android install. CI success is not a substitute for
 - [ ] Existing downloaded EPUB novel remains in All and Novels.
 - [ ] Existing source linkage, chapter IDs, bookmarks and reading progress remain intact.
 - [ ] Search and tag filters work within each shelf.
+- [ ] With a test library where the first loaded page has no items for the selected shelf but a later page does, scrolling still loads the later page instead of showing a premature empty state.
 - [ ] Multi-select and deletion still work; delete only disposable test imports.
 - [ ] Unknown formats remain visible in All and are not silently assigned to either shelf.
 - [ ] Mixed EPUB + comic source folders are imported as separate novel and comic entries where the importer supports splitting.
