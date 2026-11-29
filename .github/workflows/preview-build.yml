@@ -9,6 +9,9 @@ name: Preview Build
 # The SHA-256/SHA-1/MD5 hashes are printed to the run summary.
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - feat/comic-novel-library-clean
 
 permissions:
   contents: read
