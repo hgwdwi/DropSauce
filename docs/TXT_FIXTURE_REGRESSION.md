@@ -6,8 +6,8 @@ This PR adds the V0.2 synthetic novel fixtures to the real TsubakiReader TXT-to-
 
 - UTF-8, UTF-8 BOM, UTF-16 BOM, GB18030, and explicitly selected Shift_JIS decoding.
 - Chinese chapter, volume, episode, extra-story, preface/epilogue/postscript headings.
-- Japanese \`プロローグ\`, \`エピローグ\`, and \`第１話\` headings.
-- False-positive prose such as \`第一章的内容很有趣\` (without terminal punctuation).
+- Japanese `プロローグ`, `エピローグ`, and `第１話` headings.
+- False-positive prose such as `第一章的内容很有趣` (without terminal punctuation).
 - Empty input, CRLF, full-width digits, emoji and supplementary Unicode characters.
 - Source fixture offsets are checked in code points and JVM UTF-16 code units.
 
@@ -19,12 +19,12 @@ For a multi-file selection or TXT-folder import, one encoding choice is applied 
 
 ## Offset behavior
 
-The V0.2 fixture offsets are relative to decoded source text before newline normalization. They are validated as fixture metadata. \`TxtNovelConverter.Chapter\` currently exposes title and body only; this PR does not introduce a persistent source-offset API or alter EPUB reading-position semantics.
+The V0.2 fixture offsets are relative to decoded source text before newline normalization. They are validated as fixture metadata. `TxtNovelConverter.Chapter` currently exposes title and body only; this PR does not introduce a persistent source-offset API or alter EPUB reading-position semantics.
 
 ## Run
 
-\`\`\`bash
+```bash
 ./gradlew :app:testGithubDebugUnitTest --no-daemon
-\`\`\`
+```
 
 All test inputs are synthetic. No user novels, NVL audio, model files, or private voice assets are included.
