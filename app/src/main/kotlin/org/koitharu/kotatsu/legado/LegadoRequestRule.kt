@@ -120,7 +120,7 @@ internal object LegadoRequestRule {
         val root = LegadoUrl.parse(base)
         val url = LegadoUrl.resolve(root, link) ?: error("Invalid request URL")
         require(LegadoRedirectPolicy.isSameOrigin(root, url))
-        return url.toString()
+        return url.newBuilder().fragment(null).build().toString()
     }
 
     private fun JsonObject.string(key: String): String =
