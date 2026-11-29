@@ -8,7 +8,6 @@ import org.jsoup.Jsoup
 import org.jsoup.nodes.Element
 import org.jsoup.nodes.Document
 import org.jsoup.safety.Safelist
-import okhttp3.HttpUrl.Companion.toHttpUrl
 
 /**
  * Pure HTML parsing for the explicit, script-free Legado CSS subset.
@@ -176,9 +175,9 @@ internal class LegadoCssReader(
      * non-HTTP schemes are not part of this first compatibility subset.
      */
     private fun resolve(base: String, link: String): String? = runCatching {
-        val origin = source.url.toHttpUrl()
-        val current = base.toHttpUrl()
-        val url = current.resolve(link.trim()) ?: error("Invalid navigation URL")
+        val origin = LegadoUrl.parse(source.url)
+        val current = LegadoUrl.parse(base)
+        val url = LegadoUrl.resolve(current, link) ?: error("Invalid navigation URL")
         require(LegadoRedirectPolicy.isSameOrigin(origin, url))
         url.toString()
     }.getOrNull()
