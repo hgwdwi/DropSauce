@@ -1,12 +1,6 @@
 name: Preview Build
 
-# Builds a standalone "preview" APK on manual dispatch.
-# The preview variant is an exact copy of the release build (R8 + resource shrinking, not
-# debuggable) with its own applicationId suffix, so it installs alongside the store build.
-# It's signed with the debug keystore (no secrets needed).
-#
-# The APK is published as a workflow artifact (zipped by GitHub) for anyone who prefers the Actions tab.
-# The SHA-256/SHA-1/MD5 hashes are printed to the run summary.
+# Build a standalone, non-debuggable preview APK and retain diagnostics from each stage.
 on:
   workflow_dispatch:
   push:
@@ -16,18 +10,16 @@ on:
 permissions:
   contents: read
 
-# Only keep the latest preview build per branch/ref running.
 concurrency:
   group: preview-build-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  preview:
-    name: Build preview APK
+  tests:
+    name: Unit tests
     if: github.actor == github.repository_owner
     runs-on: ubuntu-latest
-    timeout-minutes: 45
-
+    timeout-minutes: 25
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -41,17 +33,56 @@ jobs:
       - name: Set up JDK
         uses: actions/setup-java@v4
         with:
-          distribution: 'temurin'
+          distribution: temurin
           java-version: '17'
-          cache: 'gradle'
+          cache: gradle
 
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
       - name: Run unit tests
-        run: ./gradlew :app:testGithubDebugUnitTest --no-daemon --stacktrace
+        timeout-minutes: 15
+        run: ./gradlew :app:testGithubDebugUnitTest --no-daemon --stacktrace --console=plain --info
+
+      - name: Upload unit test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-reports-${{ github.sha }}
+          path: |
+            app/build/reports/tests/testGithubDebugUnitTest/
+            app/build/test-results/testGithubDebugUnitTest/
+          if-no-files-found: warn
+          retention-days: 14
+
+  preview:
+    name: Build preview APK
+    if: github.actor == github.repository_owner
+    needs: tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Fetch libjxl source
+        run: |
+          git submodule update --init --depth 1 app/src/main/cpp/libjxl
+          git -C app/src/main/cpp/libjxl submodule update --init --depth 1 \
+            third_party/highway third_party/brotli third_party/skcms
+
+      - name: Set up JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
 
       - name: Build preview APK
+        timeout-minutes: 35
         run: ./gradlew :app:assembleGithubPreview --no-daemon --stacktrace --console=plain --info -Dlint.baselines.continue=true
 
       - name: Collect APK and compute checksums
@@ -72,13 +103,10 @@ jobs:
           SHA1=$(sha1sum "$DEST" | awk '{print $1}')
           MD5=$(md5sum "$DEST" | awk '{print $1}')
           SIZE=$(du -h "$DEST" | cut -f1)
-
           echo "apk_name=${DEST}" >> "$GITHUB_OUTPUT"
 
-          # Write release details to the run summary.
           {
-            echo "**Preview build of \`${GITHUB_REF_NAME}\`** — non-debuggable, no dev tooling, installs"
-            echo "as a separate app (\`io.github.hgwdwi.tsubakireader.preview\`, \"DropSauce Preview\")."
+            echo "**Preview build of \`${GITHUB_REF_NAME}\`** — non-debuggable, installs alongside the store build."
             echo ""
             echo "| Field | Value |"
             echo "| --- | --- |"
@@ -98,3 +126,15 @@ jobs:
           path: ${{ steps.apk.outputs.apk_name }}
           if-no-files-found: error
           retention-days: 30
+
+      - name: Upload Gradle diagnostics on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gradle-diagnostics-${{ github.sha }}
+          path: |
+            **/build/reports/
+            **/build/test-results/
+            ~/.gradle/daemon/*/daemon-*.out.log
+          if-no-files-found: warn
+          retention-days: 14
