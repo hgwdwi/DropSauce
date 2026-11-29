@@ -86,12 +86,34 @@ internal object LegadoRequestRule {
             require(name in allowedHeaders) { "Unsupported header: $key" }
             require(raw is JsonPrimitive && raw.isString)
             val text = raw.content
-            require(text.length in 1..512 && text.all { it.code in 32..126 } &&
-                !text.contains("{{") && !text.contains("@js:", true))
-            if (name == "referer" || name == "origin") {
-                require(LegadoRedirectPolicy.isSameOrigin(base.toHttpUrl(), text.toHttpUrl()))
+            require(text.length in 1..512 && !text.contains("{{") && !text.contains("@js:", true))
+            val normalized = when (name) {
+                "referer", "origin" -> {
+                    require(text.none { it.code < 32 || it.code == 127 }) {
+                        "Control characters are not allowed in URL headers"
+                    }
+                    val url = text.toHttpUrl()
+                    require(url.fragment == null &&
+                        LegadoRedirectPolicy.isSameOrigin(base.toHttpUrl(), url)) {
+                        "Referer and Origin must use the source origin"
+                    }
+                    if (name == "origin") {
+                        require(url.encodedPath == "/" && url.encodedQuery == null) {
+                            "Origin header must not contain a path or query"
+                        }
+                        url.toString().removeSuffix("/")
+                    } else {
+                        url.toString()
+                    }
+                }
+                else -> {
+                    require(text.all { it.code in 32..126 }) {
+                        "Non-ASCII request header values are unsupported"
+                    }
+                    text
+                }
             }
-            name to text
+            name to normalized
         }
     }
 
