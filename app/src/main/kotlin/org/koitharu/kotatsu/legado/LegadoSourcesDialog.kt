@@ -54,6 +54,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
     }
     private var sources by mutableStateOf<List<LegadoSourcePreflight.Inspection>>(emptyList())
     private var pending by mutableStateOf<List<LegadoSourcePreflight.Inspection>>(emptyList())
+    private var pendingVisibleCount by mutableStateOf(100)
     private var active by mutableStateOf<LegadoSourcePreflight.Inspection?>(null)
     private var results by mutableStateOf<List<LegadoCssReader.Book>>(emptyList())
     private var book by mutableStateOf<LegadoCssReader.Book?>(null)
@@ -65,7 +66,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
     private val picker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) task {
             val resolver = requireContext().contentResolver
-            pending = withContext(Dispatchers.IO) {
+            val imported = withContext(Dispatchers.IO) {
                 resolver.openInputStream(uri)?.use { input ->
                     val data = ByteArrayOutputStream()
                     val buffer = ByteArray(8192)
@@ -82,6 +83,8 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                     LegadoSourcePreflight.inspect(json)
                 } ?: error("Cannot open source file")
             }
+            pending = imported
+            pendingVisibleCount = 100
         }
     }
 
@@ -228,7 +231,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                         }
                         if (pending.isNotEmpty()) {
                             Text(stringResource(R.string.tsubaki_legado_review, pending.size))
-                            pending.take(100).forEach { candidate ->
+                            pending.take(pendingVisibleCount).forEach { candidate ->
                                 Surface(shape = MaterialTheme.shapes.medium,
                                     color = MaterialTheme.colorScheme.surface,
                                     modifier = Modifier.fillMaxWidth()) {
@@ -253,7 +256,14 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                                     }
                                 }
                             }
-                            TextButton(onClick = { pending = emptyList() }, enabled = !busy) {
+                            if (pending.size > pendingVisibleCount) {
+                                TextButton(onClick = {
+                                    pendingVisibleCount = (pendingVisibleCount + 100).coerceAtMost(pending.size)
+                                }, enabled = !busy) {
+                                    Text(stringResource(R.string.tsubaki_legado_show_more, pending.size - pendingVisibleCount))
+                                }
+                            }
+                            TextButton(onClick = { pending = emptyList(); pendingVisibleCount = 100 }, enabled = !busy) {
                                 Text(stringResource(R.string.tsubaki_legado_clear))
                             }
                         }
