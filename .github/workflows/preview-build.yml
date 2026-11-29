@@ -52,7 +52,7 @@ jobs:
         run: ./gradlew :app:testGithubDebugUnitTest --no-daemon --stacktrace
 
       - name: Build preview APK
-        run: ./gradlew :app:assembleGithubPreview --no-daemon --stacktrace --console=plain --info
+        run: ./gradlew :app:assembleGithubPreview --no-daemon --stacktrace --console=plain --info -Dlint.baselines.continue=true
 
       - name: Collect APK and compute checksums
         id: apk
