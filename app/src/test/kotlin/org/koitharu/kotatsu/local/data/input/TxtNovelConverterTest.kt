@@ -139,8 +139,8 @@ class TxtNovelConverterTest {
                 entries[entry.name] = zip.readBytes().toString(Charsets.UTF_8)
             }
         }
-        assertTrue(entries.getValue("EPUB/ch1.xhtml").contains("xml:lang=\\"ja\\""))
-        assertTrue(entries.getValue("EPUB/nav.xhtml").contains("xml:lang=\\"ja\\""))
+        assertTrue(entries.getValue("EPUB/ch1.xhtml").contains("xml:lang=\"ja\""))
+        assertTrue(entries.getValue("EPUB/nav.xhtml").contains("xml:lang=\"ja\""))
         assertTrue(entries.getValue("EPUB/book.opf").contains("<dc:language>ja</dc:language>"))
     }
 
