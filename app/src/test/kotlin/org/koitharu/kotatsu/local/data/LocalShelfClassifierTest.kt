@@ -62,6 +62,19 @@ class LocalShelfClassifierTest {
     }
 
     @Test
+    fun doesNotWalkBeyondTheLocalParserContentScanDepth() {
+        val directory = Files.createTempDirectory("deep-comic-shelf-test").toFile()
+        try {
+            val deepChapter = File(directory, "a/b/c/d")
+            assertTrue(deepChapter.mkdirs())
+            File(deepChapter, "001.jpg").createNewFile()
+            assertEquals(LocalShelf.ALL, LocalShelfClassifier.classify(directory))
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test
     fun keepsUnknownFilesAndEmptyDirectoriesInAllShelf() {
         listOf("book.txt", "archive.rar", "README").forEach {
             assertEquals(it, LocalShelf.ALL, LocalShelfClassifier.classify(File(it)))
