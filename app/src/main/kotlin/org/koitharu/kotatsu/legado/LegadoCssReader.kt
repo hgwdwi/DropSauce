@@ -179,7 +179,7 @@ internal class LegadoCssReader(
         val current = LegadoUrl.parse(base)
         val url = LegadoUrl.resolve(current, link) ?: error("Invalid navigation URL")
         require(LegadoRedirectPolicy.isSameOrigin(origin, url))
-        url.toString()
+        url.newBuilder().fragment(null).build().toString()
     }.getOrNull()
 
     companion object {
