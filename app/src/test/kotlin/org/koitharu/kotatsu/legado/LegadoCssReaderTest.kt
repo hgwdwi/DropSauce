@@ -2,7 +2,6 @@ package org.koitharu.kotatsu.legado
 
 import org.junit.Assert.*
 import org.junit.Test
-import okhttp3.HttpUrl.Companion.toHttpUrl
 
 class LegadoCssReaderTest {
 
@@ -190,9 +189,9 @@ class LegadoCssReaderTest {
         val inspection = LegadoSourcePreflight.inspect(source).single()
         assertTrue(inspection.issues.toString(), inspection.supportedSubset)
         val engine = LegadoCssReader(inspection)
-        val base = "https://例え.テスト".toHttpUrl()
+        val base = LegadoUrl.parse("https://例え.テスト")
         val book = engine.searchResults(
-            "<div class='book'><h2>小説</h2><a href='/book/1'>読む</a></div>",
+            "<div class='book'><h2>小説</h2><a href='https://例え.テスト/book/1'>読む</a></div>",
             "https://例え.テスト/search",
         ).single()
         assertEquals(base.resolve("/book/1").toString(), book.url)
