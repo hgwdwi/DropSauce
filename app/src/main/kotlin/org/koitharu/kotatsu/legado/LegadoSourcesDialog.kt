@@ -16,6 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -54,8 +55,8 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
     }
     private var sources by mutableStateOf<List<LegadoSourcePreflight.Inspection>>(emptyList())
     private var pending by mutableStateOf<List<LegadoSourcePreflight.Inspection>>(emptyList())
-    private var pendingVisibleCount by mutableStateOf(100)
-    private var savedVisibleCount by mutableStateOf(100)
+    private var pendingVisibleCount by mutableIntStateOf(100)
+    private var savedVisibleCount by mutableIntStateOf(100)
     private var active by mutableStateOf<LegadoSourcePreflight.Inspection?>(null)
     private var results by mutableStateOf<List<LegadoCssReader.Book>>(emptyList())
     private var book by mutableStateOf<LegadoCssReader.Book?>(null)
