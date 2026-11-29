@@ -1,7 +1,6 @@
 package org.koitharu.kotatsu.legado
 
 import kotlinx.serialization.json.*
-import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -16,7 +15,7 @@ class LegadoRequestRuleTest {
             })
         }
         val spec = LegadoRequestRule.search(source, "小説", 1)
-        val expectedHost = "https://例え.テスト".toHttpUrl().host
+        val expectedHost = LegadoUrl.parse("https://例え.テスト").host
         assertEquals(expectedHost, spec.url.toHttpUrl().host)
         assertEquals(expectedHost, spec.headers.getValue("origin").toHttpUrl().host)
         assertEquals(expectedHost, spec.headers.getValue("referer").toHttpUrl().host)
@@ -48,6 +47,25 @@ class LegadoRequestRuleTest {
             "novel",
             1,
         )
+    }
+
+    @Test fun parsesInternationalizedSourceHostAndPreservesPathAndPort() {
+        val url = LegadoUrl.parse("https://例え.テスト:8443/小説/search?q=日本語")
+        assertEquals("https", url.scheme)
+        assertEquals("xn--r8jz45g.xn--zckzah", url.host)
+        assertEquals(8443, url.port)
+        assertEquals("/%E5%B0%8F%E8%AA%AC/search", url.encodedPath)
+        assertEquals("q=%E6%97%A5%E6%9C%AC%E8%AA%9E", url.encodedQuery)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsCredentialsInAbsoluteIdnUrl() {
+        LegadoUrl.parse("https://user:pass@例え.テスト/")
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsUnsupportedIdnUrlScheme() {
+        LegadoUrl.parse("file://例え.テスト/book")
     }
 
     private fun source(search: String, header: String = "{}"): JsonObject =
