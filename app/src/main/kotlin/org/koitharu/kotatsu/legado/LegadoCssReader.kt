@@ -8,7 +8,7 @@ import org.jsoup.Jsoup
 import org.jsoup.nodes.Element
 import org.jsoup.nodes.Document
 import org.jsoup.safety.Safelist
-import java.net.URI
+import okhttp3.HttpUrl.Companion.toHttpUrl
 
 /**
  * Pure HTML parsing for the explicit, script-free Legado CSS subset.
@@ -176,16 +176,12 @@ internal class LegadoCssReader(
      * non-HTTP schemes are not part of this first compatibility subset.
      */
     private fun resolve(base: String, link: String): String? = runCatching {
-        val root = URI(source.url)
-        val url = URI(base).resolve(link.trim()).normalize()
-        require(url.scheme.equals(root.scheme, true) && url.host.equals(root.host, true))
-        require(port(url) == port(root) && url.userInfo == null)
-        require(url.scheme.lowercase() in setOf("http", "https"))
-        url.toASCIIString().substringBefore('#')
+        val origin = source.url.toHttpUrl()
+        val current = base.toHttpUrl()
+        val url = current.resolve(link.trim()) ?: error("Invalid navigation URL")
+        require(LegadoRedirectPolicy.isSameOrigin(origin, url))
+        url.toString()
     }.getOrNull()
-
-    private fun port(uri: URI): Int =
-        if (uri.port != -1) uri.port else if (uri.scheme.equals("https", true)) 443 else 80
 
     companion object {
         private const val MAX_ROWS = 10000
