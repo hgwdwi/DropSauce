@@ -124,6 +124,8 @@ android {
 	lint {
 		abortOnError = true
 		warningsAsErrors = true
+		// Snapshot existing project-wide lint debt; new findings still fail CI.
+		baseline = file("lint-baseline.xml")
 		disable 'MissingTranslation',
 			'PrivateResource',
 			'SetJavaScriptEnabled',
