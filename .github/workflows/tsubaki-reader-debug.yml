@@ -36,6 +36,8 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew :app:testGithubDebugUnitTest --no-daemon --stacktrace
+      - name: Run Android lint
+        run: ./gradlew :app:lintGithubDebug --no-daemon --stacktrace
       - name: Upload unit test reports
         if: ${{ always() }}
         uses: actions/upload-artifact@v4
@@ -44,6 +46,8 @@ jobs:
           path: |
             app/build/test-results/testGithubDebugUnitTest/
             app/build/reports/tests/testGithubDebugUnitTest/
+            app/build/reports/lint-results-githubDebug.html
+            app/build/reports/lint-results-githubDebug.xml
           if-no-files-found: warn
           retention-days: 14
       - name: Build debug APK
