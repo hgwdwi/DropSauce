@@ -16,9 +16,9 @@ class LegadoRequestRuleTest {
         }
         val spec = LegadoRequestRule.search(source, "小説", 1)
         val expectedHost = LegadoUrl.parse("https://例え.テスト").host
-        assertEquals(expectedHost, spec.url.toHttpUrl().host)
-        assertEquals(expectedHost, spec.headers.getValue("origin").toHttpUrl().host)
-        assertEquals(expectedHost, spec.headers.getValue("referer").toHttpUrl().host)
+        assertEquals(expectedHost, LegadoUrl.parse(spec.url).host)
+        assertEquals(expectedHost, LegadoUrl.parse(spec.headers.getValue("origin")).host)
+        assertEquals(expectedHost, LegadoUrl.parse(spec.headers.getValue("referer")).host)
         assertEquals("https://$expectedHost", spec.headers.getValue("origin"))
         assertEquals("https://$expectedHost/reader", spec.headers.getValue("referer"))
     }
