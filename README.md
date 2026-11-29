@@ -51,7 +51,8 @@ DropSauce is a free and open-source comic and novel reader for Android, built to
 </p>
 
 ## Highlights
-- Full novel reading support alongside manga, including offline EPUB file importing.
+- Full novel reading support alongside manga, including offline EPUB file importing and TXT-to-EPUB conversion with explicit encoding choices.
+- Experimental Legado JSON source import with a restricted rule subset, same-origin requests, chapter preview, and limited offline snapshots; not full Legado compatibility.
 - Multi-source extension engine supporting Mihon and Tsundoku APK extensions and LNReader JS plugins.
 - Lightweight Android-first experience with a modern, polished interface.
 - Rich extension support with library, reading, history, bookmarks, tracking, stats, and settings tools.
@@ -64,6 +65,8 @@ DropSauce is a free and open-source comic and novel reader for Android, built to
 
 - Comfortable manga, webtoon and novel reading experience with configurable reader behavior, haptics, and zoom gestures.
 - EPUB novel importing for offline reading.
+- TXT-to-EPUB import with automatic or explicit UTF-8, UTF-16, GB18030, Shift_JIS, and Windows-31J encoding selection.
+- Experimental Legado JSON source import; only the documented static/restricted expression subset is supported, and online source reading is not yet integrated into the main reader.
 - Extensive extension ecosystem supporting Mihon and Tsundoku APK extensions and LNReader JS plugins.
 - Reverse tracking integration with a redesigned tracking menu.
 - Favorites, history, bookmarks, tracking, stats, and categories to keep your library organized.
@@ -82,7 +85,8 @@ DropSauce is a free and open-source comic and novel reader for Android, built to
 <details>
 <summary><strong>Recent improvements</strong></summary>
 
-- Full novel support with offline EPUB file importing.
+- Full novel support with offline EPUB and TXT file importing.
+- Experimental Legado JSON source import with same-origin-only requests and bounded chapter preview/offline export.
 - LNReader JS plugin and Tsundoku APK extension support.
 - Interactive zoom gestures in novel reading mode.
 - Added reverse tracking and refreshed tracking menu design.

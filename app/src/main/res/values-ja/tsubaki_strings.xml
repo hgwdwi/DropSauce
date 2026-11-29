@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tsubaki_txt_encoding_title">TXT の文字コード</string>
+    <string name="tsubaki_txt_encoding_message">選択した TXT ファイルの文字コードを指定します。Unicode BOM がある場合は BOM の指定を優先します。</string>
+    <string name="tsubaki_txt_encoding_auto">自動判定（UTF-8、失敗時は GB18030）</string>
+    <string name="tsubaki_txt_encoding_utf8">UTF-8</string>
+    <string name="tsubaki_txt_encoding_utf16">UTF-16（BOM 推奨）</string>
+    <string name="tsubaki_txt_encoding_gb18030">GB18030</string>
+    <string name="tsubaki_txt_encoding_shift_jis">Shift_JIS（日本語）</string>
+    <string name="tsubaki_txt_encoding_import">インポート</string>
+    <string name="tsubaki_txt_encoding_windows31j">Windows-31J（CP932）</string>
+    <string name="tsubaki_legado_sources">Legado 書源（実験的機能）</string>
+    <string name="tsubaki_legado_loading">読み込み中…</string>
+    <string name="tsubaki_legado_notice">信頼できる JSON 書源のみをインポートしてください。対応ルールは限定されています。検索時には書源で設定されたホストへ接続します。HTTP 通信は暗号化されないため、HTTPS を推奨します。</string>
+    <string name="tsubaki_legado_import">JSON をインポート</string>
+    <string name="tsubaki_legado_review">インポートした書源を確認（%1$d）</string>
+    <string name="tsubaki_legado_save">書源を保存</string>
+    <string name="tsubaki_legado_clear">インポートプレビューを消去</string>
+    <string name="tsubaki_legado_saved">保存済み書源（%1$d）</string>
+    <string name="tsubaki_legado_remove">削除</string>
+    <string name="tsubaki_legado_search">検索</string>
+    <string name="tsubaki_legado_query">書名またはキーワード</string>
+    <string name="tsubaki_legado_back">戻る</string>
+    <string name="tsubaki_legado_chapter_count">章数：%1$d</string>
+    <string name="tsubaki_legado_preview">本文プレビュー（正式な読書画面ではありません）</string>
+    <string name="tsubaki_legado_preview_limit">プレビューには最初の 200 章のみ表示されます</string>
+    <string name="tsubaki_legado_save_chapter">この章をオフライン書籍として保存</string>
+    <string name="tsubaki_legado_save_first">最初の %1$d 章をオフライン書籍として保存</string>
+    <string name="tsubaki_legado_cookies_clear">Cookie を消去</string>
+    <string name="tsubaki_legado_show_more">書源をさらに 100 件表示（残り %1$d 件）</string>
+</resources>

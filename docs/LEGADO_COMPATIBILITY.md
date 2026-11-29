@@ -1,0 +1,75 @@
+# Experimental Legado source compatibility
+
+This document describes the implementation in this branch. It is a deliberately limited compatibility layer, not a claim of full Legado support.
+
+## Import and review
+
+- Imports one JSON source object or an array of source objects.
+- Input is decoded as strict UTF-8 and is limited to 4 MiB.
+- At most 2,000 source entries are accepted per import.
+- A source must be a text novel source (`bookSourceType` is absent or `0`) and provide `bookSourceName`, an HTTP(S) `bookSourceUrl`, and the required search, TOC, and content rules.
+- Importing only creates a review list. A source is written to the app-private registry only after the user explicitly selects **Save source**. The review UI displays 100 candidates per page so larger imports can be reviewed in batches; the saved-source list is paged the same way.
+- Unsupported fields and rule syntax are reported during preflight. Unsupported sources are not enabled for requests.
+- Only import source files from providers you trust. Saving a source allows the app to make user-triggered requests to that source's configured host. HTTP source traffic is unencrypted; prefer HTTPS when the provider supports it.
+
+## Implemented rule subset
+
+Required rules:
+
+| Group | Required fields |
+|---|---|
+| `ruleSearch` | `bookList`, `name`, `bookUrl` |
+| `ruleToc` | `chapterList`, `chapterName`, `chapterUrl` |
+| `ruleContent` | `content` |
+
+Recognized optional fields include search/book metadata, `ruleBookInfo.tocUrl`, `ruleToc.nextTocUrl`, `ruleContent.nextContentUrl`, and the bounded `replaceRegex` replacement rule.
+
+The parser supports explicit CSS selectors, a small default-selector grammar, XPath node selections, a bounded JSONPath subset, source-local variables (`@put` / `@get`), fallback/concatenation operators, and bounded regular-expression replacement using RE2J.
+
+Some `@js:` / `<js>` expressions are accepted by a restricted Rhino AST evaluator. This is **not** a general JavaScript runtime. It allows scalar expressions, selected string operations, and the `java.get`, `java.put`, and origin-restricted `java.ajax` bridge. Loops, assignments, user-defined functions, object/array construction, arbitrary properties, native Java objects, `eval`, and general WebView execution are not supported.
+
+## Inherited Android network trust policy
+
+The base application's `network_security_config.xml` is unchanged by this branch. It currently permits cleartext traffic globally and trusts both system and user-added certificate authorities. This is an inherited, app-wide policy, not a Legado-only setting. Same-origin checks in this feature constrain request destinations, but they do not encrypt HTTP traffic or prevent a user-installed CA from intercepting TLS. Prefer HTTPS sources and treat imported source files as trusted code/configuration.
+
+## Requests and state
+
+- Search requests support GET and form-encoded POST, bounded `{{key}}` and `{{page}}` substitutions, a small allowlist of request headers, and an explicit charset allowlist.
+- Requests and redirects must remain on the configured source origin. Cross-origin book links, AJAX requests, and redirects are rejected.
+- Redirects are followed manually, with a maximum of five hops.
+- Requests use bounded connection/read/call timeouts. Response bodies are capped at 4 MiB.
+- Directory pagination is limited to 20 pages; chapter-content pagination is limited to 10 pages. A traversal also has cycle, page-count, and aggregate-size limits.
+- Cookies are isolated by source. Session cookies remain in memory; persistent cookies are stored in app-private files and can be cleared or removed with the source.
+- AJAX is GET-only, same-origin, bounded by a 250–30,000 ms timeout, and subject to the same response-size limit.
+- Book and chapter variables are passed to their respective pagination rules. Variables are not shared between different books or chapters.
+
+## Current UI workflow
+
+1. Open **Explore → Legado sources (experimental)**.
+2. Import a trusted JSON source file.
+3. Review each detected source and its preflight issues.
+4. Save only supported sources.
+5. Search, open a book, inspect its chapter list, and preview a chapter.
+6. Save one previewed chapter or the first ten chapters as a separate offline book.
+
+This is not yet a full online novel reader. Search results are capped in the UI, only the first 200 chapters are shown for preview, and offline export is limited to one chapter or the first ten chapters.
+
+## Explicitly unsupported or not yet implemented
+
+- General Legado JavaScript, `jsLib`, login flows, WebView execution, arbitrary request methods, arbitrary headers, and dynamic request configuration.
+- Cross-origin redirects, cross-origin chapter links, and cross-origin AJAX.
+- Unrecognized source fields or rule syntax; these are not silently executed.
+- Full source discovery, full-book background download, online reader integration, source synchronization, and general Legado compatibility.
+- Real-world website compatibility has not been established by the local test suite. Site behavior, anti-bot challenges, TLS/network conditions, and provider-specific rules still require separate validation.
+
+## Automated verification
+
+The tests use synthetic fixtures and MockWebServer. They cover preflight, rule parsing, URL construction, redirects, cookies, source isolation, expression restrictions, HTML sanitization, pagination, and TXT/EPUB conversion. They do not contact public novel websites and do not replace device acceptance testing.
+
+Run the unit tests with:
+
+```bash
+./gradlew :app:testGithubDebugUnitTest --no-daemon
+./gradlew :app:lintGithubDebug --no-daemon
+./gradlew :app:assembleGithubDebug --no-daemon
+```
