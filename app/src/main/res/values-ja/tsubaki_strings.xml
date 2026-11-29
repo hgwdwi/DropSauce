@@ -9,4 +9,22 @@
     <string name="tsubaki_txt_encoding_shift_jis">Shift_JIS（日本語）</string>
     <string name="tsubaki_txt_encoding_import">インポート</string>
     <string name="tsubaki_txt_encoding_windows31j">Windows-31J（CP932）</string>
+    <string name="tsubaki_legado_sources">Legado 書源（実験的機能）</string>
+    <string name="tsubaki_legado_loading">読み込み中…</string>
+    <string name="tsubaki_legado_notice">信頼できる JSON 書源のみをインポートしてください。対応するルールは限定されています。検索時には選択したサイトへ接続します。</string>
+    <string name="tsubaki_legado_import">JSON をインポート</string>
+    <string name="tsubaki_legado_review">インポートした書源を確認（%1$d）</string>
+    <string name="tsubaki_legado_save">書源を保存</string>
+    <string name="tsubaki_legado_clear">インポートプレビューを消去</string>
+    <string name="tsubaki_legado_saved">保存済み書源（%1$d）</string>
+    <string name="tsubaki_legado_remove">削除</string>
+    <string name="tsubaki_legado_search">検索</string>
+    <string name="tsubaki_legado_query">書名またはキーワード</string>
+    <string name="tsubaki_legado_back">戻る</string>
+    <string name="tsubaki_legado_chapter_count">章数：%1$d</string>
+    <string name="tsubaki_legado_preview">本文プレビュー（正式な読書画面ではありません）</string>
+    <string name="tsubaki_legado_preview_limit">プレビューには最初の 200 章のみ表示されます</string>
+    <string name="tsubaki_legado_save_chapter">この章をオフライン書籍として保存</string>
+    <string name="tsubaki_legado_save_first">最初の %1$d 章をオフライン書籍として保存</string>
+    <string name="tsubaki_legado_cookies_clear">Cookie を消去</string>
 </resources>
