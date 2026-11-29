@@ -74,7 +74,7 @@ The first implementation should expose **All / Comics / Novels** as a view filte
 ### Phase 4 — Novel import and reader acceptance (converter/parser unit coverage extended)
 
 - Existing TXT converter tests cover UTF-8 BOM, GB18030, UTF-16, Shift-JIS/Windows-31J, chapter splitting, XHTML generation and EPUB ZIP structure.
-- Added pure EPUB path-resolution tests for relative spine links and percent-encoded entry names.
+- Existing EPUB parser tests cover XML byte-order-mark normalization; metadata, TOC and in-app chapter navigation remain part of device acceptance.
 - Still pending: run the unit suite; verify EPUB metadata, TOC and chapter navigation in-app; verify scroll/page modes, resume position, font/theme settings and Android TTS.
 - Verify novel downloads that retain source indexes still map to the original source and chapter IDs.
 
