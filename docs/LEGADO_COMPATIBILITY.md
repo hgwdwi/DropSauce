@@ -10,7 +10,7 @@ This document describes the implementation in this branch. It is a deliberately 
 - A source must be a text novel source (`bookSourceType` is absent or `0`) and provide `bookSourceName`, an HTTP(S) `bookSourceUrl`, and the required search, TOC, and content rules.
 - Importing only creates a review list. A source is written to the app-private registry only after the user explicitly selects **Save source**. The review UI displays 100 candidates per page so larger imports can be reviewed in batches.
 - Unsupported fields and rule syntax are reported during preflight. Unsupported sources are not enabled for requests.
-- Only import source files from providers you trust. Saving a source allows the app to make user-triggered requests to that source's configured host.
+- Only import source files from providers you trust. Saving a source allows the app to make user-triggered requests to that source's configured host. HTTP source traffic is unencrypted; prefer HTTPS when the provider supports it.
 
 ## Implemented rule subset
 
