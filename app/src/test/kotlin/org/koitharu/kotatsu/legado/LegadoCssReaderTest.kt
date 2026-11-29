@@ -134,4 +134,45 @@ class LegadoCssReaderTest {
             org.jsoup.Jsoup.parseBodyFragment(reader.chapterHtml("<p>正文</p>", it.url, it.variables)).text()
         })
     }
+    @Test fun paginationRulesReceiveBookAndChapterVariables() {
+        val source = """
+            {
+              "bookSourceName":"Fixture",
+              "bookSourceUrl":"https://example.com",
+              "searchUrl":"/search?q={{key}}",
+              "ruleSearch":{"bookList":"@css:.book","name":"@css:h2@text","bookUrl":"@css:a@href"},
+              "ruleToc":{
+                "chapterList":"@css:.chapter",
+                "chapterName":"@css:a@text",
+                "chapterUrl":"@css:a@href",
+                "nextTocUrl":"@js:java.get('nextToc')"
+              },
+              "ruleContent":{
+                "content":"@css:#content@html",
+                "nextContentUrl":"@js:java.get('nextContent')"
+              }
+            }
+        """.trimIndent()
+        val inspection = LegadoSourcePreflight.inspect(source).single()
+        assertTrue(inspection.issues.toString(), inspection.supportedSubset)
+        val engine = LegadoCssReader(inspection)
+
+        assertEquals(
+            listOf("https://example.com/toc?page=2"),
+            engine.nextDirectoryUrls(
+                "<div class='chapter'>第一章</div>",
+                "https://example.com/toc",
+                mapOf("nextToc" to "/toc?page=2"),
+            ),
+        )
+        assertEquals(
+            listOf("https://example.com/chapter?page=2"),
+            engine.nextContentUrls(
+                "<div id='content'>第二页</div>",
+                "https://example.com/chapter",
+                mapOf("nextContent" to "/chapter?page=2"),
+            ),
+        )
+    }
+
 }
