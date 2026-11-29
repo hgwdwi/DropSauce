@@ -176,8 +176,11 @@ internal object TxtNovelConverter {
 
     /** Detect Japanese kana so EPUB metadata does not label Japanese novels as Chinese. */
     private fun detectLanguage(chapters: List<Chapter>): String {
+        fun isKana(ch: Char): Boolean =
+            ch in '\u3040'..'\u30ff' || ch in '\u31f0'..'\u31ff'
+
         val kanaCount = chapters.sumOf { chapter ->
-            (chapter.title + chapter.body).count { it in '\u3040'..'\u30ff' || it in '\u31f0'..'\u31ff' }
+            chapter.title.count(::isKana) + chapter.body.count(::isKana)
         }
         return if (kanaCount >= 2) "ja" else "zh"
     }
