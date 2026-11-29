@@ -20,6 +20,34 @@ class LegadoRequestRuleTest {
         assertEquals(expectedHost, spec.url.toHttpUrl().host)
         assertEquals(expectedHost, spec.headers.getValue("origin").toHttpUrl().host)
         assertEquals(expectedHost, spec.headers.getValue("referer").toHttpUrl().host)
+        assertEquals("https://$expectedHost", spec.headers.getValue("origin"))
+        assertEquals("https://$expectedHost/reader", spec.headers.getValue("referer"))
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsOriginHeaderWithPath() {
+        LegadoRequestRule.search(
+            buildJsonObject {
+                put("bookSourceUrl", "https://example.com")
+                put("searchUrl", "/search?q={{key}}")
+                put("header", buildJsonObject { put("Origin", "https://example.com/other") })
+            },
+            "novel",
+            1,
+        )
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsCredentialBearingReferer() {
+        LegadoRequestRule.search(
+            buildJsonObject {
+                put("bookSourceUrl", "https://example.com")
+                put("searchUrl", "/search?q={{key}}")
+                put("header", buildJsonObject { put("Referer", "https://user:pass@example.com/reader") })
+            },
+            "novel",
+            1,
+        )
     }
 
     private fun source(search: String, header: String = "{}"): JsonObject =
