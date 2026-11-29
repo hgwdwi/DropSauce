@@ -168,8 +168,8 @@ class LocalListViewModel @Inject constructor(
 			manga
 		} else {
 			manga.filter { item ->
-				val file = item.url.toUriOrNull()?.toFileOrNull()
-				file == null || LocalShelfClassifier.classify(file) == selectedShelf
+				val file = item.url.toUriOrNull()?.toFileOrNull() ?: return@filter false
+				LocalShelfClassifier.classify(file) == selectedShelf
 			}
 		}
 		mangaListMapper.toListModelList(destination, filteredManga, mode, MangaListMapper.NO_SAVED)
