@@ -11,7 +11,7 @@
     <string name="tsubaki_txt_encoding_windows31j">Windows-31J（CP932）</string>
     <string name="tsubaki_legado_sources">Legado 書源（実験的機能）</string>
     <string name="tsubaki_legado_loading">読み込み中…</string>
-    <string name="tsubaki_legado_notice">信頼できる JSON 書源のみをインポートしてください。対応するルールは限定されています。検索時には選択したサイトへ接続します。</string>
+    <string name="tsubaki_legado_notice">信頼できる JSON 書源のみをインポートしてください。対応ルールは限定されています。検索時には書源で設定されたホストへ接続します。HTTP 通信は暗号化されないため、HTTPS を推奨します。</string>
     <string name="tsubaki_legado_import">JSON をインポート</string>
     <string name="tsubaki_legado_review">インポートした書源を確認（%1$d）</string>
     <string name="tsubaki_legado_save">書源を保存</string>
