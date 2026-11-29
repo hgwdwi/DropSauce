@@ -66,4 +66,6 @@ Run the unit tests with:
 
 ```bash
 ./gradlew :app:testGithubDebugUnitTest --no-daemon
+./gradlew :app:lintGithubDebug --no-daemon
+./gradlew :app:assembleGithubDebug --no-daemon
 ```
