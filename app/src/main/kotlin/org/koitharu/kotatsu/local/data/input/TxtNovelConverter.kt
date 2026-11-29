@@ -136,6 +136,7 @@ internal object TxtNovelConverter {
         require(chapters.isNotEmpty() && chapters.size <= MAX_CHAPTERS)
         val id = "urn:uuid:" + UUID.randomUUID()
         val safeTitle = xml(title.ifBlank { "未命名小说" })
+        val language = detectLanguage(chapters)
         val manifest = StringBuilder()
         val spine = StringBuilder()
         val navigation = StringBuilder()
@@ -163,14 +164,22 @@ internal object TxtNovelConverter {
                     if (line.isBlank()) "<p>&#160;</p>" else "<p>" + paragraphXml(line) + "</p>"
                 }
                 zip.putText("EPUB/$href",
-                    """<?xml version="1.0" encoding="UTF-8"?><html xmlns="http://www.w3.org/1999/xhtml" xml:lang="zh"><head><title>$label</title><meta charset="UTF-8"/><style>p { white-space: pre-wrap; overflow-wrap: break-word; }</style></head><body><h1>$label</h1>$paragraphs</body></html>""")
+                    """<?xml version="1.0" encoding="UTF-8"?><html xmlns="http://www.w3.org/1999/xhtml" xml:lang="$language"><head><title>$label</title><meta charset="UTF-8"/><style>p { white-space: pre-wrap; overflow-wrap: break-word; }</style></head><body><h1>$label</h1>$paragraphs</body></html>""")
             }
             zip.putText("EPUB/nav.xhtml",
-                """<?xml version="1.0" encoding="UTF-8"?><html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="zh"><head><title>目录</title></head><body><nav epub:type="toc" id="toc"><h1>目录</h1><ol>$navigation</ol></nav></body></html>""")
+                """<?xml version="1.0" encoding="UTF-8"?><html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="$language"><head><title>目录</title></head><body><nav epub:type="toc" id="toc"><h1>目录</h1><ol>$navigation</ol></nav></body></html>""")
             val modified = java.time.Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS)
             zip.putText("EPUB/book.opf",
-                """<?xml version="1.0" encoding="UTF-8"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="book-id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="book-id">$id</dc:identifier><dc:title>$safeTitle</dc:title><dc:language>zh</dc:language><meta property="dcterms:modified">$modified</meta></metadata><manifest><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>$manifest</manifest><spine>$spine</spine></package>""")
+                """<?xml version="1.0" encoding="UTF-8"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="book-id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="book-id">$id</dc:identifier><dc:title>$safeTitle</dc:title><dc:language>$language</dc:language><meta property="dcterms:modified">$modified</meta></metadata><manifest><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>$manifest</manifest><spine>$spine</spine></package>""")
         }
+    }
+
+    /** Detect Japanese kana so EPUB metadata does not label Japanese novels as Chinese. */
+    private fun detectLanguage(chapters: List<Chapter>): String {
+        val kanaCount = chapters.sumOf { chapter ->
+            (chapter.title + chapter.body).count { it in '\u3040'..'\u30ff' || it in '\u31f0'..'\u31ff' }
+        }
+        return if (kanaCount >= 2) "ja" else "zh"
     }
 
     private fun ZipOutputStream.putText(path: String, content: String) {
