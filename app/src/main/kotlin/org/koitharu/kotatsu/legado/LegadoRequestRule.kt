@@ -1,7 +1,7 @@
 package org.koitharu.kotatsu.legado
 
 import kotlinx.serialization.json.*
-import java.net.URI
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import java.net.URLEncoder
 import java.nio.charset.Charset
 import java.util.Locale
@@ -88,19 +88,18 @@ internal object LegadoRequestRule {
             val text = raw.content
             require(text.length in 1..512 && text.all { it.code in 32..126 } &&
                 !text.contains("{{") && !text.contains("@js:", true))
-            if (name == "referer" || name == "origin") require(sameOrigin(base, text) == text)
+            if (name == "referer" || name == "origin") {
+                require(LegadoRedirectPolicy.isSameOrigin(base.toHttpUrl(), text.toHttpUrl()))
+            }
             name to text
         }
     }
 
     private fun sameOrigin(base: String, link: String): String {
-        val root = URI(base)
-        val url = root.resolve(link).normalize()
-        fun port(uri: URI) = if (uri.port != -1) uri.port else if (uri.scheme.equals("https", true)) 443 else 80
-        require(root.scheme?.lowercase(Locale.ROOT) in setOf("http", "https") &&
-            !root.host.isNullOrBlank() && url.scheme.equals(root.scheme, true) &&
-            url.host.equals(root.host, true) && port(url) == port(root) && url.userInfo == null)
-        return url.toASCIIString().substringBefore('#')
+        val root = base.toHttpUrl()
+        val url = root.resolve(link) ?: error("Invalid request URL")
+        require(LegadoRedirectPolicy.isSameOrigin(root, url))
+        return url.toString()
     }
 
     private fun JsonObject.string(key: String): String =
