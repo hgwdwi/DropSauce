@@ -6,7 +6,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import org.jsoup.nodes.Element
-import java.net.URI
+import okhttp3.HttpUrl.Companion.toHttpUrl
 
 /**
  * Offline Legado 3 source inspection, not a general AnalyzeRule implementation.
@@ -112,9 +112,9 @@ internal object LegadoSourcePreflight {
         (get(key) as? JsonPrimitive)?.contentOrNull.orEmpty()
 
     private fun httpUrl(value: String): Boolean = runCatching {
-        val uri = URI(value)
-        uri.scheme?.lowercase() in setOf("http", "https") &&
-            !uri.host.isNullOrBlank() && uri.userInfo == null
+        val url = value.toHttpUrl()
+        url.scheme in setOf("http", "https") &&
+            url.host.isNotBlank() && url.username.isEmpty() && url.password.isEmpty()
     }.getOrDefault(false)
 
     internal data class CssRule(val selector: String, val extraction: String?) {
