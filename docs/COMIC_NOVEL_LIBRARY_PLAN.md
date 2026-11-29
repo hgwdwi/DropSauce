@@ -78,6 +78,10 @@ The first implementation should expose **All / Comics / Novels** as a view filte
 - Still pending: run the unit suite; verify EPUB metadata, TOC and chapter navigation in-app; verify scroll/page modes, resume position, font/theme settings and Android TTS.
 - Verify novel downloads that retain source indexes still map to the original source and chapter IDs.
 
+## Device acceptance
+
+- A step-by-step Android acceptance checklist is maintained in [`COMIC_NOVEL_LIBRARY_ACCEPTANCE.md`](COMIC_NOVEL_LIBRARY_ACCEPTANCE.md), covering shelf persistence, imports, reader modes, TTS, progress, search, deletion and release evidence.
+
 ## Non-goals for this change
 
 - No new reader engine.
