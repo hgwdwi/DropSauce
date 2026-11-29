@@ -24,9 +24,9 @@ internal object LocalShelfClassifier {
         if (children.any { it.isFile && it.extension.equals("epub", ignoreCase = true) }) {
             return LocalShelf.NOVELS
         }
-        // Image folders can contain nested chapter directories. Do not label arbitrary folders
-        // as comics merely because they contain a subdirectory.
-        return if (file.walkTopDown().maxDepth(3).any { child ->
+        // Match the local parser/importer: chapter directories may be nested, so inspect
+        // descendants rather than relying on a fixed depth.
+        return if (file.walkTopDown().any { child ->
                 child.isFile && (
                     classifyArchive(child.extension) == LocalShelf.COMICS ||
                         hasImageExtension(child.name)
