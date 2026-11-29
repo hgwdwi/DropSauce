@@ -90,12 +90,8 @@ class LocalListViewModel @Inject constructor(
 
 	override suspend fun onBuildList(list: MutableList<ListModel>) {
 		super.onBuildList(list)
-		if (selectedShelf != LocalShelf.ALL) {
-			list.removeAll { item ->
-				if (item !is MangaListModel) return@removeAll false
-				val file = item.manga.url.toUriOrNull()?.toFileOrNull() ?: return@removeAll false
-				LocalShelfClassifier.classify(file) != selectedShelf
-			}
+		if (selectedShelf != LocalShelf.ALL && list.isEmpty()) {
+			list.add(createEmptyState(canResetFilter = filterCoordinator.isFilterApplied))
 		}
 		if (showInlineFilter) {
 			createFilterHeader(maxCount = 16)?.let {
@@ -168,7 +164,17 @@ class LocalListViewModel @Inject constructor(
 		destination: MutableCollection<in ListModel>,
 		manga: Collection<Manga>,
 		mode: ListMode
-	) = mangaListMapper.toListModelList(destination, manga, mode, MangaListMapper.NO_SAVED)
+	) {
+		val filteredManga = if (selectedShelf == LocalShelf.ALL) {
+			manga
+		} else {
+			manga.filter { item ->
+				val file = item.url.toUriOrNull()?.toFileOrNull()
+				file == null || LocalShelfClassifier.classify(file) == selectedShelf
+			}
+		}
+		mangaListMapper.toListModelList(destination, filteredManga, mode, MangaListMapper.NO_SAVED)
+	}
 
 	override fun createEmptyState(canResetFilter: Boolean): EmptyState {
 		if (canResetFilter) return super.createEmptyState(true)
