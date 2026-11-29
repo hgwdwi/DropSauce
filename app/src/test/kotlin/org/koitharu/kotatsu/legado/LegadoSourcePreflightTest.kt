@@ -53,4 +53,19 @@ class LegadoSourcePreflightTest {
         val invalid = source.replace("https://example.com", "file:///sdcard")
         assertFalse(LegadoSourcePreflight.inspect(invalid).single().supportedSubset)
     }
+
+    @Test fun rejectsInvalidPortsAndCredentialBearingSourceUrls() {
+        val invalidUrls = listOf(
+            "https://example.com:99999",
+            "https://example.com:0",
+            "https://user:pass@example.com",
+        )
+        for (url in invalidUrls) {
+            val result = LegadoSourcePreflight.inspect(
+                source.replace("https://example.com", url),
+            ).single()
+            assertFalse("$url: ${result.issues}", result.supportedSubset)
+            assertTrue(result.issues.contains("Invalid bookSourceUrl"))
+        }
+    }
 }
