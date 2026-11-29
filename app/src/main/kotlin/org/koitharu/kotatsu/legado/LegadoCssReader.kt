@@ -89,13 +89,27 @@ internal class LegadoCssReader(
             .take(2000).takeIf { it.isNotBlank() }
     }
 
-    fun nextDirectoryUrls(html: String, pageUrl: String): List<String> = nextUrls("ruleToc", "nextTocUrl", html, pageUrl)
+    fun nextDirectoryUrls(
+        html: String,
+        pageUrl: String,
+        bookVariables: Map<String, String> = emptyMap(),
+    ): List<String> = nextUrls("ruleToc", "nextTocUrl", html, pageUrl, bookVariables)
 
-    fun nextContentUrls(html: String, pageUrl: String): List<String> = nextUrls("ruleContent", "nextContentUrl", html, pageUrl)
+    fun nextContentUrls(
+        html: String,
+        pageUrl: String,
+        chapterVariables: Map<String, String> = emptyMap(),
+    ): List<String> = nextUrls("ruleContent", "nextContentUrl", html, pageUrl, chapterVariables)
 
-    private fun nextUrls(group: String, field: String, html: String, pageUrl: String): List<String> {
+    private fun nextUrls(
+        group: String,
+        field: String,
+        html: String,
+        pageUrl: String,
+        variables: Map<String, String>,
+    ): List<String> {
         val rule = optionalRule(group, field) ?: return emptyList()
-        return rule.values(document(html, pageUrl), newVariables()).filter { it.isNotBlank() }.map { link ->
+        return rule.values(document(html, pageUrl), newVariables(variables)).filter { it.isNotBlank() }.map { link ->
             resolve(pageUrl, link) ?: error("Unsupported pagination URL")
         }.distinct().take(100)
     }
