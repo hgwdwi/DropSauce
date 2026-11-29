@@ -28,6 +28,10 @@ The parser supports explicit CSS selectors, a small default-selector grammar, XP
 
 Some `@js:` / `<js>` expressions are accepted by a restricted Rhino AST evaluator. This is **not** a general JavaScript runtime. It allows scalar expressions, selected string operations, and the `java.get`, `java.put`, and origin-restricted `java.ajax` bridge. Loops, assignments, user-defined functions, object/array construction, arbitrary properties, native Java objects, `eval`, and general WebView execution are not supported.
 
+## Inherited Android network trust policy
+
+The base application's `network_security_config.xml` is unchanged by this branch. It currently permits cleartext traffic globally and trusts both system and user-added certificate authorities. This is an inherited, app-wide policy, not a Legado-only setting. Same-origin checks in this feature constrain request destinations, but they do not encrypt HTTP traffic or prevent a user-installed CA from intercepting TLS. Prefer HTTPS sources and treat imported source files as trusted code/configuration.
+
 ## Requests and state
 
 - Search requests support GET and form-encoded POST, bounded `{{key}}` and `{{page}}` substitutions, a small allowlist of request headers, and an explicit charset allowlist.
