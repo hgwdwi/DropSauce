@@ -1,10 +1,27 @@
 package org.koitharu.kotatsu.legado
 
 import kotlinx.serialization.json.*
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.junit.Assert.*
 import org.junit.Test
 
 class LegadoRequestRuleTest {
+    @Test fun canonicalizesInternationalizedSourceHostsAndSameOriginHeaders() {
+        val source = buildJsonObject {
+            put("bookSourceUrl", "https://例え.テスト")
+            put("searchUrl", "/search?q={{key}}")
+            put("header", buildJsonObject {
+                put("Origin", "https://例え.テスト")
+                put("Referer", "https://例え.テスト/reader")
+            })
+        }
+        val spec = LegadoRequestRule.search(source, "小説", 1)
+        val expectedHost = "https://例え.テスト".toHttpUrl().host
+        assertEquals(expectedHost, spec.url.toHttpUrl().host)
+        assertEquals(expectedHost, spec.headers.getValue("origin").toHttpUrl().host)
+        assertEquals(expectedHost, spec.headers.getValue("referer").toHttpUrl().host)
+    }
+
     private fun source(search: String, header: String = "{}"): JsonObject =
         buildJsonObject {
             put("bookSourceUrl", "https://example.com")
