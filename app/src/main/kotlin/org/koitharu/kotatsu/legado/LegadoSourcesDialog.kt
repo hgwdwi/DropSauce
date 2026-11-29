@@ -55,6 +55,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
     private var sources by mutableStateOf<List<LegadoSourcePreflight.Inspection>>(emptyList())
     private var pending by mutableStateOf<List<LegadoSourcePreflight.Inspection>>(emptyList())
     private var pendingVisibleCount by mutableStateOf(100)
+    private var savedVisibleCount by mutableStateOf(100)
     private var active by mutableStateOf<LegadoSourcePreflight.Inspection?>(null)
     private var results by mutableStateOf<List<LegadoCssReader.Book>>(emptyList())
     private var book by mutableStateOf<LegadoCssReader.Book?>(null)
@@ -268,7 +269,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                             }
                         }
                         Text(stringResource(R.string.tsubaki_legado_saved, sources.size))
-                        sources.forEach { source ->
+                        sources.take(savedVisibleCount).forEach { source ->
                             Surface(shape = MaterialTheme.shapes.medium,
                                 color = MaterialTheme.colorScheme.surface,
                                 modifier = Modifier.fillMaxWidth()) {
@@ -294,6 +295,13 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                                         }) { Text(stringResource(R.string.tsubaki_legado_remove)) }
                                     }
                                 }
+                            }
+                        }
+                        if (sources.size > savedVisibleCount) {
+                            TextButton(onClick = {
+                                savedVisibleCount = (savedVisibleCount + 100).coerceAtMost(sources.size)
+                            }, enabled = !busy) {
+                                Text(stringResource(R.string.tsubaki_legado_show_more, sources.size - savedVisibleCount))
                             }
                         }
                     }
