@@ -2,6 +2,7 @@ package org.koitharu.kotatsu.legado
 
 import org.junit.Assert.*
 import org.junit.Test
+import okhttp3.HttpUrl.Companion.toHttpUrl
 
 class LegadoCssReaderTest {
 
@@ -173,6 +174,33 @@ class LegadoCssReaderTest {
                 mapOf("nextContent" to "/chapter?page=2"),
             ),
         )
+    }
+
+    @Test fun resolvesInternationalizedBookAndChapterLinks() {
+        val source = """
+            {
+              "bookSourceName":"IDN fixture",
+              "bookSourceUrl":"https://例え.テスト",
+              "searchUrl":"/search?q={{key}}",
+              "ruleSearch":{"bookList":"@css:.book","name":"@css:h2@text","bookUrl":"@css:a@href"},
+              "ruleToc":{"chapterList":"@css:.chapter","chapterName":"@css:a@text","chapterUrl":"@css:a@href"},
+              "ruleContent":{"content":"@css:#content@html"}
+            }
+        """.trimIndent()
+        val inspection = LegadoSourcePreflight.inspect(source).single()
+        assertTrue(inspection.issues.toString(), inspection.supportedSubset)
+        val engine = LegadoCssReader(inspection)
+        val base = "https://例え.テスト".toHttpUrl()
+        val book = engine.searchResults(
+            "<div class='book'><h2>小説</h2><a href='/book/1'>読む</a></div>",
+            "https://例え.テスト/search",
+        ).single()
+        assertEquals(base.resolve("/book/1").toString(), book.url)
+        val chapter = engine.chapters(
+            "<div class='chapter'><a href='chapter/1'>第一話</a></div>",
+            book.url,
+        ).single()
+        assertEquals(base.resolve("/book/chapter/1").toString(), chapter.url)
     }
 
 }
