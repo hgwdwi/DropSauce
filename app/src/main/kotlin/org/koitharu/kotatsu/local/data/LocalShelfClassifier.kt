@@ -26,7 +26,7 @@ internal object LocalShelfClassifier {
         }
         // Image folders can contain nested chapter directories. Do not label arbitrary folders
         // as comics merely because they contain a subdirectory.
-        return if (file.walkTopDown().any { child ->
+        return if (file.walkTopDown().maxDepth(3).any { child ->
                 child.isFile && (
                     classifyArchive(child.extension) == LocalShelf.COMICS ||
                         hasImageExtension(child.name)
