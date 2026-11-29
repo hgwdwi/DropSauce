@@ -10,6 +10,7 @@ This PR adds the V0.2 synthetic novel fixtures to the real TsubakiReader TXT-to-
 - False-positive prose such as `第一章的内容很有趣` (without terminal punctuation).
 - Empty input, CRLF, full-width digits, emoji and supplementary Unicode characters.
 - Source fixture offsets are checked in code points and JVM UTF-16 code units.
+- EPUB language metadata is set to Japanese (`ja`) when the converted text contains Japanese kana; otherwise it defaults to Chinese (`zh`). This is a lightweight heuristic, not full language identification.
 
 ## Charset behavior
 
