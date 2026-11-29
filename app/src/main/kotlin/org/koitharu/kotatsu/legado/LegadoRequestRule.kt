@@ -1,7 +1,6 @@
 package org.koitharu.kotatsu.legado
 
 import kotlinx.serialization.json.*
-import okhttp3.HttpUrl.Companion.toHttpUrl
 import java.net.URLEncoder
 import java.nio.charset.Charset
 import java.util.Locale
@@ -92,9 +91,9 @@ internal object LegadoRequestRule {
                     require(text.none { it.code < 32 || it.code == 127 }) {
                         "Control characters are not allowed in URL headers"
                     }
-                    val url = text.toHttpUrl()
+                    val url = LegadoUrl.parse(text)
                     require(url.fragment == null &&
-                        LegadoRedirectPolicy.isSameOrigin(base.toHttpUrl(), url)) {
+                        LegadoRedirectPolicy.isSameOrigin(LegadoUrl.parse(base), url)) {
                         "Referer and Origin must use the source origin"
                     }
                     if (name == "origin") {
@@ -118,8 +117,8 @@ internal object LegadoRequestRule {
     }
 
     private fun sameOrigin(base: String, link: String): String {
-        val root = base.toHttpUrl()
-        val url = root.resolve(link) ?: error("Invalid request URL")
+        val root = LegadoUrl.parse(base)
+        val url = LegadoUrl.resolve(root, link) ?: error("Invalid request URL")
         require(LegadoRedirectPolicy.isSameOrigin(root, url))
         return url.toString()
     }
