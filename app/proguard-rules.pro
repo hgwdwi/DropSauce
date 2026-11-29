@@ -14,6 +14,10 @@
 -dontwarn org.conscrypt.**
 -dontwarn org.bouncycastle.**
 -dontwarn org.openjsse.**
+
+# Rhino's optional JavaBeans introspection bridge targets desktop JDK APIs absent on Android.
+# The app does not use java.beans; suppress these optional references during Android R8 shrinking.
+-dontwarn java.beans.**
 -dontwarn com.google.j2objc.annotations.**
 -dontwarn coil3.PlatformContext
 
