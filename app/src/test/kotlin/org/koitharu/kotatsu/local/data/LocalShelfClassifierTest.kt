@@ -38,6 +38,20 @@ class LocalShelfClassifierTest {
     }
 
     @Test
+    fun classifiesMixedEpubAndImageFolderAsNovelLikeTheParser() {
+        val directory = Files.createTempDirectory("mixed-epub-comic-test").toFile()
+        try {
+            File(directory, "Book.epub").createNewFile()
+            val chapter = File(directory, "Chapter 1")
+            assertTrue(chapter.mkdir())
+            File(chapter, "001.jpg").createNewFile()
+            assertEquals(LocalShelf.NOVELS, LocalShelfClassifier.classify(directory))
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test
     fun classifiesImageDirectoriesAsComics() {
         val directory = Files.createTempDirectory("comic-shelf-test").toFile()
         try {
