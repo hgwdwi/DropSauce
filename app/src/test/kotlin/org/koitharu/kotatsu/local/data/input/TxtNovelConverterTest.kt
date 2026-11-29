@@ -124,6 +124,26 @@ class TxtNovelConverterTest {
         }
     }
 
+    @Test
+    fun writesJapaneseLanguageMetadataWhenKanaIsPresent() {
+        val output = ByteArrayOutputStream()
+        TxtNovelConverter.writeEpub(
+            "日本語の小説",
+            listOf(TxtNovelConverter.Chapter("第一章 旅立ち", "彼女は静かな町を歩いた。")),
+            output,
+        )
+        val entries = linkedMapOf<String, String>()
+        ZipInputStream(ByteArrayInputStream(output.toByteArray())).use { zip ->
+            while (true) {
+                val entry = zip.nextEntry ?: break
+                entries[entry.name] = zip.readBytes().toString(Charsets.UTF_8)
+            }
+        }
+        assertTrue(entries.getValue("EPUB/ch1.xhtml").contains("xml:lang=\\"ja\\""))
+        assertTrue(entries.getValue("EPUB/nav.xhtml").contains("xml:lang=\\"ja\\""))
+        assertTrue(entries.getValue("EPUB/book.opf").contains("<dc:language>ja</dc:language>"))
+    }
+
     @Test(expected = IOException::class)
     fun rejectsEmptyText() {
         TxtNovelConverter.decode("  \n".toByteArray())
@@ -152,6 +172,7 @@ class TxtNovelConverterTest {
         assertEquals(setOf("META-INF/container.xml", "EPUB/ch1.xhtml", "EPUB/nav.xhtml", "EPUB/book.opf"), entries.keys)
         assertTrue(entries.getValue("EPUB/ch1.xhtml").contains("&lt;&amp;&gt; 😀"))
         assertTrue(entries.getValue("EPUB/book.opf").contains("书 &amp; 名"))
+        assertTrue(entries.getValue("EPUB/book.opf").contains("<dc:language>zh</dc:language>"))
         assertTrue(entries.getValue("EPUB/nav.xhtml").contains("ch1.xhtml"))
     }
 }
