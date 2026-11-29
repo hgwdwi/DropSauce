@@ -24,18 +24,9 @@ internal object LocalShelfClassifier {
         if (children.any { it.isFile && it.extension.equals("epub", ignoreCase = true) }) {
             return LocalShelf.NOVELS
         }
-        // Match the local parser/importer: chapter directories may be nested, so inspect
-        // descendants rather than relying on a fixed depth.
-        return if (file.walkTopDown().any { child ->
-                child.isFile && (
-                    classifyArchive(child.extension) == LocalShelf.COMICS ||
-                        hasImageExtension(child.name)
-                    )
-            }) {
-            LocalShelf.COMICS
-        } else {
-            LocalShelf.ALL
-        }
+        // Reuse the repository's bounded storage scan. This avoids walking an entire
+        // imported folder tree every time the local list is rebuilt.
+        return if (file.hasMangaContent()) LocalShelf.COMICS else LocalShelf.ALL
     }
 
     private fun classifyArchive(extension: String): LocalShelf = when (extension.lowercase(Locale.ROOT)) {
