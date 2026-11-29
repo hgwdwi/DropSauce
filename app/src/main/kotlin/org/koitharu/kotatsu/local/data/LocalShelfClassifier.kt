@@ -6,8 +6,8 @@ import java.util.Locale
 /**
  * A presentation-level classification for the local library.
  *
- * This deliberately does not inspect or mutate Manga tags or the persisted index. Downloaded
- * novels and comics can both contain index.json, so the index is not a reliable discriminator.
+ * This does not mutate Manga tags or persisted metadata. EPUB is checked first; other folders reuse
+ * the repository's existing manga-content predicate rather than treating index.json as a type tag.
  */
 enum class LocalShelf {
     ALL,
