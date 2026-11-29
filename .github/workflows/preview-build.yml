@@ -26,6 +26,7 @@ jobs:
     name: Build preview APK
     if: github.actor == github.repository_owner
     runs-on: ubuntu-latest
+    timeout-minutes: 45
 
     steps:
       - name: Checkout code
@@ -51,7 +52,7 @@ jobs:
         run: ./gradlew :app:testGithubDebugUnitTest --no-daemon --stacktrace
 
       - name: Build preview APK
-        run: ./gradlew :app:assembleGithubPreview --no-daemon --stacktrace
+        run: ./gradlew :app:assembleGithubPreview --no-daemon --stacktrace --console=plain --info
 
       - name: Collect APK and compute checksums
         id: apk
