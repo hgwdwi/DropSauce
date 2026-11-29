@@ -23,6 +23,14 @@ class LegadoSourcePreflightTest {
         assertEquals("Example", result.name)
     }
 
+    @Test fun acceptsInternationalizedSourceHost() {
+        val candidate = source.replace("https://example.com", "https://例え.テスト")
+        val result = LegadoSourcePreflight.inspect(candidate).single()
+        assertTrue(result.issues.toString(), result.supportedSubset)
+        assertEquals("例え.テスト", result.url.removePrefix("https://"))
+        assertEquals("xn--r8jz45g.xn--zckzah", LegadoUrl.parse(result.url).host)
+    }
+
     @Test fun flagsScriptsAndDuplicates() {
         val unsafe = source.replace("\"bookSourceName\"", "\"jsLib\":\"alert(1)\",\"bookSourceName\"")
         val result = LegadoSourcePreflight.inspect("[$unsafe,$source]")
