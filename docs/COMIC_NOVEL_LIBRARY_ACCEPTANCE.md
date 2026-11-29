@@ -26,7 +26,7 @@ This checklist is for a real Android install. CI success is not a substitute for
 - [ ] Import a CBR; verify it is repacked and opens as a local comic.
 - [ ] Import a ZIP image archive; verify the cover and all pages.
 - [ ] Import a folder with loose images.
-- [ ] Import a folder with nested volume/chapter folders deeper than three levels.
+- [ ] Import a folder with nested volume/chapter folders within the repository's supported three-level discovery depth; also verify an indexed manga folder remains classified correctly when chapter files are deeper.
 - [ ] Import a PDF; verify cover, page navigation and PDF outline/chapter handling where present.
 - [ ] Verify corrupt/unsupported archives fail visibly and do not leave a broken partial entry.
 - [ ] Verify RTL, Webtoon/vertical scroll, page mode, double-page mode and page-fit settings.
