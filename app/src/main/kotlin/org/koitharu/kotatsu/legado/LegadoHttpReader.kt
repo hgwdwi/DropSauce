@@ -54,7 +54,8 @@ internal class LegadoHttpReader(
         val details = reader.details(book, detailHtml, book.url)
         val tocHtml = if (details.tocUrl == book.url) detailHtml else fetch(details.tocUrl)
         val pages = LegadoPagination.collect(details.tocUrl, tocHtml, 20, ::fetch,
-            { html, url -> reader.chapters(html, url, details.book.variables) }, reader::nextDirectoryUrls)
+            { html, url -> reader.chapters(html, url, details.book.variables) },
+            { html, url -> reader.nextDirectoryUrls(html, url, details.book.variables) })
         val chapters = pages.flatten().distinctBy { it.url }
         require(chapters.size <= 10000) { "Directory exceeds chapter limit" }
         BookDirectory(details.book, if (reader.reverseDirectory()) chapters.reversed() else chapters)
@@ -64,7 +65,8 @@ internal class LegadoHttpReader(
 
     suspend fun content(chapter: LegadoCssReader.Chapter): String = withContext(Dispatchers.IO) {
         val pages = LegadoPagination.collect(chapter.url, limit = 10, fetch = ::fetch,
-            extract = { html, url -> reader.chapterHtml(html, url, chapter.variables) }, next = reader::nextContentUrls)
+            extract = { html, url -> reader.chapterHtml(html, url, chapter.variables) },
+            next = { html, url -> reader.nextContentUrls(html, url, chapter.variables) })
         val html = pages.joinToString("\n")
         require(html.length <= 4 * 1024 * 1024) { "Combined chapter exceeds size limit" }
         reader.cleanCombinedContent(html)
