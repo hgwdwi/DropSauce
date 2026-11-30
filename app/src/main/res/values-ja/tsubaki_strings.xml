@@ -81,4 +81,10 @@
     <string name="tsubaki_online_shelf_unavailable">書籍ソースが利用できないか変更されています。再検索して追加してください。</string>
     <string name="tsubaki_online_shelf_error">オンライン本棚を読み込むか更新できませんでした。</string>
     <string name="tsubaki_online_shelf_refresh">保存した書籍を更新</string>
+    <string name="tsubaki_online_shelf_continue">続きを読む</string>
+    <string name="tsubaki_online_shelf_last_read">最終記録：%1$s</string>
+    <string name="tsubaki_online_shelf_chapter">前回の目次：第 %1$d / %2$d 章</string>
+    <string name="tsubaki_online_shelf_checkpoint">読書位置を保存済み</string>
+    <string name="tsubaki_online_shelf_unread">読書位置は未保存</string>
+    <string name="tsubaki_online_shelf_reload">本棚を更新</string>
 </resources>
