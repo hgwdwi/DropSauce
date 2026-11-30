@@ -148,4 +148,10 @@
     <string name="tsubaki_library_hide_filters">Hide filters (%1$d active)</string>
     <string name="tsubaki_library_book_actions">Book actions</string>
     <string name="tsubaki_library_remove_notice">Remove this book from the shelf? Reading position and cache are not deleted.</string>
+    <string name="tsubaki_online_locate">Jump within chapter</string>
+    <string name="tsubaki_online_locate_hint">Choose an approximate content-block location. Images and text chunks may have different lengths.</string>
+    <string name="tsubaki_online_locate_block">Block %1$d of %2$d</string>
+    <string name="tsubaki_online_locate_start">Start</string>
+    <string name="tsubaki_online_locate_end">End</string>
+    <string name="tsubaki_online_locate_apply">Jump</string>
 </resources>
