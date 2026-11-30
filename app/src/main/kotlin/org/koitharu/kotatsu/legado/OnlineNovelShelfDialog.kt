@@ -22,6 +22,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Button
 import androidx.compose.runtime.key
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -96,6 +97,25 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
     private var groupError by mutableStateOf(false)
     private var filtersExpanded by mutableStateOf(false)
     private var removing by mutableStateOf<OnlineNovelShelfStore.Entry?>(null)
+    private var selecting by mutableStateOf(false)
+    private var selectedEntries by mutableStateOf<Set<OnlineNovelShelfStore.Entry>>(emptySet())
+    private var batchAction by mutableStateOf<BatchAction?>(null)
+    private var batchSnapshot by mutableStateOf<Set<OnlineNovelShelfStore.Entry>>(emptySet())
+    private var batchGroup by mutableStateOf("")
+    private enum class BatchAction { GROUP, REMOVE }
+
+    private fun clearSelection() {
+        selecting = false
+        selectedEntries = emptySet()
+    }
+
+    private fun prepareBatch(action: BatchAction) {
+        if (busy || selectedEntries.isEmpty()) return
+        batchSnapshot = selectedEntries.toSet()
+        batchGroup = ""
+        failed = false
+        batchAction = action
+    }
     private var replacing by mutableStateOf<Item?>(null)
     private var replacementSources by mutableStateOf<List<LegadoSourcePreflight.Inspection>>(emptyList())
     private var replacementSelection by mutableStateOf<Set<String>>(emptySet())
@@ -165,6 +185,8 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
                 Item(entry, source?.name, record, location)
             }
         }
+        // Never silently replace a selected snapshot with a changed record.
+        selectedEntries = selectedEntries.intersect(entries.orEmpty().map { it.entry }.toSet())
         if (!groupFilter.isNullOrEmpty() && entries.orEmpty().none { it.entry.group == groupFilter }) {
             groupFilter = null
             visibleCount = 30
@@ -219,7 +241,7 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
                         TextButton(enabled = !busy, onClick = { task { refresh() } }) {
                             Text(stringResource(R.string.tsubaki_online_shelf_reload))
                         }
-                        TextButton(enabled = !busy, onClick = {
+                        TextButton(enabled = !busy && !selecting, onClick = {
                             val manager = parentFragmentManager
                             if (OnlineLibraryNavigation.canOpenReader(manager)) {
                                 if (manager.fragments.any { it is LegadoSourcesDialog }) dismiss()
@@ -281,15 +303,50 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
                         if (all.isEmpty()) Text(stringResource(R.string.tsubaki_online_shelf_empty))
                         else if (items.isEmpty()) Text(stringResource(R.string.tsubaki_online_shelf_no_matches))
                     }
-                    items.take(visibleCount).forEach { item ->
+                    val shown = items.take(visibleCount)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        TextButton(enabled = !busy && (selecting || items.isNotEmpty()), onClick = {
+                            if (selecting) clearSelection() else selecting = true
+                        }) { Text(stringResource(if (selecting) R.string.tsubaki_online_shelf_batch_exit
+                            else R.string.tsubaki_online_shelf_batch_enter)) }
+                        if (selecting) {
+                            TextButton(enabled = !busy && shown.any { it.entry !in selectedEntries }, onClick = {
+                                selectedEntries = selectedEntries + shown.map { it.entry }
+                            }) { Text(stringResource(R.string.tsubaki_online_shelf_batch_visible)) }
+                            TextButton(enabled = !busy && selectedEntries.isNotEmpty(), onClick = {
+                                selectedEntries = emptySet()
+                            }) { Text(stringResource(R.string.tsubaki_online_source_clear_selection)) }
+                        }
+                    }
+                    if (selecting) {
+                        val hidden = selectedEntries.count { selected -> shown.none { it.entry == selected } }
+                        Text(stringResource(R.string.tsubaki_online_shelf_batch_count, selectedEntries.size, hidden))
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Button(enabled = !busy && selectedEntries.isNotEmpty(), onClick = {
+                                prepareBatch(BatchAction.GROUP)
+                            }) { Text(stringResource(R.string.tsubaki_online_shelf_batch_group)) }
+                            OutlinedButton(enabled = !busy && selectedEntries.isNotEmpty(), onClick = {
+                                prepareBatch(BatchAction.REMOVE)
+                            }) { Text(stringResource(R.string.tsubaki_online_shelf_batch_remove)) }
+                        }
+                    }
+                    shown.forEach { item ->
                         val entry = item.entry
                         key(entry.sourceUrl, entry.bookUrl) {
                             Surface(shape = MaterialTheme.shapes.medium,
                                 color = MaterialTheme.colorScheme.surface,
                                 modifier = Modifier.fillMaxWidth()) {
                                 Column(Modifier.padding(12.dp)) {
-                                    Text(entry.title, style = MaterialTheme.typography.titleMedium,
-                                        modifier = Modifier.semantics { heading() })
+                                    Row {
+                                        if (selecting) Checkbox(checked = entry in selectedEntries, enabled = !busy,
+                                            onCheckedChange = { checked ->
+                                                selectedEntries = if (checked) selectedEntries + entry else selectedEntries - entry
+                                            }, modifier = Modifier.semantics {
+                                                contentDescription = entry.title
+                                            })
+                                        Text(entry.title, style = MaterialTheme.typography.titleMedium,
+                                            modifier = Modifier.weight(1f).semantics { heading() })
+                                    }
                                     entry.author?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                                     if (item.sourceName == null) {
                                         Text(stringResource(R.string.tsubaki_online_shelf_unavailable),
@@ -322,7 +379,7 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
                                                 style = MaterialTheme.typography.bodySmall)
                                         }
                                     }
-                                    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    if (!selecting) FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                         Button(enabled = !busy && item.sourceName != null, onClick = {
                                             task {
                                                 val source = withContext(Dispatchers.IO) {
@@ -379,6 +436,56 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
                     }
                 }
             }
+        }
+        batchAction?.let { action ->
+            val grouping = action == BatchAction.GROUP
+            AlertDialog(
+                onDismissRequest = { if (!busy) { batchAction = null; batchSnapshot = emptySet() } },
+                title = { Text(stringResource(if (grouping) R.string.tsubaki_online_shelf_batch_group
+                    else R.string.tsubaki_online_shelf_batch_remove)) },
+                text = {
+                    Column {
+                        Text(stringResource(R.string.tsubaki_online_shelf_batch_confirm, batchSnapshot.size))
+                        if (grouping) {
+                            OutlinedTextField(value = batchGroup, onValueChange = {
+                                batchGroup = it.take(OnlineNovelShelfStore.MAX_GROUP)
+                            }, enabled = !busy, singleLine = true,
+                                label = { Text(stringResource(R.string.tsubaki_online_shelf_group_name)) })
+                            Text(stringResource(R.string.tsubaki_online_shelf_batch_ungroup))
+                        } else Text(stringResource(R.string.tsubaki_online_shelf_batch_keep_data))
+                        if (failed) Text(stringResource(R.string.tsubaki_online_shelf_batch_error),
+                            color = MaterialTheme.colorScheme.error)
+                    }
+                },
+                confirmButton = {
+                    TextButton(enabled = !busy && batchSnapshot.isNotEmpty(), onClick = {
+                        val snapshot = batchSnapshot
+                        val group = batchGroup
+                        task {
+                            val success = withContext(Dispatchers.IO) {
+                                if (grouping) shelf.setGroupBatch(snapshot, group)
+                                else shelf.removeBatch(snapshot)
+                            }
+                            if (!success) {
+                                refresh()
+                                batchSnapshot = emptySet()
+                                failed = true
+                            } else {
+                                batchAction = null
+                                batchSnapshot = emptySet()
+                                clearSelection()
+                                refresh()
+                            }
+                        }
+                    }) { Text(stringResource(if (grouping) R.string.tsubaki_online_shelf_group_save
+                        else R.string.tsubaki_online_shelf_remove)) }
+                },
+                dismissButton = {
+                    TextButton(enabled = !busy, onClick = { batchAction = null; batchSnapshot = emptySet() }) {
+                        Text(stringResource(android.R.string.cancel))
+                    }
+                },
+            )
         }
         removing?.let { entry ->
             AlertDialog(
