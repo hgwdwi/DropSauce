@@ -115,4 +115,13 @@
     <string name="tsubaki_online_search_repeated_page">本页没有新增书籍。</string>
     <string name="tsubaki_online_search_limit">已达到搜索上限（20 页或 200 本）。</string>
     <string name="tsubaki_online_search_no_paging">书源没有不同的下一页请求。</string>
+    <string name="tsubaki_online_batch_open">多书源搜索与健康检测</string>
+    <string name="tsubaki_online_batch_notice">请选择可信书源。搜索词将发送至各选中书源，仅搜索第一页，批量模式禁用规则 AJAX。</string>
+    <string name="tsubaki_online_batch_selected">已选 %1$d / %2$d 个书源</string>
+    <string name="tsubaki_online_batch_run">搜索选中书源</string>
+    <string name="tsubaki_online_batch_report">搜索：%1$s · %2$d 个书源</string>
+    <string name="tsubaki_online_batch_results">找到结果</string>
+    <string name="tsubaki_online_batch_empty">无结果（不代表书源失效）</string>
+    <string name="tsubaki_online_batch_failed">请求或解析失败</string>
+    <string name="tsubaki_online_batch_timeout">搜索超时</string>
 </resources>
