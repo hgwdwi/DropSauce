@@ -165,4 +165,13 @@
     <string name="tsubaki_online_directory_count">%1$d / %2$d 章</string>
     <string name="tsubaki_online_directory_current">現在の章</string>
     <string name="tsubaki_online_directory_not_cached">未キャッシュ</string>
+    <string name="tsubaki_online_theme_green">ソフトグリーン</string>
+    <string name="tsubaki_online_preset_compact">コンパクト</string>
+    <string name="tsubaki_online_preset_balanced">バランス</string>
+    <string name="tsubaki_online_preset_large">大きな文字</string>
+    <string name="tsubaki_online_presets">レイアウトプリセット</string>
+    <string name="tsubaki_online_preview_title">プレビュー</string>
+    <string name="tsubaki_online_preview_text">午後の光がページに落ちる。静かなひととき、一行ずつゆっくり読み進める。</string>
+    <string name="tsubaki_online_letter_spacing">文字間隔（0.1 sp）：%1$d</string>
+    <string name="tsubaki_online_justify">両端揃え</string>
 </resources>
