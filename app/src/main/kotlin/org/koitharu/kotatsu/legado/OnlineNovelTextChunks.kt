@@ -11,8 +11,13 @@ internal object OnlineNovelTextChunks {
         while (start < text.length) {
             var end = start + minOf(maxChars, text.length - start)
             if (end < text.length) {
-                val newline = text.lastIndexOf('\n', end - 1)
-                if (newline >= start + maxChars / 2) end = newline + 1
+                // Search only the current window, including chapters with no line breaks.
+                for (i in end - 1 downTo start + maxChars / 2) {
+                    if (text[i] == '\n') {
+                        end = i + 1
+                        break
+                    }
+                }
                 if (text[end - 1].isHighSurrogate() && text[end].isLowSurrogate()) end--
             }
             result.add(Chunk(start, text.substring(start, end)))
