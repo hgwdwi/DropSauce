@@ -295,4 +295,9 @@
     <string name="tsubaki_import_partial_result">%1$d 冊をインポート、%2$d 冊に失敗</string>
     <string name="tsubaki_backup_legado_library">Legado オンライン書庫</string>
     <string name="tsubaki_backup_legado_notice">任意：対象の書籍、しおり、読書位置をエクスポートします。クエリやフラグメントを含む URL は除外します。タイトルや URL パスには個人情報が含まれる場合があります。復元には確認済みの同じソース設定が必要です。</string>
+    <string name="tsubaki_backup_legacy_notice">バージョン索引のない旧形式バックアップ</string>
+    <string name="tsubaki_backup_format_version">バックアップ形式バージョン：%1$d</string>
+    <string name="tsubaki_backup_review_summary">認識した項目：%1$d · 不明な項目をスキップ：%2$d</string>
+    <string name="tsubaki_backup_conflict_notice">標準データや選択した設定は一致する端末データを上書きする場合があります。Legado は既存データを保持します。復元は一括処理ではなく、自動で取り消せません。</string>
+    <string name="tsubaki_backup_restore_acknowledge">復元時の競合処理と部分的な失敗のリスクを理解しました。</string>
 </resources>
