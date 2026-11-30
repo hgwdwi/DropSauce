@@ -115,4 +115,13 @@
     <string name="tsubaki_online_search_repeated_page">No new books on this page.</string>
     <string name="tsubaki_online_search_limit">Search limit reached (20 pages or 200 books).</string>
     <string name="tsubaki_online_search_no_paging">The source has no distinct next-page request.</string>
+    <string name="tsubaki_online_batch_open">Multi-source search and health check</string>
+    <string name="tsubaki_online_batch_notice">Select trusted sources. Your search term is sent to each selected source. First page only; rule AJAX is disabled.</string>
+    <string name="tsubaki_online_batch_selected">Selected %1$d / %2$d sources</string>
+    <string name="tsubaki_online_batch_run">Search selected sources</string>
+    <string name="tsubaki_online_batch_report">Search: %1$s · %2$d sources</string>
+    <string name="tsubaki_online_batch_results">Results found</string>
+    <string name="tsubaki_online_batch_empty">No results (not proof of failure)</string>
+    <string name="tsubaki_online_batch_failed">Request or parsing failed</string>
+    <string name="tsubaki_online_batch_timeout">Search timed out</string>
 </resources>
