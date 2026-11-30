@@ -99,8 +99,17 @@ internal class OnlineNovelDiskCache(
         if (!file.isFile || file.length() !in 1L..limit.toLong()) return null
         return try {
             // Read a bounded buffer even if the file changes unexpectedly.
-            val bytes = file.inputStream().use { input -> input.readNBytes(limit + 1) }
-            if (bytes.size > limit) return null
+            val bytes = file.inputStream().use { input ->
+                val out = java.io.ByteArrayOutputStream()
+                val buffer = ByteArray(8192)
+                while (true) {
+                    val n = input.read(buffer)
+                    if (n < 0) break
+                    if (out.size() > limit - n) return null
+                    out.write(buffer, 0, n)
+                }
+                out.toByteArray()
+            }
             val text = Charsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
                 .onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(bytes)).toString()
             if (touch) file.setLastModified(System.currentTimeMillis())
@@ -115,7 +124,7 @@ internal class OnlineNovelDiskCache(
         if (bytes.size !in 1..limit || bytes.size.toLong() > maxBytes) return false
         if (!root.isDirectory && !root.mkdirs()) return false
         // Evict before writing: preserve the directory for this book where possible.
-        val ownDirectory = file.name.substringBeforeLast('-') + ".dir"
+        val ownDirectory = if (file.name.endsWith(".txt")) file.name.substringBeforeLast('-') + ".dir" else file.name
         val existing = entries().filter { it != file }.sortedWith(
             compareBy<File> { it.name == ownDirectory }.thenBy { it.lastModified() }.thenBy { it.name },
         )
