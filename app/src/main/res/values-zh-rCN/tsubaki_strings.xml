@@ -189,4 +189,14 @@
     <string name="tsubaki_online_source_no_matches">没有匹配书源</string>
     <string name="tsubaki_online_source_select_visible">选择可见书源（最多至上限）</string>
     <string name="tsubaki_online_source_clear_selection">清空选择</string>
+    <string name="tsubaki_online_results_by_book">按小说分组</string>
+    <string name="tsubaki_online_results_by_source">按书源分组</string>
+    <string name="tsubaki_online_results_relevance">按书名匹配度排序</string>
+    <string name="tsubaki_online_results_title">按书名排序</string>
+    <string name="tsubaki_online_results_sources">按书源数量排序</string>
+    <string name="tsubaki_online_results_group_notice">仅按书名与作者保守分组，版本可能不同，请明确选择书源。</string>
+    <string name="tsubaki_online_results_group_count">%1$d 组 · %2$d 个入口</string>
+    <string name="tsubaki_online_results_source_count">%1$d 个书源</string>
+    <string name="tsubaki_online_results_entry_number">入口 %1$d</string>
+    <string name="tsubaki_online_results_probe_status">各书源搜索状态</string>
 </resources>
