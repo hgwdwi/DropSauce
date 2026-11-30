@@ -133,6 +133,19 @@ class OnlineNovelShelfStoreTest {
         assertEquals("New", store.list().single().group)
     }
 
+    @Test fun confirmedRemovalOnlyDeletesUnchangedEntry() {
+        val store = OnlineNovelShelfStore(folder.root)
+        val original = store.save(source(), seed)
+        store.setGroup(original.sourceUrl, original.bookUrl, "Changed")
+        assertFalse(store.removeIfUnchanged(original))
+        val current = store.list().single()
+        assertEquals("Changed", current.group)
+        val alternate = store.save(source(), seed.copy(url = "https://example.com/book/2"))
+        assertTrue(store.removeIfUnchanged(current))
+        assertFalse(store.removeIfUnchanged(current))
+        assertEquals(listOf(alternate), store.list())
+    }
+
     @Test fun malformedRegistryIsNotSilentlyOverwritten() {
         val store = OnlineNovelShelfStore(folder.root)
         val file = File(folder.root, "online-shelf-v1.json")
