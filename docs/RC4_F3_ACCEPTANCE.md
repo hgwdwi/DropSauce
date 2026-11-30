@@ -1,0 +1,5 @@
+# RC4-F3 acceptance gate
+
+Base 7fac8c66fe09928fd8f715dde67b34eb5a2de298. Address deferred layout errors / tiny viewports with explicit horizontal fallback, guard stale page callbacks and chapter loads, suppress progress writes while restoring, use displayed ruby base for kinsoku. Add mixed-layout regression. The branch-specific workflow compiles cumulative RC4 A–F and checks localization, JVM tests and strict Lint. No claim of device acceptance.
+
+Manual gates: (1) local illustrated EPUB with ruby, RTL page order, blank lines and image-only chapter; (2) scroll/horizontal/vertical switch at nonzero offset, restart and rotate; (3) rapid switching during chapter loading, forward/back across boundaries and slider; (4) large font/tiny viewport and >200k-character chapter fallback; (5) image fit and gallery navigation/zoom; (6) select/highlight/TTS and TalkBack, explicitly record unsupported vertical interactions; (7) original local comic/novel shelf, book IDs and history. Record device, Android version, commit and screenshots. Do not mark accepted without real device results. No APK or production merge/release.

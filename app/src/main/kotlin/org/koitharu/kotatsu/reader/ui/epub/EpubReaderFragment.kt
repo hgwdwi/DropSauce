@@ -761,10 +761,12 @@ class EpubReaderFragment : BaseReaderFragment<FragmentReaderEpubBinding>() {
 			renderJapanese(locator)
 			return
 		}
-		if (japaneseView != null) {
-			japaneseView = null
-			japaneseChapter = -1
-		}
+		// Invalidate an in-flight Japanese chapter request even before its View exists.
+		renderGeneration++
+		japaneseView = null
+		japaneseChapter = -1
+		lastLocator = locator.clamped()
+		setChapterLoading(false)
 		if (isPagedMode) {
 			paginationKey = null
 			renderPaged(viewBinding?.readerContainer ?: return, locator)
@@ -833,7 +835,12 @@ class EpubReaderFragment : BaseReaderFragment<FragmentReaderEpubBinding>() {
 					setAppearance((16f * resources.displayMetrics.density * effectiveFontSize / 100f).coerceIn(8f, 256f),
 						foregroundColor, backgroundColor, readerTypeface)
 					setRichSection(content, offset)
-					onPageChanged = { notifyProgress() }
+					onPageChanged = {
+						if (generation == renderGeneration && japaneseView === this && !restoring) notifyProgress()
+					}
+					onLayoutFailure = {
+						if (generation == renderGeneration && japaneseView === this) fallbackJapanese(lastLocator)
+					}
 					onBoundary = { delta ->
 						val target = index + if (delta > 0) 1 else -1
 						if (target in chapters.indices && !restoring) renderJapanese(Locator(target, 0), atEnd = delta < 0)
@@ -854,7 +861,7 @@ class EpubReaderFragment : BaseReaderFragment<FragmentReaderEpubBinding>() {
 				container.addView(pageView)
 				lastLocator = Locator(index, offset)
 				pageView.doOnNextLayout {
-					if (generation == renderGeneration && japaneseView === pageView) {
+					if (generation == renderGeneration && japaneseView === pageView && pageView.pageCount > 0) {
 						restoring = false
 						notifyProgress()
 					}
@@ -862,15 +869,22 @@ class EpubReaderFragment : BaseReaderFragment<FragmentReaderEpubBinding>() {
 			} catch (e: kotlinx.coroutines.CancellationException) {
 				throw e
 			} catch (_: Exception) {
-				if (generation == renderGeneration && isJapaneseVertical && isAdded) {
-					restoring = false
-					Toast.makeText(requireContext(), R.string.tsubaki_epub_vertical_fallback, Toast.LENGTH_LONG).show()
-					settings.epubReadingMode = "paged"
-				}
+				if (generation == renderGeneration && isJapaneseVertical && isAdded) fallbackJapanese(lastLocator)
 			} finally {
 				if (generation == renderGeneration) setChapterLoading(false)
 			}
 		}
+	}
+
+	private fun fallbackJapanese(locator: Locator) {
+		if (!isJapaneseVertical || !isAdded) return
+		lastLocator = locator.clamped()
+		// Keep the target authoritative until the horizontal layout is restored.
+		restoring = true
+		renderGeneration++
+		setChapterLoading(false)
+		Toast.makeText(requireContext(), R.string.tsubaki_epub_vertical_fallback, Toast.LENGTH_LONG).show()
+		settings.epubReadingMode = "paged"
 	}
 
 	private fun renderVertical(container: FrameLayout, locator: Locator, centered: Boolean) {
@@ -992,9 +1006,11 @@ class EpubReaderFragment : BaseReaderFragment<FragmentReaderEpubBinding>() {
 		val target = savedTarget ?: locatorTarget
 		pager.setCurrentItem(target, false)
 		pager.post {
-			restoring = false
-			notifyProgress()
-			extendPageWindow(pager.currentItem)
+			if (pagerView === pager && !isJapaneseVertical) {
+				restoring = false
+				notifyProgress()
+				extendPageWindow(pager.currentItem)
+			}
 		}
 	}
 
@@ -1530,7 +1546,7 @@ class EpubReaderFragment : BaseReaderFragment<FragmentReaderEpubBinding>() {
 	}
 
 	private fun notifyProgress() {
-		if (chapters.isEmpty()) return
+		if (chapters.isEmpty() || restoring) return
 		val locator = currentLocator().clamped()
 		lastLocator = locator
 		val chapter = chapters[locator.chapter]

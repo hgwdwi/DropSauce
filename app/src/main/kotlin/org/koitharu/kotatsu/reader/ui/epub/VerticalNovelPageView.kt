@@ -46,6 +46,7 @@ internal class VerticalNovelPageView(context: Context) : View(context) {
     var onOffsetTapped: ((Int) -> Unit)? = null
     var onIllustrationTapped: ((Int) -> Unit)? = null
     var onBoundary: ((Int) -> Unit)? = null
+    var onLayoutFailure: (() -> Unit)? = null
     val pageCount: Int get() = pages.size
     val pageIndex: Int get() = index
     val visibleOffset: Int get() = pages.getOrNull(index)?.start ?: anchor
@@ -130,9 +131,18 @@ internal class VerticalNovelPageView(context: Context) : View(context) {
             fontPixels * 1.22f, fontPixels * 1.65f,
         ) else null
         geometry = layout
-        pages = if (layout?.canLayout == true) VerticalMixedLayout.paginate(
-            section, rubyRuns, imageRuns, layout.rows, layout.columns,
-        ) else emptyList()
+        pages = try {
+            if (layout?.canLayout == true) VerticalMixedLayout.paginate(
+                section, rubyRuns, imageRuns, layout.rows, layout.columns,
+            ) else emptyList()
+        } catch (e: IllegalArgumentException) {
+            if (onLayoutFailure == null) throw e
+            post { onLayoutFailure?.invoke() }
+            emptyList()
+        }
+        if (layout != null && !layout.canLayout && section.isNotEmpty()) {
+            post { if (geometry?.canLayout == false) onLayoutFailure?.invoke() }
+        }
         index = VerticalNovelLayout.pageForOffset(pages, anchor) ?: 0
         updateDescription()
         invalidate()

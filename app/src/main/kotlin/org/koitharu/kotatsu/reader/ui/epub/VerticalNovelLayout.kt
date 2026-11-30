@@ -95,13 +95,13 @@ internal object VerticalNovelLayout {
                 } else {
                     val hardEnd = end
                     while (end > start + 1 && (
-                        tokens[end - 1].source.lastOrNull()?.let { it in noEnd } == true ||
-                        tokens[end].source.firstOrNull()?.let { it in noStart } == true
+                        breakText(tokens[end - 1]).lastOrNull()?.let { it in noEnd } == true ||
+                        breakText(tokens[end]).firstOrNull()?.let { it in noStart } == true
                     )) end--
                     // Do not create a one-cell opening/closing-only column if it can be avoided.
                     if (end == start + 1 && (
-                        tokens[end - 1].source.lastOrNull()?.let { it in noEnd } == true ||
-                        tokens[end].source.firstOrNull()?.let { it in noStart } == true
+                        breakText(tokens[end - 1]).lastOrNull()?.let { it in noEnd } == true ||
+                        breakText(tokens[end]).firstOrNull()?.let { it in noStart } == true
                     )) end = hardEnd
                 }
             }
@@ -111,6 +111,9 @@ internal object VerticalNovelLayout {
         }
         return columns.chunked(columnsPerPage).map { chunk -> Page(chunk, chunk.first().start, chunk.last().end) }
     }
+
+    private fun breakText(token: Token): String =
+        if (token.orientation == Orientation.VERTICAL_PUNCTUATION) token.source else token.display
 
     fun pageForOffset(pages: List<Page>, offset: Int): Int? {
         if (pages.isEmpty() || offset < pages.first().start || offset > pages.last().end) return null
