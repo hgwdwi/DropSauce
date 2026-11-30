@@ -15,7 +15,7 @@ class OnlineNovelProgressStoreInstrumentedTest {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val source = "https://example.com/" + UUID.randomUUID()
         val book = "https://example.com/book"
-        val position = OnlineNovelSession.Position("https://example.com/chapter/2", 123)
+        val position = OnlineNovelSession.Position("https://example.com/chapter/2", 123, 7)
         val store = OnlineNovelProgressStore(context)
         try {
             assertNull(store.load(source, book))
