@@ -78,4 +78,12 @@
     <string name="tsubaki_online_no_chapter">No matching chapters.</string>
     <string name="tsubaki_online_block_progress">Chapter position: %1$d%%</string>
     <string name="tsubaki_online_reset_zoom">Reset zoom</string>
+    <string name="tsubaki_online_shelf">Online shelf</string>
+    <string name="tsubaki_online_shelf_add">Add to online shelf</string>
+    <string name="tsubaki_online_shelf_remove">Remove from online shelf</string>
+    <string name="tsubaki_online_shelf_transient">This book needs temporary search variables and cannot be saved for direct reopening.</string>
+    <string name="tsubaki_online_shelf_empty">No online favorites yet.</string>
+    <string name="tsubaki_online_shelf_unavailable">Source unavailable or changed. Search again to re-add this book.</string>
+    <string name="tsubaki_online_shelf_error">Unable to load or update online shelf.</string>
+    <string name="tsubaki_online_shelf_refresh">Refresh saved book</string>
 </resources>
