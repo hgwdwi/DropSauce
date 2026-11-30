@@ -228,7 +228,7 @@
     <string name="tsubaki_online_cache_batch_end">结束章节</string>
     <string name="tsubaki_online_cache_batch_invalid">请选择第 1–%1$d 章，单次最多 %2$d 章。</string>
     <string name="tsubaki_online_cache_batch_progress">已处理 %1$d / %2$d 章 · 新写入 %3$d · 复用 %4$d · 失败 %5$d</string>
-    <string name="tsubaki_online_cache_batch_retained">当前存在缓存文件：%1$d / %2$d 章（元数据估计）</string>
+    <string name="tsubaki_online_cache_batch_retained">已验证可读文本：%1$d / %2$d 章（未验证插图）</string>
     <string name="tsubaki_online_cache_batch_stopped">已停止剩余章节，可重新执行此范围。</string>
     <string name="tsubaki_online_cache_batch_no_directory">目录已不在缓存中，可能无法离线打开。</string>
     <string name="tsubaki_online_cache_batch_stop">当前章节完成后停止</string>
