@@ -80,6 +80,14 @@ internal class OnlineNovelShelfStore(directory: File) {
         alternate
     }
 
+    /** Confirmed removal only applies to the exact entry that was presented to the user. */
+    fun removeIfUnchanged(entry: Entry): Boolean = synchronized(guard) {
+        val entries = read()
+        if (!entries.contains(entry)) return@synchronized false
+        write(entries.filterNot { it == entry })
+        true
+    }
+
     fun remove(sourceUrl: String, bookUrl: String): Boolean = synchronized(guard) {
         val entries = read()
         val remaining = entries.filterNot { it.sourceUrl == sourceUrl && it.bookUrl == bookUrl }
