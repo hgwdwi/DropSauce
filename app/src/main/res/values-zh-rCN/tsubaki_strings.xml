@@ -283,4 +283,14 @@
     <string name="tsubaki_comic_current_layout">当前</string>
     <string name="tsubaki_epub_search_failed">搜索未能完成，请重试。</string>
     <string name="tsubaki_comic_page_invalid">请输入 1 至 %1$d 之间的页码。</string>
+    <string name="tsubaki_backup_scope">备份范围</string>
+    <string name="tsubaki_backup_selected">已选 %1$d / %2$d 个分类</string>
+    <string name="tsubaki_backup_default">推荐范围</string>
+    <string name="tsubaki_backup_clear">清空选择</string>
+    <string name="tsubaki_backup_metadata_notice">此 ZIP 保存记录和所选设置，不含原始书籍、下载页面、缓存或已安装扩展。数量为顶层记录统计。</string>
+    <string name="tsubaki_backup_dependencies">收藏依赖分类，阅读统计依赖历史记录。</string>
+    <string name="tsubaki_backup_record_count">%1$d 条记录</string>
+    <string name="tsubaki_backup_settings_notice">可选：应用设置可能包含私人配置，已知敏感及设备专属键会被排除。</string>
+    <string name="tsubaki_backup_source_excluded">新备份不包含扩展书源设置，暂不包含独立 Legado 数据。</string>
+    <string name="tsubaki_backup_inventory_failed">无法统计备份记录，请重试。</string>
 </resources>
