@@ -1,28 +1,21 @@
 package org.koitharu.kotatsu.backup.local.ui.restore
 
 import android.content.Context
-import android.util.JsonReader
-import android.util.JsonToken
 import androidx.lifecycle.SavedStateHandle
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runInterruptible
-import kotlinx.serialization.json.Json
-import org.koitharu.kotatsu.backup.local.data.model.BackupIndex
 import org.koitharu.kotatsu.backup.local.domain.BackupSection
+import org.koitharu.kotatsu.backup.local.domain.BackupPreflight
 import org.koitharu.kotatsu.core.nav.AppRouter
 import org.koitharu.kotatsu.core.ui.BaseViewModel
-import org.koitharu.kotatsu.core.util.ext.printStackTraceDebug
 import org.koitharu.kotatsu.core.util.ext.toUriOrNull
 import java.io.FileNotFoundException
-import java.io.InputStream
-import java.io.InputStreamReader
 import java.util.Date
 import java.util.EnumMap
 import java.util.EnumSet
-import java.util.zip.ZipInputStream
 import javax.inject.Inject
 
 @HiltViewModel
@@ -33,6 +26,8 @@ class RestoreViewModel @Inject constructor(
 
 	val uri = savedStateHandle.get<String>(AppRouter.KEY_FILE)?.toUriOrNull()
 	private val contentResolver = context.contentResolver
+	private val cacheDir = context.cacheDir
+	internal val review = MutableStateFlow<BackupPreflight.Review?>(null)
 
 	val availableEntries = MutableStateFlow<List<BackupSectionModel>>(emptyList())
 	val backupDate = MutableStateFlow<Date?>(null)
@@ -44,44 +39,37 @@ class RestoreViewModel @Inject constructor(
 	}
 
 	private suspend fun loadBackupInfo() {
-		val (sections, counts) = runInterruptible(Dispatchers.IO) {
+		val result = runInterruptible(Dispatchers.IO) {
 			val source = uri ?: throw FileNotFoundException()
-			ZipInputStream(contentResolver.openInputStream(source)).use { stream ->
-				val result = EnumSet.noneOf(BackupSection::class.java)
-				val itemCounts = EnumMap<BackupSection, Int>(BackupSection::class.java)
-				var entry = stream.nextEntry
-				while (entry != null) {
-					val section = BackupSection.of(entry)
-					if (section != null) {
-						result.add(section)
-						if (section == BackupSection.INDEX) {
-							backupDate.value = stream.readIndexDate()
-						} else {
-							stream.readArraySize()?.let { itemCounts[section] = it }
-						}
-					}
-					stream.closeEntry()
-					entry = stream.nextEntry
+			val stage = java.io.File.createTempFile("backup-review-", ".zip", cacheDir)
+			try {
+				val digest = (contentResolver.openInputStream(source) ?: throw FileNotFoundException()).use {
+					BackupPreflight.stage(it, stage)
 				}
-				result to itemCounts
+				BackupPreflight.inspect(stage, digest)
+			} finally {
+				stage.delete()
 			}
 		}
-		availableEntries.value = BackupSection.entries.mapNotNull { entry ->
-			if (entry == BackupSection.INDEX || entry !in sections) {
-				return@mapNotNull null
-			}
+		val map = BackupSection.entries.filter { it in result.counts }.associateWithTo(EnumMap(BackupSection::class.java)) { entry ->
 			BackupSectionModel(
 				section = entry,
 				isChecked = entry != BackupSection.LEGADO_LIBRARY && entry != BackupSection.SOURCE_SETTINGS && entry != BackupSection.SETTINGS,
 				isEnabled = true,
-				itemCount = counts[entry],
+				itemCount = result.counts[entry],
 			)
 		}
+		map.validate()
+		backupDate.value = result.index?.createdAt?.let(::Date)
+		review.value = result
+		availableEntries.value = map.values.sortedBy { it.section.ordinal }
 	}
 
 	fun onItemClick(item: BackupSectionModel) {
 		val map = availableEntries.value.associateByTo(EnumMap(BackupSection::class.java)) { it.section }
-		map[item.section] = item.copy(isChecked = !item.isChecked)
+		val current = map[item.section] ?: return
+		if (!current.isEnabled) return
+		map[item.section] = current.copy(isChecked = !current.isChecked)
 		map.validate()
 		availableEntries.value = map.values.sortedBy { it.section.ordinal }
 	}
@@ -111,32 +99,4 @@ class RestoreViewModel @Inject constructor(
 		}
 	}
 
-	private fun InputStream.readIndexDate(): Date? = runCatching {
-		val json = Json {
-			ignoreUnknownKeys = true
-			coerceInputValues = true
-		}
-		val list = json.decodeFromString<List<BackupIndex>>(readBytes().decodeToString())
-		list.firstOrNull()?.createdAt?.let(::Date)
-	}.onFailure { e ->
-		e.printStackTraceDebug()
-	}.getOrNull()
-
-	/** How many entries a list section holds, for the restore dialog; null for settings and other non-lists. */
-	private fun InputStream.readArraySize(): Int? = runCatching {
-		// Not closed: that would close the whole zip stream.
-		val reader = JsonReader(InputStreamReader(this, Charsets.UTF_8))
-		if (reader.peek() != JsonToken.BEGIN_ARRAY) {
-			return@runCatching null
-		}
-		var count = 0
-		reader.beginArray()
-		while (reader.hasNext()) {
-			reader.skipValue()
-			count++
-		}
-		count
-	}.onFailure { e ->
-		e.printStackTraceDebug()
-	}.getOrNull()
 }
