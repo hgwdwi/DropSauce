@@ -16,6 +16,10 @@ import coil3.ImageLoader
 import coil3.request.ImageRequest
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import org.koitharu.kotatsu.local.data.importer.LocalImportPreflight
 import org.koitharu.kotatsu.R
 import org.koitharu.kotatsu.core.model.isNsfw
 import org.koitharu.kotatsu.core.nav.AppRouter
@@ -51,6 +55,12 @@ class ImportService : CoroutineIntentService() {
 	}
 
 	override suspend fun IntentJobContext.processIntent(intent: Intent) {
+		val batchUris = intent.getStringArrayListExtra(DATA_URIS)
+		if (batchUris != null) {
+			require(batchUris.size in 1..LocalImportPreflight.MAX_FILES)
+			processBatch(batchUris.map { requireNotNull(it.toUriOrNull()) }.distinct(), intent.getStringExtra(TEXT_CHARSET))
+			return
+		}
 		val uri = requireNotNull(intent.getStringExtra(DATA_URI)?.toUriOrNull()) { "No input uri" }
 		val textCharset = TxtNovelEncoding.fromIntentValue(intent.getStringExtra(TEXT_CHARSET)).charsetOrNull()
 		startForeground(this)
@@ -68,6 +78,63 @@ class ImportService : CoroutineIntentService() {
 			result.exceptionOrNull()?.printStackTraceDebug()
 			if (applicationContext.checkNotificationPermission(CHANNEL_ID)) {
 				val notification = buildNotification(startId, result, failedCount)
+				notificationManager.notify(TAG, startId, notification)
+			}
+		}
+	}
+
+	@SuppressLint("InlinedApi")
+	private suspend fun IntentJobContext.processBatch(uris: List<Uri>, charsetName: String?) {
+		val charset = TxtNovelEncoding.fromIntentValue(charsetName).charsetOrNull()
+		startForeground(this)
+		val cancel = getCancelIntent()
+		var imported = 0
+		var reused = 0
+		var failed = 0
+		var stopped = false
+		fun progress() {
+			val notification = NotificationCompat.Builder(applicationContext, CHANNEL_ID)
+				.setSmallIcon(R.drawable.general_notification)
+				.setContentTitle(getString(R.string.importing_manga))
+				.setContentText(getString(R.string.tsubaki_import_queue_progress,
+					imported + reused + failed, uris.size))
+				.setProgress(uris.size, imported + reused + failed, false)
+				.setOngoing(true).setSilent(true).setOnlyAlertOnce(true)
+			cancel?.let { notification.addAction(0, getString(android.R.string.cancel), it) }
+			setForeground(FOREGROUND_NOTIFICATION_ID, notification.build(),
+				ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+		}
+		try {
+			powerManager.withPartialWakeLock(TAG) {
+				progress()
+				for (uri in uris) {
+					currentCoroutineContext().ensureActive()
+					try {
+						val result = importer.importWithReport(uri, charset)
+						if (result.reused) reused++ else imported++
+					} catch (e: CancellationException) {
+						throw e
+					} catch (e: Exception) {
+						failed++
+						e.printStackTraceDebug()
+					}
+					progress()
+				}
+			}
+		} catch (e: CancellationException) {
+			stopped = true
+			throw e
+		} finally {
+			if (applicationContext.checkNotificationPermission(CHANNEL_ID)) {
+				val summary = getString(R.string.tsubaki_import_queue_result, imported, reused, failed,
+					uris.size - imported - reused - failed)
+				val notification = NotificationCompat.Builder(applicationContext, CHANNEL_ID)
+					.setSmallIcon(R.drawable.general_notification)
+					.setContentTitle(getString(if (stopped) R.string.tsubaki_import_queue_stopped else R.string.import_completed))
+					.setContentText(summary)
+					.setStyle(NotificationCompat.BigTextStyle().bigText(summary))
+					.setAutoCancel(true).setSilent(true)
+					.build()
 				notificationManager.notify(TAG, startId, notification)
 			}
 		}
@@ -176,6 +243,7 @@ class ImportService : CoroutineIntentService() {
 	companion object {
 
 		private const val DATA_URI = "uri"
+		private const val DATA_URIS = "uris"
 		private const val TEXT_FOLDER = "text_folder"
 		private const val TEXT_CHARSET = "text_charset"
 		private const val TAG = "import"
@@ -187,9 +255,16 @@ class ImportService : CoroutineIntentService() {
 			uris: Collection<Uri>,
 			textFolder: Boolean = false,
 			textCharsetName: String? = null,
+			reviewedFiles: Boolean = false,
 		): Boolean = try {
 			require(uris.isNotEmpty())
-			for (uri in uris) {
+			if (reviewedFiles && !textFolder) {
+				require(uris.size <= LocalImportPreflight.MAX_FILES)
+				val intent = Intent(context, ImportService::class.java)
+				intent.putStringArrayListExtra(DATA_URIS, ArrayList(uris.distinct().map { it.toString() }))
+				intent.putExtra(TEXT_CHARSET, textCharsetName)
+				ContextCompat.startForegroundService(context, intent)
+			} else for (uri in uris) {
 				val intent = Intent(context, ImportService::class.java)
 				intent.putExtra(DATA_URI, uri.toString())
 				intent.putExtra(TEXT_FOLDER, textFolder)
