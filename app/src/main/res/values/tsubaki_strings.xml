@@ -52,4 +52,8 @@
     <string name="tsubaki_online_clear_cache">Clear source cache</string>
     <string name="tsubaki_online_cache_empty">No cached novels.</string>
     <string name="tsubaki_online_cache_clear_failed">Could not clear all cached files.</string>
+    <string name="tsubaki_online_illustration">Illustration</string>
+    <string name="tsubaki_online_image_loading">Loading illustration…</string>
+    <string name="tsubaki_online_image_failed">Illustration unavailable.</string>
+    <string name="tsubaki_online_text_fallback">Text-only fallback. Illustrations are not available for this chapter.</string>
 </resources>
