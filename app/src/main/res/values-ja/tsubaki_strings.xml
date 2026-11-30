@@ -300,4 +300,7 @@
     <string name="tsubaki_backup_review_summary">認識した項目：%1$d · 不明な項目をスキップ：%2$d</string>
     <string name="tsubaki_backup_conflict_notice">標準データや選択した設定は一致する端末データを上書きする場合があります。Legado は既存データを保持します。復元は一括処理ではなく、自動で取り消せません。</string>
     <string name="tsubaki_backup_restore_acknowledge">復元時の競合処理と部分的な失敗のリスクを理解しました。</string>
+    <string name="tsubaki_backup_restore_interrupted">復元が中断されました。一部の記録が反映されている場合があります。</string>
+    <string name="tsubaki_backup_review_interrupted">復元開始前にバックアップの確認が中断されました。</string>
+    <string name="tsubaki_backup_write_interrupted">バックアップが中断されました。保存先に不完全なファイルがないか確認してください。</string>
 </resources>
