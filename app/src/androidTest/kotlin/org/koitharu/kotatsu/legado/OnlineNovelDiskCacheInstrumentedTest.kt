@@ -156,6 +156,27 @@ class OnlineNovelDiskCacheInstrumentedTest {
         assertTrue(a.clearBook(book))
     }
 
+    @Test fun verifiedChaptersRejectCorruptAndImageOnlyFilesWithoutTouchingLru() = withRoot { root ->
+        val cache = OnlineNovelDiskCache(root, source, "rules")
+        assertTrue(cache.writeChapter(book, chapters[0].url, "readable"))
+        assertTrue(cache.writeRich(book, chapters[1].url, "<p>valid text</p>"))
+        assertTrue(cache.writeRich(book, chapters[2].url, "<img src=\"$source/image.png\">"))
+        root.listFiles()!!.forEach { assertTrue(it.setLastModified(1_600_000_000_000L)) }
+        val before = root.listFiles()!!.associate { it.name to it.lastModified() }
+        assertEquals(setOf(chapters[0].url, chapters[1].url), cache.verifiedChapterUrls(book, chapters))
+        assertEquals(before, root.listFiles()!!.associate { it.name to it.lastModified() })
+        root.listFiles()!!.single { it.name.endsWith(".txt") }.writeBytes(byteArrayOf(0xc0.toByte(), 0x80.toByte()))
+        assertEquals(setOf(chapters[1].url), cache.verifiedChapterUrls(book, chapters))
+    }
+
+    @Test fun duplicateDirectoryIsRejectedWithoutReplacingValidData() = withRoot { root ->
+        val cache = OnlineNovelDiskCache(root, source, "rules")
+        assertTrue(cache.writeDirectory(book, "Original", chapters))
+        assertFalse(cache.writeDirectory(book, "Duplicate", listOf(chapters[0], chapters[0])))
+        assertEquals("Original", cache.peekDirectory(book)?.title)
+        assertEquals(chapters.map { it.url }, cache.peekDirectory(book)?.chapters?.map { it.url })
+    }
+
     @Test fun corruptedFilesFailClosed() = withRoot { root ->
         val cache = OnlineNovelDiskCache(root, source, "rules")
         assertTrue(cache.writeDirectory(book, "Book", chapters))
