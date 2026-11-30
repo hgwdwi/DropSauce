@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -32,6 +33,7 @@ import org.koitharu.kotatsu.local.data.input.TxtNovelConverter
 import org.koitharu.kotatsu.local.data.input.IllustratedNovelEpubWriter
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koitharu.kotatsu.R
@@ -68,6 +70,14 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
         searchPages = null
         searchVisibleCount = 50
     }
+    private var batchOpen by mutableStateOf(false)
+    private var batchQuery by mutableStateOf("")
+    private var batchSelection by mutableStateOf<Set<String>>(emptySet())
+    private var batchSourceCount by mutableIntStateOf(50)
+    private var batchVisibleCount by mutableIntStateOf(50)
+    private var batchResult by mutableStateOf<LegadoBatchSearch.Result?>(null)
+    private var batchRunning by mutableStateOf(false)
+    private var taskJob: Job? = null
     private var book by mutableStateOf<LegadoCssReader.Book?>(null)
     private var onlineSeed: LegadoCssReader.Book? = null
     private var cachedBooks by mutableStateOf<List<OnlineNovelDiskCache.BookSummary>?>(null)
@@ -108,7 +118,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
         if (busy || view == null) return
         busy = true
         message = null
-        viewLifecycleOwner.lifecycleScope.launch {
+        taskJob = viewLifecycleOwner.lifecycleScope.launch {
             try {
                 action()
             } catch (e: CancellationException) {
@@ -160,7 +170,10 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                         Text(chapterPreview.body.take(16000))
                     }
                     selectedBook != null && selected != null -> {
-                        TextButton(onClick = { book = null; onlineSeed = null; chapters = emptyList() }, enabled = !busy) {
+                        TextButton(onClick = {
+                            book = null; onlineSeed = null; chapters = emptyList()
+                            if (batchOpen) active = null
+                        }, enabled = !busy) {
                             Text(stringResource(R.string.tsubaki_legado_back))
                         }
                         Text(selectedBook.title, style = MaterialTheme.typography.titleMedium)
@@ -303,6 +316,9 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                         }
                         if (chapters.size > 200) Text(stringResource(R.string.tsubaki_legado_preview_limit))
                     }
+                    batchOpen -> {
+                        BatchSearchContent()
+                    }
                     selected != null -> {
                         TextButton(onClick = { active = null; resetSearch(); cachedBooks = null }, enabled = !busy) {
                             Text(stringResource(R.string.tsubaki_legado_back))
@@ -421,6 +437,14 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                                 OnlineNovelShelfDialog().show(parentFragmentManager, "online-novel-shelf")
                             }
                         }) { Text(stringResource(R.string.tsubaki_online_shelf)) }
+                        Button(enabled = !busy && sources.any { it.enabled && it.supportedSubset },
+                            onClick = {
+                                batchOpen = true
+                                batchSelection = emptySet()
+                                batchResult = null
+                                batchSourceCount = 50
+                                batchVisibleCount = 50
+                            }) { Text(stringResource(R.string.tsubaki_online_batch_open)) }
                         if (pending.isNotEmpty()) {
                             Text(stringResource(R.string.tsubaki_legado_review, pending.size))
                             pending.take(pendingVisibleCount).forEach { candidate ->
@@ -506,6 +530,113 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                     }
                 }
             }
+        }
+    }
+
+    @Composable
+    private fun BatchSearchContent() {
+        TextButton(enabled = !busy, onClick = { batchOpen = false; batchResult = null }) {
+            Text(stringResource(R.string.tsubaki_legado_back))
+        }
+        Text(stringResource(R.string.tsubaki_online_batch_notice),
+            style = MaterialTheme.typography.bodySmall)
+        OutlinedTextField(value = batchQuery, onValueChange = { batchQuery = it.take(256) },
+            enabled = !busy, singleLine = true, modifier = Modifier.fillMaxWidth(),
+            label = { Text(stringResource(R.string.tsubaki_legado_query)) })
+        val eligible = sources.filter { it.enabled && it.supportedSubset }
+        Text(stringResource(R.string.tsubaki_online_batch_selected, batchSelection.size,
+            LegadoBatchSearch.MAX_SOURCES))
+        eligible.take(batchSourceCount).forEach { source ->
+            val checked = source.url in batchSelection
+            Row(modifier = Modifier.fillMaxWidth()) {
+                Checkbox(checked = checked, enabled = !busy &&
+                    (checked || batchSelection.size < LegadoBatchSearch.MAX_SOURCES),
+                    onCheckedChange = { on ->
+                        batchSelection = if (on) batchSelection + source.url else batchSelection - source.url
+                    })
+                Column(Modifier.padding(top = 10.dp)) {
+                    Text(source.name)
+                    Text(source.url, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+        if (eligible.size > batchSourceCount) {
+            TextButton(enabled = !busy, onClick = {
+                batchSourceCount = (batchSourceCount + 50).coerceAtMost(eligible.size)
+            }) { Text(stringResource(R.string.tsubaki_legado_show_more, eligible.size - batchSourceCount)) }
+        }
+        Button(enabled = !busy && batchQuery.isNotBlank() && batchSelection.isNotEmpty(),
+            onClick = {
+                val selectedUrls = batchSelection.toSet()
+                val term = batchQuery.trim()
+                task {
+                    batchRunning = true
+                    try {
+                        val cookies = cookieDirectory
+                        val current = withContext(Dispatchers.IO) {
+                            store.list().filter { it.enabled && it.supportedSubset && it.url in selectedUrls }
+                        }
+                        check(current.map { it.url }.toSet() == selectedUrls) { "Source selection changed" }
+                        batchResult = LegadoBatchSearch.search(current, term) { source, query ->
+                            withContext(Dispatchers.IO) {
+                                LegadoHttpReader(source, cookies, allowRuleAjax = false)
+                                    .search(query, maxResults = LegadoBatchSearch.MAX_BOOKS_PER_SOURCE)
+                            }
+                        }
+                        batchVisibleCount = 50
+                    } finally {
+                        batchRunning = false
+                    }
+                }
+            }) { Text(stringResource(R.string.tsubaki_online_batch_run)) }
+        if (batchRunning) {
+            TextButton(onClick = { taskJob?.cancel() }) {
+                Text(stringResource(android.R.string.cancel))
+            }
+        }
+        val report = batchResult ?: return
+        Text(stringResource(R.string.tsubaki_online_batch_report, report.query, report.probes.size),
+            style = MaterialTheme.typography.titleMedium)
+        var remaining = batchVisibleCount
+        for (probe in report.probes) {
+            val label = when (probe.status) {
+                LegadoBatchSearch.Status.RESULTS -> R.string.tsubaki_online_batch_results
+                LegadoBatchSearch.Status.EMPTY -> R.string.tsubaki_online_batch_empty
+                LegadoBatchSearch.Status.FAILED -> R.string.tsubaki_online_batch_failed
+                LegadoBatchSearch.Status.TIMEOUT -> R.string.tsubaki_online_batch_timeout
+            }
+            Text(probe.source.name, style = MaterialTheme.typography.titleSmall)
+            Text(stringResource(label), style = MaterialTheme.typography.bodySmall)
+            probe.books.take(remaining.coerceAtLeast(0)).forEach { result ->
+                Surface(onClick = {
+                    task {
+                        val current = withContext(Dispatchers.IO) {
+                            store.list().singleOrNull {
+                                it.url == probe.source.url && it.enabled && it.supportedSubset &&
+                                    OnlineNovelShelfStore.fingerprint(it) == OnlineNovelShelfStore.fingerprint(probe.source)
+                            } ?: error("Source changed")
+                        }
+                        val directory = httpReader(current).directory(result)
+                        active = current
+                        onlineSeed = result
+                        chapters = directory.chapters
+                        book = directory.book
+                    }
+                }, enabled = !busy, modifier = Modifier.fillMaxWidth(),
+                    shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surface) {
+                    Column(Modifier.padding(12.dp)) {
+                        Text(result.title, style = MaterialTheme.typography.titleMedium)
+                        result.author?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                    }
+                }
+            }
+            remaining = (remaining - probe.books.size).coerceAtLeast(0)
+        }
+        val total = report.probes.sumOf { it.books.size }
+        if (total > batchVisibleCount) {
+            TextButton(enabled = !busy, onClick = {
+                batchVisibleCount = (batchVisibleCount + 50).coerceAtMost(total)
+            }) { Text(stringResource(R.string.tsubaki_legado_show_more, total - batchVisibleCount)) }
         }
     }
 
