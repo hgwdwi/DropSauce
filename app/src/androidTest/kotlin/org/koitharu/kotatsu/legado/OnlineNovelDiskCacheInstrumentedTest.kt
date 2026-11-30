@@ -79,6 +79,44 @@ class OnlineNovelDiskCacheInstrumentedTest {
         assertFalse(cache.writeChapter(book, chapters[2].url, " "))
     }
 
+    @Test fun inventoryCountsUniqueChaptersAndDoesNotTouchCache() = withRoot { root ->
+        val cache = OnlineNovelDiskCache(root, source, "rules")
+        assertTrue(cache.writeDirectory(book, "Book", chapters))
+        assertTrue(cache.writeChapter(book, chapters[0].url, "text"))
+        assertTrue(cache.writeRich(book, chapters[0].url, "<p>text</p>"))
+        assertTrue(cache.writeRich(book, chapters[1].url, "<p>second</p>"))
+        assertTrue(cache.writeImage(book, "$book/image", byteArrayOf(1, 2, 3)))
+        root.listFiles()!!.forEach { assertTrue(it.setLastModified(1_600_000_000_000L)) }
+        val before = root.listFiles()!!.associate { it.name to it.lastModified() }
+        val inventory = cache.inventory()
+        val item = inventory.books.single()
+        assertEquals(3, item.totalChapters)
+        assertEquals(2, item.cachedChapters)
+        assertEquals(1, item.imageFiles)
+        assertEquals(root.listFiles()!!.sumOf { it.length() }, item.bytes)
+        assertEquals(item.bytes, inventory.sourceBytes)
+        assertEquals(item.bytes, inventory.totalBytes)
+        assertEquals(5, inventory.totalFiles)
+        assertEquals(before, root.listFiles()!!.associate { it.name to it.lastModified() })
+    }
+
+    @Test fun inventorySeparatesConfigurationAndGlobalBudget() = withRoot { root ->
+        val old = OnlineNovelDiskCache(root, source, "old")
+        val current = OnlineNovelDiskCache(root, source, "current")
+        val other = OnlineNovelDiskCache(root, "https://other.example", "rules")
+        assertTrue(old.writeDirectory(book, "Old", chapters))
+        assertTrue(old.writeChapter(book, chapters[0].url, "old"))
+        assertTrue(current.writeDirectory(book, "Current", chapters))
+        assertTrue(other.writeChapter(book, chapters[0].url, "other"))
+        val inventory = current.inventory()
+        assertEquals("Current", inventory.books.single().title)
+        assertEquals(0, inventory.books.single().cachedChapters)
+        assertTrue(inventory.sourceBytes > inventory.books.single().bytes)
+        assertTrue(inventory.totalBytes > inventory.sourceBytes)
+        assertEquals(64L * 1024 * 1024, inventory.byteBudget)
+        assertEquals(512, inventory.fileBudget)
+    }
+
     @Test fun corruptedFilesFailClosed() = withRoot { root ->
         val cache = OnlineNovelDiskCache(root, source, "rules")
         assertTrue(cache.writeDirectory(book, "Book", chapters))
