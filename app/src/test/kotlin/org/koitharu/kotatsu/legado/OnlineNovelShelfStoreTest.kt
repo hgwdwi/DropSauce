@@ -1,0 +1,85 @@
+package org.koitharu.kotatsu.legado
+
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+
+class OnlineNovelShelfStoreTest {
+    @get:Rule val folder = TemporaryFolder()
+
+    private fun source(name: String = "Fixture", url: String = "https://example.com") =
+        LegadoSourcePreflight.inspect("""
+            {
+              "bookSourceName":"$name",
+              "bookSourceUrl":"$url",
+              "searchUrl":"/search?q={{key}}",
+              "ruleSearch":{"bookList":"@css:.book","name":"@css:h2@text","bookUrl":"@css:a@href"},
+              "ruleToc":{"chapterList":"@css:.chapter","chapterName":"@css:a@text","chapterUrl":"@css:a@href"},
+              "ruleContent":{"content":"@css:#content@html"}
+            }
+        """.trimIndent()).single()
+
+    private val seed = LegadoCssReader.Book("Example", "https://example.com/book/1", "Author")
+
+    @Test fun persistsAndReconstructsSeedAcrossInstances() {
+        val first = OnlineNovelShelfStore(folder.root)
+        assertTrue(first.list().isEmpty())
+        val entry = first.save(source(), seed)
+        val reopened = OnlineNovelShelfStore(folder.root)
+        assertEquals(entry, reopened.list().single())
+        assertEquals(seed, reopened.list().single().seed())
+        assertTrue(reopened.contains(entry.sourceUrl, entry.bookUrl))
+    }
+
+    @Test fun duplicateSaveUpdatesWithoutReplacingAddedTime() {
+        val store = OnlineNovelShelfStore(folder.root)
+        val entry = store.save(source(), seed)
+        store.save(source(), seed.copy(title = "Updated"))
+        assertEquals("Updated", store.list().single().title)
+        assertEquals(entry.addedAt, store.list().single().addedAt)
+    }
+
+    @Test fun staleOrMissingSourceCannotResolveUntilExplicitResave() {
+        val store = OnlineNovelShelfStore(folder.root)
+        val original = source()
+        val updated = source("Changed")
+        val entry = store.save(original, seed)
+        assertNotNull(store.resolve(entry, listOf(original)))
+        assertNull(store.resolve(entry, emptyList()))
+        assertNull(store.resolve(entry, listOf(updated)))
+        assertNotNull(store.resolve(store.save(updated, seed), listOf(updated)))
+    }
+
+    @Test fun rejectsTransientVariablesAndCrossOriginWithoutDestroyingExistingData() {
+        val store = OnlineNovelShelfStore(folder.root)
+        val entry = store.save(source(), seed)
+        assertTrue(runCatching {
+            store.save(source(), seed.copy(variables = mapOf("token" to "secret")))
+        }.isFailure)
+        assertTrue(runCatching {
+            store.save(source(), seed.copy(url = "https://foreign.example/book"))
+        }.isFailure)
+        assertEquals(listOf(entry), store.list())
+        assertFalse(File(folder.root, "online-shelf-v1.json").readText().contains("secret"))
+    }
+
+    @Test fun removesOnlySelectedEntry() {
+        val store = OnlineNovelShelfStore(folder.root)
+        val second = store.save(source(), seed.copy(url = "https://example.com/book/2"))
+        val first = store.save(source(), seed)
+        assertTrue(store.remove(first.sourceUrl, first.bookUrl))
+        assertFalse(store.remove(first.sourceUrl, first.bookUrl))
+        assertEquals(listOf(second), store.list())
+    }
+
+    @Test fun malformedRegistryIsNotSilentlyOverwritten() {
+        val store = OnlineNovelShelfStore(folder.root)
+        val file = File(folder.root, "online-shelf-v1.json")
+        file.writeText("{broken")
+        assertTrue(runCatching { store.list() }.isFailure)
+        assertTrue(runCatching { store.save(source(), seed) }.isFailure)
+        assertEquals("{broken", file.readText())
+    }
+}
