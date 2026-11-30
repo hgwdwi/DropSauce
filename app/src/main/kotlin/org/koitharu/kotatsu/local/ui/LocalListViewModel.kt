@@ -69,6 +69,7 @@ class LocalListViewModel @Inject constructor(
 	val onMangaRemoved = MutableEventFlow<Unit>()
 	private val showInlineFilter: Boolean = savedStateHandle[AppRouter.KEY_IS_BOTTOMTAB] ?: false
 
+	@Volatile
 	var selectedShelf: LocalShelf = LocalShelf.ALL
 		private set(value) {
 			field = value
@@ -150,7 +151,7 @@ class LocalListViewModel @Inject constructor(
 	fun selectShelf(shelf: LocalShelf) {
 		if (selectedShelf == shelf) return
 		selectedShelf = shelf
-		loadList(filterCoordinator.snapshot(), append = false)
+		invalidateListPresentation()
 	}
 
 	fun delete(ids: Set<Long>) {
@@ -165,12 +166,13 @@ class LocalListViewModel @Inject constructor(
 		manga: Collection<Manga>,
 		mode: ListMode
 	) {
-		val filteredManga = if (selectedShelf == LocalShelf.ALL) {
+		val shelf = selectedShelf
+		val filteredManga = if (shelf == LocalShelf.ALL) {
 			manga
 		} else {
 			manga.filter { item ->
 				val file = item.url.toUriOrNull()?.toFileOrNull() ?: return@filter false
-				LocalShelfClassifier.classify(file) == selectedShelf
+				LocalShelfClassifier.classify(file) == shelf
 			}
 		}
 		mangaListMapper.toListModelList(destination, filteredManga, mode, MangaListMapper.NO_SAVED)

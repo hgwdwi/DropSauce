@@ -96,10 +96,11 @@ open class RemoteListViewModel @Inject constructor(
 	private val isRefreshing = MutableStateFlow(false)
 	private var loadingJob: Job? = null
 	private var randomJob: Job? = null
+	private val presentationInvalidation = ListPresentationInvalidation()
 
 	override val content = combine(
 		mangaList.map { it?.skipNsfwIfNeeded() },
-		observeListModeWithTriggers(),
+		presentationInvalidation.observe(observeListModeWithTriggers()),
 		listError,
 		hasNextPage,
 		isRefreshing,
@@ -228,6 +229,9 @@ open class RemoteListViewModel @Inject constructor(
 			}
 		}.also { loadingJob = it }
 	}
+
+	/** Re-map already loaded data without restarting a repository request. */
+	protected fun invalidateListPresentation() = presentationInvalidation.invalidate()
 
 	protected open fun createEmptyState(canResetFilter: Boolean) = EmptyState(
 		icon = R.drawable.ic_empty_common,
