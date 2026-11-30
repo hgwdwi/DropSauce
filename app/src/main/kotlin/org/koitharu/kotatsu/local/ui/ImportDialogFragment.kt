@@ -1,6 +1,17 @@
 package org.koitharu.kotatsu.local.ui
 
 import android.net.Uri
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.koitharu.kotatsu.local.data.importer.LocalImportPreflight
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
@@ -48,8 +59,42 @@ class ImportDialogFragment : ComposeAlertDialogFragment() {
 	@Inject
 	lateinit var storageManager: LocalStorageManager
 
+	private data class Candidate(val uri: Uri, val name: String?, val kind: LocalImportPreflight.Kind)
+	private var candidates by mutableStateOf<List<Candidate>?>(null)
+	private var selected by mutableStateOf<Set<Uri>>(emptySet())
+	private var inspecting by mutableStateOf(false)
 	private val importFileCall = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) {
-		startImport(it)
+		inspectFiles(it)
+	}
+
+	private fun inspectFiles(uris: List<Uri>) {
+		val unique = uris.distinct()
+		if (unique.isEmpty() || inspecting || view == null) return
+		if (unique.size > LocalImportPreflight.MAX_FILES) {
+			Toast.makeText(requireContext(), getString(R.string.tsubaki_import_batch_limit,
+				LocalImportPreflight.MAX_FILES), Toast.LENGTH_LONG).show()
+			return
+		}
+		inspecting = true
+		viewLifecycleOwner.lifecycleScope.launch {
+			try {
+				val rows = withContext(Dispatchers.IO) {
+					unique.map { uri ->
+						val name = try {
+							storageManager.contentResolver.resolveName(uri)
+						} catch (e: CancellationException) {
+							throw e
+						} catch (_: Exception) { null }
+						Candidate(uri, name?.take(LocalImportPreflight.MAX_NAME),
+							LocalImportPreflight.classify(name))
+					}
+				}
+				selected = rows.filter { LocalImportPreflight.supported(it.kind) }.map { it.uri }.toSet()
+				candidates = rows
+			} finally {
+				inspecting = false
+			}
+		}
 	}
 	private val importDirCall = OpenDocumentTreeHelper(this) {
 		startImport(listOfNotNull(it))
@@ -70,6 +115,8 @@ class ImportDialogFragment : ComposeAlertDialogFragment() {
 				onClick = ::dismiss,
 			),
 		) {
+			if (inspecting) Text(stringResource(R.string.tsubaki_import_batch_inspecting))
+			if (!inspecting && candidates == null) {
 			ImportChoice(
 				index = 0,
 				count = 3,
@@ -102,6 +149,43 @@ class ImportDialogFragment : ComposeAlertDialogFragment() {
 				subtitle = R.string.tsubaki_import_txt_folder_description,
 			) {
 				launch(importTxtDirCall.tryLaunch(null))
+			}
+			}
+			candidates?.let { rows ->
+				Column {
+					Text(stringResource(R.string.tsubaki_import_batch_summary, selected.size, rows.size))
+					Text(stringResource(R.string.tsubaki_import_batch_notice), style = MaterialTheme.typography.bodySmall)
+					rows.forEach { item ->
+						Row(verticalAlignment = Alignment.CenterVertically) {
+							Checkbox(checked = item.uri in selected,
+								enabled = LocalImportPreflight.supported(item.kind),
+								onCheckedChange = { checked ->
+									selected = if (checked) selected + item.uri else selected - item.uri
+								})
+							Column(Modifier.weight(1f)) {
+								Text(item.name ?: stringResource(R.string.tsubaki_import_batch_unreadable))
+								Text(stringResource(when (item.kind) {
+									LocalImportPreflight.Kind.TXT -> R.string.tsubaki_import_batch_txt
+									LocalImportPreflight.Kind.ARCHIVE -> R.string.tsubaki_import_batch_archive
+									LocalImportPreflight.Kind.UNSUPPORTED -> R.string.text_file_not_supported
+									LocalImportPreflight.Kind.UNREADABLE -> R.string.tsubaki_import_batch_unreadable
+									LocalImportPreflight.Kind.UNSAFE_NAME -> R.string.tsubaki_import_batch_unsafe
+								}), style = MaterialTheme.typography.bodySmall)
+							}
+						}
+					}
+					Row {
+						TextButton(onClick = { candidates = null; selected = emptySet() }) {
+							Text(stringResource(android.R.string.cancel))
+						}
+						TextButton(enabled = selected.isNotEmpty(), onClick = {
+							val chosen = rows.filter { it.uri in selected }
+							val uris = chosen.map { it.uri }
+							if (chosen.any { it.kind == LocalImportPreflight.Kind.TXT }) showTxtEncodingPicker(uris, false)
+							else enqueueImport(uris, false, null)
+						}) { Text(stringResource(R.string._import)) }
+					}
+				}
 			}
 		}
 	}
