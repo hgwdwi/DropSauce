@@ -14,6 +14,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
@@ -48,7 +52,8 @@ internal object ComicQuickNavigation {
             ),
             content = {
                 Column {
-                    Text(title, style = MaterialTheme.typography.titleMedium)
+                    Text(title, style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.semantics { heading() })
                     Text(stringResource(R.string.tsubaki_comic_page_current, currentPage + 1, total))
                     OutlinedTextField(
                         value = page,
@@ -57,6 +62,9 @@ internal object ComicQuickNavigation {
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         singleLine = true, isError = index == null, modifier = Modifier.fillMaxWidth(),
                     )
+                    if (index == null) Text(stringResource(R.string.tsubaki_comic_page_invalid, total),
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                     Row {
                         TextButton(onClick = { page = "1" }) {
                             Text(stringResource(R.string.tsubaki_comic_first_page))
@@ -70,7 +78,8 @@ internal object ComicQuickNavigation {
                     }
                     Text(stringResource(R.string.tsubaki_comic_original_page_notice),
                         style = MaterialTheme.typography.bodySmall)
-                    Text(stringResource(R.string.tsubaki_comic_layout), style = MaterialTheme.typography.titleMedium)
+                    Text(stringResource(R.string.tsubaki_comic_layout), style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.semantics { heading() })
                     listOf(
                         ReaderMode.STANDARD to R.string.standard,
                         ReaderMode.REVERSED to R.string.r_to_l,
