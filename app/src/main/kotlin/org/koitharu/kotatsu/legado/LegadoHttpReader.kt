@@ -267,7 +267,7 @@ internal class LegadoHttpReader(
 /** Decoder metadata seam for JVM network regression tests; Android remains the production decoder. */
 internal data class IllustrationBounds(val mime: String?, val width: Int, val height: Int)
 
-private fun androidIllustrationBounds(bytes: ByteArray): IllustrationBounds {
+internal fun androidIllustrationBounds(bytes: ByteArray): IllustrationBounds {
     val options = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
     android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
     return IllustrationBounds(options.outMimeType, options.outWidth, options.outHeight)
