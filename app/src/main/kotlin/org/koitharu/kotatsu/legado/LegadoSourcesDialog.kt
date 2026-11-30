@@ -62,7 +62,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
     private var results by mutableStateOf<List<LegadoCssReader.Book>>(emptyList())
     private var book by mutableStateOf<LegadoCssReader.Book?>(null)
     private var onlineSeed: LegadoCssReader.Book? = null
-    private var cachedBooks by mutableStateOf<List<OnlineNovelDiskCache.Directory>?>(null)
+    private var cachedBooks by mutableStateOf<List<OnlineNovelDiskCache.BookSummary>?>(null)
     private fun onlineCache(source: LegadoSourcePreflight.Inspection) =
         OnlineNovelDiskCache(File(requireContext().applicationContext.cacheDir, "legado-online-v1"),
             source.url, source.original.toString())
@@ -346,8 +346,8 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                                             task {
                                                 val cache = onlineCache(source)
                                                 withContext(Dispatchers.IO) {
-                                                    LegadoCookieJar.forSource(cookieDirectory, source.url).clear()
                                                     check(cache.clearSource()) { "Could not clear online cache" }
+                                                    LegadoCookieJar.forSource(cookieDirectory, source.url).clear()
                                                 }
                                             }
                                         }) { Text(stringResource(R.string.tsubaki_legado_cookies_clear)) }
