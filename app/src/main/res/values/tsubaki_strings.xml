@@ -258,4 +258,9 @@
     <string name="tsubaki_import_queue_progress">Processed %1$d / %2$d documents</string>
     <string name="tsubaki_import_queue_result">New %1$d · Reused %2$d · Failed %3$d · Unprocessed %4$d</string>
     <string name="tsubaki_import_queue_stopped">Import stopped</string>
+    <string name="tsubaki_epub_preset_compact">Compact</string>
+    <string name="tsubaki_epub_preset_balanced">Balanced</string>
+    <string name="tsubaki_epub_preset_large">Large</string>
+    <string name="tsubaki_epub_letter_spacing">Letter spacing</string>
+    <string name="tsubaki_epub_typography_preview">Morning light fell across the quiet room. A new chapter began.</string>
 </resources>
