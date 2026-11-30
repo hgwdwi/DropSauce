@@ -110,4 +110,13 @@
     <string name="tsubaki_online_search_repeated_page">このページに新しい書籍がありません。</string>
     <string name="tsubaki_online_search_limit">検索上限に達しました（20 ページまたは 200 冊）。</string>
     <string name="tsubaki_online_search_no_paging">次ページに異なるリクエストがありません。</string>
+    <string name="tsubaki_online_batch_open">複数ソース検索と動作確認</string>
+    <string name="tsubaki_online_batch_notice">信頼できるソースを選択してください。検索語は選択した各ソースに送信されます。最初のページのみ、ルールの AJAX は無効です。</string>
+    <string name="tsubaki_online_batch_selected">選択済み %1$d / %2$d ソース</string>
+    <string name="tsubaki_online_batch_run">選択したソースを検索</string>
+    <string name="tsubaki_online_batch_report">検索：%1$s · %2$d ソース</string>
+    <string name="tsubaki_online_batch_results">結果あり</string>
+    <string name="tsubaki_online_batch_empty">結果なし（障害とは限りません）</string>
+    <string name="tsubaki_online_batch_failed">通信または解析に失敗</string>
+    <string name="tsubaki_online_batch_timeout">検索がタイムアウトしました</string>
 </resources>
