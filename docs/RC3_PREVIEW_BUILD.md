@@ -1,0 +1,3 @@
+# RC3 Chinese preview
+
+Verified source 3ba6e52f61d9450f2346df4ce486e2ca8677a667: localization audit, unit test step and strict lint step passed in run 46419810960. Exact test counts pending XML review. Build on separate branch; preview application ID io.github.hgwdwi.tsubakireader.preview.rc3 to coexist with RC2 and production. New independent app data; does not automatically migrate RC2 library. Keep versionName 1.2.0 and versionCode 84 unchanged; source SHA and preview package distinguish RC3. No release or merge. Device acceptance: first launch Chinese, switch to English and follow system, restart, import/read novel and comic, restore reading progress, check remaining visible English. APK build pending.

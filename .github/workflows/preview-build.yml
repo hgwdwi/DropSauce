@@ -7,6 +7,7 @@ on:
     branches:
       - feat/comic-novel-library-clean
       - build/rc2-preview
+      - build/rc3-preview
 
 permissions:
   contents: read
