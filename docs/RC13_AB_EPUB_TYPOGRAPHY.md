@@ -1,0 +1,7 @@
+# RC13-A/B — native EPUB typography
+
+Audit: local TXT import produces EPUB; EpubReaderFragment also serves remote text sources and supports native scroll/paged rendering, chapter/character locators, custom fonts, alignment, publisher formatting, custom colors, search and highlighted bookmarks. Comic reader has independent settings and is not modified in this stage. The EPUB config sheet already exposes font size, line height, paragraph spacing, margins, direction and reading mode; do not duplicate these controls.
+
+Added global native EPUB letter spacing (0–10 percent of em, default 0), observed by existing reflow pipeline, included in pagination identity, applied to both TextPaint measurement and TextView rendering, suppressed by publisher style. Three presets atomically set font scale, line height, paragraph spacing, horizontal margin and letter spacing only; preserve direction, font family, colors, alignment, vertical padding and reading mode. Existing EPUB settings also apply to remote text using the same native reader; the independent Legado reader and comic settings are untouched. A bounded three-line sample shows scale, line height and letter spacing; it is not a full reproduction of book font, publisher spans, page margins, or theme.
+
+Two new JVM test declarations and five localized keys. Device gates: settings sheet size, CJK spacing, scrolling/paged reflow and locator preservation, selection/highlights, custom fonts, publisher style suppression, preview appearance, comic regression. Build and device validation pending.

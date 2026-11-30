@@ -83,6 +83,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.material3.TextButton
+import org.koitharu.kotatsu.reader.ui.epub.EpubTypography
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -384,6 +387,7 @@ class ReaderConfigSheet : BaseAdaptiveSheet<SheetReaderConfigBinding>() {
 		var textAlign by remember { mutableStateOf(settings.epubTextAlign) }
 		var fontSize by remember { mutableIntStateOf(settings.epubFontSize.coerceIn(50, 200)) }
 		var lineHeight by remember { mutableIntStateOf(settings.epubLineHeight.coerceIn(100, 240)) }
+		var letterSpacing by remember { mutableIntStateOf(settings.epubLetterSpacing) }
 		var paragraphSpacing by remember { mutableIntStateOf(settings.epubParagraphSpacing.coerceIn(-32, 48)) }
 		var horizontalMargin by remember { mutableIntStateOf(settings.epubHorizontalPadding.coerceIn(0, 64)) }
 		var verticalMargin by remember { mutableIntStateOf(settings.epubVerticalPadding.coerceIn(0, 112)) }
@@ -404,6 +408,26 @@ class ReaderConfigSheet : BaseAdaptiveSheet<SheetReaderConfigBinding>() {
 			) {
 				when (page) {
 					0 -> {
+						Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+							EpubTypography.Preset.entries.forEach { preset ->
+								TextButton(enabled = editable, onClick = {
+									val t = preset.typography
+									settings.applyEpubTypography(t.fontSize, t.lineHeight, t.paragraphSpacing,
+										t.horizontalPadding, t.letterSpacing)
+									fontSize = t.fontSize
+									lineHeight = t.lineHeight
+									paragraphSpacing = t.paragraphSpacing
+									horizontalMargin = t.horizontalPadding
+									letterSpacing = t.letterSpacing
+								}) {
+									Text(stringResource(when (preset) {
+										EpubTypography.Preset.COMPACT -> R.string.tsubaki_epub_preset_compact
+										EpubTypography.Preset.BALANCED -> R.string.tsubaki_epub_preset_balanced
+										EpubTypography.Preset.LARGE -> R.string.tsubaki_epub_preset_large
+									}))
+								}
+							}
+						}
 						EpubFontRow(customFontName = customFontName, enabled = editable)
 						Spacer(Modifier.height(12.dp))
 						SettingsGroup {
@@ -439,6 +463,20 @@ class ReaderConfigSheet : BaseAdaptiveSheet<SheetReaderConfigBinding>() {
 							}
 							item { pos ->
 								EpubSliderRow(
+									title = stringResource(R.string.tsubaki_epub_letter_spacing),
+									value = letterSpacing,
+									range = 0..10,
+									defaultValue = 0,
+									shape = pos.shape,
+									enabled = editable,
+									valueLabel = { "$it%" },
+								) {
+									letterSpacing = it
+									settings.epubLetterSpacing = it
+								}
+							}
+							item { pos ->
+								EpubSliderRow(
 									title = stringResource(R.string.epub_paragraph_spacing),
 									value = paragraphSpacing,
 									// Negative values eat into the blank line EPUBs put between paragraphs,
@@ -457,6 +495,18 @@ class ReaderConfigSheet : BaseAdaptiveSheet<SheetReaderConfigBinding>() {
 					}
 
 					1 -> {
+						Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
+							val previewSize = if (editable) fontSize else 100
+							val previewHeight = if (editable) lineHeight else 120
+							Text(stringResource(R.string.tsubaki_epub_typography_preview),
+								modifier = Modifier.fillMaxWidth().padding(12.dp),
+								fontSize = (16f * previewSize / 100f).sp,
+								lineHeight = (16f * previewSize * previewHeight / 10000f).sp,
+								letterSpacing = (16f * previewSize / 100f *
+									EpubTypography.letterSpacingEm(letterSpacing, !editable)).sp,
+								maxLines = 3, overflow = TextOverflow.Ellipsis)
+						}
+						Spacer(Modifier.height(8.dp))
 						SettingsGroup {
 							item { pos ->
 								EpubChoiceRow(

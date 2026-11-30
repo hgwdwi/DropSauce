@@ -31,6 +31,10 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import org.koitharu.kotatsu.R
 import org.koitharu.kotatsu.core.ui.dialog.DialogCornerAction
 import org.koitharu.kotatsu.core.ui.dialog.ExpressiveDialogCard
@@ -77,6 +81,7 @@ object BookSearch {
 		var query by remember { mutableStateOf(initialQuery) }
 		var searched by remember { mutableStateOf<Pair<String, List<Result>>?>(null) }
 		var isSearching by remember { mutableStateOf(false) }
+		var failed by remember { mutableStateOf(false) }
 		val scope = rememberCoroutineScope()
 		val keyboard = LocalSoftwareKeyboardController.current
 		val colors = MaterialTheme.colorScheme
@@ -85,9 +90,15 @@ object BookSearch {
 			if (text.isNotEmpty() && !isSearching) {
 				keyboard?.hide()
 				isSearching = true
+				searched = null
+				failed = false
 				scope.launch {
 					try {
 						searched = text to search(text)
+					} catch (e: CancellationException) {
+						throw e
+					} catch (_: Exception) {
+						failed = true
 					} finally {
 						isSearching = false
 					}
@@ -106,7 +117,8 @@ object BookSearch {
 			pinnedTopContent = {
 				OutlinedTextField(
 					value = query,
-					onValueChange = { query = it },
+					onValueChange = { query = it.take(128); searched = null; failed = false },
+					enabled = !isSearching,
 					placeholder = { Text(stringResource(R.string.epub_search_hint)) },
 					singleLine = true,
 					keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
@@ -114,6 +126,8 @@ object BookSearch {
 					shape = RoundedCornerShape(16.dp),
 					modifier = Modifier.fillMaxWidth(),
 				)
+				if (failed) Text(stringResource(R.string.tsubaki_epub_search_failed),
+					color = colors.error, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
 				if (isSearching) {
 					Spacer(Modifier.height(12.dp))
 					LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
@@ -134,6 +148,7 @@ object BookSearch {
 						},
 						style = MaterialTheme.typography.labelLarge,
 						color = colors.onSurfaceVariant,
+						modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
 					)
 					results.forEachIndexed { index, result ->
 						if (index > 0) HorizontalDivider(color = colors.outlineVariant)
