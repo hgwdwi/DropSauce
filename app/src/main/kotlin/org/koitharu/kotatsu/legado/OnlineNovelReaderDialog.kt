@@ -64,6 +64,7 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
     }
     private var prefetchEnabled by mutableStateOf(false)
     private var cachedOnly by mutableStateOf(false)
+    private var offlineAvailable by mutableStateOf<Set<String>>(emptySet())
     private var prefetchJob: Job? = null
 
     private var session: OnlineNovelSession? = null
@@ -169,6 +170,9 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
         }
         require(directory.isNotEmpty())
         val offline = cachedOnly
+        offlineAvailable = if (offline) withContext(Dispatchers.IO) {
+            disk.cachedChapterUrls(bookUrl, directory)
+        } else emptySet()
         val nextSession = OnlineNovelSession(directory, { chapter ->
             val existing = withContext(Dispatchers.IO) {
                 runCatching { disk.readChapter(bookUrl, chapter.url) }.getOrNull()
@@ -189,9 +193,14 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
         session = nextSession
         val position = latest ?: progress.load(sourceUrl, bookUrl)
         if (position == null) {
-            display(nextSession.open())
+            if (offline && directory.first().url !in offlineAvailable) directoryVisible = true
+            else display(nextSession.open())
         } else {
             latest = position
+            if (offline && position.chapterUrl !in offlineAvailable) {
+                directoryVisible = true
+                return
+            }
             val restored = nextSession.restore(position)
             if (restored == null) {
                 missing = true
@@ -316,7 +325,7 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
                     val list = rememberLazyListState(initialFirstVisibleItemIndex = current?.index ?: 0)
                     LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list) {
                         itemsIndexed(chapters) { index, chapter ->
-                            TextButton(enabled = !busy, onClick = { jump(index) }, modifier = Modifier.fillMaxWidth()) {
+                            TextButton(enabled = !busy && (!cachedOnly || chapter.url in offlineAvailable), onClick = { jump(index) }, modifier = Modifier.fillMaxWidth()) {
                                 Text("${index + 1}. ${chapter.title}", modifier = Modifier.fillMaxWidth(),
                                     color = if (current?.index == index) MaterialTheme.colorScheme.primary
                                     else MaterialTheme.colorScheme.onSurface)
@@ -351,10 +360,10 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
                         }
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Button(enabled = !busy && current.hasPrevious, onClick = { jump(current.index - 1) }) {
+                        Button(enabled = !busy && current.hasPrevious && (!cachedOnly || chapters.getOrNull(current.index - 1)?.url in offlineAvailable), onClick = { jump(current.index - 1) }) {
                             Text(stringResource(R.string.tsubaki_online_previous))
                         }
-                        Button(enabled = !busy && current.hasNext, onClick = { jump(current.index + 1) }) {
+                        Button(enabled = !busy && current.hasNext && (!cachedOnly || chapters.getOrNull(current.index + 1)?.url in offlineAvailable), onClick = { jump(current.index + 1) }) {
                             Text(stringResource(R.string.tsubaki_online_next))
                         }
                     }
