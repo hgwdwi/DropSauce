@@ -14,6 +14,8 @@ import androidx.fragment.app.Fragment
 import androidx.fragment.app.FragmentManager
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.core.view.ViewCompat
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -121,6 +123,7 @@ class LocalListFragment : MangaListFragment(), FilterCoordinator.Owner {
 		shelfBinding.openOnlineSources.setOnClickListener {
 			OnlineLibraryNavigation.openSources(parentFragmentManager)
 		}
+		ViewCompat.setAccessibilityHeading(shelfBinding.localCollectionHeading, true)
 		bindOnlineOverview(shelfBinding)
 		viewModel.onMangaRemoved.observeEvent(viewLifecycleOwner) { onItemRemoved() }
 	}
@@ -156,15 +159,17 @@ class LocalListFragment : MangaListFragment(), FilterCoordinator.Owner {
 					binding.onlineRecent.visibility = View.VISIBLE
 					binding.onlineRecent.isEnabled = !opening
 					binding.onlineRecent.setOnClickListener {
-						if (!opening && OnlineLibraryNavigation.canOpenReader(manager) &&
-							manager.fragments.none { it is OnlineNovelShelfDialog || it is LegadoSourcesDialog }) {
+						if (!opening && owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
+							OnlineLibraryNavigation.canOpenReader(manager) &&
+							manager.fragments.none { it is OnlineNovelShelfDialog || it is LegadoSourcesDialog || it is LibrarySearchDialog }) {
 							opening = true
 							binding.onlineRecent.isEnabled = false
 							owner.lifecycleScope.launch {
 								try {
 									val source = loader.resolve(entry)
-									if (source != null && OnlineLibraryNavigation.canOpenReader(manager) &&
-										manager.fragments.none { it is OnlineNovelShelfDialog || it is LegadoSourcesDialog }) {
+									if (source != null && owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
+										OnlineLibraryNavigation.canOpenReader(manager) &&
+										manager.fragments.none { it is OnlineNovelShelfDialog || it is LegadoSourcesDialog || it is LibrarySearchDialog }) {
 										OnlineNovelReaderDialog.newInstance(source, entry.seed(),
 											expectedSourceFingerprint = entry.sourceFingerprint)
 											.showNow(manager, OnlineLibraryNavigation.READER_TAG)
