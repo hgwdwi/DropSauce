@@ -50,8 +50,9 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
-import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.graphicsLayer
 import java.io.IOException
@@ -420,7 +421,7 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
                     }
                     val list = rememberLazyListState(initialFirstVisibleItemIndex = current?.index ?: 0)
                     LaunchedEffect(directoryQuery) {
-                        if (directoryQuery.isNotBlank()) list.scrollToItem(0)
+                        if (matches.isNotEmpty()) list.scrollToItem(if (directoryQuery.isBlank()) (current?.index ?: 0).coerceIn(0, matches.lastIndex) else 0)
                     }
                     if (matches.isEmpty()) Text(stringResource(R.string.tsubaki_online_no_chapter))
                     LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list) {
@@ -527,8 +528,29 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
                         TextButton(onClick = { expanded = false }) {
                             Text(stringResource(R.string.tsubaki_legado_back))
                         }
-                        Image(rendered, contentDescription = description, contentScale = ContentScale.Fit,
-                            modifier = Modifier.weight(1f).fillMaxWidth())
+                        var scale by remember { mutableStateOf(1f) }
+                        var translation by remember { mutableStateOf(Offset.Zero) }
+                        TextButton(onClick = { scale = 1f; translation = Offset.Zero }) {
+                            Text(stringResource(R.string.tsubaki_online_reset_zoom))
+                        }
+                        Box(Modifier.weight(1f).fillMaxWidth().clipToBounds().pointerInput(image) {
+                            detectTransformGestures { _, pan, zoom, _ ->
+                                val next = (scale * zoom).coerceIn(1f, 4f)
+                                val maxX = size.width * (next - 1f) / 2f
+                                val maxY = size.height * (next - 1f) / 2f
+                                translation = Offset(
+                                    (translation.x + pan.x).coerceIn(-maxX, maxX),
+                                    (translation.y + pan.y).coerceIn(-maxY, maxY),
+                                )
+                                scale = next
+                            }
+                        }) {
+                            Image(rendered, contentDescription = description, contentScale = ContentScale.Fit,
+                                modifier = Modifier.fillMaxSize().graphicsLayer {
+                                    scaleX = scale; scaleY = scale
+                                    translationX = translation.x; translationY = translation.y
+                                })
+                        }
                     }
                 }
             }
