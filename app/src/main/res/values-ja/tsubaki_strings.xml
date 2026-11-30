@@ -41,4 +41,10 @@
     <string name="tsubaki_online_chapter_index">第 %1$d / %2$d 章</string>
     <string name="tsubaki_online_previous">前の章</string>
     <string name="tsubaki_online_next">次の章</string>
+    <string name="tsubaki_online_cached_only">キャッシュ済みの章のみ</string>
+    <string name="tsubaki_online_prefetch">次の章を先読み</string>
+    <string name="tsubaki_online_cached_books">キャッシュ済み小説</string>
+    <string name="tsubaki_online_clear_cache">書籍ソースのキャッシュを削除</string>
+    <string name="tsubaki_online_cache_empty">キャッシュ済み小説はありません。</string>
+    <string name="tsubaki_online_cache_clear_failed">一部のキャッシュを削除できませんでした。</string>
 </resources>
