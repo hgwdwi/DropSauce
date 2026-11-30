@@ -14,8 +14,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -117,10 +117,9 @@ private fun ProxyScreen(
 	isTesting: StateFlow<Boolean>,
 	onTestConnection: () -> Unit,
 ) {
-	val ctx = LocalContext.current
 	val testing by isTesting.collectAsState()
-	val proxyTypeEntries = remember { ctx.resources.getStringArray(R.array.proxy_types).toList() }
-	val proxyTypeValues = remember { ctx.resources.getStringArray(R.array.values_proxy_types).toList() }
+	val proxyTypeEntries = stringArrayResource(R.array.proxy_types).toList()
+	val proxyTypeValues = stringArrayResource(R.array.values_proxy_types).toList()
 
 	var proxyType by org.koitharu.kotatsu.settings.compose.rememberStringPref(
 		AppSettings.KEY_PROXY_TYPE,

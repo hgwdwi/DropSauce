@@ -19,7 +19,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
@@ -187,7 +187,7 @@ private fun ServicesScreen(
 		AppSettings.EYE_REMINDER_DEFAULT_INTERVAL,
 	)
 	var showIntervalDialog by remember { mutableStateOf(false) }
-	val resources = LocalContext.current.resources
+	val resources = LocalResources.current
 
 	val enabledLabel = stringResource(R.string.enabled)
 	val disabledLabel = stringResource(R.string.disabled)

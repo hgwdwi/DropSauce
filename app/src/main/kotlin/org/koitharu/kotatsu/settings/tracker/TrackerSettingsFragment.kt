@@ -19,8 +19,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
@@ -149,7 +149,6 @@ private fun TrackerScreen(
 	onTrackerDebug: () -> Unit,
 	onIgnoreDoze: () -> Unit,
 ) {
-	val ctx = LocalContext.current
 	val colors = CategoryPalette.forKey("tracker")
 
 	var enabled by rememberBooleanPref(AppSettings.KEY_TRACKER_ENABLED, true)
@@ -162,17 +161,18 @@ private fun TrackerScreen(
 	var feedCounterAsDot by rememberBooleanPref(AppSettings.KEY_FEED_COUNTER_DOT, false)
 	var smartUpdate by rememberStringSetPref(AppSettings.KEY_TRACKER_SMART_UPDATE, emptySet())
 
-	val freqValues = remember { ctx.resources.getStringArray(R.array.values_tracker_frequency).toList() }
-	val freqEntries = remember(freqValues) {
-		ctx.resources.getStringArray(R.array.tracker_frequency).mapIndexed { index, label ->
+	val freqValues = stringArrayResource(R.array.values_tracker_frequency).toList()
+	val freqLabels = stringArrayResource(R.array.tracker_frequency).toList()
+	val freqEntries = remember(freqValues, freqLabels) {
+		freqLabels.mapIndexed { index, label ->
 			val factor = freqValues.getOrNull(index)?.toFloatOrNull() ?: return@mapIndexed label
 			if (factor > 0f) "$label (${(18f / factor).roundToInt()}h)" else label
 		}
 	}
-	val sourceEntries = remember { ctx.resources.getStringArray(R.array.track_sources).toList() }
-	val sourceValues = remember { ctx.resources.getStringArray(R.array.values_track_sources).toList() }
-	val smartUpdateEntries = remember { ctx.resources.getStringArray(R.array.smart_update_rules).toList() }
-	val smartUpdateValues = remember { ctx.resources.getStringArray(R.array.values_smart_update_rules).toList() }
+	val sourceEntries = stringArrayResource(R.array.track_sources).toList()
+	val sourceValues = stringArrayResource(R.array.values_track_sources).toList()
+	val smartUpdateEntries = stringArrayResource(R.array.smart_update_rules).toList()
+	val smartUpdateValues = stringArrayResource(R.array.values_smart_update_rules).toList()
 	val categoryEntries = remember(categories) { categories.map { it.title } }
 	val categoryValues = remember(categories) { categories.map { it.id.toString() } }
 	val selectedTrackValues = remember(categories) {

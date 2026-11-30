@@ -22,8 +22,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
@@ -524,18 +525,14 @@ private fun DownloadsScreen(
 	onIgnoreDoze: () -> Unit,
 	onRebuildDownloadsIndex: () -> Unit,
 ) {
-	val ctx = LocalContext.current
+	val resources = LocalResources.current
 	val storage by storageSummary.collectAsState()
 	val dirCount by directoryCount.collectAsState()
 	val pagesDir by pagesDirSummary.collectAsState()
 	val showDoze by dozeAvailable.collectAsState()
-	val downloadFormats = remember {
-		ctx.resources.getStringArray(R.array.download_formats).toList()
-	}
+	val downloadFormats = stringArrayResource(R.array.download_formats).toList()
 	val downloadFormatValues = remember { DownloadFormat.entries.names().toList() }
-	val meteredOptions = remember {
-		ctx.resources.getStringArray(R.array.metered_network_options).toList()
-	}
+	val meteredOptions = stringArrayResource(R.array.metered_network_options).toList()
 	val meteredOptionValues = remember { TriStateOption.entries.names().toList() }
 
 	var downloadFormat by rememberStringPref(
@@ -556,7 +553,7 @@ private fun DownloadsScreen(
 				item { pos ->
 					ActionSettingsItem(
 						title = stringResource(R.string.local_manga_directories),
-						subtitle = ctx.resources.getQuantityStringSafe(R.plurals.items, dirCount, dirCount),
+						subtitle = resources.getQuantityStringSafe(R.plurals.items, dirCount, dirCount),
 						icon = R.drawable.ic_folder_file,
 						
 						shape = pos.shape,
