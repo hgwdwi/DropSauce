@@ -13,22 +13,22 @@ internal object ComicArchiveMetadata {
 
     fun read(file: File): Metadata? {
         return try {
-        ZipFile(file).use { zip ->
-            val entry = zip.getEntry("ComicInfo.xml") ?: return null
-            if (entry.isDirectory || entry.size !in 1L..MAX_BYTES.toLong()) return null
-            val bytes = zip.getInputStream(entry).use { input ->
-                val output = java.io.ByteArrayOutputStream()
-                val buffer = ByteArray(8192)
-                while (true) {
-                    val n = input.read(buffer)
-                    if (n < 0) break
-                    if (output.size() > MAX_BYTES - n) return null
-                    output.write(buffer, 0, n)
+            ZipFile(file).use { zip ->
+                val entry = zip.getEntry("ComicInfo.xml") ?: return null
+                if (entry.isDirectory || entry.size !in 1L..MAX_BYTES.toLong()) return null
+                val bytes = zip.getInputStream(entry).use { input ->
+                    val output = java.io.ByteArrayOutputStream()
+                    val buffer = ByteArray(8192)
+                    while (true) {
+                        val n = input.read(buffer)
+                        if (n < 0) break
+                        if (output.size() > MAX_BYTES - n) return null
+                        output.write(buffer, 0, n)
+                    }
+                    output.toByteArray()
                 }
-                output.toByteArray()
+                parse(bytes)
             }
-            parse(bytes)
-        }
         } catch (_: IOException) {
             null
         }
