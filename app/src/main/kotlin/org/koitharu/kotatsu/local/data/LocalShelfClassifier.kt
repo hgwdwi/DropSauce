@@ -17,6 +17,15 @@ enum class LocalShelf {
 
 internal object LocalShelfClassifier {
 
+    /** Keep source ordering and skip all file lookups for the unfiltered shelf. */
+    fun <T> filter(items: Collection<T>, shelf: LocalShelf, resolveFile: (T) -> File?): Collection<T> {
+        if (shelf == LocalShelf.ALL) return items
+        return items.filter { item ->
+            val file = resolveFile(item) ?: return@filter false
+            classify(file) == shelf
+        }
+    }
+
     fun classify(file: File): LocalShelf {
         if (!file.isDirectory) return classifyArchive(file.extension)
         // LocalMangaParser recognises EPUB collections only when EPUBs are direct children.

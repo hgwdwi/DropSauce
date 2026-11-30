@@ -1,0 +1,95 @@
+name: Shelf reactive regression (temporary)
+
+# Isolated verification of shelf changes; not a release workflow.
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - fix/local-shelf-reactive-selection
+
+permissions:
+  contents: read
+
+concurrency:
+  group: shelf-reactive-regression-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: All JVM unit tests
+    if: github.actor == github.repository_owner && github.ref == 'refs/heads/fix/local-shelf-reactive-selection'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Fetch libjxl source
+        run: |
+          git submodule update --init --depth 1 app/src/main/cpp/libjxl
+          git -C app/src/main/cpp/libjxl submodule update --init --depth 1 \
+            third_party/highway third_party/brotli third_party/skcms
+
+      - name: Set up JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Install Android NDK and CMake
+        run: |
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMANAGER" --licenses >/dev/null
+          "$SDKMANAGER" --install "ndk;28.2.13676358" "cmake;3.31.6"
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      - name: Run unit tests
+        timeout-minutes: 15
+        run: ./gradlew :app:testGithubDebugUnitTest --no-daemon --stacktrace --console=plain --info
+
+      - name: Verify new regression tests actually ran
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          expected = {
+              "org.koitharu.kotatsu.local.data.LocalShelfFilteringTest": {
+                  "allReturnsOriginalCollectionWithoutResolvingFiles",
+                  "filtersPreserveExistingSortOrder",
+                  "repeatedSwitchesDoNotMutateSourceOrLeakPreviousResults",
+                  "unmatchedAndEmptyInputsReturnEmpty",
+                  "tenThousandEntriesResolveAtMostOncePerEntryPerFilteredPass",
+              },
+              "org.koitharu.kotatsu.remotelist.ui.ListPresentationInvalidationTest": {
+                  "shelfChangeRemapsUnchangedSource",
+                  "normalSourceChangesStillEmitAfterInvalidation",
+              },
+          }
+          seen = {key: set() for key in expected}
+          for path in Path("app/build/test-results/testGithubDebugUnitTest").glob("TEST-*.xml"):
+              for case in ET.parse(path).iter("testcase"):
+                  cls = case.get("classname")
+                  if cls not in expected:
+                      continue
+                  if any(case.find(tag) is not None for tag in ("failure", "error", "skipped")):
+                      raise SystemExit("Regression test unsuccessful: " + str(case.attrib))
+                  seen[cls].add(case.get("name"))
+          if seen != expected:
+              raise SystemExit("Missing or unexpected regression cases: " + str(seen))
+          print("All seven regression tests executed and passed.")
+          PY
+
+      - name: Upload unit test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-reports-${{ github.sha }}
+          path: |
+            app/build/reports/tests/testGithubDebugUnitTest/
+            app/build/test-results/testGithubDebugUnitTest/
+          if-no-files-found: warn
+          retention-days: 14
+
