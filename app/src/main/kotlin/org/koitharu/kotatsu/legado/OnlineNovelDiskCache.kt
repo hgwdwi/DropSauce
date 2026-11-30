@@ -114,6 +114,56 @@ internal class OnlineNovelDiskCache(
             }.take(100).toList()
     }
 
+    data class CachedBook(
+        val bookUrl: String,
+        val title: String,
+        val totalChapters: Int,
+        val cachedChapters: Int,
+        val imageFiles: Int,
+        val bytes: Long,
+    )
+
+    data class Inventory(
+        val books: List<CachedBook>,
+        val sourceBytes: Long,
+        val totalBytes: Long,
+        val totalFiles: Int,
+        val byteBudget: Long,
+        val fileBudget: Int,
+    )
+
+    /**
+     * Metadata-only snapshot: never touches LRU timestamps. A chapter is counted once
+     * if a size-valid text or rich file exists; decoding and image completeness are
+     * checked separately by the reader. Source usage includes old configurations.
+     */
+    fun inventory(): Inventory = synchronized(guard) {
+        val files = entries()
+        val sourceFiles = files.filter { it.name.startsWith(prefix) }
+        val byBook = sourceFiles.groupBy {
+            if (it.name.endsWith(".dir")) it.name.removeSuffix(".dir")
+            else it.name.substringBeforeLast('-')
+        }
+        val books = byBook.values.mapNotNull { bookFiles ->
+            val file = bookFiles.singleOrNull { it.name.endsWith(".dir") } ?: return@mapNotNull null
+            val directory = decode(file, touch = false) ?: return@mapNotNull null
+            if (directoryFile(directory.bookUrl) != file) return@mapNotNull null
+            val chapterNames = bookFiles.asSequence()
+                .filter { (it.name.endsWith(".txt") || it.name.endsWith(".html")) &&
+                    it.length() in 1L..MAX_CHAPTER_BYTES.toLong() }
+                .map { it.name.substringBeforeLast('.').substringAfterLast('-') }.toHashSet()
+            val cached = if (chapterNames.isEmpty()) 0 else directory.chapters.count {
+                hash(it.url) in chapterNames
+            }
+            CachedBook(directory.bookUrl, directory.title, directory.chapters.size, cached,
+                bookFiles.count { it.name.endsWith(".img") && it.length() in 1L..MAX_IMAGE_BYTES.toLong() },
+                bookFiles.sumOf { it.length() }) to file.lastModified()
+        }.sortedWith(compareByDescending<Pair<CachedBook, Long>> { it.second }.thenBy { it.first.bookUrl })
+            .map { it.first }
+        Inventory(books, sourceFiles.sumOf { it.length() }, files.sumOf { it.length() },
+            files.size, maxBytes, maxEntries)
+    }
+
     fun clearSource(): Boolean = synchronized(guard) {
         entries().filter { it.name.startsWith(prefix) }.map { it.delete() }.all { it }
     }
