@@ -223,7 +223,7 @@
     <string name="tsubaki_online_cache_batch_end">終了章</string>
     <string name="tsubaki_online_cache_batch_invalid">1〜%1$d 章から選択してください。一度に最大 %2$d 章です。</string>
     <string name="tsubaki_online_cache_batch_progress">処理 %1$d / %2$d · 書き込み %3$d · 再利用 %4$d · 失敗 %5$d</string>
-    <string name="tsubaki_online_cache_batch_retained">現在のキャッシュファイル：%1$d / %2$d 章（メタデータ集計）</string>
+    <string name="tsubaki_online_cache_batch_retained">本文の可読性を確認：%1$d / %2$d 章（画像は未確認）</string>
     <string name="tsubaki_online_cache_batch_stopped">残りの章の処理を停止しました。再実行できます。</string>
     <string name="tsubaki_online_cache_batch_no_directory">目次のキャッシュがないため、オフラインで開けない場合があります。</string>
     <string name="tsubaki_online_cache_batch_stop">現在の章の処理後に停止</string>
