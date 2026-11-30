@@ -288,4 +288,9 @@
     <string name="tsubaki_backup_settings_notice">任意：アプリ設定には個人的な設定が含まれることがあります。既知の機密キーと端末固有キーは除外します。</string>
     <string name="tsubaki_backup_source_excluded">新規バックアップでは拡張ソースの設定を除外します。独立した Legado データはまだ含みません。</string>
     <string name="tsubaki_backup_inventory_failed">バックアップ件数を取得できませんでした。再試行してください。</string>
+    <string name="tsubaki_import_books">書籍とアーカイブ</string>
+    <string name="tsubaki_import_books_description">TXT、EPUB、PDF、対応アーカイブをインポート</string>
+    <string name="tsubaki_import_txt_folder">TXT フォルダー</string>
+    <string name="tsubaki_import_txt_folder_description">選択したフォルダー内の各 TXT を個別の書籍としてインポート</string>
+    <string name="tsubaki_import_partial_result">%1$d 冊をインポート、%2$d 冊に失敗</string>
 </resources>
