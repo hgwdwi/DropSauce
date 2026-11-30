@@ -6,12 +6,21 @@
 	android:layout_height="wrap_content"
 	android:orientation="vertical">
 
+	<TextView
+		android:id="@+id/localCollectionHeading"
+		android:layout_width="match_parent"
+		android:layout_height="wrap_content"
+		android:layout_marginHorizontal="16dp"
+		android:layout_marginTop="8dp"
+		android:text="@string/tsubaki_library_local_heading"
+		android:textAppearance="?attr/textAppearanceTitleSmall" />
+
 	<com.google.android.material.button.MaterialButtonToggleGroup
 		android:id="@+id/shelfToggleGroup"
 		android:layout_width="match_parent"
 		android:layout_height="wrap_content"
 		android:layout_marginHorizontal="16dp"
-		android:layout_marginTop="8dp"
+		android:layout_marginTop="0dp"
 		android:layout_marginBottom="4dp"
 		android:padding="2dp"
 		app:singleSelection="true"
@@ -24,7 +33,7 @@
 			android:layout_height="wrap_content"
 			android:layout_weight="1"
 			android:checkable="true"
-			android:minHeight="40dp"
+			android:minHeight="48dp"
 			android:text="@string/local_shelf_all"
 			android:textAllCaps="false" />
 
@@ -35,7 +44,7 @@
 			android:layout_height="wrap_content"
 			android:layout_weight="1"
 			android:checkable="true"
-			android:minHeight="40dp"
+			android:minHeight="48dp"
 			android:text="@string/local_shelf_comics"
 			android:textAllCaps="false" />
 
@@ -46,21 +55,61 @@
 			android:layout_height="wrap_content"
 			android:layout_weight="1"
 			android:checkable="true"
-			android:minHeight="40dp"
+			android:minHeight="48dp"
 			android:text="@string/local_shelf_novels"
 			android:textAllCaps="false" />
 
 	</com.google.android.material.button.MaterialButtonToggleGroup>
 
+	<LinearLayout
+		android:layout_width="match_parent"
+		android:layout_height="wrap_content"
+		android:layout_marginHorizontal="16dp"
+		android:orientation="horizontal">
+
+		<com.google.android.material.button.MaterialButton
+			android:id="@+id/openOnlineShelf"
+			style="@style/Widget.Material3.Button.TonalButton"
+			android:layout_width="0dp"
+			android:layout_height="wrap_content"
+			android:layout_weight="1"
+			android:minHeight="48dp"
+			android:text="@string/tsubaki_online_shelf"
+			android:textAllCaps="false" />
+
+		<com.google.android.material.button.MaterialButton
+			android:id="@+id/openOnlineSources"
+			style="@style/Widget.Material3.Button.TonalButton"
+			android:layout_width="0dp"
+			android:layout_height="wrap_content"
+			android:layout_marginStart="8dp"
+			android:layout_weight="1"
+			android:minHeight="48dp"
+			android:text="@string/tsubaki_legado_sources"
+			android:textAllCaps="false" />
+
+	</LinearLayout>
+
+	<TextView
+		android:id="@+id/onlineSummary"
+		android:layout_width="match_parent"
+		android:layout_height="wrap_content"
+		android:layout_marginHorizontal="16dp"
+		android:layout_marginBottom="4dp"
+		android:accessibilityLiveRegion="polite"
+		android:textAppearance="?attr/textAppearanceBodySmall" />
+
 	<com.google.android.material.button.MaterialButton
-		android:id="@+id/openOnlineShelf"
-		style="@style/Widget.Material3.Button.TonalButton"
+		android:id="@+id/onlineRecent"
+		style="@style/Widget.Material3.Button.TextButton"
 		android:layout_width="match_parent"
 		android:layout_height="wrap_content"
 		android:layout_marginHorizontal="16dp"
 		android:layout_marginBottom="4dp"
 		android:minHeight="48dp"
-		android:text="@string/tsubaki_online_shelf"
-		android:textAllCaps="false" />
+		android:maxLines="2"
+		android:ellipsize="end"
+		android:textAllCaps="false"
+		android:visibility="gone" />
 
 </LinearLayout>

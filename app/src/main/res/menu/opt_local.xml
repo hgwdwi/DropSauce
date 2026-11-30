@@ -11,6 +11,13 @@
 		app:showAsAction="ifRoom" />
 
 	<item
+		android:id="@+id/action_library_search"
+		android:icon="?actionModeWebSearchDrawable"
+		android:orderInCategory="0"
+		android:title="@string/tsubaki_library_search"
+		app:showAsAction="ifRoom" />
+
+	<item
 		android:id="@+id/action_filter"
 		android:icon="@drawable/ic_filter_menu"
 		android:orderInCategory="30"

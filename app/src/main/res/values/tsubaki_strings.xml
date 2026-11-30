@@ -133,4 +133,19 @@
     <string name="tsubaki_online_replace_empty">No eligible matching books in this search.</string>
     <string name="tsubaki_online_replace_title_author">Title and author match</string>
     <string name="tsubaki_online_replace_title_only">Title matches; author unconfirmed</string>
+    <string name="tsubaki_library_online_loading">Loading online library…</string>
+    <string name="tsubaki_library_online_summary">Online books: %1$d · Unavailable: %2$d</string>
+    <string name="tsubaki_library_online_resume">Continue online: %1$s</string>
+    <string name="tsubaki_library_online_error">Unable to load online library. Open the online shelf to retry.</string>
+    <string name="tsubaki_library_local_heading">Local collection</string>
+    <string name="tsubaki_library_search">Search library</string>
+    <string name="tsubaki_library_search_notice">Search saved books only. Choose a collection; no website request is made.</string>
+    <string name="tsubaki_library_search_local">Search local collection</string>
+    <string name="tsubaki_library_search_online">Search online shelf</string>
+    <string name="tsubaki_library_local_filter">Local sorting and filters</string>
+    <string name="tsubaki_library_reset_filters">Reset shelf filters</string>
+    <string name="tsubaki_library_show_filters">Show filters (%1$d active)</string>
+    <string name="tsubaki_library_hide_filters">Hide filters (%1$d active)</string>
+    <string name="tsubaki_library_book_actions">Book actions</string>
+    <string name="tsubaki_library_remove_notice">Remove this book from the shelf? Reading position and cache are not deleted.</string>
 </resources>

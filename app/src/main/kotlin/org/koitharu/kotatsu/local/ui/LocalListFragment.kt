@@ -10,6 +10,16 @@ import android.view.View
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.view.ActionMode
 import androidx.fragment.app.viewModels
+import androidx.fragment.app.Fragment
+import androidx.fragment.app.FragmentManager
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.core.view.ViewCompat
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import com.google.android.material.snackbar.Snackbar
 import org.koitharu.kotatsu.R
 import org.koitharu.kotatsu.core.model.LocalMangaSource
@@ -23,10 +33,16 @@ import org.koitharu.kotatsu.core.util.ext.tryLaunch
 import org.koitharu.kotatsu.databinding.FragmentListBinding
 import org.koitharu.kotatsu.databinding.ViewLocalShelfSelectorBinding
 import org.koitharu.kotatsu.legado.OnlineNovelShelfDialog
+import org.koitharu.kotatsu.legado.OnlineNovelReaderDialog
+import org.koitharu.kotatsu.legado.OnlineLibraryOverviewLoader
+import org.koitharu.kotatsu.legado.OnlineLibraryNavigation
+import org.koitharu.kotatsu.legado.LegadoSourcesDialog
 import org.koitharu.kotatsu.local.data.LocalShelf
 import org.koitharu.kotatsu.filter.ui.FilterCoordinator
 import org.koitharu.kotatsu.list.ui.MangaListFragment
-import org.koitharu.kotatsu.remotelist.ui.MangaSearchMenuProvider
+import org.koitharu.kotatsu.core.ui.util.ReversibleAction
+import org.koitharu.kotatsu.core.util.ext.call
+import org.koitharu.kotatsu.parsers.model.MangaListFilter
 import org.koitharu.kotatsu.remotelist.ui.RemoteListFragment
 import org.koitharu.kotatsu.settings.storage.RequestStorageManagerPermissionContract
 
@@ -61,7 +77,26 @@ class LocalListFragment : MangaListFragment(), FilterCoordinator.Owner {
 
 	override fun onViewBindingCreated(binding: FragmentListBinding, savedInstanceState: Bundle?) {
 		super.onViewBindingCreated(binding, savedInstanceState)
-		addMenuProvider(LocalListMenuProvider(this, this::onEmptyActionClick))
+		addMenuProvider(LocalListMenuProvider(this, this::onEmptyActionClick, this::openLibrarySearch))
+		parentFragmentManager.setFragmentResultListener(LibrarySearchDialog.RESULT, viewLifecycleOwner) { _, result ->
+			val query = result.getString(LibrarySearchDialog.ARG_QUERY).orEmpty().take(LibrarySearchDialog.MAX_QUERY)
+			when (result.getString(LibrarySearchDialog.ARG_SCOPE)) {
+				LibrarySearchDialog.LOCAL -> {
+					val snapshot = filterCoordinator.snapshot()
+					if (filterCoordinator.capabilities.isSearchSupported) {
+						if (query.isNotEmpty() && !filterCoordinator.capabilities.isSearchWithFiltersSupported &&
+							snapshot.listFilter.hasNonSearchOptions()) {
+							filterCoordinator.set(MangaListFilter(query = query))
+							viewModel.onActionDone.call(ReversibleAction(R.string.filter_search_warning) {
+								filterCoordinator.set(snapshot.listFilter)
+							})
+						} else filterCoordinator.setQuery(query)
+					}
+				}
+				LibrarySearchDialog.ONLINE -> OnlineLibraryNavigation.openShelf(parentFragmentManager, query)
+				LibrarySearchDialog.LOCAL_FILTER -> if (router.isFilterSupported()) router.showFilterSheet()
+			}
+		}
 		val shelfBinding = ViewLocalShelfSelectorBinding.inflate(layoutInflater, binding.root, false)
 		binding.root.addView(shelfBinding.root, binding.root.indexOfChild(binding.swipeRefreshLayout))
 		shelfBinding.shelfToggleGroup.check(
@@ -83,13 +118,98 @@ class LocalListFragment : MangaListFragment(), FilterCoordinator.Owner {
 			}
 		}
 		shelfBinding.openOnlineShelf.setOnClickListener {
-			val manager = parentFragmentManager
-			if (!manager.isStateSaved && manager.findFragmentByTag("online-novel-shelf") == null) {
-				OnlineNovelShelfDialog().showNow(manager, "online-novel-shelf")
+			OnlineLibraryNavigation.openShelf(parentFragmentManager)
+		}
+		shelfBinding.openOnlineSources.setOnClickListener {
+			OnlineLibraryNavigation.openSources(parentFragmentManager)
+		}
+		ViewCompat.setAccessibilityHeading(shelfBinding.localCollectionHeading, true)
+		bindOnlineOverview(shelfBinding)
+		viewModel.onMangaRemoved.observeEvent(viewLifecycleOwner) { onItemRemoved() }
+	}
+
+	private fun openLibrarySearch() {
+		val manager = parentFragmentManager
+		if (OnlineLibraryNavigation.canOpenReader(manager) &&
+			manager.fragments.none { it is LibrarySearchDialog || it is OnlineNovelShelfDialog || it is LegadoSourcesDialog }) {
+			LibrarySearchDialog.newInstance(filterCoordinator.snapshot().listFilter.query)
+				.showNow(manager, LibrarySearchDialog.TAG)
+		}
+	}
+
+	private fun bindOnlineOverview(binding: ViewLocalShelfSelectorBinding) {
+		val owner = viewLifecycleOwner
+		val manager = parentFragmentManager
+		val loader = OnlineLibraryOverviewLoader(requireContext())
+		var refreshJob: Job? = null
+		var opening = false
+
+		fun refresh() {
+			refreshJob?.cancel()
+			binding.onlineRecent.visibility = View.GONE
+			binding.onlineRecent.setOnClickListener(null)
+			binding.onlineSummary.setText(R.string.tsubaki_library_online_loading)
+			refreshJob = owner.lifecycleScope.launch {
+				try {
+					val summary = loader.load()
+					binding.onlineSummary.text = getString(R.string.tsubaki_library_online_summary,
+						summary.total, summary.unavailable)
+					val entry = summary.recent ?: return@launch
+					binding.onlineRecent.text = getString(R.string.tsubaki_library_online_resume, entry.title)
+					binding.onlineRecent.visibility = View.VISIBLE
+					binding.onlineRecent.isEnabled = !opening
+					binding.onlineRecent.setOnClickListener {
+						if (!opening && owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
+							OnlineLibraryNavigation.canOpenReader(manager) &&
+							manager.fragments.none { it is OnlineNovelShelfDialog || it is LegadoSourcesDialog || it is LibrarySearchDialog }) {
+							opening = true
+							binding.onlineRecent.isEnabled = false
+							owner.lifecycleScope.launch {
+								try {
+									val source = loader.resolve(entry)
+									if (source != null && owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
+										OnlineLibraryNavigation.canOpenReader(manager) &&
+										manager.fragments.none { it is OnlineNovelShelfDialog || it is LegadoSourcesDialog || it is LibrarySearchDialog }) {
+										OnlineNovelReaderDialog.newInstance(source, entry.seed(),
+											expectedSourceFingerprint = entry.sourceFingerprint)
+											.showNow(manager, OnlineLibraryNavigation.READER_TAG)
+									} else {
+										refresh()
+									}
+								} catch (e: CancellationException) {
+									throw e
+								} catch (_: Exception) {
+									binding.onlineSummary.setText(R.string.tsubaki_library_online_error)
+									binding.onlineRecent.visibility = View.GONE
+								} finally {
+									opening = false
+									binding.onlineRecent.isEnabled = true
+								}
+							}
+						}
+					}
+				} catch (e: CancellationException) {
+					throw e
+				} catch (_: Exception) {
+					binding.onlineSummary.setText(R.string.tsubaki_library_online_error)
+				}
 			}
 		}
-		addMenuProvider(MangaSearchMenuProvider(filterCoordinator, viewModel, activity))
-		viewModel.onMangaRemoved.observeEvent(viewLifecycleOwner) { onItemRemoved() }
+
+		val callbacks = object : FragmentManager.FragmentLifecycleCallbacks() {
+			override fun onFragmentDetached(fm: FragmentManager, f: Fragment) {
+				if (f is OnlineNovelShelfDialog || f is OnlineNovelReaderDialog || f is LegadoSourcesDialog) refresh()
+			}
+		}
+		manager.registerFragmentLifecycleCallbacks(callbacks, false)
+		owner.lifecycle.addObserver(object : DefaultLifecycleObserver {
+			override fun onResume(owner: LifecycleOwner) { refresh() }
+			override fun onDestroy(owner: LifecycleOwner) {
+				manager.unregisterFragmentLifecycleCallbacks(callbacks)
+				refreshJob?.cancel()
+				binding.onlineRecent.setOnClickListener(null)
+			}
+		})
 	}
 
 	override fun onEmptyActionClick() {

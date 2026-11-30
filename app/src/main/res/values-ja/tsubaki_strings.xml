@@ -128,4 +128,19 @@
     <string name="tsubaki_online_replace_empty">条件を満たす候補がありません。</string>
     <string name="tsubaki_online_replace_title_author">書名と著者が一致</string>
     <string name="tsubaki_online_replace_title_only">書名が一致、著者は未確認</string>
+    <string name="tsubaki_library_online_loading">オンライン本棚を読み込み中…</string>
+    <string name="tsubaki_library_online_summary">オンライン書籍：%1$d 冊 · 利用不可：%2$d 冊</string>
+    <string name="tsubaki_library_online_resume">オンライン読書を続ける：%1$s</string>
+    <string name="tsubaki_library_online_error">オンライン本棚を読み込めません。本棚を開いて再試行してください。</string>
+    <string name="tsubaki_library_local_heading">端末内の蔵書</string>
+    <string name="tsubaki_library_search">本棚を検索</string>
+    <string name="tsubaki_library_search_notice">保存済みの書籍のみを検索します。対象を選択してください。ウェブサイトへの通信は行いません。</string>
+    <string name="tsubaki_library_search_local">端末内の蔵書を検索</string>
+    <string name="tsubaki_library_search_online">オンライン本棚を検索</string>
+    <string name="tsubaki_library_local_filter">端末内の並べ替えと絞り込み</string>
+    <string name="tsubaki_library_reset_filters">本棚の絞り込みをリセット</string>
+    <string name="tsubaki_library_show_filters">絞り込みを表示（%1$d 件適用）</string>
+    <string name="tsubaki_library_hide_filters">絞り込みを閉じる（%1$d 件適用）</string>
+    <string name="tsubaki_library_book_actions">書籍の操作</string>
+    <string name="tsubaki_library_remove_notice">本棚からこの書籍を削除しますか？読書位置とキャッシュは削除されません。</string>
 </resources>

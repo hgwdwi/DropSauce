@@ -433,8 +433,10 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                             Text(stringResource(R.string.tsubaki_legado_import))
                         }
                         TextButton(enabled = !busy, onClick = {
-                            if (parentFragmentManager.findFragmentByTag("online-novel-shelf") == null) {
-                                OnlineNovelShelfDialog().show(parentFragmentManager, "online-novel-shelf")
+                            val manager = parentFragmentManager
+                            if (OnlineLibraryNavigation.canOpenReader(manager)) {
+                                if (manager.fragments.any { it is OnlineNovelShelfDialog }) dismiss()
+                                else OnlineLibraryNavigation.openShelf(manager)
                             }
                         }) { Text(stringResource(R.string.tsubaki_online_shelf)) }
                         Button(enabled = !busy && sources.any { it.enabled && it.supportedSubset },
