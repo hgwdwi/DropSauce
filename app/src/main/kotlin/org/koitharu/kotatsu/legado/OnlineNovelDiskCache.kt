@@ -19,8 +19,8 @@ internal class OnlineNovelDiskCache(
     private val root: File,
     sourceUrl: String,
     sourceConfiguration: String,
-    private val maxBytes: Long = 64L * 1024 * 1024,
-    private val maxEntries: Int = 512,
+    private val maxBytes: Long = DEFAULT_BYTES,
+    private val maxEntries: Int = DEFAULT_FILES,
 ) {
     private val prefix = hash(sourceUrl) + "-"
     private val configuration = hash(sourceConfiguration)
@@ -140,11 +140,16 @@ internal class OnlineNovelDiskCache(
     fun inventory(): Inventory = synchronized(guard) {
         val files = entries()
         val sourceFiles = files.filter { it.name.startsWith(prefix) }
+        Inventory(bookInventory(sourceFiles), sourceFiles.sumOf { it.length() }, files.sumOf { it.length() },
+            files.size, maxBytes, maxEntries)
+    }
+
+    private fun bookInventory(sourceFiles: List<File>): List<CachedBook> {
         val byBook = sourceFiles.groupBy {
             if (it.name.endsWith(".dir")) it.name.removeSuffix(".dir")
             else it.name.substringBeforeLast('-')
         }
-        val books = byBook.values.mapNotNull { bookFiles ->
+        return byBook.values.mapNotNull { bookFiles ->
             val file = bookFiles.singleOrNull { it.name.endsWith(".dir") } ?: return@mapNotNull null
             val directory = decode(file, touch = false) ?: return@mapNotNull null
             if (directoryFile(directory.bookUrl) != file) return@mapNotNull null
@@ -160,8 +165,17 @@ internal class OnlineNovelDiskCache(
                 bookFiles.sumOf { it.length() }) to file.lastModified()
         }.sortedWith(compareByDescending<Pair<CachedBook, Long>> { it.second }.thenBy { it.first.bookUrl })
             .map { it.first }
-        Inventory(books, sourceFiles.sumOf { it.length() }, files.sumOf { it.length() },
-            files.size, maxBytes, maxEntries)
+    }
+
+    data class LibraryBook(val source: LegadoSourcePreflight.Inspection, val cached: CachedBook)
+    data class LibraryInventory(val books: List<LibraryBook>, val totalBytes: Long, val totalFiles: Int,
+                                val byteBudget: Long, val fileBudget: Int)
+
+    /** Only exact current-configuration book files; never removes other books or source cookies. */
+    fun clearBook(bookUrl: String): Boolean = synchronized(guard) {
+        val key = bookKey(bookUrl)
+        entries().filter { it.name == "$key.dir" || it.name.startsWith("$key-") }
+            .map { it.delete() }.all { it }
     }
 
     fun clearSource(): Boolean = synchronized(guard) {
@@ -253,6 +267,24 @@ internal class OnlineNovelDiskCache(
 
     companion object {
         private val guard = Any()
+
+        /** One root scan, each directory decoded at most once for its registered source. */
+        fun libraryInventory(root: File, sources: List<LegadoSourcePreflight.Inspection>): LibraryInventory =
+            synchronized(guard) {
+                val files = root.listFiles().orEmpty().filter { it.isFile && ENTRY_NAME.matches(it.name) }
+                val bySource = files.groupBy { it.name.substringBefore('-') }
+                val books = sources.asSequence().filter { it.enabled && it.supportedSubset }
+                    .distinctBy { it.url }.flatMap { source ->
+                        val cache = OnlineNovelDiskCache(root, source.url, source.original.toString())
+                        cache.bookInventory(bySource[hash(source.url)].orEmpty())
+                            .asSequence().map { LibraryBook(source, it) }
+                    }.sortedWith(compareBy<LibraryBook> { it.cached.title.lowercase(java.util.Locale.ROOT) }
+                        .thenBy { it.source.url }.thenBy { it.cached.bookUrl }).toList()
+                LibraryInventory(books, files.sumOf { it.length() }, files.size, DEFAULT_BYTES, DEFAULT_FILES)
+            }
+
+        private const val DEFAULT_BYTES = 64L * 1024 * 1024
+        private const val DEFAULT_FILES = 512
         private val ENTRY_NAME = Regex("[0-9a-f]{64}-[0-9a-f]{64}(?:\\.dir|-[0-9a-f]{64}\\.(?:txt|html|img))")
         private const val MAX_IMAGE_BYTES = 4 * 1024 * 1024
         private const val MAX_CHAPTER_CHARS = 2_000_000
