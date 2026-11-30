@@ -133,4 +133,8 @@
     <string name="tsubaki_online_replace_empty">No eligible matching books in this search.</string>
     <string name="tsubaki_online_replace_title_author">Title and author match</string>
     <string name="tsubaki_online_replace_title_only">Title matches; author unconfirmed</string>
+    <string name="tsubaki_library_online_loading">Loading online library…</string>
+    <string name="tsubaki_library_online_summary">Online books: %1$d · Unavailable: %2$d</string>
+    <string name="tsubaki_library_online_resume">Continue online: %1$s</string>
+    <string name="tsubaki_library_online_error">Unable to load online library. Open the online shelf to retry.</string>
 </resources>
