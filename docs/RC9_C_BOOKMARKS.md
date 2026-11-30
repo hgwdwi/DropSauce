@@ -1,0 +1,9 @@
+# RC9-C — explicit bookmarks
+
+Bookmarks are an independent app-private JSON registry (online-bookmarks-v1.json). SHA-256 key length-prefixes source URL, book URL and current source configuration fingerprint. Transient-variable-dependent seeds cannot persist bookmarks. No cross-source or changed-configuration migration; old records remain isolated, rather than silently restoring against a different edition. No credentials, chapter bodies, images or rule variables are copied.
+
+Save current visible reading checkpoint explicitly, deduplicate identical chapter/offset/block within a book, retain separate bookmarks for images with shared text offset. Maximum 100 per book, 1000 total and 2 MiB registry, no automatic eviction. Guarded atomic write with fsync and atomic move. Corrupt registries fail closed. Chapter URL is app-private and may be sensitive; do not log/export.
+
+The bookmark panel loads on IO, lists saved chapter title and optional block, supports add/remove and guarded jump, disables missing or uncached offline destinations. A jump uses the existing session restore by chapter URL, flushes previous progress and displays only after successful load. Adding/removing bookmarks alone does not change progress or cache. A changed chapter may require approximate offset restoration; no claim of unchanged content. Bookmark data is not automatically deleted when a shelf item is removed.
+
+Four unit test declarations for persistence, configuration isolation, duplicate positions, shared offsets, limits, invalid data and corrupt storage. Eight new three-language resources. Device checks: repeated save, restart, same-offset images, cross-chapter jump, missing/cached-only chapter, failed load, cancel, remove, source configuration change, transient-variable book, and limit reached. Gradle and runtime validation pending RC9-F.
