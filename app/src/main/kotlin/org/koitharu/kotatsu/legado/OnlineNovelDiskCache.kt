@@ -30,6 +30,12 @@ internal class OnlineNovelDiskCache(
     }
 
     data class Directory(val bookUrl: String, val title: String, val chapters: List<LegadoCssReader.Chapter>)
+    data class BookSummary(val bookUrl: String, val title: String)
+
+    fun cachedChapterUrls(bookUrl: String, chapters: List<LegadoCssReader.Chapter>): Set<String> = synchronized(guard) {
+        chapters.filter { chapterFile(bookUrl, it.url).let { file -> file.isFile && file.length() in 1L..MAX_CHAPTER_BYTES.toLong() } }
+            .mapTo(HashSet()) { it.url }
+    }
 
     private fun bookKey(bookUrl: String) = prefix + hash(configuration + ":" + bookUrl)
     private fun directoryFile(bookUrl: String) = File(root, bookKey(bookUrl) + ".dir")
@@ -67,10 +73,18 @@ internal class OnlineNovelDiskCache(
         }
 
     /** Only directories matching the current source configuration are exposed. */
-    fun books(): List<Directory> = synchronized(guard) {
-        entries().filter { it.name.startsWith(prefix) && it.name.endsWith(".dir") }
+    fun books(): List<BookSummary> = synchronized(guard) {
+        val files = entries()
+        val names = files.filter { it.length() in 1L..MAX_CHAPTER_BYTES.toLong() }.mapTo(HashSet()) { it.name }
+        files.asSequence().filter { it.name.startsWith(prefix) && it.name.endsWith(".dir") }
             .sortedByDescending { it.lastModified() }
-            .mapNotNull { file -> decode(file, touch = false)?.takeIf { directoryFile(it.bookUrl) == file } }
+            .mapNotNull { file ->
+                decode(file, touch = false)?.takeIf { directory ->
+                    directoryFile(directory.bookUrl) == file && directory.chapters.any {
+                        chapterFile(directory.bookUrl, it.url).name in names
+                    }
+                }?.let { BookSummary(it.bookUrl, it.title) }
+            }.take(100).toList()
     }
 
     fun clearSource(): Boolean = synchronized(guard) {
