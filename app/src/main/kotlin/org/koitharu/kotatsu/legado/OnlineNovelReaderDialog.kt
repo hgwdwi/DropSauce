@@ -1,6 +1,15 @@
 package org.koitharu.kotatsu.legado
 
 import android.os.Bundle
+import android.graphics.Bitmap
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.repeatOnLifecycle
 import android.view.ViewGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -53,7 +62,7 @@ import org.koitharu.kotatsu.R
 import org.koitharu.kotatsu.core.ui.ComposeAlertDialogFragment
 import java.io.File
 
-/** Separate full-window, text-only online reader. Only bounded book seed arguments survive recreation. */
+/** Separate full-window, illustrated online reader. Only bounded book seed arguments survive recreation. */
 class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
     private val sourceUrl get() = requireArguments().getString(ARG_SOURCE).orEmpty()
     private val bookUrl get() = requireArguments().getString(ARG_BOOK).orEmpty()
@@ -70,7 +79,7 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
     private var session: OnlineNovelSession? = null
     private var chapters by mutableStateOf<List<LegadoCssReader.Chapter>>(emptyList())
     private var page by mutableStateOf<OnlineNovelSession.Page?>(null)
-    private var chunks by mutableStateOf<List<OnlineNovelTextChunks.Chunk>>(emptyList())
+    private var illustrations: OnlineNovelIllustrations? = null
     private var revision by mutableIntStateOf(0)
     private var busy by mutableStateOf(false)
     private var failed by mutableStateOf(false)
@@ -173,20 +182,51 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
         offlineAvailable = if (offline) withContext(Dispatchers.IO) {
             disk.cachedChapterUrls(bookUrl, directory)
         } else emptySet()
-        val nextSession = OnlineNovelSession(directory, { chapter ->
-            val existing = withContext(Dispatchers.IO) {
-                runCatching { disk.readChapter(bookUrl, chapter.url) }.getOrNull()
+        illustrations = OnlineNovelIllustrations(reader, disk, bookUrl, source.url, offline)
+        val nextSession = OnlineNovelSession(directory, { error("Mixed loader required") }, loadMixed = { chapter ->
+            val rich = withContext(Dispatchers.IO) {
+                runCatching { disk.readRich(bookUrl, chapter.url) }.getOrNull()
             }
-            if (existing != null) existing else {
-                if (offline) throw IOException("Chapter not cached")
-                val html = reader.content(chapter)
-                val text = withContext(Dispatchers.Default) {
-                    LegadoTextExtractor.extract(Jsoup.parseBodyFragment(html).body())
+            val parsed = rich?.let { html ->
+                withContext(Dispatchers.Default) {
+                    runCatching { OnlineNovelMixedContent.parse(html, chapter.url, source.url) }.getOrNull()
                 }
-                withContext(Dispatchers.IO) {
-                    runCatching { disk.writeChapter(bookUrl, chapter.url, text) }
+            }
+            if (parsed != null) parsed else {
+                val legacy = withContext(Dispatchers.IO) {
+                    runCatching { disk.readChapter(bookUrl, chapter.url) }.getOrNull()
                 }
-                text
+                if (offline) {
+                    OnlineNovelMixedContent.plain(legacy ?: throw IOException("Chapter not cached"), fallback = true)
+                } else {
+                    val html = try {
+                        reader.content(chapter, preserveIllustrations = true)
+                    } catch (e: IllegalArgumentException) {
+                        if (e.message != "Illustrated chapters with replaceRegex are unsupported") throw e
+                        null
+                    } catch (e: IOException) {
+                        if (legacy == null) throw e
+                        null
+                    }
+                    if (html != null) {
+                        val content = withContext(Dispatchers.Default) {
+                            OnlineNovelMixedContent.parse(html, chapter.url, source.url)
+                        }
+                        withContext(Dispatchers.IO) {
+                            runCatching { disk.writeRich(bookUrl, chapter.url, html) }
+                        }
+                        content
+                    } else {
+                        val text = legacy ?: withContext(Dispatchers.Default) {
+                            LegadoTextExtractor.extract(Jsoup.parseBodyFragment(reader.content(chapter)).body())
+                        }
+                        require(text.isNotBlank() && text.length <= 2_000_000)
+                        withContext(Dispatchers.IO) {
+                            runCatching { disk.writeChapter(bookUrl, chapter.url, text) }
+                        }
+                        OnlineNovelMixedContent.plain(text, fallback = true)
+                    }
+                }
             }
         })
         chapters = directory
@@ -210,8 +250,6 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
     }
 
     private suspend fun display(next: OnlineNovelSession.Page) {
-        val nextChunks = withContext(Dispatchers.Default) { OnlineNovelTextChunks.split(next.text) }
-        chunks = nextChunks
         latest = next.position
         page = next
         revision++
@@ -337,12 +375,14 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
                         modifier = Modifier.padding(vertical = 8.dp))
                     Text(stringResource(R.string.tsubaki_online_chapter_index, current.index + 1, current.count),
                         style = MaterialTheme.typography.labelMedium)
+                    if (current.textOnlyFallback) Text(stringResource(R.string.tsubaki_online_text_fallback),
+                        style = MaterialTheme.typography.labelMedium)
                     key(revision) {
-                        val displayed = chunks
+                        val displayed = current.blocks
                         val initial = remember {
                             val anchor = latest?.takeIf { it.chapterUrl == current.position.chapterUrl }
                                 ?: current.position
-                            OnlineNovelTextChunks.indexForOffset(displayed, anchor.characterOffset)
+                            OnlineNovelMixedContent.indexForOffset(displayed, anchor.characterOffset)
                         }
                         val list = rememberLazyListState(initialFirstVisibleItemIndex = initial)
                         // First visible text chunk is a real UTF-16 offset, not a pixel estimate.
@@ -353,9 +393,14 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
                         }
                         LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list,
                             verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            itemsIndexed(displayed, key = { _, chunk -> chunk.start }) { _, chunk ->
-                                Text(chunk.text, fontSize = 18.sp, lineHeight = 29.sp,
-                                    modifier = Modifier.fillMaxWidth())
+                            itemsIndexed(displayed, key = { index, _ -> index }) { _, block ->
+                                when (block) {
+                                    is OnlineNovelMixedContent.Block.Text ->
+                                        Text(block.text, fontSize = 18.sp, lineHeight = 29.sp,
+                                            modifier = Modifier.fillMaxWidth())
+                                    is OnlineNovelMixedContent.Block.Image ->
+                                        illustrations?.let { loader -> IllustrationBlock(loader, block.url) }
+                                }
                             }
                         }
                     }
@@ -370,6 +415,59 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
                 } else {
                     Box(Modifier.weight(1f).fillMaxWidth())
                 }
+            }
+        }
+    }
+
+    @Composable
+    private fun IllustrationBlock(loader: OnlineNovelIllustrations, url: String) {
+        var bitmap by remember(loader, url) { mutableStateOf<Bitmap?>(null) }
+        var error by remember(loader, url) { mutableStateOf(false) }
+        var attempt by remember(loader, url) { mutableIntStateOf(0) }
+        var expanded by remember(loader, url) { mutableStateOf(false) }
+        val owner = viewLifecycleOwner
+        LaunchedEffect(loader, url, attempt, owner) {
+            owner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                if (bitmap != null) return@repeatOnLifecycle
+                error = false
+                try {
+                    bitmap = loader.load(url)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    error = true
+                }
+            }
+        }
+        val image = bitmap
+        if (image != null) {
+            val description = stringResource(R.string.tsubaki_online_illustration)
+            val rendered = remember(image) { image.asImageBitmap() }
+            Image(rendered, contentDescription = description,
+                modifier = Modifier.fillMaxWidth().heightIn(max = 600.dp).clickable { expanded = true },
+                contentScale = ContentScale.Fit)
+            if (expanded) Dialog(onDismissRequest = { expanded = false },
+                properties = DialogProperties(usePlatformDefaultWidth = false)) {
+                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                    Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+                        TextButton(onClick = { expanded = false }) {
+                            Text(stringResource(R.string.tsubaki_legado_back))
+                        }
+                        Image(rendered, contentDescription = description, contentScale = ContentScale.Fit,
+                            modifier = Modifier.weight(1f).fillMaxWidth())
+                    }
+                }
+            }
+        } else if (error) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.tsubaki_online_image_failed), Modifier.weight(1f),
+                    color = MaterialTheme.colorScheme.error)
+                TextButton(onClick = { attempt++ }) { Text(stringResource(R.string.tsubaki_online_retry)) }
+            }
+        } else {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                CircularProgressIndicator(Modifier.padding(8.dp))
+                Text(stringResource(R.string.tsubaki_online_image_loading))
             }
         }
     }
