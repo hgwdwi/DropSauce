@@ -38,7 +38,9 @@ import org.koitharu.kotatsu.legado.LegadoSourcesDialog
 import org.koitharu.kotatsu.local.data.LocalShelf
 import org.koitharu.kotatsu.filter.ui.FilterCoordinator
 import org.koitharu.kotatsu.list.ui.MangaListFragment
-import org.koitharu.kotatsu.remotelist.ui.MangaSearchMenuProvider
+import org.koitharu.kotatsu.core.ui.util.ReversibleAction
+import org.koitharu.kotatsu.core.util.ext.call
+import org.koitharu.kotatsu.parsers.model.MangaListFilter
 import org.koitharu.kotatsu.remotelist.ui.RemoteListFragment
 import org.koitharu.kotatsu.settings.storage.RequestStorageManagerPermissionContract
 
@@ -73,7 +75,26 @@ class LocalListFragment : MangaListFragment(), FilterCoordinator.Owner {
 
 	override fun onViewBindingCreated(binding: FragmentListBinding, savedInstanceState: Bundle?) {
 		super.onViewBindingCreated(binding, savedInstanceState)
-		addMenuProvider(LocalListMenuProvider(this, this::onEmptyActionClick))
+		addMenuProvider(LocalListMenuProvider(this, this::onEmptyActionClick, this::openLibrarySearch))
+		parentFragmentManager.setFragmentResultListener(LibrarySearchDialog.RESULT, viewLifecycleOwner) { _, result ->
+			val query = result.getString(LibrarySearchDialog.ARG_QUERY).orEmpty().take(LibrarySearchDialog.MAX_QUERY)
+			when (result.getString(LibrarySearchDialog.ARG_SCOPE)) {
+				LibrarySearchDialog.LOCAL -> {
+					val snapshot = filterCoordinator.snapshot()
+					if (filterCoordinator.capabilities.isSearchSupported) {
+						if (query.isNotEmpty() && !filterCoordinator.capabilities.isSearchWithFiltersSupported &&
+							snapshot.listFilter.hasNonSearchOptions()) {
+							filterCoordinator.set(MangaListFilter(query = query))
+							viewModel.onActionDone.call(ReversibleAction(R.string.filter_search_warning) {
+								filterCoordinator.set(snapshot.listFilter)
+							})
+						} else filterCoordinator.setQuery(query)
+					}
+				}
+				LibrarySearchDialog.ONLINE -> OnlineLibraryNavigation.openShelf(parentFragmentManager, query)
+				LibrarySearchDialog.LOCAL_FILTER -> if (router.isFilterSupported()) router.showFilterSheet()
+			}
+		}
 		val shelfBinding = ViewLocalShelfSelectorBinding.inflate(layoutInflater, binding.root, false)
 		binding.root.addView(shelfBinding.root, binding.root.indexOfChild(binding.swipeRefreshLayout))
 		shelfBinding.shelfToggleGroup.check(
@@ -101,8 +122,16 @@ class LocalListFragment : MangaListFragment(), FilterCoordinator.Owner {
 			OnlineLibraryNavigation.openSources(parentFragmentManager)
 		}
 		bindOnlineOverview(shelfBinding)
-		addMenuProvider(MangaSearchMenuProvider(filterCoordinator, viewModel, activity))
 		viewModel.onMangaRemoved.observeEvent(viewLifecycleOwner) { onItemRemoved() }
+	}
+
+	private fun openLibrarySearch() {
+		val manager = parentFragmentManager
+		if (OnlineLibraryNavigation.canOpenReader(manager) &&
+			manager.fragments.none { it is LibrarySearchDialog || it is OnlineNovelShelfDialog || it is LegadoSourcesDialog }) {
+			LibrarySearchDialog.newInstance(filterCoordinator.snapshot().listFilter.query)
+				.showNow(manager, LibrarySearchDialog.TAG)
+		}
 	}
 
 	private fun bindOnlineOverview(binding: ViewLocalShelfSelectorBinding) {
