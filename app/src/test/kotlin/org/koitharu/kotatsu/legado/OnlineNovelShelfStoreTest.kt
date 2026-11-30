@@ -102,6 +102,37 @@ class OnlineNovelShelfStoreTest {
         assertEquals(entry, OnlineNovelShelfStore(folder.root).list().single())
     }
 
+    @Test fun alternateRetainsOriginalAndGroupAndExistingAlternate() {
+        val store = OnlineNovelShelfStore(folder.root)
+        val first = store.save(source(), seed)
+        store.setGroup(first.sourceUrl, first.bookUrl, "Reading")
+        val original = store.list().single()
+        val other = source("Other", "https://other.example")
+        val otherSeed = seed.copy(url = "https://other.example/book/1")
+        val alternate = store.addAlternate(original, other, otherSeed)
+        assertEquals("Reading", alternate.group)
+        assertEquals(setOf(original, alternate), store.list().toSet())
+        store.setGroup(alternate.sourceUrl, alternate.bookUrl, "Existing group")
+        assertEquals("Existing group", store.addAlternate(original, other, otherSeed).group)
+        assertEquals(2, store.list().size)
+    }
+
+    @Test fun alternateRejectsStaleOriginalForeignAndTransientSeed() {
+        val store = OnlineNovelShelfStore(folder.root)
+        val first = store.save(source(), seed)
+        val other = source("Other", "https://other.example")
+        val otherSeed = seed.copy(url = "https://other.example/book/1")
+        assertTrue(runCatching { store.addAlternate(first, source(), seed) }.isFailure)
+        assertTrue(runCatching { store.addAlternate(first, other, seed) }.isFailure)
+        assertTrue(runCatching {
+            store.addAlternate(first, other, otherSeed.copy(variables = mapOf("token" to "secret")))
+        }.isFailure)
+        store.setGroup(first.sourceUrl, first.bookUrl, "New")
+        assertTrue(runCatching { store.addAlternate(first, other, otherSeed) }.isFailure)
+        assertEquals(1, store.list().size)
+        assertEquals("New", store.list().single().group)
+    }
+
     @Test fun malformedRegistryIsNotSilentlyOverwritten() {
         val store = OnlineNovelShelfStore(folder.root)
         val file = File(folder.root, "online-shelf-v1.json")
