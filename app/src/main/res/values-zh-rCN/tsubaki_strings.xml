@@ -281,4 +281,6 @@
     <string name="tsubaki_comic_original_page_notice">页码以章节原始图片为准，不按拆分页或双页跨页计数。</string>
     <string name="tsubaki_comic_layout">阅读布局</string>
     <string name="tsubaki_comic_current_layout">当前</string>
+    <string name="tsubaki_epub_search_failed">搜索未能完成，请重试。</string>
+    <string name="tsubaki_comic_page_invalid">请输入 1 至 %1$d 之间的页码。</string>
 </resources>
