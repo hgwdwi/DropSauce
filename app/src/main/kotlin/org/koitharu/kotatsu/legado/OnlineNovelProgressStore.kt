@@ -61,6 +61,26 @@ internal class OnlineNovelProgressStore(context: Context) {
             }
         }
 
+    /** Preserve all existing checkpoints, including invalid records; no eviction during restore. */
+    suspend fun restoreMissing(sourceUrl: String, bookUrl: String, record: Record): Boolean =
+        withContext(Dispatchers.IO) {
+            val position = record.position
+            require(position.chapterUrl.length in 1..MAX_URL_CHARS)
+            require(position.characterOffset in 0..2_000_000)
+            require(position.blockIndex == null || position.blockIndex in 0..2_000_000)
+            val key = key(sourceUrl, bookUrl)
+            val raw = JSONObject().put("chapter", position.chapterUrl)
+                .put("offset", position.characterOffset).put("block", position.blockIndex ?: -1)
+                .put("updated", record.updatedAt ?: 0L).toString()
+            require(raw.length <= MAX_RECORD_CHARS)
+            synchronized(guard) {
+                if (prefs.contains(key)) return@synchronized false
+                require(prefs.all.size < MAX_BOOKS)
+                check(prefs.edit().putString(key, raw).commit()) { "Cannot restore checkpoint" }
+                true
+            }
+        }
+
     suspend fun remove(sourceUrl: String, bookUrl: String): Boolean = withContext(Dispatchers.IO) {
         val key = key(sourceUrl, bookUrl)
         synchronized(guard) { prefs.edit().remove(key).commit() }
