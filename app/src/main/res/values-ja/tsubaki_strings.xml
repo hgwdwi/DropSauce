@@ -133,4 +133,10 @@
     <string name="tsubaki_library_online_resume">オンライン読書を続ける：%1$s</string>
     <string name="tsubaki_library_online_error">オンライン本棚を読み込めません。本棚を開いて再試行してください。</string>
     <string name="tsubaki_library_local_heading">端末内の蔵書</string>
+    <string name="tsubaki_library_search">本棚を検索</string>
+    <string name="tsubaki_library_search_notice">保存済みの書籍のみを検索します。対象を選択してください。ウェブサイトへの通信は行いません。</string>
+    <string name="tsubaki_library_search_local">端末内の蔵書を検索</string>
+    <string name="tsubaki_library_search_online">オンライン本棚を検索</string>
+    <string name="tsubaki_library_local_filter">端末内の並べ替えと絞り込み</string>
+    <string name="tsubaki_library_reset_filters">本棚の絞り込みをリセット</string>
 </resources>
