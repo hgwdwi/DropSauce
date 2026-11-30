@@ -66,7 +66,7 @@ jobs:
     if: github.actor == github.repository_owner
     needs: tests
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 65
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -93,9 +93,22 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
+      - name: Run full Android Lint
+        timeout-minutes: 20
+        run: ./gradlew :app:lintGithubPreview --no-daemon --stacktrace --console=plain
+
+      - name: Upload Android Lint reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lint-reports-${{ github.sha }}
+          path: app/build/reports/lint-results-*
+          if-no-files-found: warn
+          retention-days: 14
+
       - name: Build preview APK
         timeout-minutes: 35
-        run: ./gradlew :app:assembleGithubPreview --no-daemon --stacktrace --console=plain --info -Dlint.baselines.continue=true
+        run: ./gradlew :app:assembleGithubPreview --no-daemon --stacktrace --console=plain --info
 
       - name: Collect APK and compute checksums
         id: apk
