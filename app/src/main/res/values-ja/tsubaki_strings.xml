@@ -278,4 +278,14 @@
     <string name="tsubaki_comic_current_layout">現在</string>
     <string name="tsubaki_epub_search_failed">検索を完了できませんでした。再試行してください。</string>
     <string name="tsubaki_comic_page_invalid">1〜%1$d のページ番号を入力してください。</string>
+    <string name="tsubaki_backup_scope">バックアップ範囲</string>
+    <string name="tsubaki_backup_selected">%1$d / %2$d 項目を選択</string>
+    <string name="tsubaki_backup_default">推奨範囲</string>
+    <string name="tsubaki_backup_clear">選択解除</string>
+    <string name="tsubaki_backup_metadata_notice">ZIP には記録と選択した設定が含まれます。書籍原本、ダウンロード済みページ、キャッシュ、拡張機能は含みません。件数は最上位の記録数です。</string>
+    <string name="tsubaki_backup_dependencies">お気に入りにはカテゴリが、読書統計には履歴が必要です。</string>
+    <string name="tsubaki_backup_record_count">%1$d 件</string>
+    <string name="tsubaki_backup_settings_notice">任意：アプリ設定には個人的な設定が含まれることがあります。既知の機密キーと端末固有キーは除外します。</string>
+    <string name="tsubaki_backup_source_excluded">新規バックアップでは拡張ソースの設定を除外します。独立した Legado データはまだ含みません。</string>
+    <string name="tsubaki_backup_inventory_failed">バックアップ件数を取得できませんでした。再試行してください。</string>
 </resources>
