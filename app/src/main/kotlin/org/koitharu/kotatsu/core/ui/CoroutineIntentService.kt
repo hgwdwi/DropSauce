@@ -6,7 +6,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.os.PatternMatcher
 import androidx.annotation.AnyThread
 import androidx.annotation.WorkerThread
 import androidx.core.app.PendingIntentCompat
@@ -82,7 +81,7 @@ abstract class CoroutineIntentService : BaseService() {
 			ensureHasCancelReceiver()
 			return PendingIntentCompat.getBroadcast(
 				applicationContext,
-				0,
+				startId,
 				createCancelIntent(this@CoroutineIntentService, startId),
 				PendingIntent.FLAG_UPDATE_CURRENT,
 				false,
@@ -148,13 +147,14 @@ abstract class CoroutineIntentService : BaseService() {
 		fun createIntentFilter(service: CoroutineIntentService, startId: Int): IntentFilter {
 			val intentFilter = IntentFilter(cancelAction(service))
 			intentFilter.addDataScheme(SCHEME)
-			intentFilter.addDataPath(startId.toString(), PatternMatcher.PATTERN_LITERAL)
+			intentFilter.addDataAuthority(startId.toString(), null)
 			return intentFilter
 		}
 
 		fun createCancelIntent(service: CoroutineIntentService, startId: Int): Intent {
 			return Intent(cancelAction(service))
 				.setData("$SCHEME://$startId".toUri())
+				.setPackage(service.packageName)
 		}
 
 		private fun cancelAction(service: CoroutineIntentService) = service.javaClass.name + ACTION_SUFFIX_CANCEL

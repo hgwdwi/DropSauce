@@ -77,6 +77,47 @@ class TxtNovelConverterTest {
     }
 
     @Test
+    fun previewReportsActualBomAndFallbackEncoding() {
+        val original = "第一章 春天\n小说正文"
+        val bytes = original.toByteArray(Charset.forName("GB18030"))
+        val preview = TxtNovelConverter.preview(ByteArrayInputStream(bytes))
+        assertEquals("GB18030", preview.charset)
+        assertTrue(preview.fallback)
+        assertEquals(1, preview.chapterCount)
+        assertEquals(listOf("第一章 春天"), preview.headings)
+        assertEquals(original, preview.sample)
+        val bom = byteArrayOf(0xff.toByte(), 0xfe.toByte()) + original.toByteArray(Charsets.UTF_16LE)
+        val decoded = TxtNovelConverter.decodeWithInfo(bom, Charsets.UTF_8)
+        assertEquals("UTF-16LE", decoded.charset)
+        assertTrue(decoded.bom)
+        assertEquals(original, decoded.text)
+    }
+
+    @Test
+    fun detectsSpacedAndFullWidthNumberedHeadings() {
+        val text = "第 １ 章 春\n正文\n第　２　話：夜\n本文\nChapter ３: Return\nBody"
+        val chapters = TxtNovelConverter.chapters(text)
+        assertEquals(listOf("第 １ 章 春", "第　２　話：夜", "Chapter ３: Return"), chapters.map { it.title })
+        assertEquals(listOf("正文", "本文", "Body"), chapters.map { it.body })
+    }
+
+    @Test
+    fun previewMatchesProductionSegmentationAndBoundsSample() {
+        val text = "第一章\n" + "字".repeat(31999) + "😀" + "文".repeat(40000)
+        val preview = TxtNovelConverter.preview(ByteArrayInputStream(text.toByteArray(Charsets.UTF_8)))
+        assertEquals(TxtNovelConverter.chapters(text).size, preview.chapterCount)
+        assertTrue(preview.sample.length <= 1200)
+        assertTrue(preview.headings.size <= 8)
+        val edge = TxtNovelConverter.preview(ByteArrayInputStream(("字".repeat(1199) + "😀").toByteArray()))
+        assertEquals(1199, edge.sample.length)
+    }
+
+    @Test(expected = IOException::class)
+    fun rejectsUtf32BomInsteadOfMisidentifyingUtf16() {
+        TxtNovelConverter.decode(byteArrayOf(0xff.toByte(), 0xfe.toByte(), 0, 0, 65, 0, 0, 0))
+    }
+
+    @Test
     fun detectsChaptersAndPreservesPreface() {
         val chapters = TxtNovelConverter.chapters("前置文字\n第一章 春天\n正文一\n\n第二章：夏天\n正文二")
         assertEquals(listOf("正文", "第一章 春天", "第二章：夏天"), chapters.map { it.title })

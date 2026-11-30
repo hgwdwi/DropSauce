@@ -235,4 +235,27 @@
     <string name="tsubaki_online_offline_clear_book">書籍のキャッシュを削除</string>
     <string name="tsubaki_online_offline_clear_book_confirm">%1$s の目次、章、画像キャッシュを削除しますか？蔵書、読書位置、しおりは残ります。</string>
     <string name="tsubaki_online_offline_more">さらに表示</string>
+    <string name="tsubaki_import_batch_limit">一度に最大 %1$d ファイルを選択できます。</string>
+    <string name="tsubaki_import_batch_inspecting">選択したファイルを確認中…</string>
+    <string name="tsubaki_import_batch_summary">%1$d / %2$d 件をインポート</string>
+    <string name="tsubaki_import_batch_notice">ファイル名と対応形式を確認してください。内容はインポート時に確認し、既存の同名書籍は上書きしません。</string>
+    <string name="tsubaki_import_batch_unreadable">ファイル名を取得できません</string>
+    <string name="tsubaki_import_batch_txt">TXT 小説</string>
+    <string name="tsubaki_import_batch_archive">対応する書籍・漫画形式</string>
+    <string name="tsubaki_import_batch_unsafe">安全でないファイル名</string>
+    <string name="tsubaki_import_preview_open">TXT プレビュー</string>
+    <string name="tsubaki_import_preview_change">文字コードを変更</string>
+    <string name="tsubaki_import_preview_error">デコードまたは章分割ができません。文字コードとファイルサイズを確認してください。</string>
+    <string name="tsubaki_import_preview_summary">文字コード：%1$s · %2$d セクション</string>
+    <string name="tsubaki_import_preview_bom">Unicode BOM は選択した文字コードより優先されます。</string>
+    <string name="tsubaki_import_preview_fallback">UTF-8 の自動デコードに失敗したため GB18030 を使用しました。文字化けを確認してください。</string>
+    <string name="tsubaki_import_preview_notice">選択した最初の TXT のみプレビューします。最大8件の章タイトルと1200文字を表示し、選択した文字コード設定をすべての TXT に適用します。</string>
+    <string name="tsubaki_import_queue_progress">%1$d / %2$d ファイルを処理</string>
+    <string name="tsubaki_import_queue_result">新規 %1$d · 再利用 %2$d · 失敗 %3$d · 未処理 %4$d</string>
+    <string name="tsubaki_import_queue_stopped">インポートを停止しました</string>
+    <string name="tsubaki_import_books">書籍とアーカイブ</string>
+    <string name="tsubaki_import_books_description">TXT、EPUB、PDF、対応アーカイブをインポート</string>
+    <string name="tsubaki_import_txt_folder">TXT フォルダー</string>
+    <string name="tsubaki_import_txt_folder_description">選択したフォルダー内の各 TXT を個別の書籍としてインポート</string>
+    <string name="tsubaki_import_partial_result">%1$d 冊をインポート、%2$d 冊に失敗</string>
 </resources>
