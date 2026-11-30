@@ -1,6 +1,12 @@
 package org.koitharu.kotatsu.legado
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.material3.Surface
+import androidx.compose.material3.FilterChip
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -31,6 +37,7 @@ internal fun readerPalette(theme: OnlineNovelReaderPreferences.Theme): OnlineNov
     OnlineNovelReaderPreferences.Theme.PAPER -> OnlineNovelPalette(Color(0xFFF5EEDD), Color(0xFF302B23))
     OnlineNovelReaderPreferences.Theme.DARK -> OnlineNovelPalette(Color(0xFF22252A), Color(0xFFE5E7EB))
     OnlineNovelReaderPreferences.Theme.OLED -> OnlineNovelPalette(Color.Black, Color(0xFFD8D8D8))
+    OnlineNovelReaderPreferences.Theme.GREEN -> OnlineNovelPalette(Color(0xFFE5EFDC), Color(0xFF26362B))
 }
 
 internal fun readerFont(font: OnlineNovelReaderPreferences.Font): FontFamily = when (font) {
@@ -40,6 +47,7 @@ internal fun readerFont(font: OnlineNovelReaderPreferences.Font): FontFamily = w
     OnlineNovelReaderPreferences.Font.MONOSPACE -> FontFamily.Monospace
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun OnlineNovelSettingsDialog(
     value: OnlineNovelReaderPreferences,
@@ -49,12 +57,34 @@ internal fun OnlineNovelSettingsDialog(
     val fontLabels = listOf(R.string.tsubaki_online_font_default, R.string.tsubaki_online_font_serif,
         R.string.tsubaki_online_font_sans, R.string.tsubaki_online_font_mono)
     val themeLabels = listOf(R.string.tsubaki_online_theme_app, R.string.tsubaki_online_theme_paper,
-        R.string.tsubaki_online_theme_dark, R.string.tsubaki_online_theme_oled)
+        R.string.tsubaki_online_theme_dark, R.string.tsubaki_online_theme_oled, R.string.tsubaki_online_theme_green)
+    val presetLabels = listOf(R.string.tsubaki_online_preset_compact, R.string.tsubaki_online_preset_balanced,
+        R.string.tsubaki_online_preset_large)
+    val palette = readerPalette(value.theme)
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.tsubaki_online_settings)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(stringResource(R.string.tsubaki_online_preview_title), style = MaterialTheme.typography.titleSmall)
+                Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium,
+                    color = palette.background, contentColor = palette.foreground) {
+                    Text(stringResource(R.string.tsubaki_online_preview_text),
+                        fontSize = value.fontSize.sp,
+                        lineHeight = (value.fontSize * value.linePercent / 100f).sp,
+                        fontFamily = readerFont(value.font),
+                        letterSpacing = (value.letterSpacingTenths / 10f).sp,
+                        textAlign = if (value.justify) TextAlign.Justify else TextAlign.Start,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = value.margin.dp, vertical = 12.dp))
+                }
+                Text(stringResource(R.string.tsubaki_online_presets), style = MaterialTheme.typography.titleSmall)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OnlineNovelReaderPreferences.Preset.entries.forEachIndexed { index, preset ->
+                        TextButton(onClick = { onChange(value.applyPreset(preset)) }) {
+                            Text(stringResource(presetLabels[index]))
+                        }
+                    }
+                }
                 ReaderSlider(stringResource(R.string.tsubaki_online_font_size, value.fontSize), value.fontSize, 12..36) {
                     onChange(value.copy(fontSize = it))
                 }
@@ -68,16 +98,26 @@ internal fun OnlineNovelSettingsDialog(
                     onChange(value.copy(margin = it))
                 }
                 Text(stringResource(R.string.tsubaki_online_font_family), style = MaterialTheme.typography.titleSmall)
-                OnlineNovelReaderPreferences.Font.entries.forEachIndexed { index, font ->
-                    TextButton(onClick = { onChange(value.copy(font = font)) }) {
-                        Text((if (value.font == font) "✓ " else "") + stringResource(fontLabels[index]))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OnlineNovelReaderPreferences.Font.entries.forEachIndexed { index, font ->
+                        FilterChip(selected = value.font == font, onClick = { onChange(value.copy(font = font)) },
+                            label = { Text(stringResource(fontLabels[index])) })
                     }
                 }
                 Text(stringResource(R.string.tsubaki_online_theme), style = MaterialTheme.typography.titleSmall)
-                OnlineNovelReaderPreferences.Theme.entries.forEachIndexed { index, theme ->
-                    TextButton(onClick = { onChange(value.copy(theme = theme)) }) {
-                        Text((if (value.theme == theme) "✓ " else "") + stringResource(themeLabels[index]))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OnlineNovelReaderPreferences.Theme.entries.forEachIndexed { index, theme ->
+                        FilterChip(selected = value.theme == theme, onClick = { onChange(value.copy(theme = theme)) },
+                            label = { Text(stringResource(themeLabels[index])) })
                     }
+                }
+                ReaderSlider(stringResource(R.string.tsubaki_online_letter_spacing, value.letterSpacingTenths),
+                    value.letterSpacingTenths, 0..10) {
+                    onChange(value.copy(letterSpacingTenths = it))
+                }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.tsubaki_online_justify), Modifier.weight(1f))
+                    Switch(value.justify, onCheckedChange = { onChange(value.copy(justify = it)) })
                 }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(R.string.tsubaki_online_immersive), Modifier.weight(1f))
