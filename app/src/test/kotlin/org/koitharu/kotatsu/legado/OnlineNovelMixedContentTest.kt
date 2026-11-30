@@ -39,6 +39,17 @@ class OnlineNovelMixedContentTest {
         assertEquals(0, page.position.characterOffset)
     }
 
+    @Test fun restoresConsecutiveImageOrdinalAndFallsBackWhenAnchorChanges() = runBlocking {
+        val content = parse("""<img src="/a.png"><img src="/b.png"><p>正文</p>""")
+        val session = OnlineNovelSession(listOf(LegadoCssReader.Chapter("Images", chapter)),
+            { error("Plain loader must not run") }, loadMixed = { content })
+        val secondImage = session.restore(OnlineNovelSession.Position(chapter, 0, 1))!!
+        assertEquals(1, secondImage.position.blockIndex)
+        val stale = session.restore(OnlineNovelSession.Position(chapter, 1, 1))!!
+        assertNull(stale.position.blockIndex)
+        assertNull(session.restore(OnlineNovelSession.Position(chapter, 0, 999))!!.position.blockIndex)
+    }
+
     @Test fun plainUnicodeFallbackRetainsTextAndFlag() {
         val original = "第一段😀\n第二段" + "文".repeat(300)
         val content = OnlineNovelMixedContent.plain(original, fallback = true)
