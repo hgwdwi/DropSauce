@@ -288,6 +288,13 @@ class ReaderActivity :
         addMenuProvider(
             ReaderMenuProvider(
                 onOpenMenu = ::openMenu,
+                onEpubNavigation = {
+                    (readerManager.currentReader as? EpubReaderFragment)?.showNavigation(
+                        onChapter = { id -> jumpToChapter(id, 0, 0, isPeekPreferred = false) },
+                        onHighlight = { bookmark -> onBookmarkSelected(bookmark) },
+                    )
+                },
+                isEpub = { readerManager.isEpub },
                 onSearchBook = ::openBookSearch,
                 onShowUpscalePreview = ::showUpscalePreview,
                 isSearchable = { readerManager.isEpub || PdfPages.isTextSupported && currentPdfFile() != null },
