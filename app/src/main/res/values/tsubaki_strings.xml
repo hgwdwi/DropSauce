@@ -46,4 +46,10 @@
     <string name="tsubaki_online_chapter_index">Chapter %1$d / %2$d</string>
     <string name="tsubaki_online_previous">Previous chapter</string>
     <string name="tsubaki_online_next">Next chapter</string>
+    <string name="tsubaki_online_cached_only">Cached chapters only</string>
+    <string name="tsubaki_online_prefetch">Preload next chapter</string>
+    <string name="tsubaki_online_cached_books">Cached novels</string>
+    <string name="tsubaki_online_clear_cache">Clear source cache</string>
+    <string name="tsubaki_online_cache_empty">No cached novels.</string>
+    <string name="tsubaki_online_cache_clear_failed">Could not clear all cached files.</string>
 </resources>
