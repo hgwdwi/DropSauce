@@ -6,6 +6,7 @@ on:
   push:
     branches:
       - feat/comic-novel-library-clean
+      - build/rc2-preview
 
 permissions:
   contents: read
