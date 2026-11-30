@@ -281,4 +281,6 @@
     <string name="tsubaki_comic_original_page_notice">Page numbers refer to original chapter images, not split halves or double-page spreads.</string>
     <string name="tsubaki_comic_layout">Reading layout</string>
     <string name="tsubaki_comic_current_layout">Current</string>
+    <string name="tsubaki_epub_search_failed">Search could not finish. Try again.</string>
+    <string name="tsubaki_comic_page_invalid">Enter a page number from 1 to %1$d.</string>
 </resources>
