@@ -86,4 +86,10 @@
     <string name="tsubaki_online_shelf_unavailable">Source unavailable or changed. Search again to re-add this book.</string>
     <string name="tsubaki_online_shelf_error">Unable to load or update online shelf.</string>
     <string name="tsubaki_online_shelf_refresh">Refresh saved book</string>
+    <string name="tsubaki_online_shelf_continue">Continue reading</string>
+    <string name="tsubaki_online_shelf_last_read">Last checkpoint: %1$s</string>
+    <string name="tsubaki_online_shelf_chapter">Last known chapter %1$d / %2$d</string>
+    <string name="tsubaki_online_shelf_checkpoint">Saved reading position</string>
+    <string name="tsubaki_online_shelf_unread">No saved position</string>
+    <string name="tsubaki_online_shelf_reload">Refresh shelf</string>
 </resources>
