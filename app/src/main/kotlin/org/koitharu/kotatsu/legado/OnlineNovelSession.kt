@@ -30,7 +30,7 @@ internal class OnlineNovelSession(
         require(cacheLimitChapters in 1..20)
     }
 
-    data class Position(val chapterUrl: String, val characterOffset: Int)
+    data class Position(val chapterUrl: String, val characterOffset: Int, val blockIndex: Int? = null)
     data class Page(
         val index: Int,
         val count: Int,
@@ -49,7 +49,7 @@ internal class OnlineNovelSession(
     /** Restore by URL instead of index, allowing directory reordering. */
     suspend fun restore(position: Position): Page? = lock.withLock {
         val index = indices[position.chapterUrl] ?: return@withLock null
-        openLocked(index, position.characterOffset)
+        openLocked(index, position.characterOffset, position.blockIndex)
     }
 
     suspend fun snapshot(): Page? = lock.withLock { current }
@@ -78,12 +78,13 @@ internal class OnlineNovelSession(
         true
     }
 
-    private suspend fun openLocked(index: Int, offset: Int): Page {
+    private suspend fun openLocked(index: Int, offset: Int, blockIndex: Int? = null): Page {
         require(index in directory.indices)
         val chapter = directory[index]
         val content = textLocked(index)
         return Page(index, directory.size, chapter.title, content.text,
-            Position(chapter.url, offset.coerceIn(0, content.text.length)), content.blocks,
+            Position(chapter.url, offset.coerceIn(0, content.text.length),
+                blockIndex?.takeIf { content.blocks.getOrNull(it)?.start == offset }), content.blocks,
             content.textOnlyFallback).also { current = it }
     }
 
