@@ -149,4 +149,12 @@
     <string name="tsubaki_online_locate_start">先頭</string>
     <string name="tsubaki_online_locate_end">末尾</string>
     <string name="tsubaki_online_locate_apply">移動</string>
+    <string name="tsubaki_online_bookmarks">しおり</string>
+    <string name="tsubaki_online_bookmark_add">現在の位置にしおりを追加</string>
+    <string name="tsubaki_online_bookmark_error">しおりを読み込み、更新できません。保存上限に達した可能性があります。</string>
+    <string name="tsubaki_online_bookmark_empty">しおりはありません</string>
+    <string name="tsubaki_online_bookmark_untitled">無題の章</string>
+    <string name="tsubaki_online_bookmark_block">内容ブロック %1$d</string>
+    <string name="tsubaki_online_bookmark_unavailable">利用できない章</string>
+    <string name="tsubaki_online_bookmark_remove">しおりを削除</string>
 </resources>
