@@ -97,6 +97,73 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
     private var book by mutableStateOf<LegadoCssReader.Book?>(null)
     private var onlineSeed: LegadoCssReader.Book? = null
     private var cachedBooks by mutableStateOf<OnlineNovelDiskCache.Inventory?>(null)
+    private var cacheBatchOpen by mutableStateOf(false)
+    private var cacheStart by mutableStateOf("1")
+    private var cacheEnd by mutableStateOf("1")
+    private var cacheBatchProgress by mutableStateOf<OnlineNovelCacheBatch.Progress?>(null)
+    private var cacheBatchReport by mutableStateOf<OnlineNovelCacheBatch.Report?>(null)
+    private var cacheBatchRunning by mutableStateOf(false)
+    private var cacheBatchStop by mutableStateOf(false)
+
+    private fun startCacheBatch(range: IntRange) = task {
+        val source = requireNotNull(active)
+        val seed = requireNotNull(onlineSeed)
+        val title = requireNotNull(book).title
+        require(seed.variables.isEmpty())
+        val directory = chapters.toList()
+        val requested = range.map { directory[it] }.associateBy { it.url }
+        cacheBatchReport = null
+        cacheBatchRunning = true
+        cacheBatchStop = false
+        try {
+            val disk = onlineCache(source)
+            val reader = LegadoHttpReader(source, cookieDirectory, allowRuleAjax = false)
+            withContext(Dispatchers.IO) {
+                check(store.list().contains(source))
+                check(disk.writeDirectory(seed.url, title, directory))
+            }
+            cacheBatchReport = OnlineNovelCacheBatch.run(
+                requested.keys.toList(), stop = { cacheBatchStop },
+                onProgress = { cacheBatchProgress = it },
+                prepare = { url ->
+                    withContext(Dispatchers.IO) {
+                        check(store.list().contains(source))
+                        val rich = disk.readRich(seed.url, url)
+                        val plain = disk.readChapter(seed.url, url)
+                        val validRich = rich != null && runCatching {
+                            OnlineNovelMixedContent.parse(rich, url, source.url)
+                        }.getOrNull()?.blocks?.isNotEmpty() == true
+                        if (validRich || !plain.isNullOrBlank()) {
+                            OnlineNovelCacheBatch.Outcome.REUSED
+                        } else {
+                            val chapter = requireNotNull(requested[url])
+                            val html = try {
+                                reader.content(chapter, preserveIllustrations = true)
+                            } catch (e: IllegalArgumentException) {
+                                if (e.message != "Illustrated chapters with replaceRegex are unsupported") throw e
+                                null
+                            }
+                            val written = if (html != null) {
+                                val parsed = OnlineNovelMixedContent.parse(html, url, source.url)
+                                check(parsed.blocks.isNotEmpty())
+                                disk.writeRich(seed.url, url, html)
+                            } else {
+                                disk.writeChapter(seed.url, url, chapterText(reader.content(chapter)))
+                            }
+                            if (written) OnlineNovelCacheBatch.Outcome.WRITTEN else OnlineNovelCacheBatch.Outcome.FAILED
+                        }
+                    }
+                },
+                retained = { withContext(Dispatchers.IO) {
+                    disk.cachedChapterUrls(seed.url, requested.values.toList())
+                } },
+                directoryRetained = { withContext(Dispatchers.IO) { disk.peekDirectory(seed.url) != null } },
+            )
+        } finally {
+            cacheBatchRunning = false
+            cachedBooks = null
+        }
+    }
     private fun onlineCache(source: LegadoSourcePreflight.Inspection) =
         OnlineNovelDiskCache(File(requireContext().applicationContext.cacheDir, "legado-online-v1"),
             source.url, source.original.toString())
@@ -344,6 +411,13 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                             }, enabled = !busy && onlineSeed != null) {
                                 Text(stringResource(R.string.tsubaki_online_read))
                             }
+                            TextButton(enabled = !busy && onlineSeed?.variables?.isEmpty() == true, onClick = {
+                                cacheStart = "1"
+                                cacheEnd = minOf(chapters.size, OnlineNovelCacheBatch.MAX_CHAPTERS).toString()
+                                cacheBatchProgress = null
+                                cacheBatchReport = null
+                                cacheBatchOpen = true
+                            }) { Text(stringResource(R.string.tsubaki_online_cache_batch_open)) }
                             val count = minOf(chapters.size, 10)
                             Button(onClick = {
                                 val requested = chapters.take(count)
@@ -662,6 +736,57 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                     }
                 }
             }
+        }
+        if (cacheBatchOpen) {
+            val range = OnlineNovelCacheBatch.range(cacheStart.toIntOrNull() ?: 0,
+                cacheEnd.toIntOrNull() ?: 0, chapters.size)
+            AlertDialog(
+                onDismissRequest = { if (!busy) cacheBatchOpen = false },
+                title = { Text(stringResource(R.string.tsubaki_online_cache_batch_open)) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(stringResource(R.string.tsubaki_online_cache_batch_notice))
+                        OutlinedTextField(value = cacheStart, onValueChange = {
+                            cacheStart = it.filter(Char::isDigit).take(5)
+                        }, enabled = !busy, singleLine = true,
+                            label = { Text(stringResource(R.string.tsubaki_online_cache_batch_start)) })
+                        OutlinedTextField(value = cacheEnd, onValueChange = {
+                            cacheEnd = it.filter(Char::isDigit).take(5)
+                        }, enabled = !busy, singleLine = true,
+                            label = { Text(stringResource(R.string.tsubaki_online_cache_batch_end)) })
+                        if (range == null) Text(stringResource(R.string.tsubaki_online_cache_batch_invalid,
+                            chapters.size, OnlineNovelCacheBatch.MAX_CHAPTERS))
+                        cacheBatchProgress?.let { p ->
+                            Text(stringResource(R.string.tsubaki_online_cache_batch_progress,
+                                p.processed, p.total, p.written, p.reused, p.failed),
+                                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                        }
+                        cacheBatchReport?.let { report ->
+                            Text(stringResource(R.string.tsubaki_online_cache_batch_retained,
+                                report.retained, report.progress.total))
+                            if (report.stopped) Text(stringResource(R.string.tsubaki_online_cache_batch_stopped))
+                            if (!report.directoryRetained) Text(stringResource(R.string.tsubaki_online_cache_batch_no_directory))
+                        }
+                        message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                    }
+                },
+                confirmButton = {
+                    if (cacheBatchRunning) {
+                        TextButton(enabled = !cacheBatchStop, onClick = { cacheBatchStop = true }) {
+                            Text(stringResource(R.string.tsubaki_online_cache_batch_stop))
+                        }
+                    } else {
+                        TextButton(enabled = !busy && range != null, onClick = {
+                            range?.let(::startCacheBatch)
+                        }) { Text(stringResource(R.string.tsubaki_online_cache_batch_run)) }
+                    }
+                },
+                dismissButton = {
+                    TextButton(enabled = !busy, onClick = { cacheBatchOpen = false }) {
+                        Text(stringResource(android.R.string.cancel))
+                    }
+                },
+            )
         }
         maintenance?.let { request ->
             AlertDialog(
