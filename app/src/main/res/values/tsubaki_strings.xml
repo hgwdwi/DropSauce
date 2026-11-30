@@ -300,4 +300,7 @@
     <string name="tsubaki_backup_review_summary">Recognized sections: %1$d · Unknown sections skipped: %2$d</string>
     <string name="tsubaki_backup_conflict_notice">Native records and selected settings can overwrite matching local data. Legado preserves existing records. Restore is not atomic and cannot be undone automatically.</string>
     <string name="tsubaki_backup_restore_acknowledge">I understand the restore conflict policy and partial-failure risk.</string>
+    <string name="tsubaki_backup_restore_interrupted">Restore interrupted. Some records may already have been applied.</string>
+    <string name="tsubaki_backup_review_interrupted">Backup review interrupted before restore began.</string>
+    <string name="tsubaki_backup_write_interrupted">Backup interrupted. Check the selected destination for an incomplete file.</string>
 </resources>
