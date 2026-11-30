@@ -33,7 +33,7 @@ internal class OnlineNovelDiskCache(
     data class BookSummary(val bookUrl: String, val title: String)
 
     fun cachedChapterUrls(bookUrl: String, chapters: List<LegadoCssReader.Chapter>): Set<String> = synchronized(guard) {
-        chapters.filter { chapterFile(bookUrl, it.url).let { file -> file.isFile && file.length() in 1L..MAX_CHAPTER_BYTES.toLong() } }
+        chapters.filter { chapter -> listOf(chapterFile(bookUrl, chapter.url), richFile(bookUrl, chapter.url)).any { file -> file.isFile && file.length() in 1L..MAX_CHAPTER_BYTES.toLong() } }
             .mapTo(HashSet()) { it.url }
     }
 
@@ -41,6 +41,28 @@ internal class OnlineNovelDiskCache(
     private fun directoryFile(bookUrl: String) = File(root, bookKey(bookUrl) + ".dir")
     private fun chapterFile(bookUrl: String, chapterUrl: String) =
         File(root, bookKey(bookUrl) + "-" + hash(chapterUrl) + ".txt")
+
+    private fun richFile(bookUrl: String, chapterUrl: String) =
+        File(root, bookKey(bookUrl) + "-" + hash(chapterUrl) + ".html")
+    private fun imageFile(bookUrl: String, url: String) =
+        File(root, bookKey(bookUrl) + "-" + hash(url) + ".img")
+
+    fun readRich(bookUrl: String, chapterUrl: String): String? = synchronized(guard) {
+        read(richFile(bookUrl, chapterUrl), MAX_CHAPTER_BYTES)?.takeIf { it.isNotBlank() && it.length <= 4 * 1024 * 1024 }
+    }
+
+    fun writeRich(bookUrl: String, chapterUrl: String, html: String): Boolean = synchronized(guard) {
+        if (html.isBlank() || html.length > 4 * 1024 * 1024) return@synchronized false
+        write(richFile(bookUrl, chapterUrl), html, MAX_CHAPTER_BYTES)
+    }
+
+    fun readImage(bookUrl: String, url: String): ByteArray? = synchronized(guard) {
+        readBytes(imageFile(bookUrl, url), MAX_IMAGE_BYTES)
+    }
+
+    fun writeImage(bookUrl: String, url: String, bytes: ByteArray): Boolean = synchronized(guard) {
+        writeBytes(imageFile(bookUrl, url), bytes, MAX_IMAGE_BYTES)
+    }
 
     fun readChapter(bookUrl: String, chapterUrl: String): String? = synchronized(guard) {
         read(chapterFile(bookUrl, chapterUrl), MAX_CHAPTER_BYTES)
@@ -81,7 +103,7 @@ internal class OnlineNovelDiskCache(
             .mapNotNull { file ->
                 decode(file, touch = false)?.takeIf { directory ->
                     directoryFile(directory.bookUrl) == file && directory.chapters.any {
-                        chapterFile(directory.bookUrl, it.url).name in names
+                        chapterFile(directory.bookUrl, it.url).name in names || richFile(directory.bookUrl, it.url).name in names
                     }
                 }?.let { BookSummary(it.bookUrl, it.title) }
             }.take(100).toList()
@@ -110,9 +132,18 @@ internal class OnlineNovelDiskCache(
     }.getOrNull()
 
     private fun read(file: File, limit: Int, touch: Boolean = true): String? {
+        val bytes = readBytes(file, limit, touch) ?: return null
+        return try {
+            Charsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
+                .onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(bytes)).toString()
+        } catch (_: IOException) {
+            null
+        }
+    }
+
+    private fun readBytes(file: File, limit: Int, touch: Boolean = true): ByteArray? {
         if (!file.isFile || file.length() !in 1L..limit.toLong()) return null
         return try {
-            // Read a bounded buffer even if the file changes unexpectedly.
             val bytes = file.inputStream().use { input ->
                 val out = java.io.ByteArrayOutputStream()
                 val buffer = ByteArray(8192)
@@ -124,21 +155,21 @@ internal class OnlineNovelDiskCache(
                 }
                 out.toByteArray()
             }
-            val text = Charsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
-                .onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(bytes)).toString()
             if (touch) file.setLastModified(System.currentTimeMillis())
-            text
+            bytes
         } catch (_: IOException) {
             null
         }
     }
 
-    private fun write(file: File, text: String, limit: Int): Boolean {
-        val bytes = text.toByteArray(Charsets.UTF_8)
+    private fun write(file: File, text: String, limit: Int): Boolean =
+        writeBytes(file, text.toByteArray(Charsets.UTF_8), limit)
+
+    private fun writeBytes(file: File, bytes: ByteArray, limit: Int): Boolean {
         if (bytes.size !in 1..limit || bytes.size.toLong() > maxBytes) return false
         if (!root.isDirectory && !root.mkdirs()) return false
         // Evict before writing: preserve the directory for this book where possible.
-        val ownDirectory = if (file.name.endsWith(".txt")) file.name.substringBeforeLast('-') + ".dir" else file.name
+        val ownDirectory = if (!file.name.endsWith(".dir")) file.name.substringBeforeLast('-') + ".dir" else file.name
         val existing = entries().filter { it != file }.sortedWith(
             compareBy<File> { it.name == ownDirectory }.thenBy { it.lastModified() }.thenBy { it.name },
         )
@@ -167,7 +198,8 @@ internal class OnlineNovelDiskCache(
 
     companion object {
         private val guard = Any()
-        private val ENTRY_NAME = Regex("[0-9a-f]{64}-[0-9a-f]{64}(?:\\.dir|-[0-9a-f]{64}\\.txt)")
+        private val ENTRY_NAME = Regex("[0-9a-f]{64}-[0-9a-f]{64}(?:\\.dir|-[0-9a-f]{64}\\.(?:txt|html|img))")
+        private const val MAX_IMAGE_BYTES = 4 * 1024 * 1024
         private const val MAX_CHAPTER_CHARS = 2_000_000
         private const val MAX_CHAPTER_BYTES = 8 * 1024 * 1024
         private const val MAX_DIRECTORY_BYTES = 2 * 1024 * 1024
