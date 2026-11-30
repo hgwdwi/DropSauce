@@ -56,4 +56,26 @@
     <string name="tsubaki_online_image_loading">Loading illustration…</string>
     <string name="tsubaki_online_image_failed">Illustration unavailable.</string>
     <string name="tsubaki_online_text_fallback">Text-only fallback. Illustrations are not available for this chapter.</string>
+    <string name="tsubaki_online_settings">Reading settings</string>
+    <string name="tsubaki_online_font_size">Font size: %1$d sp</string>
+    <string name="tsubaki_online_line_height">Line height: %1$d%%</string>
+    <string name="tsubaki_online_spacing">Block spacing: %1$d dp</string>
+    <string name="tsubaki_online_margin">Page margin: %1$d dp</string>
+    <string name="tsubaki_online_font_family">Font family</string>
+    <string name="tsubaki_online_font_default">System default</string>
+    <string name="tsubaki_online_font_serif">Serif</string>
+    <string name="tsubaki_online_font_sans">Sans-serif</string>
+    <string name="tsubaki_online_font_mono">Monospace</string>
+    <string name="tsubaki_online_theme">Reading theme</string>
+    <string name="tsubaki_online_theme_app">Follow app</string>
+    <string name="tsubaki_online_theme_paper">Paper</string>
+    <string name="tsubaki_online_theme_dark">Night</string>
+    <string name="tsubaki_online_theme_oled">OLED black</string>
+    <string name="tsubaki_online_immersive">Immersive reading</string>
+    <string name="tsubaki_online_reset">Reset defaults</string>
+    <string name="tsubaki_online_show_controls">Show controls</string>
+    <string name="tsubaki_online_find_chapter">Find chapter by number or title</string>
+    <string name="tsubaki_online_no_chapter">No matching chapters.</string>
+    <string name="tsubaki_online_block_progress">Chapter position: %1$d%%</string>
+    <string name="tsubaki_online_reset_zoom">Reset zoom</string>
 </resources>
