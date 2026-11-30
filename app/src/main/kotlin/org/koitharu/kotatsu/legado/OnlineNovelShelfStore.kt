@@ -60,6 +60,26 @@ internal class OnlineNovelShelfStore(directory: File) {
             entry
         }
 
+    /** Add a confirmed alternate without deleting the old entry or touching either checkpoint. */
+    fun addAlternate(original: Entry, source: LegadoSourcePreflight.Inspection,
+                     seed: LegadoCssReader.Book): Entry = synchronized(guard) {
+        require(source.enabled && source.supportedSubset && seed.variables.isEmpty())
+        require(source.url != original.sourceUrl || seed.url != original.bookUrl)
+        val entries = read()
+        check(entries.contains(original)) { "Original shelf entry changed" }
+        val existing = entries.firstOrNull { it.sourceUrl == source.url && it.bookUrl == seed.url }
+        if (existing != null) {
+            check(existing.sourceFingerprint == fingerprint(source)) { "Alternate source changed" }
+            return@synchronized existing
+        }
+        val alternate = Entry(source.url, fingerprint(source), seed.url, seed.title.take(MAX_TITLE),
+            seed.author?.take(MAX_TITLE), System.currentTimeMillis(), original.group)
+        validate(alternate)
+        require(entries.size < MAX_BOOKS) { "Online shelf is full" }
+        write(entries + alternate)
+        alternate
+    }
+
     fun remove(sourceUrl: String, bookUrl: String): Boolean = synchronized(guard) {
         val entries = read()
         val remaining = entries.filterNot { it.sourceUrl == sourceUrl && it.bookUrl == bookUrl }
