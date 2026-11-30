@@ -10,6 +10,14 @@ import android.view.View
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.view.ActionMode
 import androidx.fragment.app.viewModels
+import androidx.fragment.app.Fragment
+import androidx.fragment.app.FragmentManager
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import com.google.android.material.snackbar.Snackbar
 import org.koitharu.kotatsu.R
 import org.koitharu.kotatsu.core.model.LocalMangaSource
@@ -23,6 +31,8 @@ import org.koitharu.kotatsu.core.util.ext.tryLaunch
 import org.koitharu.kotatsu.databinding.FragmentListBinding
 import org.koitharu.kotatsu.databinding.ViewLocalShelfSelectorBinding
 import org.koitharu.kotatsu.legado.OnlineNovelShelfDialog
+import org.koitharu.kotatsu.legado.OnlineNovelReaderDialog
+import org.koitharu.kotatsu.legado.OnlineLibraryOverviewLoader
 import org.koitharu.kotatsu.local.data.LocalShelf
 import org.koitharu.kotatsu.filter.ui.FilterCoordinator
 import org.koitharu.kotatsu.list.ui.MangaListFragment
@@ -88,8 +98,84 @@ class LocalListFragment : MangaListFragment(), FilterCoordinator.Owner {
 				OnlineNovelShelfDialog().showNow(manager, "online-novel-shelf")
 			}
 		}
+		bindOnlineOverview(shelfBinding)
 		addMenuProvider(MangaSearchMenuProvider(filterCoordinator, viewModel, activity))
 		viewModel.onMangaRemoved.observeEvent(viewLifecycleOwner) { onItemRemoved() }
+	}
+
+	private fun bindOnlineOverview(binding: ViewLocalShelfSelectorBinding) {
+		val owner = viewLifecycleOwner
+		val manager = parentFragmentManager
+		val loader = OnlineLibraryOverviewLoader(requireContext())
+		var refreshJob: Job? = null
+		var opening = false
+
+		fun refresh() {
+			refreshJob?.cancel()
+			binding.onlineRecent.visibility = View.GONE
+			binding.onlineRecent.setOnClickListener(null)
+			binding.onlineSummary.setText(R.string.tsubaki_library_online_loading)
+			refreshJob = owner.lifecycleScope.launch {
+				try {
+					val summary = loader.load()
+					binding.onlineSummary.text = getString(R.string.tsubaki_library_online_summary,
+						summary.total, summary.unavailable)
+					val entry = summary.recent ?: return@launch
+					binding.onlineRecent.text = getString(R.string.tsubaki_library_online_resume, entry.title)
+					binding.onlineRecent.visibility = View.VISIBLE
+					binding.onlineRecent.isEnabled = !opening
+					binding.onlineRecent.setOnClickListener {
+						if (!opening && !manager.isStateSaved &&
+							manager.findFragmentByTag("online-novel-reader") == null &&
+							manager.findFragmentByTag("online-novel-shelf") == null) {
+							opening = true
+							binding.onlineRecent.isEnabled = false
+							owner.lifecycleScope.launch {
+								try {
+									val source = loader.resolve(entry)
+									if (source != null && !manager.isStateSaved &&
+										manager.findFragmentByTag("online-novel-reader") == null &&
+										manager.findFragmentByTag("online-novel-shelf") == null) {
+										OnlineNovelReaderDialog.newInstance(source, entry.seed(),
+											expectedSourceFingerprint = entry.sourceFingerprint)
+											.showNow(manager, "online-novel-reader")
+									} else {
+										refresh()
+									}
+								} catch (e: CancellationException) {
+									throw e
+								} catch (_: Exception) {
+									binding.onlineSummary.setText(R.string.tsubaki_library_online_error)
+									binding.onlineRecent.visibility = View.GONE
+								} finally {
+									opening = false
+									binding.onlineRecent.isEnabled = true
+								}
+							}
+						}
+					}
+				} catch (e: CancellationException) {
+					throw e
+				} catch (_: Exception) {
+					binding.onlineSummary.setText(R.string.tsubaki_library_online_error)
+				}
+			}
+		}
+
+		val callbacks = object : FragmentManager.FragmentLifecycleCallbacks() {
+			override fun onFragmentDetached(fm: FragmentManager, f: Fragment) {
+				if (f is OnlineNovelShelfDialog || f is OnlineNovelReaderDialog) refresh()
+			}
+		}
+		manager.registerFragmentLifecycleCallbacks(callbacks, false)
+		owner.lifecycle.addObserver(object : DefaultLifecycleObserver {
+			override fun onResume(owner: LifecycleOwner) { refresh() }
+			override fun onDestroy(owner: LifecycleOwner) {
+				manager.unregisterFragmentLifecycleCallbacks(callbacks)
+				refreshJob?.cancel()
+				binding.onlineRecent.setOnClickListener(null)
+			}
+		})
 	}
 
 	override fun onEmptyActionClick() {
