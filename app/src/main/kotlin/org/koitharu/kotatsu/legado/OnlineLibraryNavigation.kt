@@ -1,0 +1,26 @@
+package org.koitharu.kotatsu.legado
+
+import androidx.fragment.app.FragmentManager
+
+/** One synchronous route per destination, including dialogs restored under older tags. */
+internal object OnlineLibraryNavigation {
+    const val SHELF_TAG = "online-novel-shelf"
+    const val SOURCES_TAG = "online-library-sources"
+    const val READER_TAG = "online-novel-reader"
+
+    fun canOpenReader(manager: FragmentManager): Boolean =
+        !manager.isStateSaved && !manager.isDestroyed &&
+            manager.fragments.none { it is OnlineNovelReaderDialog }
+
+    fun openShelf(manager: FragmentManager) {
+        if (!canOpenReader(manager)) return
+        if (manager.fragments.any { it is OnlineNovelShelfDialog }) return
+        OnlineNovelShelfDialog().showNow(manager, SHELF_TAG)
+    }
+
+    fun openSources(manager: FragmentManager) {
+        if (!canOpenReader(manager)) return
+        if (manager.fragments.any { it is LegadoSourcesDialog }) return
+        LegadoSourcesDialog().showNow(manager, SOURCES_TAG)
+    }
+}
