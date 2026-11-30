@@ -68,6 +68,7 @@ object EpubParser {
 		var lastTitle: String? = null
 		for (idref in opf.spine) {
 			val href = opf.manifest[idref]?.href?.let(resolve) ?: continue
+			if (zip.getEntry(href)?.isDirectory != false) continue
 			if (href == navHref?.let(resolve)) {
 				continue // don't show the nav document as a reading chapter
 			}
@@ -98,7 +99,7 @@ object EpubParser {
 			title = opf.title,
 			authors = opf.authors,
 			description = opf.description,
-			coverHref = coverHref?.let(resolve),
+			coverHref = coverHref?.let(resolve)?.takeIf { zip.getEntry(it)?.isDirectory == false },
 			spine = spine,
 			toc = toc,
 		)
@@ -106,7 +107,19 @@ object EpubParser {
 
 	private fun ZipFile.readEntry(name: String): String? {
 		val entry = getEntry(name) ?: getEntry(name.removePrefix("/")) ?: return null
-		return getInputStream(entry).use { it.readBytes().toString(Charsets.UTF_8) }
+		val limit = 4 * 1024 * 1024
+		require(!entry.isDirectory && entry.size in 0L..limit.toLong()) { "EPUB metadata exceeds limit" }
+		return getInputStream(entry).use { input ->
+			val bytes = java.io.ByteArrayOutputStream()
+			val buffer = ByteArray(8192)
+			while (true) {
+				val count = input.read(buffer)
+				if (count < 0) break
+				require(bytes.size() <= limit - count) { "EPUB metadata exceeds limit" }
+				bytes.write(buffer, 0, count)
+			}
+			bytes.toByteArray().toString(Charsets.UTF_8)
+		}
 	}
 
 	private fun newParser(xml: String): XmlPullParser {
@@ -164,7 +177,7 @@ object EpubParser {
 			if (parser.eventType != XmlPullParser.START_TAG) continue
 			when (parser.tag()) {
 				"title" -> if (title == null) title = parser.nextTextSafe()
-				"creator" -> parser.nextTextSafe()?.let { authors.add(it) }
+				"creator" -> parser.nextTextSafe()?.take(512)?.let { if (authors.size < 32) authors.add(it) }
 				"description" -> if (description == null) description = parser.nextTextSafe()
 				"meta" -> if (parser.attr("name") == "cover") {
 					coverId = parser.attr("content")
@@ -187,7 +200,7 @@ object EpubParser {
 				}
 			}
 		}
-		return Opf(title?.trim(), authors, description?.trim(), coverId, tocId, manifest, spine)
+		return Opf(title?.trim()?.take(512), authors, description?.trim()?.take(4000), coverId, tocId, manifest, spine)
 	}
 
 	// read the full text of the current element, flattening any child markup. nextText() throws on
