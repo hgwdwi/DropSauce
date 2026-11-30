@@ -95,11 +95,11 @@ internal object LegadoSourcePreflight {
                         }
                         val parsed = runCatching { LegadoStaticRule.parse(rules.string(field), false) }.getOrNull()
                         val allowed = when (field) {
-                            "tocUrl", "nextTocUrl", "nextContentUrl" -> setOf("href", "content", "text")
-                            "coverUrl" -> setOf("src", "href", "content")
-                            else -> setOf("text", "html", "content")
+                            "tocUrl", "nextTocUrl", "nextContentUrl" -> setOf("href", "content", "text", "ownText", "textNodes")
+                            "coverUrl" -> setOf("src", "href", "content", "data-src", "data-original")
+                            else -> setOf("text", "html", "all", "content", "ownText", "textNodes", "title")
                         }
-                        if (parsed == null || (parsed.extraction != null && parsed.extraction !in allowed)) issues += "Unsupported $group.$field"
+                        if (parsed == null || !parsed.extractions.all { it in allowed }) issues += "Unsupported $group.$field"
                     } else issues += "Optional rule not implemented: $group.$field"
                 }
             }
