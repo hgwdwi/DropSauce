@@ -8,7 +8,7 @@ object BackupScope {
 
     // General settings are opt-in for manual exports. Extension source preferences are
     // excluded because arbitrary extension keys cannot be reliably classified as credentials.
-    val default: Set<BackupSection> get() = selectable - BackupSection.SETTINGS
+    val default: Set<BackupSection> get() = selectable - BackupSection.SETTINGS - BackupSection.LEGADO_LIBRARY
 
     fun normalize(requested: Set<BackupSection>): Set<BackupSection> {
         require(requested.all { it in selectable }) { "Unsupported export section" }
