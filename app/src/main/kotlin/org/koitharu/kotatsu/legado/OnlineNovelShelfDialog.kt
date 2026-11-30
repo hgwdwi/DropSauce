@@ -22,6 +22,8 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Button
 import androidx.compose.runtime.key
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.runtime.Composable
@@ -226,7 +228,8 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
             ),
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (busy) Text(stringResource(R.string.tsubaki_legado_loading))
+                if (busy) Text(stringResource(R.string.tsubaki_legado_loading),
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                 if (failed) {
                     Text(stringResource(R.string.tsubaki_online_shelf_error), color = MaterialTheme.colorScheme.error)
                     TextButton(enabled = !busy, onClick = { task { refresh() } }) {
@@ -299,7 +302,8 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
                         }
                     }
                     if (all != null) {
-                        Text(stringResource(R.string.tsubaki_online_shelf_result_count, items.size))
+                        Text(stringResource(R.string.tsubaki_online_shelf_result_count, items.size),
+                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                         if (all.isEmpty()) Text(stringResource(R.string.tsubaki_online_shelf_empty))
                         else if (items.isEmpty()) Text(stringResource(R.string.tsubaki_online_shelf_no_matches))
                     }
@@ -320,7 +324,8 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
                     }
                     if (selecting) {
                         val hidden = selectedEntries.count { selected -> shown.none { it.entry == selected } }
-                        Text(stringResource(R.string.tsubaki_online_shelf_batch_count, selectedEntries.size, hidden))
+                        Text(stringResource(R.string.tsubaki_online_shelf_batch_count, selectedEntries.size, hidden),
+                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             Button(enabled = !busy && selectedEntries.isNotEmpty(), onClick = {
                                 prepareBatch(BatchAction.GROUP)
