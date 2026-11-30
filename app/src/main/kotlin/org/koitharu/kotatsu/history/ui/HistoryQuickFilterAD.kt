@@ -39,6 +39,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -607,6 +608,9 @@ private fun ChipIcon(
 private data object SpringWidthElement : ModifierNodeElement<SpringWidthNode>() {
 	override fun create() = SpringWidthNode()
 	override fun update(node: SpringWidthNode) = Unit
+	override fun InspectorInfo.inspectableProperties() {
+		name = "springWidth"
+	}
 }
 
 private class SpringWidthNode : Modifier.Node(), LayoutModifierNode, DrawModifierNode {

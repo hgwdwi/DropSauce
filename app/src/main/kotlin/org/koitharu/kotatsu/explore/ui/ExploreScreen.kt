@@ -90,6 +90,8 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -191,13 +193,13 @@ fun ExploreScreen(
 	imageLoader: ImageLoader,
 	actions: ExploreActions,
 ) {
-	val config = LocalConfiguration.current
+	val windowWidthPx = LocalWindowInfo.current.containerSize.width
 	val density = LocalDensity.current
 	var containerWidthPx by remember { mutableIntStateOf(0) }
 	val containerWidthDp = if (containerWidthPx > 0) {
 		with(density) { containerWidthPx.toDp() }
 	} else {
-		(config.screenWidthDp.dp - 16.dp).coerceAtLeast(280.dp)
+		(with(density) { windowWidthPx.toDp() } - 16.dp).coerceAtLeast(280.dp)
 	}
 	val isWide = containerWidthDp >= 600.dp
 
@@ -1304,7 +1306,9 @@ private fun SourceRow(
 	val context = LocalContext.current
 	val interactionSource = remember { MutableInteractionSource() }
 	val shape = joinedStackShape(index, count, pressedSeam(interactionSource))
-	val subtitle = remember(context, item.source, item.hasUpdate) {
+	val configuration = LocalConfiguration.current
+	val resources = LocalResources.current
+	val subtitle = remember(context, configuration, item.source, item.hasUpdate) {
 		val summary = item.source.getSummary(context).orEmpty()
 		val warning = (item.source.mangaSource as? MihonMangaSource)?.contentWarning
 		val tagRes = warning?.tagResId
@@ -1314,7 +1318,7 @@ private fun SourceRow(
 			if (tagRes != null && colorRes != null) {
 				if (summary.isNotEmpty()) append(" • ")
 				withStyle(SpanStyle(color = Color(ContextCompat.getColor(context, colorRes)))) {
-					append(context.getString(tagRes))
+					append(resources.getString(tagRes))
 				}
 			}
 		}

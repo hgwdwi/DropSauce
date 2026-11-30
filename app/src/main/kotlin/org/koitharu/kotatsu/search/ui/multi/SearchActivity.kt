@@ -12,6 +12,7 @@ import androidx.core.view.updateLayoutParams
 import androidx.core.view.updatePadding
 import com.google.android.material.badge.BadgeDrawable
 import com.google.android.material.badge.BadgeUtils
+import com.google.android.material.badge.ExperimentalBadgeUtils
 import com.google.android.material.color.MaterialColors
 import dagger.hilt.android.AndroidEntryPoint
 import org.koitharu.kotatsu.R
@@ -185,6 +186,7 @@ class SearchActivity :
 		viewBinding.toolbar.post { applyFilterBadge(hasFilters) }
 	}
 
+	@androidx.annotation.OptIn(markerClass = [ExperimentalBadgeUtils::class])
 	private fun applyFilterBadge(hasFilters: Boolean) {
 		val item = viewBinding.toolbar.menu.findItem(R.id.action_search_kind) ?: return
 		// detach reads the custom parent back off the badge itself, so it needs no parent argument.
