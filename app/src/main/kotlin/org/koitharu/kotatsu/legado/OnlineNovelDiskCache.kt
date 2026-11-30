@@ -78,6 +78,11 @@ internal class OnlineNovelDiskCache(
         decode(directoryFile(bookUrl))?.takeIf { it.bookUrl == bookUrl }
     }
 
+    /** Shelf metadata lookup must not extend the cache eviction lifetime. */
+    fun peekDirectory(bookUrl: String): Directory? = synchronized(guard) {
+        decode(directoryFile(bookUrl), touch = false)?.takeIf { it.bookUrl == bookUrl }
+    }
+
     fun writeDirectory(bookUrl: String, title: String, chapters: List<LegadoCssReader.Chapter>): Boolean =
         synchronized(guard) {
             if (chapters.size !in 1..10_000 || bookUrl.length !in 1..8192) return@synchronized false
