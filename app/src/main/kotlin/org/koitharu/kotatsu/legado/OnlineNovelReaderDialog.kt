@@ -173,6 +173,9 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
                 it.url == sourceUrl && it.enabled && it.supportedSubset
             }
         } ?: error("Source unavailable")
+        requireArguments().getString(ARG_SOURCE_FINGERPRINT)?.let { expected ->
+            require(OnlineNovelShelfStore.fingerprint(source) == expected) { "Source changed" }
+        }
         val seedVars = requireArguments().getBundle(ARG_VARIABLES)
         val vars = seedVars?.let { bundle -> bundle.keySet().associateWith { bundle.getString(it).orEmpty() } }.orEmpty()
         val reader = LegadoHttpReader(source, File(root, "cookies"))
@@ -572,6 +575,7 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
 
     companion object {
         private const val ARG_SOURCE = "source"
+        private const val ARG_SOURCE_FINGERPRINT = "source_fingerprint"
         private const val ARG_BOOK = "book"
         private const val ARG_TITLE = "title"
         private const val ARG_VARIABLES = "variables"
@@ -581,13 +585,14 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
         private const val STATE_BLOCK = "block"
         private const val STATE_CACHED_ONLY = "cached_only_state"
 
-        internal fun newInstance(source: LegadoSourcePreflight.Inspection, seed: LegadoCssReader.Book, cachedOnly: Boolean = false): OnlineNovelReaderDialog {
+        internal fun newInstance(source: LegadoSourcePreflight.Inspection, seed: LegadoCssReader.Book, cachedOnly: Boolean = false, expectedSourceFingerprint: String? = null): OnlineNovelReaderDialog {
             require(source.url.length <= 8192 && seed.url.length <= 8192)
             require(seed.variables.entries.sumOf { it.key.length + it.value.length } <= 24_000)
             return OnlineNovelReaderDialog().apply {
                 arguments = Bundle().apply {
                     putBoolean(ARG_CACHED_ONLY, cachedOnly)
                     putString(ARG_SOURCE, source.url)
+                    putString(ARG_SOURCE_FINGERPRINT, expectedSourceFingerprint)
                     putString(ARG_BOOK, seed.url)
                     putString(ARG_TITLE, seed.title.take(2000))
                     putBundle(ARG_VARIABLES, Bundle().apply {

@@ -22,6 +22,7 @@ import org.koitharu.kotatsu.core.util.ext.observeEvent
 import org.koitharu.kotatsu.core.util.ext.tryLaunch
 import org.koitharu.kotatsu.databinding.FragmentListBinding
 import org.koitharu.kotatsu.databinding.ViewLocalShelfSelectorBinding
+import org.koitharu.kotatsu.legado.OnlineNovelShelfDialog
 import org.koitharu.kotatsu.local.data.LocalShelf
 import org.koitharu.kotatsu.filter.ui.FilterCoordinator
 import org.koitharu.kotatsu.list.ui.MangaListFragment
@@ -79,6 +80,12 @@ class LocalListFragment : MangaListFragment(), FilterCoordinator.Owner {
 						else -> LocalShelf.ALL
 					},
 				)
+			}
+		}
+		shelfBinding.openOnlineShelf.setOnClickListener {
+			val manager = parentFragmentManager
+			if (!manager.isStateSaved && manager.findFragmentByTag("online-novel-shelf") == null) {
+				OnlineNovelShelfDialog().showNow(manager, "online-novel-shelf")
 			}
 		}
 		addMenuProvider(MangaSearchMenuProvider(filterCoordinator, viewModel, activity))
