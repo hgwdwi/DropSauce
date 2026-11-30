@@ -222,4 +222,15 @@
     <string name="tsubaki_online_offline_coverage">%1$d / %2$d chapters · %3$d image files · %4$s</string>
     <string name="tsubaki_online_offline_open">Open cached book</string>
     <string name="tsubaki_online_offline_inventory_limit">Showing the first 100 of %1$d directories.</string>
+    <string name="tsubaki_online_cache_batch_open">Cache chapter range</string>
+    <string name="tsubaki_online_cache_batch_notice">Temporary chapter cache only. Images are not downloaded. Existing cache limits and eviction apply. Only explicit foreground requests are made.</string>
+    <string name="tsubaki_online_cache_batch_start">First chapter</string>
+    <string name="tsubaki_online_cache_batch_end">Last chapter</string>
+    <string name="tsubaki_online_cache_batch_invalid">Choose chapters 1–%1$d, at most %2$d at a time.</string>
+    <string name="tsubaki_online_cache_batch_progress">Processed %1$d / %2$d · written %3$d · reused %4$d · failed %5$d</string>
+    <string name="tsubaki_online_cache_batch_retained">Files currently present: %1$d / %2$d requested chapters (metadata estimate)</string>
+    <string name="tsubaki_online_cache_batch_stopped">Stopped before the remaining chapters. Run again to retry the range.</string>
+    <string name="tsubaki_online_cache_batch_no_directory">Directory no longer cached; offline opening may fail.</string>
+    <string name="tsubaki_online_cache_batch_stop">Stop after current chapter</string>
+    <string name="tsubaki_online_cache_batch_run">Start / retry range</string>
 </resources>
