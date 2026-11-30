@@ -1,0 +1,43 @@
+package org.koitharu.kotatsu.legado
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class OnlineNovelShelfQueryTest {
+    private fun row(id: String, title: String, author: String?, group: String?,
+                    source: String?, added: Long, updated: Long?) =
+        OnlineNovelShelfQuery.Metadata(
+            OnlineNovelShelfStore.Entry("https://example.com", "a".repeat(64),
+                "https://example.com/book/$id", title, author, added, group),
+            source, updated != null, updated,
+        )
+
+    private val a = row("a", "Alpha", "Zoe", "轻小说", "Fixture", 1, 20)
+    private val b = row("b", "Beta", "Amy", null, "Other", 3, null)
+    private val c = row("c", "Gamma", null, "轻小说", null, 2, 10)
+    private val rows = listOf(b, c, a)
+
+    private fun select(query: String = "", status: OnlineNovelShelfQuery.Status = OnlineNovelShelfQuery.Status.ALL,
+                       sort: OnlineNovelShelfQuery.Sort = OnlineNovelShelfQuery.Sort.RECENT, group: String? = null) =
+        OnlineNovelShelfQuery.select(rows, query, status, sort, group) { it }
+
+    @Test fun searchMatchesTitleAuthorSourceAndGroup() {
+        assertEquals(listOf(a), select(" ALPHA "))
+        assertEquals(listOf(b), select("amy"))
+        assertEquals(listOf(a), select("fixture"))
+        assertEquals(listOf(a, c), select("轻小说"))
+    }
+
+    @Test fun combinesGroupStatusAndSearch() {
+        assertEquals(listOf(c), select("gamma", OnlineNovelShelfQuery.Status.UNAVAILABLE, group = "轻小说"))
+        assertEquals(listOf(b), select(status = OnlineNovelShelfQuery.Status.NO_POSITION, group = ""))
+        assertTrue(select("missing").isEmpty())
+    }
+
+    @Test fun sortsByRecentAddedTitleAndAuthor() {
+        assertEquals(listOf(a, c, b), select())
+        assertEquals(listOf(b, c, a), select(sort = OnlineNovelShelfQuery.Sort.ADDED))
+        assertEquals(listOf(a, b, c), select(sort = OnlineNovelShelfQuery.Sort.TITLE))
+        assertEquals(listOf(b, a, c), select(sort = OnlineNovelShelfQuery.Sort.AUTHOR))
+    }
+}
