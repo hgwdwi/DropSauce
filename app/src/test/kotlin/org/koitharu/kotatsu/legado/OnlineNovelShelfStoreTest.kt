@@ -74,6 +74,34 @@ class OnlineNovelShelfStoreTest {
         assertEquals(listOf(second), store.list())
     }
 
+    @Test fun groupSurvivesReloadAndSourceRefresh() {
+        val store = OnlineNovelShelfStore(folder.root)
+        val entry = store.save(source(), seed)
+        assertNull(entry.group)
+        assertTrue(store.setGroup(entry.sourceUrl, entry.bookUrl, "  Light novels  "))
+        assertEquals("Light novels", OnlineNovelShelfStore(folder.root).list().single().group)
+        assertEquals("Light novels", store.save(source("Changed"), seed).group)
+        assertTrue(store.setGroup(entry.sourceUrl, entry.bookUrl, " "))
+        assertNull(store.list().single().group)
+        assertFalse(store.setGroup(entry.sourceUrl, "https://example.com/missing", "Other"))
+    }
+
+    @Test fun invalidGroupDoesNotOverwriteRegistry() {
+        val store = OnlineNovelShelfStore(folder.root)
+        val entry = store.save(source(), seed)
+        assertTrue(runCatching { store.setGroup(entry.sourceUrl, entry.bookUrl, "x".repeat(41)) }.isFailure)
+        assertTrue(runCatching { store.setGroup(entry.sourceUrl, entry.bookUrl, "a\nb") }.isFailure)
+        assertEquals(entry, store.list().single())
+    }
+
+    @Test fun legacyEntryWithoutGroupStillLoads() {
+        val store = OnlineNovelShelfStore(folder.root)
+        val entry = store.save(source(), seed)
+        val file = File(folder.root, "online-shelf-v1.json")
+        assertFalse(file.readText().contains("\"group\""))
+        assertEquals(entry, OnlineNovelShelfStore(folder.root).list().single())
+    }
+
     @Test fun malformedRegistryIsNotSilentlyOverwritten() {
         val store = OnlineNovelShelfStore(folder.root)
         val file = File(folder.root, "online-shelf-v1.json")
