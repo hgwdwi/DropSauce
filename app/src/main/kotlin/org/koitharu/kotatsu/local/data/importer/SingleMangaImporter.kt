@@ -124,6 +124,13 @@ class SingleMangaImporter @Inject constructor(
 				synchronized(importGuard) {
 					val existing = LocalImportDuplicates.find(input, directory, outputName)
 					if (existing != null) existing else {
+						// Repair only the empty directory created by the legacy file-import bug.
+						// Never remove a populated directory or follow a symbolic link.
+						val outputFile = File(directory, outputName)
+						if (!java.nio.file.Files.isSymbolicLink(outputFile.toPath()) &&
+							outputFile.isDirectory && outputFile.listFiles()?.isEmpty() == true && !outputFile.delete()) {
+							throw IOException("Cannot remove empty legacy import directory")
+						}
 						val target = uniqueFile(directory, outputName)
 						java.nio.file.Files.move(input.toPath(), target.toPath())
 						destination = target
