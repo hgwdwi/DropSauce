@@ -47,6 +47,9 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.Lifecycle
 import androidx.compose.material3.Switch
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Slider
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -337,8 +340,7 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
     }
 
     private fun restoredBlock(blocks: List<OnlineNovelMixedContent.Block>, anchor: OnlineNovelSession.Position): Int =
-        anchor.blockIndex?.takeIf { blocks.getOrNull(it)?.start == anchor.characterOffset }
-            ?: OnlineNovelMixedContent.indexForOffset(blocks, anchor.characterOffset)
+        OnlineNovelChapterLocation.restore(blocks, anchor)
 
     private fun updatePreferences(value: OnlineNovelReaderPreferences) {
         preferences = value.normalized()
@@ -445,8 +447,7 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
                             modifier = Modifier.padding(vertical = 8.dp))
                         Text(stringResource(R.string.tsubaki_online_chapter_index, current.index + 1, current.count),
                             style = MaterialTheme.typography.labelMedium)
-                        val fraction = if (current.blocks.size <= 1) 1f
-                            else (visibleBlock.toFloat() / (current.blocks.size - 1)).coerceIn(0f, 1f)
+                        val fraction = OnlineNovelChapterLocation.fraction(visibleBlock, current.blocks.size)
                         LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
                         Text(stringResource(R.string.tsubaki_online_block_progress, (fraction * 100).toInt()),
                             style = MaterialTheme.typography.labelSmall)
@@ -461,11 +462,65 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
                             restoredBlock(displayed, anchor)
                         }
                         val list = rememberLazyListState(initialFirstVisibleItemIndex = initial)
-                        // First visible text chunk is a real UTF-16 offset, not a pixel estimate.
+                        val scope = rememberCoroutineScope()
+                        var locate by remember { mutableStateOf(false) }
+                        var target by remember { mutableIntStateOf(initial) }
+                        var seeking by remember { mutableStateOf(false) }
+                        // Recheck after busy transitions as well as scrolling. Persist only an actual visible block.
                         LaunchedEffect(list, current.position.chapterUrl) {
-                            snapshotFlow { list.firstVisibleItemIndex }.collect { index ->
-                                displayed.getOrNull(index)?.let { checkpoint(current.position.chapterUrl, it.start, index) }
+                            snapshotFlow { Triple(list.firstVisibleItemIndex, busy, seeking) }.collect { (index, loading, moving) ->
+                                if (!loading && !moving) OnlineNovelChapterLocation.anchor(
+                                    current.position.chapterUrl, displayed, index,
+                                )?.let { checkpoint(it.chapterUrl, it.characterOffset, index) }
                             }
+                        }
+                        if (controlsVisible && displayed.size > 1) {
+                            TextButton(enabled = !busy && !seeking, onClick = {
+                                target = list.firstVisibleItemIndex.coerceIn(0, displayed.lastIndex)
+                                locate = true
+                            }) { Text(stringResource(R.string.tsubaki_online_locate)) }
+                        }
+                        if (locate && !busy) {
+                            AlertDialog(
+                                onDismissRequest = { locate = false },
+                                title = { Text(stringResource(R.string.tsubaki_online_locate)) },
+                                text = {
+                                    Column {
+                                        Text(stringResource(R.string.tsubaki_online_locate_hint))
+                                        Text(stringResource(R.string.tsubaki_online_locate_block, target + 1, displayed.size))
+                                        Slider(value = OnlineNovelChapterLocation.fraction(target, displayed.size),
+                                            onValueChange = { target = OnlineNovelChapterLocation.index(it, displayed.size) })
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                            TextButton(onClick = { target = 0 }) {
+                                                Text(stringResource(R.string.tsubaki_online_locate_start))
+                                            }
+                                            TextButton(onClick = { target = displayed.lastIndex }) {
+                                                Text(stringResource(R.string.tsubaki_online_locate_end))
+                                            }
+                                        }
+                                    }
+                                },
+                                confirmButton = {
+                                    TextButton(enabled = !seeking, onClick = {
+                                        locate = false
+                                        seeking = true
+                                        val destination = target
+                                        scope.launch {
+                                            try {
+                                                list.scrollToItem(destination)
+                                                // A short tail may clamp the first visible block. Save what is actually shown.
+                                            } finally {
+                                                seeking = false
+                                            }
+                                        }
+                                    }) { Text(stringResource(R.string.tsubaki_online_locate_apply)) }
+                                },
+                                dismissButton = {
+                                    TextButton(onClick = { locate = false }) {
+                                        Text(stringResource(android.R.string.cancel))
+                                    }
+                                },
+                            )
                         }
                         LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list,
                             verticalArrangement = Arrangement.spacedBy(preferences.spacing.dp)) {
