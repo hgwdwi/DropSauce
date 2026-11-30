@@ -124,7 +124,7 @@ internal class OnlineNovelShelfStore(directory: File) {
         private const val MAX_BOOKS = 200
         private const val MAX_BYTES = 2 * 1024 * 1024
 
-        private fun fingerprint(source: LegadoSourcePreflight.Inspection): String =
+        fun fingerprint(source: LegadoSourcePreflight.Inspection): String =
             MessageDigest.getInstance("SHA-256").digest(source.original.toString().toByteArray(Charsets.UTF_8))
                 .joinToString("") { "%02x".format(it.toInt() and 255) }
     }
