@@ -11,7 +11,8 @@ internal object ComicArchiveMetadata {
     private const val MAX_BYTES = 256 * 1024
     data class Metadata(val title: String?, val authors: Set<String>, val summary: String?)
 
-    fun read(file: File): Metadata? = try {
+    fun read(file: File): Metadata? {
+        return try {
         ZipFile(file).use { zip ->
             val entry = zip.getEntry("ComicInfo.xml") ?: return null
             if (entry.isDirectory || entry.size !in 1L..MAX_BYTES.toLong()) return null
@@ -28,8 +29,9 @@ internal object ComicArchiveMetadata {
             }
             parse(bytes)
         }
-    } catch (_: IOException) {
-        null
+        } catch (_: IOException) {
+            null
+        }
     }
 
     fun parse(bytes: ByteArray): Metadata? {
