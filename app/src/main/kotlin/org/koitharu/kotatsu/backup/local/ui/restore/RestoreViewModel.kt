@@ -72,7 +72,7 @@ class RestoreViewModel @Inject constructor(
 			}
 			BackupSectionModel(
 				section = entry,
-				isChecked = true,
+				isChecked = entry != BackupSection.LEGADO_LIBRARY && entry != BackupSection.SOURCE_SETTINGS && entry != BackupSection.SETTINGS,
 				isEnabled = true,
 				itemCount = counts[entry],
 			)
