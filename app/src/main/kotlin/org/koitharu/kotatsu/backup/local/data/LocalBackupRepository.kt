@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.asFlow
 import kotlinx.coroutines.flow.collectIndexed
 import kotlinx.coroutines.flow.count
 import org.koitharu.kotatsu.backup.local.domain.BackupScope
+import org.koitharu.kotatsu.legado.OnlineNovelPortableBackup
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -80,6 +81,7 @@ class LocalBackupRepository @Inject constructor(
 
 	/** Counts are snapshots of top-level backup records, not file sizes or nested items. */
 	suspend fun inventory(): Map<BackupSection, Int> = mapOf(
+		BackupSection.LEGADO_LIBRARY to OnlineNovelPortableBackup(context).count(),
 		BackupSection.HISTORY to database.getHistoryDao().dump().count(),
 		BackupSection.CATEGORIES to database.getFavouriteCategoriesDao().findAll().size,
 		BackupSection.FAVOURITES to database.getFavouritesDao().dump().count(),
@@ -105,6 +107,12 @@ class LocalBackupRepository @Inject constructor(
 				BackupSection.INDEX -> output.writeJsonArray(
 					section = BackupSection.INDEX,
 					data = flowOf(BackupIndex()),
+					serializer = serializer(),
+				)
+
+				BackupSection.LEGADO_LIBRARY -> output.writeJsonArray(
+					section = BackupSection.LEGADO_LIBRARY,
+					data = OnlineNovelPortableBackup(context).snapshot().asFlow(),
 					serializer = serializer(),
 				)
 
@@ -209,6 +217,9 @@ class LocalBackupRepository @Inject constructor(
 				result += runCatchingCancellable {
 					when (section) {
 						BackupSection.INDEX -> CompositeResult.EMPTY
+
+						BackupSection.LEGADO_LIBRARY -> input.readJsonArray<OnlineNovelPortableBackup.Book>(serializer())
+							.restoreEach { OnlineNovelPortableBackup(context).restore(it) }
 
 						BackupSection.HISTORY -> input.readJsonArray<HistoryBackup>(serializer()).restoreToDb {
 							upsertMangaBackup(it.manga)
