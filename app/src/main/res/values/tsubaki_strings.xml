@@ -137,4 +137,5 @@
     <string name="tsubaki_library_online_summary">Online books: %1$d · Unavailable: %2$d</string>
     <string name="tsubaki_library_online_resume">Continue online: %1$s</string>
     <string name="tsubaki_library_online_error">Unable to load online library. Open the online shelf to retry.</string>
+    <string name="tsubaki_library_local_heading">Local collection</string>
 </resources>
