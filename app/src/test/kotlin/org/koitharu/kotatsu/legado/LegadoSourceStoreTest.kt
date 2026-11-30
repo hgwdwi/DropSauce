@@ -39,6 +39,19 @@ class LegadoSourceStoreTest {
         assertTrue(LegadoSourceStore(folder.root).list().isEmpty())
     }
 
+    @Test fun confirmedRemovalRejectsUpdatedConfigurationAcrossInstances() {
+        val first = LegadoSourceStore(folder.root)
+        val second = LegadoSourceStore(folder.root)
+        first.save(source())
+        val snapshot = first.list().single()
+        second.save(source("Changed"))
+        assertFalse(first.removeIfUnchanged(snapshot))
+        assertEquals("Changed", first.list().single().name)
+        assertTrue(second.removeIfUnchanged(first.list().single()))
+        assertFalse(first.removeIfUnchanged(snapshot))
+        assertTrue(first.list().isEmpty())
+    }
+
     @Test fun rejectsUnsupportedSourceWithoutDestroyingRegistry() {
         val store = LegadoSourceStore(folder.root)
         store.save(source())
