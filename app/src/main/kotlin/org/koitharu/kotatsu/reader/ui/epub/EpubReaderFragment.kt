@@ -1478,6 +1478,36 @@ class EpubReaderFragment : BaseReaderFragment<FragmentReaderEpubBinding>() {
 		viewBinding?.readerContainer?.zoomOut()
 	}
 
+	/** Snapshot directory and existing highlight records; opening the dialog does not load chapters. */
+	fun showNavigation(onChapter: (Long) -> Unit, onHighlight: (Bookmark) -> Unit) {
+		if (chapters.isEmpty() || viewBinding == null || restoring || loading) return
+		val locator = currentLocator().clamped()
+		val current = chapters[locator.chapter]
+		val text = current.content?.takeIf { it.isNotEmpty() }
+		val initial = text?.let { (locator.offset.toLong() * 1000 / it.lastIndex.coerceAtLeast(1)).toInt().coerceIn(0, 1000) }
+		val snapshot = chapters
+		EpubNavigationDialog.show(requireContext(),
+			chapters.map { EpubNavigation.Chapter(it.id, it.title) },
+			current.id, initial, highlights.toList(),
+			onChapter = { id ->
+				if (viewBinding != null && chapters === snapshot && chapters.any { it.id == id }) onChapter(id)
+			},
+			onPosition = { permille ->
+				if (viewBinding != null && chapters === snapshot && !restoring &&
+					chapters.getOrNull(currentLocator().chapter)?.id == current.id &&
+					text != null && current.content === text) {
+					goTo(Locator(locator.chapter, EpubNavigation.offset(text, permille)))
+				}
+			},
+			onHighlight = { bookmark ->
+				if (viewBinding != null && chapters === snapshot && bookmark in highlights) onHighlight(bookmark)
+			},
+			onRemove = { bookmark ->
+				if (viewBinding != null && chapters === snapshot && bookmark in highlights) showRemoveHighlight(bookmark.pageId)
+			},
+		)
+	}
+
 	fun showBookSearch() {
 		var locators: List<Locator> = emptyList()
 		BookSearch.show(
