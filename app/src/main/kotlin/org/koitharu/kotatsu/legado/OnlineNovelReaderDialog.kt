@@ -109,7 +109,8 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
         super.onCreate(savedInstanceState)
         preferences = OnlineNovelReaderPreferences.load(settings)
         prefetchEnabled = settings.getBoolean("prefetch_next", false)
-        cachedOnly = requireArguments().getBoolean(ARG_CACHED_ONLY)
+        cachedOnly = savedInstanceState?.getBoolean(STATE_CACHED_ONLY, requireArguments().getBoolean(ARG_CACHED_ONLY))
+            ?: requireArguments().getBoolean(ARG_CACHED_ONLY)
         savedInstanceState?.getString(STATE_CHAPTER)?.let { url ->
             latest = OnlineNovelSession.Position(url, savedInstanceState.getInt(STATE_OFFSET).coerceAtLeast(0),
                 savedInstanceState.getInt(STATE_BLOCK, -1).takeIf { it >= 0 })
@@ -127,6 +128,7 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
             outState.putInt(STATE_OFFSET, it.characterOffset)
             outState.putInt(STATE_BLOCK, it.blockIndex ?: -1)
         }
+        outState.putBoolean(STATE_CACHED_ONLY, cachedOnly)
         super.onSaveInstanceState(outState)
     }
 
@@ -577,6 +579,7 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
         private const val STATE_CHAPTER = "chapter"
         private const val STATE_OFFSET = "offset"
         private const val STATE_BLOCK = "block"
+        private const val STATE_CACHED_ONLY = "cached_only_state"
 
         internal fun newInstance(source: LegadoSourcePreflight.Inspection, seed: LegadoCssReader.Book, cachedOnly: Boolean = false): OnlineNovelReaderDialog {
             require(source.url.length <= 8192 && seed.url.length <= 8192)
