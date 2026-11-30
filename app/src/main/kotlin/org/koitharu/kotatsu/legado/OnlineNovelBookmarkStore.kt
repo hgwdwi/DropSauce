@@ -47,6 +47,20 @@ internal class OnlineNovelBookmarkStore(directory: File) {
         item
     }
 
+    /** Validate all incoming records before one atomic merge; existing IDs and positions win. */
+    fun restoreMissing(key: String, incoming: List<Bookmark>) = synchronized(guard) {
+        require(HASH.matches(key) && incoming.size <= MAX_PER_BOOK)
+        incoming.forEach { require(it.bookKey == key); validate(it) }
+        val entries = read()
+        val merged = entries.toMutableList()
+        for (item in incoming) {
+            if (merged.any { it.id == item.id || (it.bookKey == key && it.position() == item.position()) }) continue
+            require(merged.size < MAX_TOTAL && merged.count { it.bookKey == key } < MAX_PER_BOOK)
+            merged.add(item)
+        }
+        if (merged != entries) write(merged)
+    }
+
     fun remove(key: String, id: String): Boolean = synchronized(guard) {
         require(HASH.matches(key))
         val entries = read()
