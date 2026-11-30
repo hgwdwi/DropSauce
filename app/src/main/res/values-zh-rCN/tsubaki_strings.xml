@@ -138,4 +138,10 @@
     <string name="tsubaki_library_online_resume">继续在线阅读：%1$s</string>
     <string name="tsubaki_library_online_error">无法加载在线书架，请打开在线书架重试。</string>
     <string name="tsubaki_library_local_heading">本地藏书</string>
+    <string name="tsubaki_library_search">搜索书架</string>
+    <string name="tsubaki_library_search_notice">仅搜索已保存的藏书。请选择范围，不会向网站发送请求。</string>
+    <string name="tsubaki_library_search_local">搜索本地藏书</string>
+    <string name="tsubaki_library_search_online">搜索在线书架</string>
+    <string name="tsubaki_library_local_filter">本地排序与筛选</string>
+    <string name="tsubaki_library_reset_filters">重置书架筛选</string>
 </resources>
