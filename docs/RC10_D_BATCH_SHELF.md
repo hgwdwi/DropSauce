@@ -1,0 +1,7 @@
+# RC10-D — batch collection management
+
+The online shelf has an explicit selection mode, individual checkboxes, select-visible and clear-selection actions. Selected entries outside the current filter or page remain selected and their count is displayed; selection can be cancelled at any time before confirmation. Opening a source manager or reader via a book card is disabled while selecting. Refresh intersects selected snapshots with the current registry, never silently substitutes updated records. Selection and destructive confirmation do not survive process recreation.
+
+Batch grouping/ungrouping and removal use a captured set of full Entry snapshots, with explicit confirmation of the count. Group names follow the existing 40-character validation. Under the existing global registry lock, all snapshots must still match or the whole operation is rejected. Successful mutation is a single atomic registry replacement. No underlying local files, source definitions, caches, progress or bookmarks are modified. A failed stale confirmation requires a new selection/confirmation.
+
+Three additional JVM test declarations check grouping/ungrouping, unselected preservation, stale snapshot atomicity, invalid input and removal. Ten new keys in each locale. Device gates: select visible, change filter/page, hidden count, cancel, confirm group/ungroup/remove, refresh with modified entries, rotate, large font and TalkBack. No Gradle/device execution yet.
