@@ -15,6 +15,8 @@ class ReaderMenuProvider(
 	private val isLandscape: Boolean,
 	private val onEpubNavigation: () -> Unit = {},
 	private val isEpub: () -> Boolean = { false },
+	private val onComicNavigation: () -> Unit = {},
+	private val isComicNavigationAvailable: () -> Boolean = { false },
 ) : MenuProvider {
 
 	override fun onCreateMenu(menu: Menu, menuInflater: MenuInflater) {
@@ -24,12 +26,18 @@ class ReaderMenuProvider(
 
 	override fun onPrepareMenu(menu: Menu) {
 		menu.findItem(R.id.action_epub_navigation)?.isVisible = isEpub()
+		menu.findItem(R.id.action_comic_navigation)?.isVisible = isComicNavigationAvailable()
 		menu.findItem(R.id.action_epub_search)?.isVisible = isSearchable()
 		menu.findItem(R.id.action_upscale_preview)?.isVisible = isUpscaleActive()
 	}
 
 	override fun onMenuItemSelected(menuItem: MenuItem): Boolean {
 		return when (menuItem.itemId) {
+			R.id.action_comic_navigation -> {
+				onComicNavigation()
+				true
+			}
+
 			R.id.action_epub_navigation -> {
 				onEpubNavigation()
 				true
