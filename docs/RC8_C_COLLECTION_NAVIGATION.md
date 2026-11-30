@@ -1,0 +1,7 @@
+# RC8-C — collection navigation
+
+The main local library header labels the file-backed collection, keeps its original All/Comics/Novels selection, and displays adjacent Online shelf / Book sources destinations. Both actions use a shared synchronous FragmentManager guard: no saved-state or destroyed-manager transaction, no reader overlap, and no duplicate destination even when restored under an older tag. The quick-resume path shares the reader guard and blocks when either collection dialog is open.
+
+The online shelf includes Book sources even when empty. Source management retains its existing online shelf action. When the target dialog already exists beneath the current dialog, the root navigation action dismisses the current dialog instead of creating another instance. Closing a source dialog triggers overview/shelf refresh where their view is active; resume refresh covers lifecycle transitions. No online URLs enter the local deletion or import pipeline. Existing local filter state and existing online shelf Bundle restoration are unchanged.
+
+Acceptance: exercise each destination from all three local filters, rapid repeated taps, back-and-forth shelf/source navigation (including a previously opened source manager from settings), empty shelf, add a title and return, source modification, rotation and state saved. Check 320dp width, landscape, large font and TalkBack. Static source/layout/resource review only; Android runtime checks pending RC8-F. The two stores remain separate; this phase does not create a mixed local/online grid.
