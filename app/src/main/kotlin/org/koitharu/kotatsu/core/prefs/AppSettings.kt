@@ -346,6 +346,20 @@ class AppSettings @Inject constructor(@ApplicationContext context: Context) {
 		get() = prefs.getString(KEY_EPUB_FONT_FAMILY, "serif") ?: "serif"
 		set(value) = prefs.edit { putString(KEY_EPUB_FONT_FAMILY, value) }
 
+	var epubLetterSpacing: Int
+		get() = prefs.getInt(KEY_EPUB_LETTER_SPACING, 0).coerceIn(0, 10)
+		set(value) = prefs.edit { putInt(KEY_EPUB_LETTER_SPACING, value.coerceIn(0, 10)) }
+
+	/** Apply only typography; preserve fonts, colors, direction and reading mode. */
+	fun applyEpubTypography(fontSize: Int, lineHeight: Int, paragraphSpacing: Int,
+						   horizontalPadding: Int, letterSpacing: Int) = prefs.edit {
+		putInt(KEY_EPUB_FONT_SIZE, fontSize.coerceIn(50, 200))
+		putInt(KEY_EPUB_LINE_HEIGHT, lineHeight.coerceIn(100, 240))
+		putInt(KEY_EPUB_PARAGRAPH_SPACING, paragraphSpacing.coerceIn(-32, 48))
+		putInt(KEY_EPUB_HORIZONTAL_PADDING, horizontalPadding.coerceIn(0, 64))
+		putInt(KEY_EPUB_LETTER_SPACING, letterSpacing.coerceIn(0, 10))
+	}
+
 	var epubLineHeight: Int
 		get() = prefs.getInt(KEY_EPUB_LINE_HEIGHT, 160)
 		set(value) = prefs.edit { putInt(KEY_EPUB_LINE_HEIGHT, value.coerceIn(100, 240)) }
@@ -1458,6 +1472,7 @@ class AppSettings @Inject constructor(@ApplicationContext context: Context) {
 		const val KEY_EPUB_FONT_SIZE = "epub_font_size"
 		const val KEY_EPUB_FONT_FAMILY = "epub_font_family"
 		const val KEY_EPUB_LINE_HEIGHT = "epub_line_height"
+		const val KEY_EPUB_LETTER_SPACING = "epub_letter_spacing"
 		const val KEY_EPUB_PARAGRAPH_SPACING = "epub_paragraph_spacing"
 		const val KEY_EPUB_HORIZONTAL_PADDING = "epub_horizontal_padding"
 		const val KEY_EPUB_VERTICAL_PADDING = "epub_vertical_padding"
