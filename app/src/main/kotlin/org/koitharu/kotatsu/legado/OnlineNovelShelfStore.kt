@@ -14,7 +14,7 @@ import java.security.MessageDigest
  * Durable explicit online favorites, independent of disposable chapter caches.
  * All disk calls must run on an IO dispatcher. Never persist rule variables,
  * cookies, headers, source JSON or chapter bodies. URLs may contain sensitive
- * query values; keep this registry app-private and do not log/export it.
+ * query values; keep this registry app-private. Explicit portable backup filters URLs separately.
  */
 internal class OnlineNovelShelfStore(directory: File) {
     private val registry = File(directory, "online-shelf-v1.json")
@@ -36,6 +36,17 @@ internal class OnlineNovelShelfStore(directory: File) {
     private data class Registry(val version: Int = 1, val entries: List<Entry>)
 
     fun list(): List<Entry> = synchronized(guard) { read() }
+
+    /** Restore only missing entries; never replace an existing edition or its group. */
+    fun restoreMissing(entry: Entry): Entry = synchronized(guard) {
+        validate(entry)
+        val entries = read()
+        val existing = entries.firstOrNull { it.sourceUrl == entry.sourceUrl && it.bookUrl == entry.bookUrl }
+        if (existing != null) return@synchronized existing
+        require(entries.size < MAX_BOOKS)
+        write(entries + entry)
+        entry
+    }
 
     fun contains(sourceUrl: String, bookUrl: String): Boolean = synchronized(guard) {
         read().any { it.sourceUrl == sourceUrl && it.bookUrl == bookUrl }
