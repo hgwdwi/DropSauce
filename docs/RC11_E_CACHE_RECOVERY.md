@@ -1,0 +1,7 @@
+# RC11-E — cache safety and recovery
+
+Cache writes stage and fsync the new file before eviction, avoiding loss of existing entries if staging fails. The recognized-entry budget remains 64 MiB / 512 files; one staged file can temporarily add up to 8 MiB. Eviction and final atomic replacement are not one transaction: an eviction or final rename failure may still leave fewer old entries. Duplicate chapter URLs are rejected before writing a directory.
+
+Foreground batch reuse and final retention reporting now verify bounded decoded text (plain or sanitized rich) instead of mere file existence, without touching LRU timestamps. Up to 20 selected chapters are checked; image-only chapters are not counted as verified text, and image binaries remain unverified. Invalid cached content can be replaced by a successful explicit retry. Inventory-wide coverage remains metadata-only for performance. Offline reader refreshes available file candidates on failures; a damaged chapter may still require manual retry or online recaching. No silent network fallback from cached-only reading.
+
+Offline library saves bounded search/filter/pagination state on recreation; loading/error/result changes have polite accessibility live regions. Destructive confirmation is not restored. Two new instrumentation test declarations cover corrupt UTF-8, image-only and valid text, untouched timestamps and duplicate directory rejection. No build/device verification yet.

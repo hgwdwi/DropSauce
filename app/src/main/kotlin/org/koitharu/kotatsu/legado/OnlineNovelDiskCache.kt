@@ -19,9 +19,10 @@ internal class OnlineNovelDiskCache(
     private val root: File,
     sourceUrl: String,
     sourceConfiguration: String,
-    private val maxBytes: Long = 64L * 1024 * 1024,
-    private val maxEntries: Int = 512,
+    private val maxBytes: Long = DEFAULT_BYTES,
+    private val maxEntries: Int = DEFAULT_FILES,
 ) {
+    private val origin = sourceUrl
     private val prefix = hash(sourceUrl) + "-"
     private val configuration = hash(sourceConfiguration)
 
@@ -36,6 +37,23 @@ internal class OnlineNovelDiskCache(
         chapters.filter { chapter -> listOf(chapterFile(bookUrl, chapter.url), richFile(bookUrl, chapter.url)).any { file -> file.isFile && file.length() in 1L..MAX_CHAPTER_BYTES.toLong() } }
             .mapTo(HashSet()) { it.url }
     }
+
+    /** Bounded content verification, without changing access times or deleting files. */
+    fun verifiedChapterUrls(bookUrl: String, chapters: List<LegadoCssReader.Chapter>): Set<String> =
+        synchronized(guard) {
+            require(chapters.size <= OnlineNovelCacheBatch.MAX_CHAPTERS)
+            chapters.filter { chapter ->
+                val plain = read(chapterFile(bookUrl, chapter.url), MAX_CHAPTER_BYTES, touch = false)
+                if (!plain.isNullOrBlank() && plain.length <= MAX_CHAPTER_CHARS) true
+                else {
+                    val rich = read(richFile(bookUrl, chapter.url), MAX_CHAPTER_BYTES, touch = false)
+                    rich != null && rich.length <= 4 * 1024 * 1024 &&
+                        runCatching {
+                            OnlineNovelMixedContent.parse(rich, chapter.url, origin).text.isNotBlank()
+                        }.getOrDefault(false)
+                }
+            }.mapTo(HashSet()) { it.url }
+        }
 
     private fun bookKey(bookUrl: String) = prefix + hash(configuration + ":" + bookUrl)
     private fun directoryFile(bookUrl: String) = File(root, bookKey(bookUrl) + ".dir")
@@ -85,7 +103,8 @@ internal class OnlineNovelDiskCache(
 
     fun writeDirectory(bookUrl: String, title: String, chapters: List<LegadoCssReader.Chapter>): Boolean =
         synchronized(guard) {
-            if (chapters.size !in 1..10_000 || bookUrl.length !in 1..8192) return@synchronized false
+            if (chapters.size !in 1..10_000 || bookUrl.length !in 1..8192 ||
+                chapters.map { it.url }.toSet().size != chapters.size) return@synchronized false
             val rows = JSONArray()
             var chars = 0L
             for (chapter in chapters) {
@@ -112,6 +131,70 @@ internal class OnlineNovelDiskCache(
                     }
                 }?.let { BookSummary(it.bookUrl, it.title) }
             }.take(100).toList()
+    }
+
+    data class CachedBook(
+        val bookUrl: String,
+        val title: String,
+        val totalChapters: Int,
+        val cachedChapters: Int,
+        val imageFiles: Int,
+        val bytes: Long,
+    )
+
+    data class Inventory(
+        val books: List<CachedBook>,
+        val sourceBytes: Long,
+        val totalBytes: Long,
+        val totalFiles: Int,
+        val byteBudget: Long,
+        val fileBudget: Int,
+    )
+
+    /**
+     * Metadata-only snapshot: never touches LRU timestamps. A chapter is counted once
+     * if a size-valid text or rich file exists; decoding and image completeness are
+     * checked separately by the reader. Source usage includes old configurations.
+     */
+    fun inventory(): Inventory = synchronized(guard) {
+        val files = entries()
+        val sourceFiles = files.filter { it.name.startsWith(prefix) }
+        Inventory(bookInventory(sourceFiles), sourceFiles.sumOf { it.length() }, files.sumOf { it.length() },
+            files.size, maxBytes, maxEntries)
+    }
+
+    private fun bookInventory(sourceFiles: List<File>): List<CachedBook> {
+        val byBook = sourceFiles.groupBy {
+            if (it.name.endsWith(".dir")) it.name.removeSuffix(".dir")
+            else it.name.substringBeforeLast('-')
+        }
+        return byBook.values.mapNotNull { bookFiles ->
+            val file = bookFiles.singleOrNull { it.name.endsWith(".dir") } ?: return@mapNotNull null
+            val directory = decode(file, touch = false) ?: return@mapNotNull null
+            if (directoryFile(directory.bookUrl) != file) return@mapNotNull null
+            val chapterNames = bookFiles.asSequence()
+                .filter { (it.name.endsWith(".txt") || it.name.endsWith(".html")) &&
+                    it.length() in 1L..MAX_CHAPTER_BYTES.toLong() }
+                .map { it.name.substringBeforeLast('.').substringAfterLast('-') }.toHashSet()
+            val cached = if (chapterNames.isEmpty()) 0 else directory.chapters.count {
+                hash(it.url) in chapterNames
+            }
+            CachedBook(directory.bookUrl, directory.title, directory.chapters.size, cached,
+                bookFiles.count { it.name.endsWith(".img") && it.length() in 1L..MAX_IMAGE_BYTES.toLong() },
+                bookFiles.sumOf { it.length() }) to file.lastModified()
+        }.sortedWith(compareByDescending<Pair<CachedBook, Long>> { it.second }.thenBy { it.first.bookUrl })
+            .map { it.first }
+    }
+
+    data class LibraryBook(val source: LegadoSourcePreflight.Inspection, val cached: CachedBook)
+    data class LibraryInventory(val books: List<LibraryBook>, val totalBytes: Long, val totalFiles: Int,
+                                val byteBudget: Long, val fileBudget: Int)
+
+    /** Only exact current-configuration book files; never removes other books or source cookies. */
+    fun clearBook(bookUrl: String): Boolean = synchronized(guard) {
+        val key = bookKey(bookUrl)
+        entries().filter { it.name == "$key.dir" || it.name.startsWith("$key-") }
+            .map { it.delete() }.all { it }
     }
 
     fun clearSource(): Boolean = synchronized(guard) {
@@ -173,23 +256,25 @@ internal class OnlineNovelDiskCache(
     private fun writeBytes(file: File, bytes: ByteArray, limit: Int): Boolean {
         if (bytes.size !in 1..limit || bytes.size.toLong() > maxBytes) return false
         if (!root.isDirectory && !root.mkdirs()) return false
-        // Evict before writing: preserve the directory for this book where possible.
-        val ownDirectory = if (!file.name.endsWith(".dir")) file.name.substringBeforeLast('-') + ".dir" else file.name
-        val existing = entries().filter { it != file }.sortedWith(
-            compareBy<File> { it.name == ownDirectory }.thenBy { it.lastModified() }.thenBy { it.name },
-        )
-        var size = existing.sumOf { it.length() }
-        var count = existing.size
-        for (victim in existing) {
-            if (size + bytes.size <= maxBytes && count + 1 <= maxEntries) break
-            val length = victim.length()
-            if (!victim.delete()) return false
-            size -= length
-            count--
-        }
+        // Stage and fsync before deleting anything. A failed staging write preserves the cache.
+        // Recognized entries obey the existing budget; the one temporary file adds at most 8 MiB.
         val stage = File.createTempFile("online-", ".tmp", root)
         try {
             stage.outputStream().use { out -> out.write(bytes); out.fd.sync() }
+            val ownDirectory = if (!file.name.endsWith(".dir"))
+                file.name.substringBeforeLast('-') + ".dir" else file.name
+            val existing = entries().filter { it != file }.sortedWith(
+                compareBy<File> { it.name == ownDirectory }.thenBy { it.lastModified() }.thenBy { it.name },
+            )
+            var size = existing.sumOf { it.length() }
+            var count = existing.size
+            for (victim in existing) {
+                if (size + bytes.size <= maxBytes && count + 1 <= maxEntries) break
+                val length = victim.length()
+                if (!victim.delete()) return false
+                size -= length
+                count--
+            }
             Files.move(stage.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
             return true
         } finally {
@@ -203,6 +288,24 @@ internal class OnlineNovelDiskCache(
 
     companion object {
         private val guard = Any()
+
+        /** One root scan, each directory decoded at most once for its registered source. */
+        fun libraryInventory(root: File, sources: List<LegadoSourcePreflight.Inspection>): LibraryInventory =
+            synchronized(guard) {
+                val files = root.listFiles().orEmpty().filter { it.isFile && ENTRY_NAME.matches(it.name) }
+                val bySource = files.groupBy { it.name.substringBefore('-') }
+                val books = sources.asSequence().filter { it.enabled && it.supportedSubset }
+                    .distinctBy { it.url }.flatMap { source ->
+                        val cache = OnlineNovelDiskCache(root, source.url, source.original.toString())
+                        cache.bookInventory(bySource[hash(source.url)].orEmpty())
+                            .asSequence().map { LibraryBook(source, it) }
+                    }.sortedWith(compareBy<LibraryBook> { it.cached.title.lowercase(java.util.Locale.ROOT) }
+                        .thenBy { it.source.url }.thenBy { it.cached.bookUrl }).toList()
+                LibraryInventory(books, files.sumOf { it.length() }, files.size, DEFAULT_BYTES, DEFAULT_FILES)
+            }
+
+        private const val DEFAULT_BYTES = 64L * 1024 * 1024
+        private const val DEFAULT_FILES = 512
         private val ENTRY_NAME = Regex("[0-9a-f]{64}-[0-9a-f]{64}(?:\\.dir|-[0-9a-f]{64}\\.(?:txt|html|img))")
         private const val MAX_IMAGE_BYTES = 4 * 1024 * 1024
         private const val MAX_CHAPTER_CHARS = 2_000_000
