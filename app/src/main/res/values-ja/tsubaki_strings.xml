@@ -276,4 +276,6 @@
     <string name="tsubaki_comic_original_page_notice">ページ番号は元の章画像に対応し、分割ページや見開きは別に数えません。</string>
     <string name="tsubaki_comic_layout">読書レイアウト</string>
     <string name="tsubaki_comic_current_layout">現在</string>
+    <string name="tsubaki_epub_search_failed">検索を完了できませんでした。再試行してください。</string>
+    <string name="tsubaki_comic_page_invalid">1〜%1$d のページ番号を入力してください。</string>
 </resources>
