@@ -1,0 +1,156 @@
+package org.koitharu.kotatsu.legado
+
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.io.IOException
+import java.nio.ByteBuffer
+import java.nio.charset.CodingErrorAction
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.security.MessageDigest
+
+/**
+ * Disposable app-private cache. Only title, URLs and plain text are retained;
+ * rule variables, headers and cookies are never serialized here.
+ * All methods are synchronous: callers use Dispatchers.IO.
+ */
+internal class OnlineNovelDiskCache(
+    private val root: File,
+    sourceUrl: String,
+    sourceConfiguration: String,
+    private val maxBytes: Long = 64L * 1024 * 1024,
+    private val maxEntries: Int = 512,
+) {
+    private val prefix = hash(sourceUrl) + "-"
+    private val configuration = hash(sourceConfiguration)
+
+    init {
+        require(maxBytes > 0 && maxEntries > 0)
+    }
+
+    data class Directory(val bookUrl: String, val title: String, val chapters: List<LegadoCssReader.Chapter>)
+
+    private fun bookKey(bookUrl: String) = prefix + hash(configuration + ":" + bookUrl)
+    private fun directoryFile(bookUrl: String) = File(root, bookKey(bookUrl) + ".dir")
+    private fun chapterFile(bookUrl: String, chapterUrl: String) =
+        File(root, bookKey(bookUrl) + "-" + hash(chapterUrl) + ".txt")
+
+    fun readChapter(bookUrl: String, chapterUrl: String): String? = synchronized(guard) {
+        read(chapterFile(bookUrl, chapterUrl), MAX_CHAPTER_BYTES)
+            ?.takeIf { it.isNotBlank() && it.length <= MAX_CHAPTER_CHARS }
+    }
+
+    fun writeChapter(bookUrl: String, chapterUrl: String, text: String): Boolean = synchronized(guard) {
+        if (text.isBlank() || text.length > MAX_CHAPTER_CHARS) return@synchronized false
+        write(chapterFile(bookUrl, chapterUrl), text, MAX_CHAPTER_BYTES)
+    }
+
+    fun readDirectory(bookUrl: String): Directory? = synchronized(guard) {
+        decode(directoryFile(bookUrl))?.takeIf { it.bookUrl == bookUrl }
+    }
+
+    fun writeDirectory(bookUrl: String, title: String, chapters: List<LegadoCssReader.Chapter>): Boolean =
+        synchronized(guard) {
+            if (chapters.size !in 1..10_000 || bookUrl.length !in 1..8192) return@synchronized false
+            val rows = JSONArray()
+            var chars = 0L
+            for (chapter in chapters) {
+                if (chapter.url.length !in 1..8192 || chapter.title.length > 2000) return@synchronized false
+                chars += chapter.url.length + chapter.title.length
+                if (chars > MAX_DIRECTORY_BYTES) return@synchronized false
+                rows.put(JSONObject().put("url", chapter.url).put("title", chapter.title))
+            }
+            val record = JSONObject().put("version", 1).put("book", bookUrl)
+                .put("title", title.take(2000)).put("chapters", rows)
+            write(directoryFile(bookUrl), record.toString(), MAX_DIRECTORY_BYTES)
+        }
+
+    /** Only directories matching the current source configuration are exposed. */
+    fun books(): List<Directory> = synchronized(guard) {
+        entries().filter { it.name.startsWith(prefix) && it.name.endsWith(".dir") }
+            .sortedByDescending { it.lastModified() }
+            .mapNotNull { file -> decode(file, touch = false)?.takeIf { directoryFile(it.bookUrl) == file } }
+    }
+
+    fun clearSource(): Boolean = synchronized(guard) {
+        entries().filter { it.name.startsWith(prefix) }.map { it.delete() }.all { it }
+    }
+
+    private fun decode(file: File, touch: Boolean = true): Directory? = runCatching {
+        val json = JSONObject(read(file, MAX_DIRECTORY_BYTES, touch) ?: return null)
+        require(json.getInt("version") == 1)
+        val book = json.getString("book")
+        val title = json.getString("title")
+        val rows = json.getJSONArray("chapters")
+        require(book.length in 1..8192 && title.length <= 2000 && rows.length() in 1..10_000)
+        val chapters = (0 until rows.length()).map { index ->
+            val row = rows.getJSONObject(index)
+            val url = row.getString("url")
+            val name = row.getString("title")
+            require(url.length in 1..8192 && name.length <= 2000)
+            LegadoCssReader.Chapter(name, url)
+        }
+        require(chapters.map { it.url }.toSet().size == chapters.size)
+        Directory(book, title, chapters)
+    }.getOrNull()
+
+    private fun read(file: File, limit: Int, touch: Boolean = true): String? {
+        if (!file.isFile || file.length() !in 1L..limit.toLong()) return null
+        return try {
+            // Read a bounded buffer even if the file changes unexpectedly.
+            val bytes = file.inputStream().use { input -> input.readNBytes(limit + 1) }
+            if (bytes.size > limit) return null
+            val text = Charsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
+                .onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(bytes)).toString()
+            if (touch) file.setLastModified(System.currentTimeMillis())
+            text
+        } catch (_: IOException) {
+            null
+        }
+    }
+
+    private fun write(file: File, text: String, limit: Int): Boolean {
+        val bytes = text.toByteArray(Charsets.UTF_8)
+        if (bytes.size !in 1..limit || bytes.size.toLong() > maxBytes) return false
+        if (!root.isDirectory && !root.mkdirs()) return false
+        // Evict before writing: preserve the directory for this book where possible.
+        val ownDirectory = file.name.substringBeforeLast('-') + ".dir"
+        val existing = entries().filter { it != file }.sortedWith(
+            compareBy<File> { it.name == ownDirectory }.thenBy { it.lastModified() }.thenBy { it.name },
+        )
+        var size = existing.sumOf { it.length() }
+        var count = existing.size
+        for (victim in existing) {
+            if (size + bytes.size <= maxBytes && count + 1 <= maxEntries) break
+            val length = victim.length()
+            if (!victim.delete()) return false
+            size -= length
+            count--
+        }
+        val stage = File.createTempFile("online-", ".tmp", root)
+        try {
+            stage.outputStream().use { out -> out.write(bytes); out.fd.sync() }
+            Files.move(stage.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+            return true
+        } finally {
+            stage.delete()
+        }
+    }
+
+    private fun entries(): List<File> = root.listFiles().orEmpty().filter {
+        it.isFile && ENTRY_NAME.matches(it.name)
+    }
+
+    companion object {
+        private val guard = Any()
+        private val ENTRY_NAME = Regex("[0-9a-f]{64}-[0-9a-f]{64}(?:\\.dir|-[0-9a-f]{64}\\.txt)")
+        private const val MAX_CHAPTER_CHARS = 2_000_000
+        private const val MAX_CHAPTER_BYTES = 8 * 1024 * 1024
+        private const val MAX_DIRECTORY_BYTES = 2 * 1024 * 1024
+
+        private fun hash(value: String): String =
+            MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8))
+                .joinToString("") { "%02x".format(it.toInt() and 255) }
+    }
+}
