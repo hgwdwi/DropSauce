@@ -1,5 +1,6 @@
 package org.koitharu.kotatsu.core.ui
 
+import android.app.LocaleManager
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
@@ -7,6 +8,7 @@ import android.content.res.Configuration
 import org.koitharu.kotatsu.core.prefs.AppSettings
 import android.os.Build
 import android.os.Bundle
+import android.os.LocaleList
 import android.util.Log
 import android.view.KeyEvent
 import android.view.Menu
@@ -76,8 +78,18 @@ abstract class BaseActivity<B : ViewBinding> :
 
 	override fun attachBaseContext(newBase: Context) {
 		entryPoint = EntryPointAccessors.fromApplication<BaseActivityEntryPoint>(newBase.applicationContext)
+		val settings = entryPoint.settings
 		if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-			AppCompatDelegate.setApplicationLocales(entryPoint.settings.appLocales)
+			settings.initializeAppLocale()
+			AppCompatDelegate.setApplicationLocales(settings.appLocales)
+		} else {
+			// Android 13+ owns the per-app language. Never overwrite an existing selection.
+			newBase.getSystemService(LocaleManager::class.java)?.let { manager ->
+				val current = manager.applicationLocales.toLanguageTags()
+				settings.initializeAppLocale(current)?.let { tags ->
+					if (tags != current) manager.applicationLocales = LocaleList.forLanguageTags(tags)
+				}
+			}
 		}
 		super.attachBaseContext(newBase.withUiScale(entryPoint.settings.uiScalePercent))
 	}

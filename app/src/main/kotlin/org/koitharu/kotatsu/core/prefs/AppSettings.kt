@@ -300,6 +300,13 @@ class AppSettings @Inject constructor(@ApplicationContext context: Context) {
 	val isNsfwContentDisabled: Boolean
 		get() = contentFilter < ContentWarning.NSFW
 
+	/** Initialize an unset locale once; an empty saved tag explicitly means follow system. */
+	fun initializeAppLocale(platformTags: String? = null): String? {
+		val tags = initialAppLocaleTag(prefs.getString(KEY_APP_LOCALE, null), platformTags) ?: return null
+		appLocales = LocaleListCompat.forLanguageTags(tags)
+		return tags
+	}
+
 	var appLocales: LocaleListCompat
 		get() {
 			val raw = prefs.getString(KEY_APP_LOCALE, null)

@@ -53,6 +53,7 @@ import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.core.os.LocaleListCompat
 import dagger.hilt.android.AndroidEntryPoint
 import org.koitharu.kotatsu.R
 import org.koitharu.kotatsu.core.os.AppShortcutManager
@@ -153,6 +154,11 @@ class AppearanceSettingsFragment : BaseComposeSettingsFragment(R.string.appearan
 				AppearanceScreen(
 					dynamicShortcutsAvailable = appShortcutManager.isDynamicShortcutsAvailable(),
 					onOpenLocaleSettings = ::openSystemLocaleSettings,
+					onLocaleSelected = { tags ->
+						val selected = LocaleListCompat.forLanguageTags(tags)
+						settings.appLocales = selected
+						AppCompatDelegate.setApplicationLocales(selected)
+					},
 					onOpenDetailsAppearance = {
 						(activity as? SettingsActivity)?.openFragment(
 							PreviewSettingsFragment::class.java,
@@ -257,6 +263,7 @@ class AppearanceSettingsFragment : BaseComposeSettingsFragment(R.string.appearan
 private fun AppearanceScreen(
 	dynamicShortcutsAvailable: Boolean,
 	onOpenLocaleSettings: () -> Unit,
+	onLocaleSelected: (String) -> Unit,
 	onOpenDetailsAppearance: () -> Unit,
 	onOpenNavConfig: () -> Unit,
 	onProtectToggle: (Boolean) -> Unit,
@@ -299,7 +306,12 @@ private fun AppearanceScreen(
 	var uiScale by rememberIntPref(AppSettings.KEY_UI_SCALE, 100)
 	var hapticFeedback by rememberBooleanPref(AppSettings.KEY_HAPTIC_FEEDBACK, true)
 	var hideStatusBar by rememberBooleanPref(AppSettings.KEY_HIDE_STATUS_BAR, false)
-	var locale by rememberStringPref(AppSettings.KEY_APP_LOCALE, "")
+	val savedLocale by rememberStringPref(AppSettings.KEY_APP_LOCALE, "")
+	val locale = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+		AppCompatDelegate.getApplicationLocales().toLanguageTags()
+	} else {
+		savedLocale
+	}
 	var listMode by rememberStringPref(AppSettings.KEY_LIST_MODE, ListMode.GRID.name)
 	var gridSize by rememberIntPref(AppSettings.KEY_GRID_SIZE, 100)
 	val gridWidth = GridColumns.referenceWidth(resources)
@@ -414,7 +426,7 @@ private fun AppearanceScreen(
 						entries = localeEntries,
 						entryValues = localeValues,
 						selectedValue = locale,
-						onValueChange = { locale = it },
+						onValueChange = onLocaleSelected,
 						icon = R.drawable.ic_language,
 
 						shape = pos.shape,
