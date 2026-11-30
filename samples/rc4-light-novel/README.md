@@ -1,0 +1,3 @@
+# RC4 source candidates and deterministic fixture
+
+Import fixture-source.json, search any keyword (fixed catalog, not real search), open book and save first 3 chapters with illustrations. Original synthetic text and geometric PNG test images. GitHub raw may be unavailable on some networks; no live Android verification. Wikisource candidates use documented MediaWiki API search and single-page HTML extraction, not a modern light novel catalog. No cross-origin images. Actual search and canonical selectors require live validation. Only save permitted works and retain attribution and licensing; the current EPUB writer does not yet embed source attribution. No commercial novel downloads or scraping restricted sites.

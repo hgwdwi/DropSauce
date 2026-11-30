@@ -1,0 +1,48 @@
+[
+  {
+    "bookSourceName": "椿阅 RC4 日文维基文库（候选·单页）",
+    "bookSourceUrl": "https://ja.wikisource.org",
+    "bookSourceType": 0,
+    "enabled": true,
+    "header": {
+      "User-Agent": "TsubakiReader/0.4 (https://github.com/hgwdwi/DropSauce; user-triggered reading)"
+    },
+    "searchUrl": "/w/api.php?action=query&generator=search&gsrsearch={{key}}&gsrnamespace=0&gsrlimit=20&prop=info&inprop=url&format=json&formatversion=2",
+    "ruleSearch": {
+      "bookList": "$.query.pages[*]",
+      "name": "$.title",
+      "bookUrl": "$.fullurl"
+    },
+    "ruleToc": {
+      "chapterList": "@css:html",
+      "chapterName": "@css:h1@text",
+      "chapterUrl": "@css:link[rel=canonical]@href"
+    },
+    "ruleContent": {
+      "content": "@css:#mw-content-text .mw-parser-output@html"
+    }
+  },
+  {
+    "bookSourceName": "椿阅 RC4 中文维基文库（候选·单页）",
+    "bookSourceUrl": "https://zh.wikisource.org",
+    "bookSourceType": 0,
+    "enabled": true,
+    "header": {
+      "User-Agent": "TsubakiReader/0.4 (https://github.com/hgwdwi/DropSauce; user-triggered reading)"
+    },
+    "searchUrl": "/w/api.php?action=query&generator=search&gsrsearch={{key}}&gsrnamespace=0&gsrlimit=20&prop=info&inprop=url&format=json&formatversion=2",
+    "ruleSearch": {
+      "bookList": "$.query.pages[*]",
+      "name": "$.title",
+      "bookUrl": "$.fullurl"
+    },
+    "ruleToc": {
+      "chapterList": "@css:html",
+      "chapterName": "@css:h1@text",
+      "chapterUrl": "@css:link[rel=canonical]@href"
+    },
+    "ruleContent": {
+      "content": "@css:#mw-content-text .mw-parser-output@html"
+    }
+  }
+]

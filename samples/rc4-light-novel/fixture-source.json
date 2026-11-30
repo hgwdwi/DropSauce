@@ -1,0 +1,23 @@
+[
+  {
+    "bookSourceName": "椿阅 RC4 原创图文测试（固定目录）",
+    "bookSourceUrl": "https://raw.githubusercontent.com/hgwdwi/DropSauce/feat/rc4-novel-sources/samples/rc4-light-novel/",
+    "bookSourceType": 0,
+    "enabled": true,
+    "searchUrl": "catalog.html?q={{key}}",
+    "ruleSearch": {
+      "bookList": "@css:.book",
+      "name": "@css:a@text",
+      "bookUrl": "@css:a@href",
+      "author": "@css:.author@text"
+    },
+    "ruleToc": {
+      "chapterList": "@css:.chapter",
+      "chapterName": "@css:a@text",
+      "chapterUrl": "@css:a@href"
+    },
+    "ruleContent": {
+      "content": "@css:.content@html"
+    }
+  }
+]
