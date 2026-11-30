@@ -93,6 +93,8 @@ class SingleMangaImporter @Inject constructor(
 		TextFolderResult(books, failed)
 	}
 
+	// Intentionally use currently free space: do not evict other apps’ caches to import a book.
+	@android.annotation.SuppressLint("UsableSpace")
 	private suspend fun importFile(uri: Uri, textCharset: Charset? = null): ImportResult = withContext(Dispatchers.IO) {
 		val contentResolver = storageManager.contentResolver
 		val name = contentResolver.resolveName(uri) ?: throw IOException("Cannot fetch document name")
