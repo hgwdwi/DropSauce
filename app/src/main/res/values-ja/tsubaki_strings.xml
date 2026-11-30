@@ -268,4 +268,12 @@
     <string name="tsubaki_epub_position_jump">移動</string>
     <string name="tsubaki_epub_position_unavailable">位置を選ぶ前に、読める章を開いてください。</string>
     <string name="tsubaki_epub_position_value">章内位置：%1$d.%2$d%%</string>
+    <string name="tsubaki_comic_navigation">漫画ナビゲーション</string>
+    <string name="tsubaki_comic_page_current">%1$d / %2$d ページ</string>
+    <string name="tsubaki_comic_page_target">移動先ページ</string>
+    <string name="tsubaki_comic_first_page">最初</string>
+    <string name="tsubaki_comic_last_page">最後</string>
+    <string name="tsubaki_comic_original_page_notice">ページ番号は元の章画像に対応し、分割ページや見開きは別に数えません。</string>
+    <string name="tsubaki_comic_layout">読書レイアウト</string>
+    <string name="tsubaki_comic_current_layout">現在</string>
 </resources>
