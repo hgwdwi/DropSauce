@@ -124,4 +124,13 @@
     <string name="tsubaki_online_batch_empty">No results (not proof of failure)</string>
     <string name="tsubaki_online_batch_failed">Request or parsing failed</string>
     <string name="tsubaki_online_batch_timeout">Search timed out</string>
+    <string name="tsubaki_online_replace_open">Find alternate source</string>
+    <string name="tsubaki_online_replace_confirm">Confirm alternate book</string>
+    <string name="tsubaki_online_replace_keep">The original book, checkpoints and caches are kept. The alternate has its own reading position. Confirm the edition before reading.</string>
+    <string name="tsubaki_online_replace_add">Add alternate to shelf</string>
+    <string name="tsubaki_online_replace_progress">Old checkpoint is retained. Choose the corresponding chapter manually in the alternate edition.</string>
+    <string name="tsubaki_online_replace_notice">Select trusted sources. The search term is sent to each selected source. Only exact normalized titles are suggested; matching titles do not prove identical editions.</string>
+    <string name="tsubaki_online_replace_empty">No eligible matching books in this search.</string>
+    <string name="tsubaki_online_replace_title_author">Title and author match</string>
+    <string name="tsubaki_online_replace_title_only">Title matches; author unconfirmed</string>
 </resources>
