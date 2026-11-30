@@ -1,0 +1,300 @@
+package org.koitharu.kotatsu.legado
+
+import android.os.Bundle
+import android.view.ViewGroup
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import org.koitharu.kotatsu.R
+import org.koitharu.kotatsu.core.ui.ComposeAlertDialogFragment
+import java.io.File
+
+/** Separate full-window, text-only online reader. Only bounded book seed arguments survive recreation. */
+class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
+    private val sourceUrl get() = requireArguments().getString(ARG_SOURCE).orEmpty()
+    private val bookUrl get() = requireArguments().getString(ARG_BOOK).orEmpty()
+    private val bookTitle get() = requireArguments().getString(ARG_TITLE).orEmpty()
+    private val progress by lazy { OnlineNovelProgressStore(requireContext()) }
+
+    private var session: OnlineNovelSession? = null
+    private var chapters by mutableStateOf<List<LegadoCssReader.Chapter>>(emptyList())
+    private var page by mutableStateOf<OnlineNovelSession.Page?>(null)
+    private var chunks by mutableStateOf<List<OnlineNovelTextChunks.Chunk>>(emptyList())
+    private var revision by mutableIntStateOf(0)
+    private var busy by mutableStateOf(false)
+    private var failed by mutableStateOf(false)
+    private var missing by mutableStateOf(false)
+    private var saveFailed by mutableStateOf(false)
+    private var directoryVisible by mutableStateOf(false)
+    private var retry: (suspend () -> Unit)? = null
+    private var latest: OnlineNovelSession.Position? = null
+    private var savedCheckpoint: OnlineNovelSession.Position? = null
+    private var checkpointJob: Job? = null
+    private val saveLock = Mutex()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        savedInstanceState?.getString(STATE_CHAPTER)?.let { url ->
+            latest = OnlineNovelSession.Position(url, savedInstanceState.getInt(STATE_OFFSET).coerceAtLeast(0))
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        dialog?.window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        latest?.let {
+            outState.putString(STATE_CHAPTER, it.chapterUrl)
+            outState.putInt(STATE_OFFSET, it.characterOffset)
+        }
+        super.onSaveInstanceState(outState)
+    }
+
+    override fun onPause() {
+        // Best effort for system back/background. Explicit close also flushes before dismissal.
+        if (view != null && !busy && latest != savedCheckpoint) {
+            viewLifecycleOwner.lifecycleScope.launch { flushCheckpoint() }
+        }
+        super.onPause()
+    }
+
+    private fun task(action: suspend () -> Unit) {
+        if (busy || view == null) return
+        busy = true
+        failed = false
+        retry = action
+        viewLifecycleOwner.lifecycleScope.launch {
+            try {
+                action()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Do not expose URLs, rule values or headers in error messages.
+                failed = true
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    private suspend fun initialize() {
+        val root = File(requireContext().applicationContext.filesDir, "legado")
+        val source = withContext(Dispatchers.IO) {
+            LegadoSourceStore(root).list().singleOrNull {
+                it.url == sourceUrl && it.enabled && it.supportedSubset
+            }
+        } ?: error("Source unavailable")
+        val seedVars = requireArguments().getBundle(ARG_VARIABLES)
+        val vars = seedVars?.keySet()?.associateWith { seedVars.getString(it).orEmpty() }.orEmpty()
+        val reader = LegadoHttpReader(source, File(root, "cookies"))
+        val directory = reader.directory(LegadoCssReader.Book(bookTitle, bookUrl, variables = vars))
+        require(directory.chapters.isNotEmpty())
+        val nextSession = OnlineNovelSession.fromReader(reader, directory.chapters)
+        chapters = directory.chapters
+        session = nextSession
+        val position = latest ?: progress.load(sourceUrl, bookUrl)
+        if (position == null) {
+            display(nextSession.open())
+        } else {
+            latest = position
+            val restored = nextSession.restore(position)
+            if (restored == null) {
+                missing = true
+                directoryVisible = true
+            } else display(restored)
+        }
+    }
+
+    private suspend fun display(next: OnlineNovelSession.Page) {
+        val nextChunks = withContext(Dispatchers.Default) { OnlineNovelTextChunks.split(next.text) }
+        chunks = nextChunks
+        latest = next.position
+        page = next
+        revision++
+        missing = false
+        directoryVisible = false
+        flushCheckpoint()
+    }
+
+    private fun jump(index: Int) = task {
+        flushCheckpoint()
+        display(requireNotNull(session).open(index))
+    }
+
+    private fun checkpoint(url: String, offset: Int) {
+        if (busy || page?.position?.chapterUrl != url || directoryVisible) return
+        val position = OnlineNovelSession.Position(url, offset)
+        if (position == latest) return
+        latest = position
+        checkpointJob?.cancel()
+        checkpointJob = viewLifecycleOwner.lifecycleScope.launch {
+            delay(500)
+            saveCheckpoint(position)
+        }
+    }
+
+    private suspend fun flushCheckpoint() {
+        checkpointJob?.cancelAndJoin()
+        checkpointJob = null
+        latest?.let { saveCheckpoint(it) }
+    }
+
+    private suspend fun saveCheckpoint(position: OnlineNovelSession.Position) = saveLock.withLock {
+        if (position != latest || position == savedCheckpoint) return@withLock
+        try {
+            saveFailed = !progress.save(sourceUrl, bookUrl, position)
+            if (!saveFailed) savedCheckpoint = position
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            saveFailed = true
+        }
+    }
+
+    @Composable
+    override fun Content() {
+        LaunchedEffect(Unit) {
+            if (session == null && !busy) task { initialize() }
+        }
+        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 12.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = {
+                        if (busy) dismiss() else task { flushCheckpoint(); dismiss() }
+                    }) { Text(stringResource(R.string.tsubaki_legado_back)) }
+                    Text(bookTitle, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.titleMedium)
+                    TextButton(enabled = !busy && chapters.isNotEmpty(), onClick = {
+                        directoryVisible = !directoryVisible
+                    }) { Text(stringResource(R.string.tsubaki_online_directory)) }
+                }
+                if (busy) Row(verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(Modifier.padding(8.dp))
+                    Text(stringResource(R.string.tsubaki_legado_loading))
+                }
+                if (failed) Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.tsubaki_online_load_failed), Modifier.weight(1f),
+                        color = MaterialTheme.colorScheme.error)
+                    TextButton(enabled = !busy, onClick = { retry?.let { task(it) } }) {
+                        Text(stringResource(R.string.tsubaki_online_retry))
+                    }
+                }
+                if (saveFailed) Text(stringResource(R.string.tsubaki_online_save_failed),
+                    color = MaterialTheme.colorScheme.error)
+                if (missing) Text(stringResource(R.string.tsubaki_online_missing_chapter))
+                val current = page
+                if (directoryVisible) {
+                    val list = rememberLazyListState(initialFirstVisibleItemIndex = current?.index ?: 0)
+                    LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list) {
+                        itemsIndexed(chapters) { index, chapter ->
+                            TextButton(enabled = !busy, onClick = { jump(index) }, modifier = Modifier.fillMaxWidth()) {
+                                Text("${index + 1}. ${chapter.title}", modifier = Modifier.fillMaxWidth(),
+                                    color = if (current?.index == index) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.onSurface)
+                            }
+                        }
+                    }
+                } else if (current != null) {
+                    Text(current.title, style = MaterialTheme.typography.titleLarge,
+                        modifier = Modifier.padding(vertical = 8.dp))
+                    Text(stringResource(R.string.tsubaki_online_chapter_index, current.index + 1, current.count),
+                        style = MaterialTheme.typography.labelMedium)
+                    key(revision) {
+                        val displayed = chunks
+                        val initial = remember { OnlineNovelTextChunks.indexForOffset(displayed, current.position.characterOffset) }
+                        val list = rememberLazyListState(initialFirstVisibleItemIndex = initial)
+                        // First visible text chunk is a real UTF-16 offset, not a pixel estimate.
+                        LaunchedEffect(list, current.position.chapterUrl) {
+                            snapshotFlow { list.firstVisibleItemIndex }.collect { index ->
+                                displayed.getOrNull(index)?.let { checkpoint(current.position.chapterUrl, it.start) }
+                            }
+                        }
+                        LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list,
+                            verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            itemsIndexed(displayed, key = { _, chunk -> chunk.start }) { _, chunk ->
+                                Text(chunk.text, fontSize = 18.sp, lineHeight = 29.sp,
+                                    modifier = Modifier.fillMaxWidth())
+                            }
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Button(enabled = !busy && current.hasPrevious, onClick = { jump(current.index - 1) }) {
+                            Text(stringResource(R.string.tsubaki_online_previous))
+                        }
+                        Button(enabled = !busy && current.hasNext, onClick = { jump(current.index + 1) }) {
+                            Text(stringResource(R.string.tsubaki_online_next))
+                        }
+                    }
+                } else {
+                    Box(Modifier.weight(1f).fillMaxWidth())
+                }
+            }
+        }
+    }
+
+    companion object {
+        private const val ARG_SOURCE = "source"
+        private const val ARG_BOOK = "book"
+        private const val ARG_TITLE = "title"
+        private const val ARG_VARIABLES = "variables"
+        private const val STATE_CHAPTER = "chapter"
+        private const val STATE_OFFSET = "offset"
+
+        internal fun newInstance(source: LegadoSourcePreflight.Inspection, seed: LegadoCssReader.Book): OnlineNovelReaderDialog {
+            require(source.url.length <= 8192 && seed.url.length <= 8192)
+            require(seed.variables.entries.sumOf { it.key.length + it.value.length } <= 24_000)
+            return OnlineNovelReaderDialog().apply {
+                arguments = Bundle().apply {
+                    putString(ARG_SOURCE, source.url)
+                    putString(ARG_BOOK, seed.url)
+                    putString(ARG_TITLE, seed.title.take(2000))
+                    putBundle(ARG_VARIABLES, Bundle().apply {
+                        seed.variables.forEach { (key, value) -> putString(key, value) }
+                    })
+                }
+            }
+        }
+    }
+}
