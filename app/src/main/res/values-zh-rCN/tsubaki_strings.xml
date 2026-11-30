@@ -154,4 +154,12 @@
     <string name="tsubaki_online_locate_start">开头</string>
     <string name="tsubaki_online_locate_end">末尾</string>
     <string name="tsubaki_online_locate_apply">跳转</string>
+    <string name="tsubaki_online_bookmarks">书签</string>
+    <string name="tsubaki_online_bookmark_add">添加当前位置书签</string>
+    <string name="tsubaki_online_bookmark_error">无法读取或更新书签，存储空间或数量可能已达上限。</string>
+    <string name="tsubaki_online_bookmark_empty">尚无书签</string>
+    <string name="tsubaki_online_bookmark_untitled">未命名章节</string>
+    <string name="tsubaki_online_bookmark_block">第 %1$d 个内容块</string>
+    <string name="tsubaki_online_bookmark_unavailable">章节不可用</string>
+    <string name="tsubaki_online_bookmark_remove">移除书签</string>
 </resources>
