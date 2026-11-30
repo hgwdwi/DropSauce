@@ -72,7 +72,7 @@ internal class EpubRubyTagHandler : Html.TagHandler {
         }
     }
 
-    private class RubySpan(private val parts: RubyTextParts.Parts) : ReplacementSpan() {
+    internal class RubySpan(val parts: RubyTextParts.Parts) : ReplacementSpan() {
         private fun annotationPaint(paint: Paint) = Paint(paint).apply { textSize = paint.textSize * 0.48f }
 
         override fun getSize(paint: Paint, text: CharSequence, start: Int, end: Int, fm: Paint.FontMetricsInt?): Int {

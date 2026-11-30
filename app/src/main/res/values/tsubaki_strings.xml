@@ -47,4 +47,5 @@
     <string name="tsubaki_novel_volume_progress">%1$d%% read</string>
     <string name="tsubaki_novel_volume_unread">Unread</string>
     <string name="tsubaki_novel_series_error">Could not load novel series</string>
+    <string name="tsubaki_vertical_illustration">Illustration page</string>
 </resources>

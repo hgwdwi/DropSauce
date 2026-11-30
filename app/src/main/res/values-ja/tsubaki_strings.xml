@@ -42,4 +42,5 @@
     <string name="tsubaki_novel_volume_progress">%1$d%% 読了</string>
     <string name="tsubaki_novel_volume_unread">未読</string>
     <string name="tsubaki_novel_series_error">小説シリーズを読み込めませんでした</string>
+    <string name="tsubaki_vertical_illustration">挿絵ページ</string>
 </resources>

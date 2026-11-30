@@ -11,9 +11,9 @@ import java.util.Locale
 internal object VerticalNovelLayout {
     enum class Orientation { UPRIGHT, ROTATED, TATE_CHU_YOKO, VERTICAL_PUNCTUATION, BREAK }
 
-    data class Token(val start: Int, val end: Int, val source: String, val display: String, val orientation: Orientation)
+    data class Token(val start: Int, val end: Int, val source: String, val display: String, val orientation: Orientation, val reading: String = "")
     data class Column(val tokens: List<Token>, val start: Int, val end: Int)
-    data class Page(val columns: List<Column>, val start: Int, val end: Int)
+    data class Page(val columns: List<Column>, val start: Int, val end: Int, val imageKey: Int? = null)
 
     private const val MAX_CHARS = 200_000
     private val noStart = "、。，．・：；？！ー〜～…‥）］｝〉》」』】〕〗〙〛’”ぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮヵヶ"
@@ -73,8 +73,11 @@ internal object VerticalNovelLayout {
      * Newlines are retained as non-drawing tokens for offset continuity.
      */
     fun paginate(text: String, rows: Int, columnsPerPage: Int): List<Page> {
+        return paginateTokens(tokenize(text), rows, columnsPerPage)
+    }
+
+    internal fun paginateTokens(tokens: List<Token>, rows: Int, columnsPerPage: Int): List<Page> {
         require(rows in 2..256 && columnsPerPage in 1..128)
-        val tokens = tokenize(text)
         if (tokens.isEmpty()) return emptyList()
         val columns = ArrayList<Column>()
         var start = 0

@@ -5,6 +5,9 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Typeface
+import android.graphics.drawable.Drawable
+import android.text.Spanned
+import android.text.style.ImageSpan
 import android.view.GestureDetector
 import android.view.MotionEvent
 import android.view.View
@@ -21,6 +24,9 @@ internal class VerticalNovelPageView(context: Context) : View(context) {
         textLocale = java.util.Locale.JAPANESE
     }
     private var section = ""
+    private var rubyRuns = emptyList<VerticalMixedLayout.Ruby>()
+    private var imageRuns = emptyList<VerticalMixedLayout.Image>()
+    private var illustrations = emptyMap<Int, Drawable>()
     private var pages = emptyList<VerticalNovelLayout.Page>()
     private var geometry: VerticalPageGeometry? = null
     private var index = 0
@@ -38,6 +44,7 @@ internal class VerticalNovelPageView(context: Context) : View(context) {
     /** Callbacks are user actions only; resize/reflow does not overwrite saved progress. */
     var onPageChanged: ((Int) -> Unit)? = null
     var onOffsetTapped: ((Int) -> Unit)? = null
+    var onIllustrationTapped: ((Int) -> Unit)? = null
     val pageCount: Int get() = pages.size
     val pageIndex: Int get() = index
     val visibleOffset: Int get() = pages.getOrNull(index)?.start ?: anchor
@@ -50,7 +57,37 @@ internal class VerticalNovelPageView(context: Context) : View(context) {
     fun setSection(text: String, offset: Int = 0) {
         require(text.length <= 200_000) { "Vertical layout section too large" }
         section = text
+        rubyRuns = emptyList()
+        imageRuns = emptyList()
+        illustrations = emptyMap()
         anchor = offset.coerceIn(0, text.length)
+        selectedOffset = null
+        reflow()
+    }
+
+    /** Consume the same spans as the native horizontal reader; no network re-fetch. */
+    fun setRichSection(text: Spanned, offset: Int = 0) {
+        require(text.length <= 200_000)
+        val images = linkedMapOf<Int, Drawable>()
+        val runs = text.getSpans(0, text.length, ImageSpan::class.java).mapNotNull { span ->
+            val start = text.getSpanStart(span)
+            val end = text.getSpanEnd(span)
+            val clone = span.drawable.constantState?.newDrawable(resources)?.mutate() ?: return@mapNotNull null
+            if (start < 0 || end <= start || clone.intrinsicWidth <= 0 || clone.intrinsicHeight <= 0) return@mapNotNull null
+            images[start] = clone
+            VerticalMixedLayout.Image(start, end, start)
+        }.sortedBy { it.start }
+        val annotations = text.getSpans(0, text.length, EpubRubyTagHandler.RubySpan::class.java).mapNotNull { span ->
+            val start = text.getSpanStart(span)
+            val end = text.getSpanEnd(span)
+            if (start < 0 || end <= start || runs.any { it.start < end && it.end > start }) return@mapNotNull null
+            VerticalMixedLayout.Ruby(start, end, span.parts.base, span.parts.reading)
+        }.sortedBy { it.start }
+        section = text.toString()
+        rubyRuns = annotations
+        imageRuns = runs
+        illustrations = images
+        anchor = offset.coerceIn(0, section.length)
         selectedOffset = null
         reflow()
     }
@@ -86,8 +123,9 @@ internal class VerticalNovelPageView(context: Context) : View(context) {
             fontPixels * 1.22f, fontPixels * 1.65f,
         ) else null
         geometry = layout
-        pages = if (layout?.canLayout == true) VerticalNovelLayout.paginate(section, layout.rows, layout.columns)
-            else emptyList()
+        pages = if (layout?.canLayout == true) VerticalMixedLayout.paginate(
+            section, rubyRuns, imageRuns, layout.rows, layout.columns,
+        ) else emptyList()
         index = VerticalNovelLayout.pageForOffset(pages, anchor) ?: 0
         updateDescription()
         invalidate()
@@ -108,7 +146,8 @@ internal class VerticalNovelPageView(context: Context) : View(context) {
     private fun updateDescription() {
         val page = pages.getOrNull(index)
         // Expose actual page text to TalkBack; per-glyph selection is a later integration task.
-        contentDescription = page?.let { section.substring(it.start, it.end) }.orEmpty()
+        contentDescription = if (page?.imageKey != null) context.getString(org.koitharu.kotatsu.R.string.tsubaki_vertical_illustration)
+            else page?.let { section.substring(it.start, it.end) }.orEmpty()
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -116,6 +155,18 @@ internal class VerticalNovelPageView(context: Context) : View(context) {
         canvas.drawColor(background)
         val layout = geometry ?: return
         val page = pages.getOrNull(index) ?: return
+        val image = page.imageKey?.let(illustrations::get)
+        if (image != null) {
+            val scale = minOf((width - 2 * layout.margin) / image.intrinsicWidth,
+                (height - 2 * layout.margin) / image.intrinsicHeight)
+            val iw = (image.intrinsicWidth * scale).toInt().coerceAtLeast(1)
+            val ih = (image.intrinsicHeight * scale).toInt().coerceAtLeast(1)
+            val left = (width - iw) / 2
+            val top = (height - ih) / 2
+            image.setBounds(left, top, left + iw, top + ih)
+            image.draw(canvas)
+            return
+        }
         glyph.typeface = face
         glyph.color = foreground
         glyph.textSize = fontPixels
@@ -153,6 +204,16 @@ internal class VerticalNovelPageView(context: Context) : View(context) {
         val baseline = -(glyph.ascent() + glyph.descent()) / 2f
         canvas.drawText(value, 0f, baseline, glyph)
         canvas.restoreToCount(save)
+        if (token.reading.isNotBlank()) {
+            val parts = VerticalNovelLayout.tokenize(token.reading)
+            val size = minOf(fontPixels * 0.42f, fontPixels * 1.18f / parts.size.coerceAtLeast(1))
+            glyph.textSize = size
+            val start = y - (parts.size - 1) * size / 2f
+            val baselineOffset = -(glyph.ascent() + glyph.descent()) / 2f
+            parts.forEachIndexed { i, part ->
+                canvas.drawText(part.display, x + fontPixels * 0.62f, start + i * size + baselineOffset, glyph)
+            }
+        }
     }
 
     private val gestures = GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {
@@ -160,8 +221,14 @@ internal class VerticalNovelPageView(context: Context) : View(context) {
         override fun onSingleTapUp(e: MotionEvent): Boolean {
             if (multiTouch) return false
             val page = pages.getOrNull(index) ?: return false
-            val token = geometry?.tokenAt(page, e.x, e.y) ?: return false
-            selectedOffset = token.start
+            if (page.imageKey != null) {
+                val bounds = illustrations[page.imageKey]?.bounds ?: return false
+                if (!bounds.contains(e.x.toInt(), e.y.toInt())) return false
+                selectedOffset = page.start
+            } else {
+                val token = geometry?.tokenAt(page, e.x, e.y) ?: return false
+                selectedOffset = token.start
+            }
             performClick()
             return true
         }
@@ -169,7 +236,10 @@ internal class VerticalNovelPageView(context: Context) : View(context) {
 
     override fun performClick(): Boolean {
         super.performClick()
-        selectedOffset?.let { onOffsetTapped?.invoke(it) }
+        selectedOffset?.let { offset ->
+            if (pages.getOrNull(index)?.imageKey != null) onIllustrationTapped?.invoke(offset)
+            else onOffsetTapped?.invoke(offset)
+        }
         selectedOffset = null
         return true
     }
