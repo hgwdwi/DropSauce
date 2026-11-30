@@ -35,6 +35,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.Lifecycle
+import androidx.compose.material3.Switch
+import java.io.IOException
+import org.jsoup.Jsoup
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -55,6 +59,12 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
     private val bookUrl get() = requireArguments().getString(ARG_BOOK).orEmpty()
     private val bookTitle get() = requireArguments().getString(ARG_TITLE).orEmpty()
     private val progress by lazy { OnlineNovelProgressStore(requireContext()) }
+    private val settings by lazy {
+        requireContext().applicationContext.getSharedPreferences("legado_online_reader_settings", android.content.Context.MODE_PRIVATE)
+    }
+    private var prefetchEnabled by mutableStateOf(false)
+    private var cachedOnly by mutableStateOf(false)
+    private var prefetchJob: Job? = null
 
     private var session: OnlineNovelSession? = null
     private var chapters by mutableStateOf<List<LegadoCssReader.Chapter>>(emptyList())
@@ -74,6 +84,8 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        prefetchEnabled = settings.getBoolean("prefetch_next", false)
+        cachedOnly = requireArguments().getBoolean(ARG_CACHED_ONLY)
         savedInstanceState?.getString(STATE_CHAPTER)?.let { url ->
             latest = OnlineNovelSession.Position(url, savedInstanceState.getInt(STATE_OFFSET).coerceAtLeast(0))
         }
@@ -92,7 +104,14 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
         super.onSaveInstanceState(outState)
     }
 
+    override fun onResume() {
+        super.onResume()
+        schedulePrefetch()
+    }
+
     override fun onPause() {
+        prefetchJob?.cancel()
+        prefetchJob = null
         // Best effort for system back/background. Explicit close also flushes before dismissal.
         if (view != null && !busy && latest != savedCheckpoint) {
             viewLifecycleOwner.lifecycleScope.launch { flushCheckpoint() }
@@ -129,10 +148,44 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
         val seedVars = requireArguments().getBundle(ARG_VARIABLES)
         val vars = seedVars?.let { bundle -> bundle.keySet().associateWith { bundle.getString(it).orEmpty() } }.orEmpty()
         val reader = LegadoHttpReader(source, File(root, "cookies"))
-        val directory = reader.directory(LegadoCssReader.Book(bookTitle, bookUrl, variables = vars))
-        require(directory.chapters.isNotEmpty())
-        val nextSession = OnlineNovelSession.fromReader(reader, directory.chapters)
-        chapters = directory.chapters
+        val disk = OnlineNovelDiskCache(File(requireContext().applicationContext.cacheDir, "legado-online-v1"),
+            source.url, source.original.toString())
+        val directory = if (cachedOnly) {
+            withContext(Dispatchers.IO) { disk.readDirectory(bookUrl) }?.chapters
+                ?: throw IOException("Cached directory unavailable")
+        } else {
+            try {
+                val fetched = reader.directory(LegadoCssReader.Book(bookTitle, bookUrl, variables = vars))
+                require(fetched.chapters.isNotEmpty())
+                withContext(Dispatchers.IO) {
+                    runCatching { disk.writeDirectory(bookUrl, fetched.book.title, fetched.chapters) }
+                }
+                fetched.chapters
+            } catch (e: IOException) {
+                val cached = withContext(Dispatchers.IO) { disk.readDirectory(bookUrl) } ?: throw e
+                cachedOnly = true
+                cached.chapters
+            }
+        }
+        require(directory.isNotEmpty())
+        val offline = cachedOnly
+        val nextSession = OnlineNovelSession(directory, { chapter ->
+            val existing = withContext(Dispatchers.IO) {
+                runCatching { disk.readChapter(bookUrl, chapter.url) }.getOrNull()
+            }
+            if (existing != null) existing else {
+                if (offline) throw IOException("Chapter not cached")
+                val html = reader.content(chapter)
+                val text = withContext(Dispatchers.Default) {
+                    LegadoTextExtractor.extract(Jsoup.parseBodyFragment(html).body())
+                }
+                withContext(Dispatchers.IO) {
+                    runCatching { disk.writeChapter(bookUrl, chapter.url, text) }
+                }
+                text
+            }
+        })
+        chapters = directory
         session = nextSession
         val position = latest ?: progress.load(sourceUrl, bookUrl)
         if (position == null) {
@@ -156,9 +209,29 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
         missing = false
         directoryVisible = false
         flushCheckpoint()
+        schedulePrefetch()
+    }
+
+    private fun schedulePrefetch() {
+        prefetchJob?.cancel()
+        val active = session ?: return
+        if (!prefetchEnabled || cachedOnly || page?.hasNext != true || view == null ||
+            !viewLifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return
+        prefetchJob = viewLifecycleOwner.lifecycleScope.launch {
+            delay(750)
+            try {
+                active.prefetchNext()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Speculative loads must not replace the visible page or show a foreground error.
+            }
+        }
     }
 
     private fun jump(index: Int) = task {
+        prefetchJob?.cancelAndJoin()
+        prefetchJob = null
         flushCheckpoint()
         display(requireNotNull(session).open(index))
     }
@@ -209,6 +282,20 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
                     TextButton(enabled = !busy && chapters.isNotEmpty(), onClick = {
                         if (page != null || !directoryVisible) directoryVisible = !directoryVisible
                     }) { Text(stringResource(R.string.tsubaki_online_directory)) }
+                }
+                if (cachedOnly) Text(stringResource(R.string.tsubaki_online_cached_only),
+                    style = MaterialTheme.typography.labelMedium)
+                if (!cachedOnly) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.tsubaki_online_prefetch), Modifier.weight(1f),
+                        style = MaterialTheme.typography.labelMedium)
+                    Switch(checked = prefetchEnabled, enabled = !busy, onCheckedChange = { enabled ->
+                        prefetchEnabled = enabled
+                        settings.edit().putBoolean("prefetch_next", enabled).apply()
+                        if (enabled) schedulePrefetch() else {
+                            prefetchJob?.cancel()
+                            prefetchJob = null
+                        }
+                    })
                 }
                 if (busy) Row(verticalAlignment = Alignment.CenterVertically) {
                     CircularProgressIndicator(Modifier.padding(8.dp))
@@ -283,14 +370,16 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
         private const val ARG_BOOK = "book"
         private const val ARG_TITLE = "title"
         private const val ARG_VARIABLES = "variables"
+        private const val ARG_CACHED_ONLY = "cached_only"
         private const val STATE_CHAPTER = "chapter"
         private const val STATE_OFFSET = "offset"
 
-        internal fun newInstance(source: LegadoSourcePreflight.Inspection, seed: LegadoCssReader.Book): OnlineNovelReaderDialog {
+        internal fun newInstance(source: LegadoSourcePreflight.Inspection, seed: LegadoCssReader.Book, cachedOnly: Boolean = false): OnlineNovelReaderDialog {
             require(source.url.length <= 8192 && seed.url.length <= 8192)
             require(seed.variables.entries.sumOf { it.key.length + it.value.length } <= 24_000)
             return OnlineNovelReaderDialog().apply {
                 arguments = Bundle().apply {
+                    putBoolean(ARG_CACHED_ONLY, cachedOnly)
                     putString(ARG_SOURCE, source.url)
                     putString(ARG_BOOK, seed.url)
                     putString(ARG_TITLE, seed.title.take(2000))
