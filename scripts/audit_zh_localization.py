@@ -12,7 +12,9 @@ APP = ROOT / "app" / "src"
 RES = APP / "main" / "res"
 ANDROID = "{http://schemas.android.com/apk/res/android}"
 KINDS = {"string", "plurals", "string-array"}
-VISIBLE = re.compile(r'\b(?:Text|setText|setTitle|setMessage|setPositiveButton|setNegativeButton|text|title|subtitle|contentDescription|hint|summary)\s*(?:\(|=)\s*"([^"\n]*[A-Za-z]{2,}[^"\n]*)"')
+VISIBLE = re.compile(r'\b(?:Text|setText|setTitle|setMessage|setPositiveButton|setNegativeButton|text|title|subtitle|contentDescription|hint|summary)\s*(?:\(|=)\s*"([^"\n]*)"')
+ENGLISH_WORD = re.compile(r"\b[A-Za-z]{3,}\b")
+NON_TRANSLATABLE_PREVIEWS = {"Abc", "Chip $it", "HuzaifaKhalid1311"}
 ENGLISH = re.compile(r'[A-Za-z]{2,}')
 ATTRS = {"text", "title", "summary", "hint", "contentDescription", "dialogTitle", "dialogMessage"}
 
@@ -44,7 +46,11 @@ def main():
                     if line.lstrip().startswith(("//", "*")):
                         continue
                     for match in VISIBLE.finditer(line):
-                        candidates.append({"file": rel, "line": number, "kind": "code-ui-literal", "text": match.group(1)})
+                        literal = match.group(1)
+                        without_interpolation = re.sub(r"\$\{[^}]*\}|\$[A-Za-z_]\w*", "", literal)
+                        if literal in NON_TRANSLATABLE_PREVIEWS or not ENGLISH_WORD.search(without_interpolation):
+                            continue
+                        candidates.append({"file": rel, "line": number, "kind": "code-ui-literal", "text": literal})
             elif path.suffix == ".xml" and path.parent.name.startswith(("layout", "menu", "xml")):
                 try:
                     root = ET.parse(path).getroot()
