@@ -148,4 +148,10 @@
     <string name="tsubaki_library_hide_filters">收起筛选（%1$d 项生效）</string>
     <string name="tsubaki_library_book_actions">书籍操作</string>
     <string name="tsubaki_library_remove_notice">从书架移除此书？阅读进度和缓存不会删除。</string>
+    <string name="tsubaki_online_locate">章节内定位</string>
+    <string name="tsubaki_online_locate_hint">按内容块近似定位，图片与文字块的长度可能不同。</string>
+    <string name="tsubaki_online_locate_block">第 %1$d / %2$d 个内容块</string>
+    <string name="tsubaki_online_locate_start">开头</string>
+    <string name="tsubaki_online_locate_end">末尾</string>
+    <string name="tsubaki_online_locate_apply">跳转</string>
 </resources>
