@@ -128,4 +128,8 @@
     <string name="tsubaki_online_replace_empty">条件を満たす候補がありません。</string>
     <string name="tsubaki_online_replace_title_author">書名と著者が一致</string>
     <string name="tsubaki_online_replace_title_only">書名が一致、著者は未確認</string>
+    <string name="tsubaki_library_online_loading">オンライン本棚を読み込み中…</string>
+    <string name="tsubaki_library_online_summary">オンライン書籍：%1$d 冊 · 利用不可：%2$d 冊</string>
+    <string name="tsubaki_library_online_resume">オンライン読書を続ける：%1$s</string>
+    <string name="tsubaki_library_online_error">オンライン本棚を読み込めません。本棚を開いて再試行してください。</string>
 </resources>
