@@ -1,6 +1,6 @@
 name: RC4 illustration verification
 
-# Verify localization and cumulative fixes without publishing an APK.
+# Verify RC4 and produce a gated preview artifact; never publish a release.
 on:
   workflow_dispatch:
   push:
@@ -16,10 +16,10 @@ concurrency:
 
 jobs:
   tests:
-    name: Localization, unit tests and strict lint
+    name: Localization, tests, strict lint and preview build
     if: github.actor == github.repository_owner && github.ref == 'refs/heads/feat/rc4-light-novel-illustrations'
     runs-on: ubuntu-latest
-    timeout-minutes: 50
+    timeout-minutes: 110
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -85,4 +85,37 @@ jobs:
           name: rc4-lint-reports-${{ github.sha }}
           path: app/build/reports/lint-results-*
           if-no-files-found: warn
+          retention-days: 14
+
+      - name: Compile Android decoder instrumentation
+        timeout-minutes: 25
+        run: ./gradlew :app:assembleGithubDebugAndroidTest --no-daemon --stacktrace --console=plain
+
+      - name: Build preview APK
+        timeout-minutes: 35
+        run: ./gradlew :app:assembleGithubPreview --no-daemon --stacktrace --console=plain
+
+      - name: Collect exact-commit preview artifact
+        run: |
+          set -euo pipefail
+          mapfile -t apks < <(find app/build/outputs/apk/github/preview -type f -name '*.apk' | sort)
+          if [ "${#apks[@]}" -ne 1 ]; then
+            echo "::error::Expected exactly one universal preview APK"
+            exit 1
+          fi
+          mkdir -p build/rc4-preview
+          dest="DropSauce-RC4-preview-${GITHUB_SHA:0:12}.apk"
+          cp "${apks[0]}" "build/rc4-preview/$dest"
+          (
+            cd build/rc4-preview
+            sha256sum "$dest" > SHA256SUMS.txt
+            printf '%s\n' "$GITHUB_SHA" > COMMIT.txt
+          )
+
+      - name: Upload preview for device acceptance (not a release)
+        uses: actions/upload-artifact@v4
+        with:
+          name: rc4-preview-${{ github.sha }}
+          path: build/rc4-preview/
+          if-no-files-found: error
           retention-days: 14
