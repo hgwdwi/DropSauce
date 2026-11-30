@@ -119,4 +119,13 @@
     <string name="tsubaki_online_batch_empty">結果なし（障害とは限りません）</string>
     <string name="tsubaki_online_batch_failed">通信または解析に失敗</string>
     <string name="tsubaki_online_batch_timeout">検索がタイムアウトしました</string>
+    <string name="tsubaki_online_replace_open">代替ソースを探す</string>
+    <string name="tsubaki_online_replace_confirm">代替書籍の確認</string>
+    <string name="tsubaki_online_replace_keep">元の書籍、読書位置、キャッシュを保持します。代替書籍の読書位置は独立しています。版を確認してください。</string>
+    <string name="tsubaki_online_replace_add">代替書籍を本棚に追加</string>
+    <string name="tsubaki_online_replace_progress">元の読書位置は保持されます。代替版で対応する章を手動で選択してください。</string>
+    <string name="tsubaki_online_replace_notice">信頼できるソースを選択してください。検索語は各ソースに送信されます。正規化した書名が一致する候補のみ表示し、同じ版とは限りません。</string>
+    <string name="tsubaki_online_replace_empty">条件を満たす候補がありません。</string>
+    <string name="tsubaki_online_replace_title_author">書名と著者が一致</string>
+    <string name="tsubaki_online_replace_title_only">書名が一致、著者は未確認</string>
 </resources>
