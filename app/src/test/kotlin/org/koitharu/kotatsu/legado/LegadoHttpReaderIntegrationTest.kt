@@ -202,6 +202,126 @@ class LegadoHttpReaderIntegrationTest {
         assertEquals(1, server.requestCount)
     }
 
+
+    @Test
+    fun illustratedSnapshotDownloadsOncePerUrlSharesCookiesAndEmbedsOffline() = runBlocking {
+        server.enqueue(MockResponse.Builder().addHeader("Content-Type", "text/html; charset=utf-8")
+            .addHeader("Set-Cookie", "sid=illustrated; Path=/; HttpOnly")
+            .body("""<div id="content"><p>Before</p><img src="/a.png"><p>Middle</p><img src="/a.png"><img src="/b.png"><p>After</p></div>""").build())
+        val png = fixturePng()
+        server.enqueue(imageResponse(png))
+        server.enqueue(imageResponse(png))
+        var inspected = 0
+        val reader = LegadoHttpReader(source(), inspectImage = { bytes ->
+            assertArrayEquals(png, bytes)
+            inspected++
+            IllustrationBounds("image/png", 1, 1)
+        })
+        val html = reader.content(LegadoCssReader.Chapter("Chapter", server.url("/chapter/1").toString()), true)
+        val chapters = listOf(org.koitharu.kotatsu.local.data.input.IllustratedNovelEpubWriter.Chapter("Chapter", html))
+        val assets = reader.downloadIllustrations(chapters)
+        assertEquals(2, inspected)
+        assertEquals(2, assets.size)
+        assertEquals(3, server.requestCount)
+        assertEquals("/chapter/1", server.takeRequest().target)
+        val first = server.takeRequest()
+        val second = server.takeRequest()
+        assertEquals(listOf("/a.png", "/b.png"), listOf(first.target, second.target))
+        assertEquals("sid=illustrated", first.headers["Cookie"])
+        assertEquals("sid=illustrated", second.headers["Cookie"])
+        assertEquals("image/png,image/jpeg", first.headers["Accept"])
+
+        val output = java.io.ByteArrayOutputStream()
+        org.koitharu.kotatsu.local.data.input.IllustratedNovelEpubWriter.write("Snapshot", chapters, assets, output)
+        val entries = linkedMapOf<String, ByteArray>()
+        java.util.zip.ZipInputStream(java.io.ByteArrayInputStream(output.toByteArray())).use { zip ->
+            while (true) {
+                val entry = zip.nextEntry ?: break
+                entries[entry.name] = zip.readBytes()
+            }
+        }
+        val imagePath = entries.keys.single { it.startsWith("EPUB/images/") }
+        assertArrayEquals(png, entries.getValue(imagePath))
+        val body = org.jsoup.Jsoup.parse(entries.getValue("EPUB/ch1.xhtml").toString(Charsets.UTF_8)).body()
+        assertEquals(listOf("p", "img", "p", "img", "img", "p"), body.children().drop(1).map { it.tagName() })
+        assertEquals(List(3) { imagePath.removePrefix("EPUB/") }, body.select("img").map { it.attr("src") })
+        assertFalse(body.html().contains(server.url("/").toString()))
+    }
+
+    @Test
+    fun illustratedDownloadRejectsNonImageBeforeInspectingBytes() = runBlocking {
+        server.enqueue(MockResponse.Builder().addHeader("Content-Type", "text/html").body("<html>Login</html>").build())
+        val reader = LegadoHttpReader(source(), inspectImage = { error("Decoder must not be called") })
+        val failure = runCatching { reader.downloadIllustrations(imageChapters()) }.exceptionOrNull()
+        assertTrue(failure is IllegalArgumentException)
+        assertEquals("Unsupported illustration type", failure?.message)
+        assertEquals(1, server.requestCount)
+    }
+
+    @Test
+    fun illustratedDownloadRejectsOversizedImageBeforeInspectingBytes() = runBlocking {
+        val size = org.koitharu.kotatsu.local.data.input.NovelIllustration.MAX_BYTES + 1
+        server.enqueue(imageResponse(ByteArray(size)))
+        val reader = LegadoHttpReader(source(), inspectImage = { error("Decoder must not be called") })
+        val failure = runCatching { reader.downloadIllustrations(imageChapters()) }.exceptionOrNull()
+        assertTrue(failure is IllegalArgumentException)
+        assertEquals("Illustration exceeds byte limit", failure?.message)
+    }
+
+    @Test
+    fun illustratedDownloadRejectsDecoderMimeMismatch() = runBlocking {
+        server.enqueue(imageResponse(fixturePng()))
+        val reader = LegadoHttpReader(source(), inspectImage = { IllustrationBounds("image/jpeg", 1, 1) })
+        val failure = runCatching { reader.downloadIllustrations(imageChapters()) }.exceptionOrNull()
+        assertTrue(failure is IllegalArgumentException)
+        assertEquals("Illustration decoder MIME mismatch", failure?.message)
+    }
+
+    @Test
+    fun illustratedDownloadRejectsInvalidDimensions() = runBlocking {
+        server.enqueue(imageResponse(fixturePng()))
+        val reader = LegadoHttpReader(source(), inspectImage = { IllustrationBounds("image/png", 8192, 8192) })
+        val failure = runCatching { reader.downloadIllustrations(imageChapters()) }.exceptionOrNull()
+        assertTrue(failure is IllegalArgumentException)
+        assertEquals("Invalid illustration dimensions", failure?.message)
+    }
+
+    @Test
+    fun illustratedDownloadRejectsInvalidSignatureEvenWithMatchingMetadata() = runBlocking {
+        server.enqueue(imageResponse(ByteArray(16)))
+        val reader = LegadoHttpReader(source(), inspectImage = { IllustrationBounds("image/png", 1, 1) })
+        val failure = runCatching { reader.downloadIllustrations(imageChapters()) }.exceptionOrNull()
+        assertTrue(failure is IllegalArgumentException)
+        assertEquals("PNG signature mismatch", failure?.message)
+    }
+
+    @Test
+    fun illustratedDownloadFailsWholeBatchWhenLaterImageReturns404() = runBlocking {
+        server.enqueue(imageResponse(fixturePng()))
+        server.enqueue(MockResponse.Builder().code(404).build())
+        val reader = LegadoHttpReader(source(), inspectImage = { IllustrationBounds("image/png", 1, 1) })
+        val chapter = org.koitharu.kotatsu.local.data.input.IllustratedNovelEpubWriter.Chapter(
+            "Chapter", """<img src="${server.url("/a.png")}"><img src="${server.url("/b.png")}">""",
+        )
+        val failure = runCatching { reader.downloadIllustrations(listOf(chapter)) }.exceptionOrNull()
+        assertTrue(failure is java.io.IOException)
+        assertEquals("Illustration HTTP 404", failure?.message)
+        assertEquals(2, server.requestCount)
+    }
+
+    private fun imageChapters() = listOf(org.koitharu.kotatsu.local.data.input.IllustratedNovelEpubWriter.Chapter(
+        "Chapter", """<img src="${server.url("/a.png")}">""",
+    ))
+
+    private fun fixturePng(): ByteArray = java.util.Base64.getDecoder().decode(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jf2sAAAAASUVORK5CYII=",
+    )
+
+    private fun imageResponse(bytes: ByteArray): MockResponse = MockResponse.Builder()
+        .addHeader("Content-Type", "image/png")
+        .body(okio.Buffer().write(bytes))
+        .build()
+
     private fun source(
         searchUrl: String = "/search?q={{key}}",
         nameRule: String = "@css:h2@text",
