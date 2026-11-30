@@ -96,8 +96,17 @@ internal class OnlineNovelShelfStore(directory: File) {
     private fun read(): List<Entry> {
         if (!registry.exists()) return emptyList()
         if (registry.length() !in 1..MAX_BYTES.toLong()) throw IOException("Invalid online shelf size")
-        val data = registry.readBytes()
-        if (data.size > MAX_BYTES) throw IOException("Online shelf exceeds size limit")
+        val data = registry.inputStream().use { input ->
+            val output = java.io.ByteArrayOutputStream()
+            val buffer = ByteArray(8192)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                if (output.size() > MAX_BYTES - count) throw IOException("Online shelf exceeds size limit")
+                output.write(buffer, 0, count)
+            }
+            output.toByteArray()
+        }
         val text = Charsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(data)).toString()
         val parsed = Json.decodeFromString<Registry>(text)
         require(parsed.version == 1 && parsed.entries.size <= MAX_BOOKS) { "Unsupported online shelf" }
