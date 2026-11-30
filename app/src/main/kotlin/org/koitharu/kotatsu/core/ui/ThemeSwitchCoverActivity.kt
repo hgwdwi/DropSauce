@@ -3,6 +3,7 @@ package org.koitharu.kotatsu.core.ui
 import android.app.Activity
 import android.content.Intent
 import android.graphics.Bitmap
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -42,8 +43,10 @@ class ThemeSwitchCoverActivity : Activity() {
 			return
 		}
 		WindowCompat.setDecorFitsSystemWindows(window, false)
-		window.attributes = window.attributes.apply {
-			layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+			window.attributes = window.attributes.apply {
+				layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+			}
 		}
 		val view = ImageView(this).apply {
 			scaleType = ImageView.ScaleType.FIT_XY

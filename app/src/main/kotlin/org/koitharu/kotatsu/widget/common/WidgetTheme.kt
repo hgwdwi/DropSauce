@@ -117,8 +117,8 @@ object WidgetTheme {
 	 * Applies every known widget view id at once: ids missing from this particular layout are
 	 * silently skipped by RemoteViews, so one call covers all of them.
 	 */
-	@RequiresApi(Build.VERSION_CODES.S)
 	fun apply(views: RemoteViews, colors: WidgetColors) {
+		if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
 		views.textColor(
 			colors.onSurface,
 			R.id.widget_header_title,

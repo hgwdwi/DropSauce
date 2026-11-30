@@ -365,7 +365,9 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), AppBarOwner, BottomNav
 			(barsInsets.top * StatusBarScrim.HEIGHT_FACTOR).roundToInt()
 		}
 		viewBinding.statusBarScrim.updateLayoutParams { height = statusBarZone }
-		barBlur?.statusBarZone = statusBarZone.toFloat()
+		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+			barBlur?.statusBarZone = statusBarZone.toFloat()
+		}
 		updateContainerBottomMargin()
 		// The rail sits at the start edge, so nothing next to it needs the start insets. The cutout one
 		// too: SearchView pads its back button by it, a gap in landscape with the camera on that side.
@@ -686,10 +688,16 @@ class MainActivity : BaseActivity<ActivityMainBinding>(), AppBarOwner, BottomNav
 	}
 
 	private fun onBarBlurChanged() {
-		val blur = barBlur
-		blur?.isEnabled = settings.isBarBlurEnabled
+		val blurEnabled = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+			barBlur?.let { blur ->
+				blur.isEnabled = settings.isBarBlurEnabled
+				blur.isEnabled
+			} ?: false
+		} else {
+			false
+		}
 		// The blur brings its own status bar fade; the plain scrim is the fallback.
-		viewBinding.statusBarScrim.isVisible = blur?.isEnabled != true
+		viewBinding.statusBarScrim.isVisible = !blurEnabled
 	}
 
 	private fun updateContainerBottomMargin() {

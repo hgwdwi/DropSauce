@@ -154,7 +154,7 @@ class StatsWidget : AppWidgetProvider() {
 		dayIds.getOrNull(todayBucket)?.let { id ->
 			setInt(id, "setBackgroundResource", R.drawable.bg_appwidget_weekday_today)
 			setTextColor(id, activeColor)
-			if (colors != null) {
+			if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && colors != null) {
 				setColorStateList(id, "setBackgroundTintList", ColorStateList.valueOf(colors.primaryContainer))
 			}
 		}

@@ -11,6 +11,7 @@ import android.media.MediaMetadata
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
 import android.os.Build
+import android.util.Log
 import androidx.annotation.DrawableRes
 import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationManagerCompat
@@ -170,7 +171,12 @@ class ReaderTtsService : LifecycleService() {
 				)
 				.build(),
 		)
-		NotificationManagerCompat.from(this).notify(NOTIFICATION_ID, buildNotification(isPlaying))
+		try {
+			// Media-session notifications are normally exempt from POST_NOTIFICATIONS.
+			NotificationManagerCompat.from(this).notify(NOTIFICATION_ID, buildNotification(isPlaying))
+		} catch (e: SecurityException) {
+			Log.w("ReaderTtsService", "Notification update rejected", e)
+		}
 	}
 
 	private fun startForeground() {
