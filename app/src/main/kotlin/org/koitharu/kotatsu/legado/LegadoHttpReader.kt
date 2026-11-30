@@ -49,6 +49,12 @@ internal class LegadoHttpReader(
         reader.searchResults(fetchSpec(spec), spec.url)
     }
 
+    /** Compare fully resolved URL and body (including POST pagination), without a request. */
+    fun hasDistinctNextSearchRequest(query: String, page: Int): Boolean =
+        page < LegadoSearchPages.MAX_PAGES && runCatching {
+            reader.searchRequest(query, page) != reader.searchRequest(query, page + 1)
+        }.getOrDefault(false)
+
     data class BookDirectory(val book: LegadoCssReader.Book, val chapters: List<LegadoCssReader.Chapter>)
 
     suspend fun directory(book: LegadoCssReader.Book): BookDirectory = withContext(Dispatchers.IO) {
