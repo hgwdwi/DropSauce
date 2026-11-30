@@ -19,6 +19,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koitharu.kotatsu.R
 import org.koitharu.kotatsu.backup.local.data.LocalBackupRepository
+import org.koitharu.kotatsu.backup.local.domain.BackupScope
+import org.koitharu.kotatsu.backup.local.domain.BackupSection
 import org.koitharu.kotatsu.backup.local.ui.BaseBackupRestoreService
 import org.koitharu.kotatsu.core.nav.AppRouter
 import org.koitharu.kotatsu.core.util.CompositeResult
@@ -51,6 +53,7 @@ class BackupService : BaseBackupRestoreService() {
 		)
 		val destination = intent.getStringExtra(AppRouter.KEY_DATA)?.toUriOrNull()
 			?: throw FileNotFoundException()
+		val selected = intent.getStringArrayListExtra(EXTRA_SECTIONS)?.let(BackupScope::parse) ?: BackupScope.default
 		applicationContext.powerManager.withPartialWakeLock(TAG) {
 			val progress = MutableStateFlow(Progress.INDETERMINATE)
 			val progressUpdateJob = if (applicationContext.checkNotificationPermission(CHANNEL_ID)) {
@@ -64,7 +67,7 @@ class BackupService : BaseBackupRestoreService() {
 			}
 			try {
 				ZipOutputStream(contentResolver.openOutputStream(destination)).use { output ->
-					repository.createBackup(output, progress)
+					repository.createBackup(output, progress, selected)
 				}
 			} catch (e: Throwable) {
 				try {
@@ -115,12 +118,14 @@ class BackupService : BaseBackupRestoreService() {
 	companion object {
 
 		private const val TAG = "BACKUP"
+		private const val EXTRA_SECTIONS = "backup_sections"
 		private const val FOREGROUND_NOTIFICATION_ID = 33
 
 		@CheckResult
-		fun start(context: Context, uri: Uri): Boolean = try {
+		fun start(context: Context, uri: Uri, sections: Set<BackupSection> = BackupScope.default): Boolean = try {
 			val intent = Intent(context, BackupService::class.java)
 			intent.putExtra(AppRouter.KEY_DATA, uri.toString())
+			intent.putStringArrayListExtra(EXTRA_SECTIONS, ArrayList(BackupScope.ordered(sections).filter { it != BackupSection.INDEX }.map { it.name }))
 			ContextCompat.startForegroundService(context, intent)
 			true
 		} catch (e: Exception) {
