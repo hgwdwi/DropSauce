@@ -32,4 +32,8 @@
     <string name="tsubaki_legado_save_first_illustrated">最初の %1$d 章を挿絵付きで保存</string>
     <string name="tsubaki_legado_illustrated_notice">実験機能：同一オリジンの JPEG/PNG と HTML 本文ルールのみ対応。外部画像は除外し、取得失敗時は保存を中止します。テキストのみの保存も可能です。</string>
     <string name="tsubaki_legado_illustrated_failed">挿絵付き保存に失敗：%1$s。再試行するかテキストのみで保存してください。</string>
+    <string name="tsubaki_illustration_close">閉じる</string>
+    <string name="tsubaki_illustration_previous">前へ</string>
+    <string name="tsubaki_illustration_next">次へ</string>
+    <string name="tsubaki_illustration_position">挿絵 %1$d / %2$d</string>
 </resources>

@@ -37,4 +37,8 @@
     <string name="tsubaki_legado_save_first_illustrated">保存前 %1$d 章（含插画）</string>
     <string name="tsubaki_legado_illustrated_notice">实验功能：仅支持同源 JPEG/PNG 和 HTML 正文规则。外域图片会被忽略；下载失败时停止保存。仍可选择纯文本保存。</string>
     <string name="tsubaki_legado_illustrated_failed">图文保存失败：%1$s。可重试或选择纯文本保存。</string>
+    <string name="tsubaki_illustration_close">关闭</string>
+    <string name="tsubaki_illustration_previous">上一张</string>
+    <string name="tsubaki_illustration_next">下一张</string>
+    <string name="tsubaki_illustration_position">插画 %1$d / %2$d</string>
 </resources>

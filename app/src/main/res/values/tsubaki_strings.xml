@@ -37,4 +37,8 @@
     <string name="tsubaki_legado_save_first_illustrated">Save first %1$d chapters with illustrations</string>
     <string name="tsubaki_legado_illustrated_notice">Experimental: same-origin JPEG/PNG only, HTML content rules. Unsupported external images are omitted; download failures stop the save. Text-only save remains available.</string>
     <string name="tsubaki_legado_illustrated_failed">Illustrated save failed: %1$s. Retry or choose text-only save.</string>
+    <string name="tsubaki_illustration_close">Close</string>
+    <string name="tsubaki_illustration_previous">Previous</string>
+    <string name="tsubaki_illustration_next">Next</string>
+    <string name="tsubaki_illustration_position">Illustration %1$d of %2$d</string>
 </resources>

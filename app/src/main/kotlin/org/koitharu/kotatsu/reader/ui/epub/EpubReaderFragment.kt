@@ -38,6 +38,7 @@ import android.text.style.StyleSpan
 import android.text.style.TypefaceSpan
 import android.text.style.UpdateAppearance
 import android.text.style.URLSpan
+import android.text.style.ImageSpan
 import android.util.TypedValue
 import android.view.ActionMode
 import android.view.ContextThemeWrapper
@@ -49,6 +50,7 @@ import android.view.MenuItem
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewConfiguration
 import android.widget.FrameLayout
 import android.widget.TextView
 import android.widget.Toast
@@ -153,6 +155,7 @@ class EpubReaderFragment : BaseReaderFragment<FragmentReaderEpubBinding>() {
 	lateinit var tts: ReaderTts
 
 	private var chapters: List<NativeChapter> = emptyList()
+	private var illustrationDialog: EpubIllustrationDialog? = null
 	private val chapterDividerPaint = Paint(Paint.ANTI_ALIAS_FLAG)
 	private val chapterDividerDecoration = object : RecyclerView.ItemDecoration() {
 		override fun onDrawOver(canvas: Canvas, parent: RecyclerView, state: RecyclerView.State) {
@@ -390,6 +393,8 @@ class EpubReaderFragment : BaseReaderFragment<FragmentReaderEpubBinding>() {
 	}
 
 	override fun onDestroyView() {
+		illustrationDialog?.dismiss()
+		illustrationDialog = null
 		ttsHighlightHost = null
 		viewBinding?.root?.removeCallbacks(rebuildRunnable)
 		highlightsJob?.cancel()
@@ -1244,6 +1249,11 @@ class EpubReaderFragment : BaseReaderFragment<FragmentReaderEpubBinding>() {
 
 	private fun installHighlightTapHandler(textView: TextView) {
 		var pressedLink: URLSpan? = null
+		var pressedImage: ImageSpan? = null
+		var imageGesture = false
+		var downX = 0f
+		var downY = 0f
+		val slop = ViewConfiguration.get(textView.context).scaledTouchSlop
 		val detector = GestureDetector(textView.context, object : GestureDetector.SimpleOnGestureListener() {
 			override fun onDown(e: MotionEvent): Boolean = true
 
@@ -1262,6 +1272,32 @@ class EpubReaderFragment : BaseReaderFragment<FragmentReaderEpubBinding>() {
 			}
 			if (viewModel.isHighlightPicking.value) {
 				if (event.actionMasked == MotionEvent.ACTION_UP) highlightSentenceAt(textView, event)
+				return@setOnTouchListener true
+			}
+			if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+				pressedImage = illustrationAt(textView, event)
+				imageGesture = pressedImage != null
+				downX = event.x
+				downY = event.y
+			}
+			if (imageGesture) {
+				when (event.actionMasked) {
+					MotionEvent.ACTION_MOVE -> if (kotlin.math.abs(event.x - downX) > slop ||
+						kotlin.math.abs(event.y - downY) > slop) pressedImage = null
+					MotionEvent.ACTION_POINTER_DOWN -> pressedImage = null
+					MotionEvent.ACTION_UP -> {
+						val image = pressedImage
+						pressedImage = null
+						imageGesture = false
+						if (image != null && illustrationAt(textView, event) === image) {
+							openIllustrations(textView, image)
+						}
+					}
+					MotionEvent.ACTION_CANCEL -> {
+						pressedImage = null
+						imageGesture = false
+					}
+				}
 				return@setOnTouchListener true
 			}
 			when (event.actionMasked) {
@@ -1285,6 +1321,48 @@ class EpubReaderFragment : BaseReaderFragment<FragmentReaderEpubBinding>() {
 			}
 			detector.onTouchEvent(event)
 			pressedLink != null
+		}
+	}
+
+	/** Hit the actual image span, not adjacent whitespace or the nearest character. */
+	private fun illustrationAt(textView: TextView, event: MotionEvent): ImageSpan? {
+		val text = textView.text as? Spanned ?: return null
+		val layout = textView.layout ?: return null
+		val x = event.x - textView.totalPaddingLeft + textView.scrollX
+		val y = event.y - textView.totalPaddingTop + textView.scrollY
+		if (x < 0f || x >= layout.width || y < 0f || y >= layout.height) return null
+		val line = layout.getLineForVertical(y.toInt())
+		return text.getSpans(layout.getLineStart(line), layout.getLineEnd(line), ImageSpan::class.java)
+			.firstOrNull { span ->
+				val start = text.getSpanStart(span)
+				val end = text.getSpanEnd(span)
+				if (start < 0 || end <= start || layout.getLineForOffset(start) != line) return@firstOrNull false
+				val a = layout.getPrimaryHorizontal(start)
+				val b = layout.getPrimaryHorizontal(end)
+				val left = if (layout.isRtlCharAt(start)) a - span.drawable.bounds.width() else a
+				val right = left + span.drawable.bounds.width()
+				val bottom = layout.getLineBottom(line).toFloat()
+				val top = bottom - span.drawable.bounds.height()
+				// A line-ending span can have its end offset on the next line.
+				x >= left && x <= right && y >= top && y <= bottom &&
+					(a != b || span.drawable.bounds.width() > 0)
+			}
+	}
+
+	private fun openIllustrations(textView: TextView, selected: ImageSpan) {
+		val location = textView.tag as? TextLocation ?: return
+		val text = chapters.getOrNull(location.chapter)?.text ?: return
+		val spans = text.getSpans(0, text.length, ImageSpan::class.java)
+			.sortedBy { text.getSpanStart(it) }
+			.filter { it.drawable.intrinsicWidth > 0 && it.drawable.intrinsicHeight > 0 && it.drawable.constantState != null }
+		val index = spans.indexOfFirst { it === selected }
+		if (index < 0) return
+		// New drawable instances share the decoded image data without changing the inline span bounds.
+		val images = spans.map { requireNotNull(it.drawable.constantState).newDrawable(resources).mutate() }
+		illustrationDialog?.dismiss()
+		illustrationDialog = EpubIllustrationDialog(requireContext(), images, index).also { dialog ->
+			dialog.setOnDismissListener { if (illustrationDialog === dialog) illustrationDialog = null }
+			dialog.show()
 		}
 	}
 
