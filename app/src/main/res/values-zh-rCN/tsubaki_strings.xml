@@ -109,4 +109,10 @@
     <string name="tsubaki_online_shelf_no_matches">没有符合筛选条件的书籍。</string>
     <string name="tsubaki_online_shelf_group_label">分组：%1$s</string>
     <string name="tsubaki_online_shelf_result_count">共 %1$d 本</string>
+    <string name="tsubaki_online_search_summary">搜索：%1$s · 第 %2$d 页 · %3$d 条结果</string>
+    <string name="tsubaki_online_search_next">加载第 %1$d 页</string>
+    <string name="tsubaki_online_search_empty_page">本页没有更多结果。</string>
+    <string name="tsubaki_online_search_repeated_page">本页没有新增书籍。</string>
+    <string name="tsubaki_online_search_limit">已达到搜索上限（20 页或 200 本）。</string>
+    <string name="tsubaki_online_search_no_paging">书源没有不同的下一页请求。</string>
 </resources>
