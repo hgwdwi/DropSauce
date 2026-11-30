@@ -347,7 +347,7 @@ class ImportDialogFragment : ComposeAlertDialogFragment() {
 			storageManager.takePermissions(it)
 		}
 		val ctx = requireContext()
-		val msg = if (ImportService.start(ctx, uris, textFolder, charsetName)) {
+		val msg = if (ImportService.start(ctx, uris, textFolder, charsetName, reviewedFiles = candidates != null)) {
 			R.string.import_will_start_soon
 		} else {
 			R.string.error_occurred
