@@ -156,11 +156,12 @@ class MangaListActivity :
 		// Wrap the name exactly like the expanded title does (up to two lines), so the button goes
 		// after where its last line ends, not after the whole name measured as one long line.
 		val titleWidth = (ctl.width - ctl.expandedTitleMarginStart - ctl.expandedTitleMarginEnd).coerceAtLeast(0)
+		// Match Material 1.14's default line spacing and hyphenation without restricted getters.
 		val titleLayout = StaticLayout.Builder.obtain(name, 0, name.length, titlePaint, titleWidth)
-			.setMaxLines(ctl.maxLines)
+			.setMaxLines(resources.getInteger(R.integer.manga_list_title_max_lines))
 			.setEllipsize(TextUtils.TruncateAt.END)
-			.setLineSpacing(ctl.lineSpacingAdd, ctl.lineSpacingMultiplier)
-			.setHyphenationFrequency(ctl.hyphenationFrequency)
+			.setLineSpacing(0f, 1f)
+			.setHyphenationFrequency(StaticLayout.HYPHENATION_FREQUENCY_NORMAL)
 			.build()
 		val titleEnd = ctl.expandedTitleMarginStart + titleLayout.getLineWidth(titleLayout.lineCount - 1) +
 			resources.displayMetrics.density * 18f

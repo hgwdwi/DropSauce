@@ -24,7 +24,7 @@
 			android:layout_width="match_parent"
 			android:layout_height="?attr/collapsingToolbarLayoutMediumSize"
 			app:expandedTitleMarginEnd="120dp"
-			app:maxLines="2"
+			app:titleMaxLines="@integer/manga_list_title_max_lines"
 			app:layout_scrollFlags="scroll|exitUntilCollapsed|snap"
 			app:toolbarId="@id/toolbar">
 
