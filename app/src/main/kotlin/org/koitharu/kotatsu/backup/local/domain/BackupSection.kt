@@ -23,6 +23,7 @@ enum class BackupSection(
 	CHAPTERS("chapters", R.string.chapters),
 	FEED("feed", R.string.feed),
 	MANGA_PREFS("manga_prefs", R.string.sync_content_covers),
+	LEGADO_LIBRARY("legado_library_v1", R.string.tsubaki_backup_legado_library),
 	;
 
 	companion object {
