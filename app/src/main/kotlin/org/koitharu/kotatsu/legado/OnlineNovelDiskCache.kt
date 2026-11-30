@@ -22,6 +22,7 @@ internal class OnlineNovelDiskCache(
     private val maxBytes: Long = DEFAULT_BYTES,
     private val maxEntries: Int = DEFAULT_FILES,
 ) {
+    private val origin = sourceUrl
     private val prefix = hash(sourceUrl) + "-"
     private val configuration = hash(sourceConfiguration)
 
@@ -36,6 +37,23 @@ internal class OnlineNovelDiskCache(
         chapters.filter { chapter -> listOf(chapterFile(bookUrl, chapter.url), richFile(bookUrl, chapter.url)).any { file -> file.isFile && file.length() in 1L..MAX_CHAPTER_BYTES.toLong() } }
             .mapTo(HashSet()) { it.url }
     }
+
+    /** Bounded content verification, without changing access times or deleting files. */
+    fun verifiedChapterUrls(bookUrl: String, chapters: List<LegadoCssReader.Chapter>): Set<String> =
+        synchronized(guard) {
+            require(chapters.size <= OnlineNovelCacheBatch.MAX_CHAPTERS)
+            chapters.filter { chapter ->
+                val plain = read(chapterFile(bookUrl, chapter.url), MAX_CHAPTER_BYTES, touch = false)
+                if (!plain.isNullOrBlank() && plain.length <= MAX_CHAPTER_CHARS) true
+                else {
+                    val rich = read(richFile(bookUrl, chapter.url), MAX_CHAPTER_BYTES, touch = false)
+                    rich != null && rich.length <= 4 * 1024 * 1024 &&
+                        runCatching {
+                            OnlineNovelMixedContent.parse(rich, chapter.url, origin).text.isNotBlank()
+                        }.getOrDefault(false)
+                }
+            }.mapTo(HashSet()) { it.url }
+        }
 
     private fun bookKey(bookUrl: String) = prefix + hash(configuration + ":" + bookUrl)
     private fun directoryFile(bookUrl: String) = File(root, bookKey(bookUrl) + ".dir")
@@ -85,7 +103,8 @@ internal class OnlineNovelDiskCache(
 
     fun writeDirectory(bookUrl: String, title: String, chapters: List<LegadoCssReader.Chapter>): Boolean =
         synchronized(guard) {
-            if (chapters.size !in 1..10_000 || bookUrl.length !in 1..8192) return@synchronized false
+            if (chapters.size !in 1..10_000 || bookUrl.length !in 1..8192 ||
+                chapters.map { it.url }.toSet().size != chapters.size) return@synchronized false
             val rows = JSONArray()
             var chars = 0L
             for (chapter in chapters) {
@@ -237,23 +256,25 @@ internal class OnlineNovelDiskCache(
     private fun writeBytes(file: File, bytes: ByteArray, limit: Int): Boolean {
         if (bytes.size !in 1..limit || bytes.size.toLong() > maxBytes) return false
         if (!root.isDirectory && !root.mkdirs()) return false
-        // Evict before writing: preserve the directory for this book where possible.
-        val ownDirectory = if (!file.name.endsWith(".dir")) file.name.substringBeforeLast('-') + ".dir" else file.name
-        val existing = entries().filter { it != file }.sortedWith(
-            compareBy<File> { it.name == ownDirectory }.thenBy { it.lastModified() }.thenBy { it.name },
-        )
-        var size = existing.sumOf { it.length() }
-        var count = existing.size
-        for (victim in existing) {
-            if (size + bytes.size <= maxBytes && count + 1 <= maxEntries) break
-            val length = victim.length()
-            if (!victim.delete()) return false
-            size -= length
-            count--
-        }
+        // Stage and fsync before deleting anything. A failed staging write preserves the cache.
+        // Recognized entries obey the existing budget; the one temporary file adds at most 8 MiB.
         val stage = File.createTempFile("online-", ".tmp", root)
         try {
             stage.outputStream().use { out -> out.write(bytes); out.fd.sync() }
+            val ownDirectory = if (!file.name.endsWith(".dir"))
+                file.name.substringBeforeLast('-') + ".dir" else file.name
+            val existing = entries().filter { it != file }.sortedWith(
+                compareBy<File> { it.name == ownDirectory }.thenBy { it.lastModified() }.thenBy { it.name },
+            )
+            var size = existing.sumOf { it.length() }
+            var count = existing.size
+            for (victim in existing) {
+                if (size + bytes.size <= maxBytes && count + 1 <= maxEntries) break
+                val length = victim.length()
+                if (!victim.delete()) return false
+                size -= length
+                count--
+            }
             Files.move(stage.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
             return true
         } finally {
