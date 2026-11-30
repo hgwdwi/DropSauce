@@ -33,4 +33,8 @@
     <string name="tsubaki_txt_encoding_import">导入</string>
     <string name="tsubaki_txt_encoding_windows31j">Windows-31J（CP932，日本 Windows 日文编码）</string>
     <string name="tsubaki_legado_show_more">再显示 100 个书源（剩余 %1$d 个）</string>
+    <string name="tsubaki_legado_save_chapter_illustrated">保存本章（含插画）</string>
+    <string name="tsubaki_legado_save_first_illustrated">保存前 %1$d 章（含插画）</string>
+    <string name="tsubaki_legado_illustrated_notice">实验功能：仅支持同源 JPEG/PNG 和 HTML 正文规则。外域图片会被忽略；下载失败时停止保存。仍可选择纯文本保存。</string>
+    <string name="tsubaki_legado_illustrated_failed">图文保存失败：%1$s。可重试或选择纯文本保存。</string>
 </resources>

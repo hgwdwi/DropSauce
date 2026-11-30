@@ -179,6 +179,29 @@ class LegadoHttpReaderIntegrationTest {
         assertEquals(1, server.requestCount)
     }
 
+    @Test
+    fun illustratedContentKeepsSameOriginImageAndOrder() = runBlocking {
+        server.enqueue(MockResponse.Builder().addHeader("Content-Type", "text/html; charset=utf-8")
+            .body("""<div id="content"><p>Before</p><img src="/picture.png"><p>After</p></div>""").build())
+        val reader = LegadoHttpReader(source())
+        val html = reader.content(LegadoCssReader.Chapter("Chapter", server.url("/chapter/1").toString()), preserveIllustrations = true)
+        val body = org.jsoup.Jsoup.parseBodyFragment(html).body()
+        assertEquals(listOf("p", "img", "p"), body.children().map { it.tagName() })
+        assertEquals(server.url("/picture.png").toString(), body.select("img").single().attr("src"))
+        assertEquals(1, server.requestCount)
+    }
+
+    @Test
+    fun illustratedDownloadRejectsCrossOriginRedirectBeforeDecode() = runBlocking {
+        server.enqueue(MockResponse.Builder().code(302).addHeader("Location", "https://other.example/a.png").build())
+        val reader = LegadoHttpReader(source())
+        val url = server.url("/a.png").toString()
+        val chapter = org.koitharu.kotatsu.local.data.input.IllustratedNovelEpubWriter.Chapter("Chapter", """<img src="$url">""")
+        val failure = runCatching { reader.downloadIllustrations(listOf(chapter)) }.exceptionOrNull()
+        assertTrue(failure is IllegalArgumentException)
+        assertEquals(1, server.requestCount)
+    }
+
     private fun source(
         searchUrl: String = "/search?q={{key}}",
         nameRule: String = "@css:h2@text",

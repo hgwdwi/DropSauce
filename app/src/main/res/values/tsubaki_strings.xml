@@ -33,4 +33,8 @@
     <string name="tsubaki_txt_encoding_import">Import</string>
     <string name="tsubaki_txt_encoding_windows31j">Windows-31J (CP932)</string>
     <string name="tsubaki_legado_show_more">Show next 100 sources (%1$d remaining)</string>
+    <string name="tsubaki_legado_save_chapter_illustrated">Save chapter with illustrations</string>
+    <string name="tsubaki_legado_save_first_illustrated">Save first %1$d chapters with illustrations</string>
+    <string name="tsubaki_legado_illustrated_notice">Experimental: same-origin JPEG/PNG only, HTML content rules. Unsupported external images are omitted; download failures stop the save. Text-only save remains available.</string>
+    <string name="tsubaki_legado_illustrated_failed">Illustrated save failed: %1$s. Retry or choose text-only save.</string>
 </resources>

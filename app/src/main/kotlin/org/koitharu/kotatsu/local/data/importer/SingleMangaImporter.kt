@@ -28,6 +28,8 @@ import org.koitharu.kotatsu.local.data.LocalStorageManager
 import org.koitharu.kotatsu.local.data.isSupportedArchive
 import org.koitharu.kotatsu.local.data.input.LocalMangaParser
 import org.koitharu.kotatsu.local.data.input.TxtNovelConverter
+import org.koitharu.kotatsu.local.data.input.IllustratedNovelEpubWriter
+import org.koitharu.kotatsu.local.data.input.NovelIllustration
 import java.nio.charset.Charset
 import org.koitharu.kotatsu.local.domain.model.LocalManga
 import org.koitharu.kotatsu.parsers.util.runCatchingCancellable
@@ -117,6 +119,22 @@ class SingleMangaImporter @Inject constructor(
 	): LocalManga = withContext(Dispatchers.IO) {
 		require(chapters.isNotEmpty() && chapters.size <= 10)
 		require(chapters.sumOf { it.body.length.toLong() } <= 2_000_000L)
+		importGeneratedEpub(title) { output -> TxtNovelConverter.writeEpub(title, chapters, output) }
+	}
+
+	/** Import a complete illustrated snapshot into the local library. */
+	internal suspend fun importGeneratedIllustratedNovel(
+		title: String,
+		chapters: List<IllustratedNovelEpubWriter.Chapter>,
+		assets: Map<String, NovelIllustration>,
+	): LocalManga = withContext(Dispatchers.IO) {
+		importGeneratedEpub(title) { output -> IllustratedNovelEpubWriter.write(title, chapters, assets, output) }
+	}
+
+	private suspend fun importGeneratedEpub(
+		title: String,
+		write: (java.io.OutputStream) -> Unit,
+	): LocalManga {
 		val directory = getOutputDir()
 		val safeName = title.replace(Regex("""[\\/:*?"<>|\p{Cntrl}]"""), "_")
 			.trim().trim('.').take(60).trimEnd().ifBlank { "Novel" }
@@ -124,14 +142,14 @@ class SingleMangaImporter @Inject constructor(
 		var destination: File? = null
 		try {
 			runInterruptible {
-				stage.outputStream().use { TxtNovelConverter.writeEpub(title, chapters, it) }
+				stage.outputStream().use(write)
 			}
 			val output = uniqueFile(directory, "$safeName.epub")
 			if (!stage.renameTo(output)) throw IOException("Cannot move novel into library")
 			destination = output
 			val manga = LocalMangaParser(output).getManga(withDetails = false)
 			localStorageChanges.emit(manga)
-			manga
+			return manga
 		} catch (e: Exception) {
 			destination?.delete()
 			throw e

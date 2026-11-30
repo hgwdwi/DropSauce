@@ -64,13 +64,13 @@ internal class LegadoHttpReader(
 
     suspend fun chapters(book: LegadoCssReader.Book): List<LegadoCssReader.Chapter> = directory(book).chapters
 
-    suspend fun content(chapter: LegadoCssReader.Chapter): String = withContext(Dispatchers.IO) {
+    suspend fun content(chapter: LegadoCssReader.Chapter, preserveIllustrations: Boolean = false): String = withContext(Dispatchers.IO) {
         val pages = LegadoPagination.collect(chapter.url, limit = 10, fetch = ::fetch,
-            extract = { html, url -> reader.chapterHtml(html, url, chapter.variables) },
+            extract = { html, url -> reader.chapterHtml(html, url, chapter.variables, preserveIllustrations) },
             next = { html, url -> reader.nextContentUrls(html, url, chapter.variables) })
         val html = pages.joinToString("\n")
         require(html.length <= 4 * 1024 * 1024) { "Combined chapter exceeds size limit" }
-        reader.cleanCombinedContent(html)
+        reader.cleanCombinedContent(html, preserveIllustrations)
     }
 
     /**

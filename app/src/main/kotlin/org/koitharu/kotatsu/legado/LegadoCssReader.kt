@@ -115,10 +115,14 @@ internal class LegadoCssReader(
 
     fun reverseDirectory(): Boolean = (source.original["ruleToc"] as? JsonObject)?.string("chapterList")?.startsWith("-") == true
 
-    fun cleanCombinedContent(html: String): String {
+    fun cleanCombinedContent(html: String, preserveIllustrations: Boolean = false): String {
         val rule = (source.original["ruleContent"] as? JsonObject)?.string("replaceRegex").orEmpty()
         if (rule.isBlank()) return html
-        val text = LegadoTextExtractor.extract(Jsoup.parseBodyFragment(html).body())
+        val body = Jsoup.parseBodyFragment(html).body()
+        require(!preserveIllustrations || body.select("img[src]").isEmpty()) {
+            "Illustrated chapters with replaceRegex are unsupported"
+        }
+        val text = LegadoTextExtractor.extract(body)
         val cleaned = LegadoReplacement.parse(rule).apply(text)
         require(cleaned.isNotBlank()) { "Content is empty after replacement" }
         return "<p>" + org.jsoup.nodes.Entities.escape(cleaned).replace("\n", "<br>") + "</p>"

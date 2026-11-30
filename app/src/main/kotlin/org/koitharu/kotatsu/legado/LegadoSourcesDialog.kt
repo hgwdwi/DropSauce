@@ -29,6 +29,7 @@ import javax.inject.Inject
 import org.koitharu.kotatsu.core.nav.AppRouter
 import org.koitharu.kotatsu.local.data.importer.SingleMangaImporter
 import org.koitharu.kotatsu.local.data.input.TxtNovelConverter
+import org.koitharu.kotatsu.local.data.input.IllustratedNovelEpubWriter
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -173,6 +174,13 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                             }, enabled = !busy) {
                                 Text(stringResource(R.string.tsubaki_legado_save_first, count))
                             }
+                            Button(onClick = {
+                                task { saveIllustrated(selected, selectedBook.title + " (1-$count)", chapters.take(count)) }
+                            }, enabled = !busy) {
+                                Text(stringResource(R.string.tsubaki_legado_save_first_illustrated, count))
+                            }
+                            Text(stringResource(R.string.tsubaki_legado_illustrated_notice),
+                                style = MaterialTheme.typography.bodySmall)
                         }
                         chapters.take(200).forEach { chapter ->
                             Surface(onClick = {
@@ -186,6 +194,11 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                                 shape = MaterialTheme.shapes.medium,
                                 color = MaterialTheme.colorScheme.surface) {
                                 Text(chapter.title, Modifier.padding(12.dp))
+                            }
+                            TextButton(onClick = {
+                                task { saveIllustrated(selected, selectedBook.title + " · " + chapter.title, listOf(chapter)) }
+                            }, enabled = !busy) {
+                                Text(stringResource(R.string.tsubaki_legado_save_chapter_illustrated))
                             }
                         }
                         if (chapters.size > 200) Text(stringResource(R.string.tsubaki_legado_preview_limit))
@@ -314,6 +327,33 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
     private fun chapterText(html: String): String {
         return LegadoTextExtractor.extract(org.jsoup.Jsoup.parseBodyFragment(html).body()).trim().also {
             require(it.isNotBlank() && it.length <= 2_000_000) { "Empty or oversized chapter" }
+        }
+    }
+
+    private suspend fun saveIllustrated(
+        source: LegadoSourcePreflight.Inspection,
+        title: String,
+        chapters: List<LegadoCssReader.Chapter>,
+    ) {
+        try {
+            val reader = httpReader(source)
+            val downloaded = ArrayList<IllustratedNovelEpubWriter.Chapter>()
+            var chars = 0L
+            for (chapter in chapters) {
+                val html = reader.content(chapter, preserveIllustrations = true)
+                chars += html.length
+                require(chars <= 2_000_000L) { "Offline HTML exceeds size limit" }
+                downloaded.add(IllustratedNovelEpubWriter.Chapter(chapter.title, html))
+            }
+            val assets = reader.downloadIllustrations(downloaded)
+            val local = importer.importGeneratedIllustratedNovel(title, downloaded, assets)
+            startActivity(AppRouter.detailsIntent(requireContext(), local.manga))
+            dismiss()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            message = getString(R.string.tsubaki_legado_illustrated_failed,
+                (e.message ?: e.javaClass.simpleName).take(200))
         }
     }
 
