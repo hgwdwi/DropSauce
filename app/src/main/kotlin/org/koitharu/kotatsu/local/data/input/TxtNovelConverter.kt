@@ -24,6 +24,9 @@ internal object TxtNovelConverter {
     private const val MAX_SECTION_CHARS = 32000
 
     data class Chapter(val title: String, val body: String)
+    data class Decoded(val text: String, val charset: String, val bom: Boolean, val fallback: Boolean)
+    data class Preview(val charset: String, val bom: Boolean, val fallback: Boolean,
+                       val chapterCount: Int, val headings: List<String>, val sample: String)
 
     private val heading = Regex(
         """^(?:第[零〇一二两三四五六七八九十百千万億亿壹贰叁肆伍陆柒捌玖拾佰仟0-9０-９]+[章节節回卷部篇集幕](?:[\s　：:、.．\-].*)?|(?:序章|序言|楔子|前言|尾声|尾聲|后记|後記|番外)(?:[\s　：:、.．\-].*)?|Chapter\s+\d+(?:\s+.*)?|(?:プロローグ|エピローグ|第[零〇一二三四五六七八九十百千万0-9０-９]+話(?:[\s　：:、.．\-].*)?))$""",
@@ -36,10 +39,20 @@ internal object TxtNovelConverter {
         """^第[零〇一二两三四五六七八九十百千万億亿壹贰叁肆伍陆柒捌玖拾佰仟0-9０-９]+[章节節回卷部篇集幕](?!的)[^\s　：:、.．\-，。！？；!?;]{1,32}$""",
     )
 
-    private fun isHeading(line: String): Boolean =
-        line.length in 1..80 && (heading.matches(line) || compactHeading.matches(line))
+    private val spacedNumberHeading = Regex(
+        """^第[　 ]*[零〇一二两三四五六七八九十百千万億亿0-9０-９]+[　 ]*[章节節回卷話](?:[\s　：:、.．\-].*)?$""",
+    )
+    private val englishHeading = Regex(
+        """^(?:Chapter|Part|Volume)[\s　]+[0-9０-９]+(?:[\s　:：.．\-—].*)?$""", RegexOption.IGNORE_CASE,
+    )
 
-    fun read(input: InputStream, charsetOverride: Charset? = null): String {
+    private fun isHeading(line: String): Boolean =
+        line.length in 1..80 && (heading.matches(line) || compactHeading.matches(line) ||
+            spacedNumberHeading.matches(line) || englishHeading.matches(line))
+
+    fun read(input: InputStream, charsetOverride: Charset? = null): String = readDecoded(input, charsetOverride).text
+
+    fun readDecoded(input: InputStream, charsetOverride: Charset? = null): Decoded {
         val bytes = java.io.ByteArrayOutputStream()
         val buffer = ByteArray(8192)
         while (true) {
@@ -49,30 +62,61 @@ internal object TxtNovelConverter {
             if (bytes.size() > MAX_INPUT_BYTES - count) throw IOException("TXT exceeds 32 MiB")
             bytes.write(buffer, 0, count)
         }
-        return decode(bytes.toByteArray(), charsetOverride)
+        return decodeWithInfo(bytes.toByteArray(), charsetOverride)
     }
 
-    fun decode(bytes: ByteArray, charsetOverride: Charset? = null): String {
+    fun decode(bytes: ByteArray, charsetOverride: Charset? = null): String =
+        decodeWithInfo(bytes, charsetOverride).text
+
+    fun decodeWithInfo(bytes: ByteArray, charsetOverride: Charset? = null): Decoded {
+        require(bytes.size <= MAX_INPUT_BYTES)
         fun starts(vararg prefix: Int): Boolean =
             bytes.size >= prefix.size && prefix.indices.all { (bytes[it].toInt() and 255) == prefix[it] }
+        var charset = charsetOverride ?: Charsets.UTF_8
+        var offset = 0
+        var fallback = false
         val decoded = when {
-            starts(0xef, 0xbb, 0xbf) -> strictDecode(bytes, Charsets.UTF_8, 3)
-            starts(0xff, 0xfe) -> strictDecode(bytes, Charsets.UTF_16LE, 2)
-            starts(0xfe, 0xff) -> strictDecode(bytes, Charsets.UTF_16BE, 2)
+            starts(0xff, 0xfe, 0, 0) || starts(0, 0, 0xfe, 0xff) ->
+                throw IOException("UTF-32 is not supported")
+            starts(0xef, 0xbb, 0xbf) -> {
+                charset = Charsets.UTF_8; offset = 3
+                strictDecode(bytes, charset, offset)
+            }
+            starts(0xff, 0xfe) -> {
+                charset = Charsets.UTF_16LE; offset = 2
+                strictDecode(bytes, charset, offset)
+            }
+            starts(0xfe, 0xff) -> {
+                charset = Charsets.UTF_16BE; offset = 2
+                strictDecode(bytes, charset, offset)
+            }
             else -> if (charsetOverride != null) {
-                strictDecode(bytes, charsetOverride)
+                strictDecode(bytes, charset)
             } else {
                 try {
-                    strictDecode(bytes, Charsets.UTF_8)
+                    strictDecode(bytes, charset)
                 } catch (_: CharacterCodingException) {
-                    strictDecode(bytes, Charset.forName("GB18030"))
+                    charset = Charset.forName("GB18030")
+                    fallback = true
+                    strictDecode(bytes, charset)
                 }
             }
         }
         if (decoded.indexOf('\u0000') >= 0 || decoded.isBlank()) {
             throw IOException("Not a non-empty text novel")
         }
-        return decoded.replace("\r\n", "\n").replace('\r', '\n')
+        return Decoded(decoded.replace("\r\n", "\n").replace('\r', '\n'), charset.name(), offset > 0, fallback)
+    }
+
+    /** Same full-file decoding and segmentation as import; only bounded summaries are retained. */
+    fun preview(input: InputStream, charsetOverride: Charset? = null): Preview {
+        val decoded = readDecoded(input, charsetOverride)
+        val sections = chapters(decoded.text)
+        val sample = decoded.text.take(1200).let {
+            if (it.lastOrNull()?.isHighSurrogate() == true) it.dropLast(1) else it
+        }
+        return Preview(decoded.charset, decoded.bom, decoded.fallback, sections.size,
+            sections.take(8).map { it.title.take(100) }, sample)
     }
 
     private fun strictDecode(bytes: ByteArray, charset: Charset, offset: Int = 0): String =
