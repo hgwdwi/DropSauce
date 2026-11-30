@@ -1,5 +1,6 @@
 package org.koitharu.kotatsu.legado
 
+import android.os.Bundle
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Box
@@ -85,6 +86,30 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
     private var editingGroup by mutableStateOf<OnlineNovelShelfStore.Entry?>(null)
     private var groupDraft by mutableStateOf("")
     private var groupError by mutableStateOf(false)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        savedInstanceState?.let { saved ->
+            query = saved.getString("shelf_query").orEmpty().take(128)
+            status = saved.getString("shelf_status")?.let {
+                runCatching { OnlineNovelShelfQuery.Status.valueOf(it) }.getOrNull()
+            } ?: OnlineNovelShelfQuery.Status.ALL
+            sort = saved.getString("shelf_sort")?.let {
+                runCatching { OnlineNovelShelfQuery.Sort.valueOf(it) }.getOrNull()
+            } ?: OnlineNovelShelfQuery.Sort.RECENT
+            groupFilter = saved.getString("shelf_group")?.take(OnlineNovelShelfStore.MAX_GROUP)
+            visibleCount = saved.getInt("shelf_count", 30).coerceIn(30, 210)
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString("shelf_query", query)
+        outState.putString("shelf_status", status.name)
+        outState.putString("shelf_sort", sort.name)
+        outState.putString("shelf_group", groupFilter)
+        outState.putInt("shelf_count", visibleCount)
+        super.onSaveInstanceState(outState)
+    }
 
     private fun task(action: suspend () -> Unit) {
         if (busy || view == null) return
