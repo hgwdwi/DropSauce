@@ -137,4 +137,5 @@
     <string name="tsubaki_library_online_summary">在线藏书：%1$d 本 · 不可用：%2$d 本</string>
     <string name="tsubaki_library_online_resume">继续在线阅读：%1$s</string>
     <string name="tsubaki_library_online_error">无法加载在线书架，请打开在线书架重试。</string>
+    <string name="tsubaki_library_local_heading">本地藏书</string>
 </resources>
