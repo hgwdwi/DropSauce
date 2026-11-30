@@ -70,6 +70,9 @@ import coil3.ImageLoader
 import coil3.request.ImageRequest
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -548,15 +551,19 @@ class EpubReaderFragment : BaseReaderFragment<FragmentReaderEpubBinding>() {
 			// permanently blank it, for a remote source where one flaky request is expected and for a
 			// download whose archive was momentarily unreadable alike.
 			val source = chapterContent ?: return
-			val result = runCatching { source.loadHtml(chapter.url) }
-			val raw = result.getOrNull()
-			if (raw.isNullOrBlank()) {
-				chapter.error = result.exceptionOrNull()
+			try {
+				val raw = source.loadHtml(chapter.url)
+				if (raw.isBlank() || raw.length > EpubReadLimits.HTML_CHARS) {
+					throw java.io.IOException("Empty or oversized chapter")
+				}
+				chapter.content = parseChapter(chapter, raw)
+				chapter.error = null
+			} catch (e: CancellationException) {
+				throw e
+			} catch (e: Exception) {
+				chapter.error = e
 				chapter.failedAttempts++
-				return
 			}
-			chapter.error = null
-			chapter.content = parseChapter(chapter, raw)
 		}
 	}
 
@@ -568,10 +575,13 @@ class EpubReaderFragment : BaseReaderFragment<FragmentReaderEpubBinding>() {
 			val source = image.attr("href").ifBlank { image.attr("xlink:href") }
 			if (source.isNotBlank()) svg.replaceWith(image.clone().tagName("img").attr("src", source))
 		}
+		var imageCount = 0
 		val parsed = HtmlCompat.fromHtml(
 			document.body().html(),
 			HtmlCompat.FROM_HTML_MODE_LEGACY,
-			Html.ImageGetter { source -> loadEpubImage(chapter, source) },
+			Html.ImageGetter { source ->
+				if (imageCount++ < EpubReadLimits.MAX_EMBEDDED_IMAGES) loadEpubImage(chapter, source) else null
+			},
 			null,
 		).trimmed().withPlainSpaces()
 		return SpannedString(parsed).takeIf { it.isNotEmpty() } ?: EMPTY_CHAPTER_TEXT
@@ -592,15 +602,20 @@ class EpubReaderFragment : BaseReaderFragment<FragmentReaderEpubBinding>() {
 	private fun loadEpubImage(chapter: NativeChapter, source: String): Drawable? = runCatching {
 		// ByteArray for an embedded epub resource, absolute url for a remote one - coil takes either.
 		val data = chapterContent?.imageData(chapter.url, source) ?: return null
-		val drawable = (data as? ByteArray)
-			?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
-			?.let { BitmapDrawable(resources, it) }
-			?: runBlocking {
+		val drawable = if (data is ByteArray) {
+			val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+			BitmapFactory.decodeByteArray(data, 0, data.size, bounds)
+			val sample = EpubReadLimits.sampleSize(bounds.outWidth, bounds.outHeight) ?: return null
+			val options = BitmapFactory.Options().apply { inSampleSize = sample }
+			val bitmap = BitmapFactory.decodeByteArray(data, 0, data.size, options) ?: return null
+			BitmapDrawable(resources, bitmap)
+		} else runBlocking {
 				// Tag the request with the source so it goes out with that source's headers/client:
 				// illustrations on Referer-checking hosts 403 on a bare request.
 				imageLoader.execute(
 					ImageRequest.Builder(requireContext())
 						.data(data)
+						.size(1600, 1600)
 						.mangaSourceExtra(viewModel.getMangaOrNull()?.source)
 						.build(),
 				).getDrawableOrThrow()
@@ -1510,6 +1525,7 @@ class EpubReaderFragment : BaseReaderFragment<FragmentReaderEpubBinding>() {
 
 	fun showBookSearch() {
 		var locators: List<Locator> = emptyList()
+		val snapshot = chapters
 		BookSearch.show(
 			context = requireContext(),
 			search = { query ->
@@ -1517,7 +1533,7 @@ class EpubReaderFragment : BaseReaderFragment<FragmentReaderEpubBinding>() {
 				locators = found.map { it.first }
 				found.map { it.second }
 			},
-			onPick = { _, index -> locators.getOrNull(index)?.let(::goTo) },
+			onPick = { _, index -> if (viewBinding != null && chapters === snapshot) locators.getOrNull(index)?.let(::goTo) },
 		)
 	}
 
@@ -1530,10 +1546,12 @@ class EpubReaderFragment : BaseReaderFragment<FragmentReaderEpubBinding>() {
 		val isRemote = (chapterContent as? HybridContentSource)?.hasRemote == true
 		val untitled = getString(R.string.epub_untitled_chapter)
 		return withContext(Dispatchers.IO) {
-			if (!isRemote) ensureChaptersLoaded(chapters.indices)
 			buildList {
 				for ((index, chapter) in chapters.withIndex()) {
+					currentCoroutineContext().ensureActive()
 					if (size >= BookSearch.MAX_RESULTS) break
+					if (!isRemote) ensureChapterLoaded(index)
+					if (chapter.content == null) continue
 					val offsets = ArrayList<Int>()
 					var searchFrom = 0
 					while (offsets.size < MAX_HITS_PER_CHAPTER) {
@@ -1988,7 +2006,7 @@ class EpubReaderFragment : BaseReaderFragment<FragmentReaderEpubBinding>() {
 					val zip = checkNotNull(archives[File(uri.schemeSpecificPart)]) { "Archive not open: $url" }
 					val entry = zip.getEntry(entryName) ?: zip.getEntry(entryName.removePrefix("/"))
 					checkNotNull(entry) { "Missing entry $entryName in ${uri.schemeSpecificPart}" }
-					zip.getInputStream(entry).bufferedReader().use { reader -> reader.readText() }
+					zip.getInputStream(entry).use { EpubReadLimits.read(it, entry.size, EpubReadLimits.HTML_BYTES).toString(Charsets.UTF_8) }
 				}
 			}
 			if (repository == null) return ""
@@ -2014,7 +2032,7 @@ class EpubReaderFragment : BaseReaderFragment<FragmentReaderEpubBinding>() {
 					val entry = archive.getEntry(entryName)
 						?: archive.getEntry(entryName.removePrefix("/"))
 						?: return null
-					archive.getInputStream(entry).use { it.readBytes() }
+					archive.getInputStream(entry).use { EpubReadLimits.read(it, entry.size, EpubReadLimits.IMAGE_BYTES) }
 				}
 			}
 			if (repository == null) return null
