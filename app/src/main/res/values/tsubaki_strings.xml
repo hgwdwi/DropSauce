@@ -138,4 +138,10 @@
     <string name="tsubaki_library_online_resume">Continue online: %1$s</string>
     <string name="tsubaki_library_online_error">Unable to load online library. Open the online shelf to retry.</string>
     <string name="tsubaki_library_local_heading">Local collection</string>
+    <string name="tsubaki_library_search">Search library</string>
+    <string name="tsubaki_library_search_notice">Search saved books only. Choose a collection; no website request is made.</string>
+    <string name="tsubaki_library_search_local">Search local collection</string>
+    <string name="tsubaki_library_search_online">Search online shelf</string>
+    <string name="tsubaki_library_local_filter">Local sorting and filters</string>
+    <string name="tsubaki_library_reset_filters">Reset shelf filters</string>
 </resources>
