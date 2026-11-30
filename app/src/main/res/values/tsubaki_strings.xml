@@ -109,4 +109,10 @@
     <string name="tsubaki_online_shelf_no_matches">No books match the filters.</string>
     <string name="tsubaki_online_shelf_group_label">Group: %1$s</string>
     <string name="tsubaki_online_shelf_result_count">%1$d books</string>
+    <string name="tsubaki_online_search_summary">Search: %1$s · Page %2$d · %3$d results</string>
+    <string name="tsubaki_online_search_next">Load page %1$d</string>
+    <string name="tsubaki_online_search_empty_page">No more results on this page.</string>
+    <string name="tsubaki_online_search_repeated_page">No new books on this page.</string>
+    <string name="tsubaki_online_search_limit">Search limit reached (20 pages or 200 books).</string>
+    <string name="tsubaki_online_search_no_paging">The source has no distinct next-page request.</string>
 </resources>
