@@ -144,4 +144,8 @@
     <string name="tsubaki_library_search_online">Search online shelf</string>
     <string name="tsubaki_library_local_filter">Local sorting and filters</string>
     <string name="tsubaki_library_reset_filters">Reset shelf filters</string>
+    <string name="tsubaki_library_show_filters">Show filters (%1$d active)</string>
+    <string name="tsubaki_library_hide_filters">Hide filters (%1$d active)</string>
+    <string name="tsubaki_library_book_actions">Book actions</string>
+    <string name="tsubaki_library_remove_notice">Remove this book from the shelf? Reading position and cache are not deleted.</string>
 </resources>
