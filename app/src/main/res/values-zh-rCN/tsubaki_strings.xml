@@ -124,4 +124,13 @@
     <string name="tsubaki_online_batch_empty">无结果（不代表书源失效）</string>
     <string name="tsubaki_online_batch_failed">请求或解析失败</string>
     <string name="tsubaki_online_batch_timeout">搜索超时</string>
+    <string name="tsubaki_online_replace_open">寻找替代书源</string>
+    <string name="tsubaki_online_replace_confirm">确认替代书籍</string>
+    <string name="tsubaki_online_replace_keep">保留原书、阅读进度及缓存。替代书籍使用独立阅读进度，请先确认版本。</string>
+    <string name="tsubaki_online_replace_add">添加替代书籍到书架</string>
+    <string name="tsubaki_online_replace_progress">旧阅读进度将保留，请在替代版本中手动选择对应章节。</string>
+    <string name="tsubaki_online_replace_notice">请选择可信书源。搜索词将发送至各选中书源。仅推荐规范化后书名相同的结果，同名不代表版本一致。</string>
+    <string name="tsubaki_online_replace_empty">本次搜索没有符合条件的候选书籍。</string>
+    <string name="tsubaki_online_replace_title_author">书名与作者匹配</string>
+    <string name="tsubaki_online_replace_title_only">书名匹配，作者未确认</string>
 </resources>
