@@ -291,6 +291,8 @@
     <string name="tsubaki_backup_dependencies">收藏依赖分类，阅读统计依赖历史记录。</string>
     <string name="tsubaki_backup_record_count">%1$d 条记录</string>
     <string name="tsubaki_backup_settings_notice">可选：应用设置可能包含私人配置，已知敏感及设备专属键会被排除。</string>
-    <string name="tsubaki_backup_source_excluded">新备份不包含扩展书源设置，暂不包含独立 Legado 数据。</string>
+    <string name="tsubaki_backup_source_excluded">新备份不包含扩展书源设置、Legado 书源规则、Cookie 或请求头。</string>
     <string name="tsubaki_backup_inventory_failed">无法统计备份记录，请重试。</string>
+    <string name="tsubaki_backup_legado_library">Legado 在线书库</string>
+    <string name="tsubaki_backup_legado_notice">可选：导出符合条件的藏书、书签和阅读进度。跳过含查询参数或片段的 URL；标题和 URL 路径仍可能包含私人信息。恢复前须导入相同且已审查的书源配置。</string>
 </resources>
