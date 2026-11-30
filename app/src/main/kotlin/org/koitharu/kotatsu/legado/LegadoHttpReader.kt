@@ -24,6 +24,7 @@ import java.util.concurrent.TimeUnit
 internal class LegadoHttpReader(
     private val source: LegadoSourcePreflight.Inspection,
     cookieDirectory: File? = null,
+    private val inspectImage: (ByteArray) -> IllustrationBounds = ::androidIllustrationBounds,
 ) {
 
     private val origin = LegadoUrl.parse(source.url)
@@ -179,10 +180,9 @@ internal class LegadoHttpReader(
                     }
                 }
                 val bytes = out.toByteArray()
-                val options = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
-                require(options.outMimeType == mime) { "Illustration decoder MIME mismatch" }
-                NovelIllustration(mime, bytes, options.outWidth, options.outHeight)
+                val bounds = inspectImage(bytes)
+                require(bounds.mime == mime) { "Illustration decoder MIME mismatch" }
+                NovelIllustration(mime, bytes, bounds.width, bounds.height)
             }
         }
     }
@@ -262,4 +262,13 @@ internal class LegadoHttpReader(
         private const val MAX_AJAX_TIMEOUT_MS = 30000
         private val REDIRECT_CODES = setOf(301, 302, 303, 307, 308)
     }
+}
+
+/** Decoder metadata seam for JVM network regression tests; Android remains the production decoder. */
+internal data class IllustrationBounds(val mime: String?, val width: Int, val height: Int)
+
+private fun androidIllustrationBounds(bytes: ByteArray): IllustrationBounds {
+    val options = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+    return IllustrationBounds(options.outMimeType, options.outWidth, options.outHeight)
 }
