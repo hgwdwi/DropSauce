@@ -27,7 +27,7 @@ internal class OnlineNovelProgressStore(context: Context) {
                     val url = json.getString("chapter")
                     val offset = json.getInt("offset")
                     if (url.isBlank() || url.length > MAX_URL_CHARS || offset < 0) null
-                    else OnlineNovelSession.Position(url, offset)
+                    else OnlineNovelSession.Position(url, offset, json.optInt("block", -1).takeIf { it in 0..2_000_000 })
                 }.getOrNull()
             }
         }
@@ -40,6 +40,7 @@ internal class OnlineNovelProgressStore(context: Context) {
             val record = JSONObject()
                 .put("chapter", position.chapterUrl)
                 .put("offset", position.characterOffset)
+                .put("block", position.blockIndex ?: -1)
                 .put("updated", System.currentTimeMillis())
                 .toString()
             require(record.length <= MAX_RECORD_CHARS)
