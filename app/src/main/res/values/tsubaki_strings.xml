@@ -228,7 +228,7 @@
     <string name="tsubaki_online_cache_batch_end">Last chapter</string>
     <string name="tsubaki_online_cache_batch_invalid">Choose chapters 1–%1$d, at most %2$d at a time.</string>
     <string name="tsubaki_online_cache_batch_progress">Processed %1$d / %2$d · written %3$d · reused %4$d · failed %5$d</string>
-    <string name="tsubaki_online_cache_batch_retained">Files currently present: %1$d / %2$d requested chapters (metadata estimate)</string>
+    <string name="tsubaki_online_cache_batch_retained">Verified readable text: %1$d / %2$d requested chapters (images not verified)</string>
     <string name="tsubaki_online_cache_batch_stopped">Stopped before the remaining chapters. Run again to retry the range.</string>
     <string name="tsubaki_online_cache_batch_no_directory">Directory no longer cached; offline opening may fail.</string>
     <string name="tsubaki_online_cache_batch_stop">Stop after current chapter</string>
