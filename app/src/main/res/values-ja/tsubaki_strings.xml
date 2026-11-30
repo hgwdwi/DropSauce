@@ -258,4 +258,14 @@
     <string name="tsubaki_epub_preset_large">大きな文字</string>
     <string name="tsubaki_epub_letter_spacing">文字間隔</string>
     <string name="tsubaki_epub_typography_preview">朝の光が静かな部屋に差し込んだ。本を開くと、新しい物語が始まった。</string>
+    <string name="tsubaki_epub_navigation">小説ナビゲーション</string>
+    <string name="tsubaki_epub_directory">目次</string>
+    <string name="tsubaki_epub_highlights">ハイライト</string>
+    <string name="tsubaki_epub_position">位置</string>
+    <string name="tsubaki_epub_navigation_count">%1$d 件</string>
+    <string name="tsubaki_epub_current">現在の章</string>
+    <string name="tsubaki_epub_navigation_more">さらに表示</string>
+    <string name="tsubaki_epub_position_jump">移動</string>
+    <string name="tsubaki_epub_position_unavailable">位置を選ぶ前に、読める章を開いてください。</string>
+    <string name="tsubaki_epub_position_value">章内位置：%1$d.%2$d%%</string>
 </resources>
