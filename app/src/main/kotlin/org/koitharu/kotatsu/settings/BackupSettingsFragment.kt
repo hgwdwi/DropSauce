@@ -24,6 +24,13 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.lifecycleScope
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.CancellationException
+import org.koitharu.kotatsu.backup.local.data.LocalBackupRepository
+import org.koitharu.kotatsu.backup.local.domain.BackupScope
+import org.koitharu.kotatsu.backup.local.domain.BackupSection
+import org.koitharu.kotatsu.backup.local.ui.backup.BackupScopeDialog
 import org.koitharu.kotatsu.R
 import org.koitharu.kotatsu.backup.MihonBackupExporter
 import org.koitharu.kotatsu.backup.MihonBackupManager
@@ -62,6 +69,23 @@ class BackupSettingsFragment : BaseComposeSettingsFragment(R.string.backup_resto
 	@Inject
 	lateinit var mihonExporter: MihonBackupExporter
 
+	@Inject
+	lateinit var localBackupRepository: LocalBackupRepository
+	private var pendingScope: Set<BackupSection>? = null
+	private var inventoryLoading = false
+
+	override fun onCreate(savedInstanceState: Bundle?) {
+		super.onCreate(savedInstanceState)
+		pendingScope = savedInstanceState?.getStringArrayList("backup_scope")?.let {
+			runCatching { BackupScope.parse(it) }.getOrNull()
+		}
+	}
+
+	override fun onSaveInstanceState(outState: Bundle) {
+		pendingScope?.let { outState.putStringArrayList("backup_scope", ArrayList(it.map { section -> section.name })) }
+		super.onSaveInstanceState(outState)
+	}
+
 	private val restoreMihonBackupLauncher = registerForActivityResult(
 		ActivityResultContracts.OpenDocument(),
 	) { uri ->
@@ -73,7 +97,9 @@ class BackupSettingsFragment : BaseComposeSettingsFragment(R.string.backup_resto
 	private val createLocalBackupLauncher = registerForActivityResult(
 		ActivityResultContracts.CreateDocument(BackupUtils.MIME_TYPE),
 	) { uri ->
-		if (uri != null && BackupService.start(requireContext(), uri)) {
+		val selected = pendingScope
+		pendingScope = null
+		if (uri != null && selected != null && BackupService.start(requireContext(), uri, selected)) {
 			Toast.makeText(requireContext(), R.string.creating_backup, Toast.LENGTH_SHORT).show()
 		}
 	}
@@ -119,11 +145,7 @@ class BackupSettingsFragment : BaseComposeSettingsFragment(R.string.backup_resto
 					MigrationState.Idle -> stringResource(R.string.migrate_from_kotatsu_summary)
 				}
 				BackupScreen(
-					onCreateBackup = {
-						createLocalBackupLauncher.launch(
-							BackupUtils.generateFileName(requireContext()),
-						)
-					},
+					onCreateBackup = ::reviewBackupScope,
 					onRestoreLocal = {
 						restoreLocalBackupLauncher.launch(
 							arrayOf(BackupUtils.MIME_TYPE, "application/*", "*/*"),
@@ -156,6 +178,34 @@ class BackupSettingsFragment : BaseComposeSettingsFragment(R.string.backup_resto
 		}
 		migrationManager.onCompleted.observeEvent(viewLifecycleOwner) { summary ->
 			requireContext().showKotatsuMigrationCompleteDialog(summary)
+		}
+	}
+
+	private fun reviewBackupScope() {
+		if (inventoryLoading || pendingScope != null || view == null) return
+		inventoryLoading = true
+		viewLifecycleOwner.lifecycleScope.launch {
+			try {
+				val inventory = withContext(Dispatchers.IO) { localBackupRepository.inventory() }
+				if (!isAdded || view == null) return@launch
+				BackupScopeDialog.show(requireContext(), inventory) { selected ->
+					if (isAdded && view != null && pendingScope == null) {
+						pendingScope = selected
+						try {
+							createLocalBackupLauncher.launch(BackupUtils.generateFileName(requireContext()))
+						} catch (_: Exception) {
+							pendingScope = null
+							Toast.makeText(requireContext(), R.string.error_occurred, Toast.LENGTH_SHORT).show()
+						}
+					}
+				}
+			} catch (e: CancellationException) {
+				throw e
+			} catch (_: Exception) {
+				if (isAdded) Toast.makeText(requireContext(), R.string.tsubaki_backup_inventory_failed, Toast.LENGTH_LONG).show()
+			} finally {
+				inventoryLoading = false
+			}
 		}
 	}
 
