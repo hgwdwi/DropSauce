@@ -11,6 +11,8 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
+import org.koitharu.kotatsu.core.util.CompositeResult
 import kotlinx.coroutines.runInterruptible
 import org.koitharu.kotatsu.backup.local.domain.BackupPreflight
 import org.koitharu.kotatsu.backup.local.domain.BackupStaging
@@ -73,6 +75,7 @@ class RestoreService : BaseBackupRestoreService() {
 				null
 			}
 			val stage = BackupStaging.create(cacheDir, "restore")
+			var applying = false
 			val result = try {
 				runInterruptible(Dispatchers.IO) {
 					val digest = (contentResolver.openInputStream(source) ?: throw FileNotFoundException()).use {
@@ -81,9 +84,14 @@ class RestoreService : BaseBackupRestoreService() {
 					require(expectedDigest == null || expectedDigest == digest) { "Backup changed since review" }
 					BackupPreflight.validateSelection(sections, BackupPreflight.inspect(stage, digest))
 				}
+				applying = true
 				ZipInputStream(stage.inputStream().buffered()).use { input ->
 					repository.restoreBackup(input, sections, progress)
 				}
+			} catch (e: CancellationException) {
+				showResultNotification(source, CompositeResult.failure(java.io.IOException(getString(
+					if (applying) R.string.tsubaki_backup_restore_interrupted else R.string.tsubaki_backup_review_interrupted))))
+				throw e
 			} finally {
 				BackupStaging.release(stage)
 				progressUpdateJob?.cancel()
@@ -95,7 +103,7 @@ class RestoreService : BaseBackupRestoreService() {
 			// extensions. Own-app backups only have MIHON_ sources, so the scan is empty and this
 			// no-ops. Manual trigger still lives in Backup & Restore settings.
 			runCatching {
-				if (migrationUseCase.scan().isNotEmpty()) {
+				if (result.isAllSuccess && migrationUseCase.scan().isNotEmpty()) {
 					KotatsuMigrationService.start(applicationContext)
 				}
 			}.onFailure { it.printStackTraceDebug() }
