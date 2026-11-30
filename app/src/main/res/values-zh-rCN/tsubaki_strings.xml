@@ -144,4 +144,8 @@
     <string name="tsubaki_library_search_online">搜索在线书架</string>
     <string name="tsubaki_library_local_filter">本地排序与筛选</string>
     <string name="tsubaki_library_reset_filters">重置书架筛选</string>
+    <string name="tsubaki_library_show_filters">展开筛选（%1$d 项生效）</string>
+    <string name="tsubaki_library_hide_filters">收起筛选（%1$d 项生效）</string>
+    <string name="tsubaki_library_book_actions">书籍操作</string>
+    <string name="tsubaki_library_remove_notice">从书架移除此书？阅读进度和缓存不会删除。</string>
 </resources>
