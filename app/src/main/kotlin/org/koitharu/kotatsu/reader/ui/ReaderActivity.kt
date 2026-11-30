@@ -295,6 +295,8 @@ class ReaderActivity :
                     )
                 },
                 isEpub = { readerManager.isEpub },
+                onComicNavigation = ::openComicNavigation,
+                isComicNavigationAvailable = { !readerManager.isEpub && readerManager.currentMode != null && currentPdfFile() == null },
                 onSearchBook = ::openBookSearch,
                 onShowUpscalePreview = ::showUpscalePreview,
                 isSearchable = { readerManager.isEpub || PdfPages.isTextSupported && currentPdfFile() != null },
@@ -1024,6 +1026,32 @@ class ReaderActivity :
             ).setAnchorView(viewBinding.toolbarDocked)
                 .show()
         }
+    }
+
+    private fun openComicNavigation() {
+        if (readerManager.isEpub || currentPdfFile() != null) return
+        val manga = viewModel.getMangaOrNull() ?: return
+        val reader = readerManager.currentReader ?: return
+        val mode = readerManager.currentMode ?: return
+        val state = viewModel.getCurrentState() ?: return
+        val pages = viewModel.getCurrentChapterPages()?.toList()?.takeIf { it.isNotEmpty() } ?: return
+        val chapter = manga.chapters?.firstOrNull { it.id == state.chapterId } ?: return
+        fun stillCurrent(): Boolean =
+            !isFinishing && !isDestroyed && readerManager.currentReader === reader &&
+                !readerManager.isEpub && readerManager.currentMode == mode &&
+                viewModel.getMangaOrNull()?.id == manga.id &&
+                viewModel.getCurrentState()?.chapterId == state.chapterId
+        ComicQuickNavigation.show(this, chapter.title.orEmpty(), state.page.coerceIn(pages.indices),
+            pages.size, mode,
+            onPage = { index ->
+                if (stillCurrent()) {
+                    val target = getPageAt(index)
+                    if (target != null && target.id == pages.getOrNull(index)?.id &&
+                        target.chapterId == state.chapterId) onPageSelected(target)
+                }
+            },
+            onMode = { next -> if (stillCurrent()) onReaderModeChanged(next) },
+        )
     }
 
     override fun switchPageTo(index: Int) {
