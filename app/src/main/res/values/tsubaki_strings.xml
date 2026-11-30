@@ -263,4 +263,14 @@
     <string name="tsubaki_epub_preset_large">Large</string>
     <string name="tsubaki_epub_letter_spacing">Letter spacing</string>
     <string name="tsubaki_epub_typography_preview">Morning light fell across the quiet room. A new chapter began.</string>
+    <string name="tsubaki_epub_navigation">Novel navigation</string>
+    <string name="tsubaki_epub_directory">Chapters</string>
+    <string name="tsubaki_epub_highlights">Highlights</string>
+    <string name="tsubaki_epub_position">Position</string>
+    <string name="tsubaki_epub_navigation_count">%1$d results</string>
+    <string name="tsubaki_epub_current">Current chapter</string>
+    <string name="tsubaki_epub_navigation_more">Show more</string>
+    <string name="tsubaki_epub_position_jump">Jump</string>
+    <string name="tsubaki_epub_position_unavailable">Load a readable chapter before choosing a position.</string>
+    <string name="tsubaki_epub_position_value">Chapter position: %1$d.%2$d%%</string>
 </resources>
