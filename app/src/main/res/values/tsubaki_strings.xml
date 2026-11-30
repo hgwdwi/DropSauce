@@ -189,4 +189,14 @@
     <string name="tsubaki_online_source_no_matches">No matching sources</string>
     <string name="tsubaki_online_source_select_visible">Select visible sources (up to limit)</string>
     <string name="tsubaki_online_source_clear_selection">Clear selection</string>
+    <string name="tsubaki_online_results_by_book">Group by book</string>
+    <string name="tsubaki_online_results_by_source">Group by source</string>
+    <string name="tsubaki_online_results_relevance">Sort by title match</string>
+    <string name="tsubaki_online_results_title">Sort by title</string>
+    <string name="tsubaki_online_results_sources">Sort by source count</string>
+    <string name="tsubaki_online_results_group_notice">Titles and authors are matched conservatively. Editions may differ; choose a source explicitly.</string>
+    <string name="tsubaki_online_results_group_count">%1$d groups · %2$d entries</string>
+    <string name="tsubaki_online_results_source_count">%1$d sources</string>
+    <string name="tsubaki_online_results_entry_number">Entry %1$d</string>
+    <string name="tsubaki_online_results_probe_status">Source search status</string>
 </resources>
