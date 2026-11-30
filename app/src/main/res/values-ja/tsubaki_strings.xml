@@ -104,4 +104,10 @@
     <string name="tsubaki_online_shelf_no_matches">条件に一致する書籍はありません。</string>
     <string name="tsubaki_online_shelf_group_label">グループ：%1$s</string>
     <string name="tsubaki_online_shelf_result_count">%1$d 冊</string>
+    <string name="tsubaki_online_search_summary">検索：%1$s · %2$d ページ · %3$d 件</string>
+    <string name="tsubaki_online_search_next">%1$d ページを読み込む</string>
+    <string name="tsubaki_online_search_empty_page">このページに結果がありません。</string>
+    <string name="tsubaki_online_search_repeated_page">このページに新しい書籍がありません。</string>
+    <string name="tsubaki_online_search_limit">検索上限に達しました（20 ページまたは 200 冊）。</string>
+    <string name="tsubaki_online_search_no_paging">次ページに異なるリクエストがありません。</string>
 </resources>
