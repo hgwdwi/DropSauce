@@ -8,6 +8,8 @@ import okhttp3.Request
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.jsoup.Jsoup
+import org.koitharu.kotatsu.local.data.input.IllustratedNovelEpubWriter
+import org.koitharu.kotatsu.local.data.input.NovelIllustration
 import org.koitharu.kotatsu.parsers.util.await
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
@@ -119,6 +121,70 @@ internal class LegadoHttpReader(
             }
         }
         throw IOException("AJAX redirect loop")
+    }
+
+    /**
+     * Fetch each unique same-origin illustration, using the existing isolated
+     * source session. The caller explicitly opts in; no requests on import.
+     * Fail atomically if any requested asset cannot be validated.
+     */
+    suspend fun downloadIllustrations(chapters: List<IllustratedNovelEpubWriter.Chapter>):
+        Map<String, NovelIllustration> = withContext(Dispatchers.IO) {
+        val urls = IllustratedNovelEpubWriter.imageUrls(chapters)
+        val assets = LinkedHashMap<String, NovelIllustration>()
+        var remaining = IllustratedNovelEpubWriter.MAX_TOTAL_IMAGE_BYTES
+        for (url in urls) {
+            val image = fetchIllustration(url, minOf(remaining, NovelIllustration.MAX_BYTES))
+            remaining -= image.bytes.size
+            assets[url] = image
+        }
+        assets
+    }
+
+    private suspend fun fetchIllustration(url: String, budget: Int): NovelIllustration {
+        require(budget > 0) { "Illustration budget exceeded" }
+        var current = LegadoUrl.parse(url)
+        require(LegadoRedirectPolicy.isSameOrigin(origin, current)) { "Cross-origin illustration is not supported" }
+        var redirects = 0
+        while (true) {
+            val builder = Request.Builder().url(current).get()
+                .header("User-Agent", "TsubakiReader/0.4")
+            LegadoRequestRule.sourceHeaders(source.original).forEach { (key, value) ->
+                if (key != "content-type" && key != "accept") builder.header(key, value)
+            }
+            builder.header("Accept", "image/png,image/jpeg")
+            val response = client.newCall(builder.build()).await()
+            if (response.code in REDIRECT_CODES) {
+                current = response.use {
+                    LegadoRedirectPolicy.resolve(origin, it.request.url, it.code, it.header("Location"), "GET", null).url
+                }
+                require(++redirects <= MAX_REDIRECTS) { "Too many illustration redirects" }
+                continue
+            }
+            return response.use {
+                if (!it.isSuccessful) throw IOException("Illustration HTTP " + it.code)
+                val body = it.body ?: throw IOException("Empty illustration")
+                val mime = body.contentType()?.let { type -> "${type.type}/${type.subtype}" }
+                    ?: throw IOException("Missing illustration content type")
+                require(mime in setOf("image/jpeg", "image/png")) { "Unsupported illustration type" }
+                require(body.contentLength() <= budget) { "Illustration exceeds byte limit" }
+                val out = ByteArrayOutputStream()
+                val buffer = ByteArray(8192)
+                body.byteStream().use { stream ->
+                    while (true) {
+                        val n = stream.read(buffer)
+                        if (n < 0) break
+                        require(out.size() <= budget - n) { "Illustration exceeds byte limit" }
+                        out.write(buffer, 0, n)
+                    }
+                }
+                val bytes = out.toByteArray()
+                val options = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+                require(options.outMimeType == mime) { "Illustration decoder MIME mismatch" }
+                NovelIllustration(mime, bytes, options.outWidth, options.outHeight)
+            }
+        }
     }
 
     private fun isTextual(media: okhttp3.MediaType): Boolean =
