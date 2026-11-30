@@ -92,4 +92,21 @@
     <string name="tsubaki_online_shelf_checkpoint">已有阅读进度</string>
     <string name="tsubaki_online_shelf_unread">暂无阅读进度</string>
     <string name="tsubaki_online_shelf_reload">刷新书架</string>
+    <string name="tsubaki_online_shelf_search">搜索书名、作者、书源或分组</string>
+    <string name="tsubaki_online_shelf_status_all">全部书籍</string>
+    <string name="tsubaki_online_shelf_status_read">已有进度</string>
+    <string name="tsubaki_online_shelf_status_unread">暂无进度</string>
+    <string name="tsubaki_online_shelf_status_invalid">书源失效</string>
+    <string name="tsubaki_online_shelf_sort_recent">最近阅读</string>
+    <string name="tsubaki_online_shelf_sort_added">最近收藏</string>
+    <string name="tsubaki_online_shelf_sort_title">书名排序</string>
+    <string name="tsubaki_online_shelf_sort_author">作者排序</string>
+    <string name="tsubaki_online_shelf_group_all">全部分组</string>
+    <string name="tsubaki_online_shelf_group_none">未分组</string>
+    <string name="tsubaki_online_shelf_group_edit">编辑分组</string>
+    <string name="tsubaki_online_shelf_group_name">分组名称（留空取消分组）</string>
+    <string name="tsubaki_online_shelf_group_save">保存分组</string>
+    <string name="tsubaki_online_shelf_no_matches">没有符合筛选条件的书籍。</string>
+    <string name="tsubaki_online_shelf_group_label">分组：%1$s</string>
+    <string name="tsubaki_online_shelf_result_count">共 %1$d 本</string>
 </resources>
