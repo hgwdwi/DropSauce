@@ -253,4 +253,9 @@
     <string name="tsubaki_import_queue_progress">%1$d / %2$d ファイルを処理</string>
     <string name="tsubaki_import_queue_result">新規 %1$d · 再利用 %2$d · 失敗 %3$d · 未処理 %4$d</string>
     <string name="tsubaki_import_queue_stopped">インポートを停止しました</string>
+    <string name="tsubaki_epub_preset_compact">コンパクト</string>
+    <string name="tsubaki_epub_preset_balanced">標準</string>
+    <string name="tsubaki_epub_preset_large">大きな文字</string>
+    <string name="tsubaki_epub_letter_spacing">文字間隔</string>
+    <string name="tsubaki_epub_typography_preview">朝の光が静かな部屋に差し込んだ。本を開くと、新しい物語が始まった。</string>
 </resources>
