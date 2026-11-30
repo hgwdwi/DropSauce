@@ -611,6 +611,9 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                                 else OnlineLibraryNavigation.openShelf(manager)
                             }
                         }) { Text(stringResource(R.string.tsubaki_online_shelf)) }
+                        TextButton(enabled = !busy, onClick = {
+                            OnlineLibraryNavigation.openOffline(parentFragmentManager)
+                        }) { Text(stringResource(R.string.tsubaki_online_offline_library)) }
                         Button(enabled = !busy && sources.any { it.enabled && it.supportedSubset },
                             onClick = {
                                 batchOpen = true
