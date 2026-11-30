@@ -137,17 +137,28 @@ internal class LegadoCssReader(
         }.distinctBy { it.url }.take(MAX_ROWS).toList()
     }
 
-    fun chapterHtml(html: String, pageUrl: String, variables: Map<String, String> = emptyMap()): String {
+    fun chapterHtml(
+        html: String,
+        pageUrl: String,
+        variables: Map<String, String> = emptyMap(),
+        preserveIllustrations: Boolean = false,
+    ): String {
         val doc = document(html, pageUrl)
         val extraction = rule("ruleContent", "content")
         if (doc is Element) doc.select("script,style,noscript,iframe,object,embed,form").remove()
         val fragment = extraction.body(doc, newVariables(variables))
         require(fragment.isNotBlank()) { "Content selector found no matches" }
-        val cleaned = Jsoup.clean(fragment, pageUrl, Safelist.none().addTags(
-            "p", "br", "div", "span", "h1", "h2", "h3", "h4", "strong", "b",
-            "em", "i", "u", "blockquote", "hr", "ul", "ol", "li", "ruby", "rt", "rp",
-        ), Document.OutputSettings().prettyPrint(false))
-        require(Jsoup.parseBodyFragment(cleaned).text().isNotBlank()) { "Chapter has no readable text" }
+        val cleaned = if (preserveIllustrations) {
+            LegadoIllustrationHtml.sanitize(fragment, pageUrl, source.url)
+        } else {
+            Jsoup.clean(fragment, pageUrl, Safelist.none().addTags(
+                "p", "br", "div", "span", "h1", "h2", "h3", "h4", "strong", "b",
+                "em", "i", "u", "blockquote", "hr", "ul", "ol", "li", "ruby", "rt", "rp",
+            ), Document.OutputSettings().prettyPrint(false))
+        }
+        val parsed = Jsoup.parseBodyFragment(cleaned)
+        require(parsed.text().isNotBlank() ||
+            (preserveIllustrations && parsed.select("img[src]").isNotEmpty())) { "Chapter has no readable content" }
         return cleaned
     }
 
