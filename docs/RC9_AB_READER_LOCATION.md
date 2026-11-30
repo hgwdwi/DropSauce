@@ -1,0 +1,9 @@
+# RC9-A/B — reader experience and in-chapter navigation
+
+Base RC8: e36ea0795de72b78f464bfb40b45957b912bc6b9. Reconcile any upstream RC7/RC8 fixes before acceptance.
+
+Audit: OnlineNovelReaderDialog owns the current session, chapter directory, Compose lazy content list, source fingerprint validation, cached-only mode, settings, prefetch, and debounced checkpoints. OnlineNovelSession loads bounded chapters and restores by URL; mixed text and image blocks share UTF-16 coordinates, so block index disambiguates consecutive images at identical text offsets. Existing reader preferences and persistent progress schema stay unchanged.
+
+B: Introduce bounded block/percentage mapping and a chapter seek dialog with slider, start/end shortcuts, selected block number and explicit Jump/Cancel. The selected target never changes reading progress until the list moves. Persist the actual first visible block (which may be clamped near the end by viewport size), not the requested destination; the percentage is approximate block location, not text completion. A single-block chapter has no seek control. Scrolling observations also react to the end of loading and seeking. No new requests are initiated by the seek operation itself; existing image loading and prefetch policy remain unchanged. Tests cover range clamping, nonfinite input, single/empty chapters, shared-offset image anchors and legacy offset restoration.
+
+Remaining phases: C explicit bookmarks with independent bounded local persistence and no automatic cross-source migration; D reader controls and directory; E preferences/display refinements; F exact SHA CI and preview build. Device checks: seek start/middle/end, cancel, short tail, single-block chapter, text/image shared anchors, offline, rotate, background, chapter changes, immersive mode, TalkBack. No real-device tests or Gradle verification yet.
