@@ -24,4 +24,9 @@
 		android:title="@string/directories"
 		app:showAsAction="never" />
 
+	<item android:id="@+id/action_novel_series"
+		android:title="@string/tsubaki_novel_series"
+		android:orderInCategory="60"
+		app:showAsAction="never" />
+
 </menu>

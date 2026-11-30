@@ -14,6 +14,8 @@ class EpubBook(
 	val coverHref: String?,
 	val spine: List<SpineItem>,
 	val toc: List<TocItem>,
+	val series: String? = null,
+	val seriesPosition: String? = null,
 ) {
 
 	class SpineItem(
@@ -101,6 +103,8 @@ object EpubParser {
 			coverHref = coverHref?.let(resolve),
 			spine = spine,
 			toc = toc,
+			series = opf.series,
+			seriesPosition = opf.seriesPosition,
 		)
 	}
 
@@ -149,6 +153,8 @@ object EpubParser {
 		val tocId: String?,
 		val manifest: Map<String, ManifestItem>,
 		val spine: List<String>,
+		val series: String?,
+		val seriesPosition: String?,
 	)
 
 	private fun parseOpf(xml: String): Opf {
@@ -158,6 +164,11 @@ object EpubParser {
 		var description: String? = null
 		var coverId: String? = null
 		var tocId: String? = null
+		var calibreSeries: String? = null
+		var calibrePosition: String? = null
+		val collections = LinkedHashMap<String, String>()
+		val collectionTypes = HashMap<String, String>()
+		val positions = HashMap<String, String>()
 		val manifest = LinkedHashMap<String, ManifestItem>()
 		val spine = ArrayList<String>()
 		while (parser.next() != XmlPullParser.END_DOCUMENT) {
@@ -166,8 +177,19 @@ object EpubParser {
 				"title" -> if (title == null) title = parser.nextTextSafe()
 				"creator" -> parser.nextTextSafe()?.let { authors.add(it) }
 				"description" -> if (description == null) description = parser.nextTextSafe()
-				"meta" -> if (parser.attr("name") == "cover") {
-					coverId = parser.attr("content")
+				"meta" -> {
+					val id = parser.attr("id").orEmpty()
+					val ref = parser.attr("refines")?.removePrefix("#").orEmpty()
+					when (parser.attr("name")) {
+						"cover" -> coverId = parser.attr("content")
+						"calibre:series" -> calibreSeries = parser.attr("content")
+						"calibre:series_index" -> calibrePosition = parser.attr("content")
+					}
+					when (parser.attr("property")) {
+						"belongs-to-collection" -> if (id.isNotBlank()) parser.nextTextSafe()?.let { collections[id] = it }
+						"collection-type" -> if (ref.isNotBlank()) parser.nextTextSafe()?.let { collectionTypes[ref] = it }
+						"group-position" -> if (ref.isNotBlank()) parser.nextTextSafe()?.let { positions[ref] = it }
+					}
 				}
 
 				"item" -> {
@@ -187,7 +209,11 @@ object EpubParser {
 				}
 			}
 		}
-		return Opf(title?.trim(), authors, description?.trim(), coverId, tocId, manifest, spine)
+		val seriesId = collections.keys.filter { collectionTypes[it] == "series" }.singleOrNull()
+		return Opf(title?.trim(), authors, description?.trim(), coverId, tocId, manifest, spine,
+			seriesId?.let(collections::get) ?: calibreSeries,
+			if (seriesId != null) positions[seriesId] else calibrePosition,
+		)
 	}
 
 	// read the full text of the current element, flattening any child markup. nextText() throws on

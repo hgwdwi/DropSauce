@@ -36,4 +36,10 @@
     <string name="tsubaki_illustration_previous">前へ</string>
     <string name="tsubaki_illustration_next">次へ</string>
     <string name="tsubaki_illustration_position">挿絵 %1$d / %2$d</string>
+    <string name="tsubaki_novel_series">小説シリーズ</string>
+    <string name="tsubaki_novel_series_empty">複数巻の EPUB シリーズが見つかりません。シリーズ情報または巻番号と一致する著者が必要です。</string>
+    <string name="tsubaki_novel_series_count">%1$s（%2$d巻）</string>
+    <string name="tsubaki_novel_volume_progress">%1$d%% 読了</string>
+    <string name="tsubaki_novel_volume_unread">未読</string>
+    <string name="tsubaki_novel_series_error">小説シリーズを読み込めませんでした</string>
 </resources>

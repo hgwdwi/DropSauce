@@ -41,4 +41,10 @@
     <string name="tsubaki_illustration_previous">上一张</string>
     <string name="tsubaki_illustration_next">下一张</string>
     <string name="tsubaki_illustration_position">插画 %1$d / %2$d</string>
+    <string name="tsubaki_novel_series">轻小说系列</string>
+    <string name="tsubaki_novel_series_empty">未识别到多卷 EPUB 系列。需要系列元数据或带卷号的书名，以及相同作者。</string>
+    <string name="tsubaki_novel_series_count">%1$s（%2$d 卷）</string>
+    <string name="tsubaki_novel_volume_progress">已读 %1$d%%</string>
+    <string name="tsubaki_novel_volume_unread">未读</string>
+    <string name="tsubaki_novel_series_error">无法加载轻小说系列</string>
 </resources>

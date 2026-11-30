@@ -41,4 +41,10 @@
     <string name="tsubaki_illustration_previous">Previous</string>
     <string name="tsubaki_illustration_next">Next</string>
     <string name="tsubaki_illustration_position">Illustration %1$d of %2$d</string>
+    <string name="tsubaki_novel_series">Novel series</string>
+    <string name="tsubaki_novel_series_empty">No matching multi-volume EPUB series. Series metadata or numbered titles and matching authors are required.</string>
+    <string name="tsubaki_novel_series_count">%1$s (%2$d volumes)</string>
+    <string name="tsubaki_novel_volume_progress">%1$d%% read</string>
+    <string name="tsubaki_novel_volume_unread">Unread</string>
+    <string name="tsubaki_novel_series_error">Could not load novel series</string>
 </resources>

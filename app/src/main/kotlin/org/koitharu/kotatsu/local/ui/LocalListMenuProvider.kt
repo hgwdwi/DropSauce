@@ -11,6 +11,7 @@ import org.koitharu.kotatsu.core.nav.router
 class LocalListMenuProvider(
 	private val fragment: Fragment,
 	private val onImportClick: Function0<Unit>,
+	private val onSeriesClick: Function0<Unit>,
 ) : MenuProvider {
 
 	override fun onCreateMenu(menu: Menu, menuInflater: MenuInflater) {
@@ -24,6 +25,11 @@ class LocalListMenuProvider(
 
 	override fun onMenuItemSelected(menuItem: MenuItem): Boolean {
 		return when (menuItem.itemId) {
+			R.id.action_novel_series -> {
+				onSeriesClick()
+				true
+			}
+
 			R.id.action_import -> {
 				onImportClick()
 				true

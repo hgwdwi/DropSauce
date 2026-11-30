@@ -4,6 +4,12 @@ import android.content.SharedPreferences
 import androidx.lifecycle.SavedStateHandle
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.CancellationException
+import org.koitharu.kotatsu.local.data.LocalMangaRepository
+import org.koitharu.kotatsu.local.data.input.EpubParser
+import org.koitharu.kotatsu.local.domain.NovelSeries
+import org.koitharu.kotatsu.history.data.HistoryRepository
 import kotlinx.coroutines.flow.SharedFlow
 import org.koitharu.kotatsu.R
 import org.koitharu.kotatsu.core.model.toChipModel
@@ -50,6 +56,8 @@ class LocalListViewModel @Inject constructor(
 	exploreRepository: ExploreRepository,
 	@param:LocalStorageChanges private val localStorageChanges: SharedFlow<LocalManga?>,
 	private val localStorageManager: LocalStorageManager,
+	private val localRepository: LocalMangaRepository,
+	private val historyRepository: HistoryRepository,
 	sourcesRepository: MangaSourcesRepository,
 	mangaDataRepository: MangaDataRepository,
 	extensionStoreManager: ExtensionStoreManager,
@@ -145,6 +153,24 @@ class LocalListViewModel @Inject constructor(
 		if (key == AppSettings.KEY_LOCAL_MANGA_DIRS) {
 			onRefresh()
 		}
+	}
+
+	internal data class SeriesVolume(val manga: Manga, val progress: Int?)
+
+	internal suspend fun loadNovelSeries(): List<NovelSeries.Group<SeriesVolume>> = withContext(Dispatchers.IO) {
+		val books = localRepository.getList(0, null, null)
+		val entries = books.mapNotNull { manga ->
+			val file = manga.url.toUriOrNull()?.toFileOrNull() ?: return@mapNotNull null
+			if (!file.isFile || !file.extension.equals("epub", ignoreCase = true)) return@mapNotNull null
+			val book = try { EpubParser.parse(file) } catch (e: CancellationException) { throw e }
+			catch (_: Exception) { return@mapNotNull null }
+			val identity = NovelSeries.identify(book.title ?: manga.title, book.series, book.seriesPosition)
+				?: NovelSeries.identify(file.nameWithoutExtension) ?: return@mapNotNull null
+			val progress = historyRepository.getOne(manga)?.percent?.takeIf { it.isFinite() }
+				?.coerceIn(0f, 1f)?.let { kotlin.math.round(it * 100).toInt() }
+			NovelSeries.Entry(SeriesVolume(manga, progress), manga.title, manga.authors, identity)
+		}
+		NovelSeries.group(entries)
 	}
 
 	fun selectShelf(shelf: LocalShelf) {

@@ -10,6 +10,10 @@ import android.view.View
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.view.ActionMode
 import androidx.fragment.app.viewModels
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
+import androidx.appcompat.app.AlertDialog
 import com.google.android.material.snackbar.Snackbar
 import org.koitharu.kotatsu.R
 import org.koitharu.kotatsu.core.model.LocalMangaSource
@@ -60,7 +64,7 @@ class LocalListFragment : MangaListFragment(), FilterCoordinator.Owner {
 
 	override fun onViewBindingCreated(binding: FragmentListBinding, savedInstanceState: Bundle?) {
 		super.onViewBindingCreated(binding, savedInstanceState)
-		addMenuProvider(LocalListMenuProvider(this, this::onEmptyActionClick))
+		addMenuProvider(LocalListMenuProvider(this, this::onEmptyActionClick, this::showNovelSeries))
 		val shelfBinding = ViewLocalShelfSelectorBinding.inflate(layoutInflater, binding.root, false)
 		binding.root.addView(shelfBinding.root, binding.root.indexOfChild(binding.swipeRefreshLayout))
 		shelfBinding.shelfToggleGroup.check(
@@ -83,6 +87,45 @@ class LocalListFragment : MangaListFragment(), FilterCoordinator.Owner {
 		}
 		addMenuProvider(MangaSearchMenuProvider(filterCoordinator, viewModel, activity))
 		viewModel.onMangaRemoved.observeEvent(viewLifecycleOwner) { onItemRemoved() }
+	}
+
+	private var seriesLoading = false
+
+	private fun showNovelSeries() {
+		if (seriesLoading) return
+		seriesLoading = true
+		viewLifecycleOwner.lifecycleScope.launch {
+			try {
+				val groups = viewModel.loadNovelSeries()
+				if (!isAdded || view == null) return@launch
+				val builder = AlertDialog.Builder(requireContext())
+					.setTitle(R.string.tsubaki_novel_series)
+					.setNegativeButton(android.R.string.cancel, null)
+				if (groups.isEmpty()) {
+					builder.setMessage(R.string.tsubaki_novel_series_empty)
+				} else {
+					val labels = groups.map { getString(R.string.tsubaki_novel_series_count, it.name, it.volumes.size) }.toTypedArray()
+					builder.setItems(labels) { _, which ->
+						val group = groups[which]
+						val volumes = group.volumes.map { entry ->
+							val progress = entry.item.progress?.let { getString(R.string.tsubaki_novel_volume_progress, it) }
+								?: getString(R.string.tsubaki_novel_volume_unread)
+							entry.title + " · " + progress
+						}.toTypedArray()
+						AlertDialog.Builder(requireContext()).setTitle(group.name)
+							.setItems(volumes) { _, index -> router.openDetails(group.volumes[index].item.manga) }
+							.setNegativeButton(android.R.string.cancel, null).show()
+					}
+				}
+				builder.show()
+			} catch (e: CancellationException) {
+				throw e
+			} catch (_: Exception) {
+				view?.let { Snackbar.make(it, R.string.tsubaki_novel_series_error, Snackbar.LENGTH_SHORT).show() }
+			} finally {
+				seriesLoading = false
+			}
+		}
 	}
 
 	override fun onEmptyActionClick() {
