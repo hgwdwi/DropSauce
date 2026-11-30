@@ -9,6 +9,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.asFlow
 import kotlinx.coroutines.flow.collectIndexed
+import kotlinx.coroutines.flow.count
+import org.koitharu.kotatsu.backup.local.domain.BackupScope
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -76,11 +78,26 @@ class LocalBackupRepository @Inject constructor(
 		classDiscriminator = "_t"
 	}
 
+	/** Counts are snapshots of top-level backup records, not file sizes or nested items. */
+	suspend fun inventory(): Map<BackupSection, Int> = mapOf(
+		BackupSection.HISTORY to database.getHistoryDao().dump().count(),
+		BackupSection.CATEGORIES to database.getFavouriteCategoriesDao().findAll().size,
+		BackupSection.FAVOURITES to database.getFavouritesDao().dump().count(),
+		BackupSection.BOOKMARKS to database.getBookmarksDao().dump().count(),
+		BackupSection.SETTINGS to dumpAppSettings().size,
+		BackupSection.SETTINGS_READER_GRID to dumpReaderGridSettings().size,
+		BackupSection.SCROBBLING to database.getScrobblingDao().dumpEnabled().count(),
+		BackupSection.STATS to database.getStatsDao().dumpEnabled().count(),
+		BackupSection.CHAPTERS to database.getChaptersDao().findLibraryMangaIds().size,
+		BackupSection.MANGA_PREFS to database.getPreferencesDao().findAll().size,
+	)
+
 	suspend fun createBackup(
 		output: ZipOutputStream,
 		progress: FlowCollector<Progress>?,
+		selected: Set<BackupSection> = BackupScope.default,
 	) {
-		val sections = BackupSection.entries
+		val sections = BackupScope.ordered(selected)
 		progress?.emit(Progress.INDETERMINATE)
 		var commonProgress = Progress(0, sections.size)
 		for (section in sections) {
