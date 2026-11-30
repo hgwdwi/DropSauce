@@ -21,6 +21,12 @@ import androidx.work.await
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runInterruptible
+import kotlinx.coroutines.withContext
+import org.koitharu.kotatsu.backup.local.domain.BackupStaging
+import org.koitharu.kotatsu.backup.local.domain.BackupPreflight
+import org.koitharu.kotatsu.backup.local.domain.BackupScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.koitharu.kotatsu.R
 import org.koitharu.kotatsu.backup.local.data.LocalBackupRepository
@@ -54,22 +60,27 @@ class PeriodicalBackupWorker @AssistedInject constructor(
 	override suspend fun doWork(): Result {
 		trySetForeground()
 		val outputUri: Uri
-		val tempFile = BackupUtils.createTempFile(applicationContext)
+		val tempFile = BackupStaging.create(applicationContext.cacheDir, "write")
 		try {
-			ZipOutputStream(tempFile.outputStream()).use { output ->
-				repository.createBackup(output, MutableStateFlow(Progress.INDETERMINATE))
+			withContext(Dispatchers.IO) {
+				ZipOutputStream(BackupStaging.bounded(tempFile.outputStream())).use { output ->
+					repository.createBackup(output, MutableStateFlow(Progress.INDETERMINATE))
+				}
 			}
-			outputUri = externalBackupStorage.put(tempFile)
+			runInterruptible(Dispatchers.IO) {
+				val review = BackupPreflight.inspect(tempFile, "")
+				require(review.index != null && review.counts.keys == BackupScope.default && review.unknownEntries == 0)
+			}
+			outputUri = externalBackupStorage.put(tempFile, BackupUtils.generateFileName(applicationContext))
 		} catch (e: CancellationException) {
-			tempFile.delete()
 			throw e
 		} catch (e: Throwable) {
 			e.printStackTraceDebug()
-			tempFile.delete()
 			postErrorNotification(e)
 			return Result.failure()
+		} finally {
+			BackupStaging.release(tempFile)
 		}
-		tempFile.delete()
 		externalBackupStorage.trim(settings.periodicalBackupMaxCount)
 		postCompletionNotification(outputUri)
 		return Result.success()
