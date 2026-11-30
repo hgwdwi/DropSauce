@@ -30,6 +30,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.koitharu.kotatsu.R
@@ -601,7 +602,9 @@ class ReaderViewModel @Inject constructor(
                                 savedChapterId = it.chapterId
                             }
                         }
-                        notifyStateChanged()
+                        withContext(Dispatchers.Default) {
+                            notifyStateChanged()
+                        }
                         content.value = ReaderContent(pages, readingState.value)
                     }
             } catch (e: CancellationException) {
@@ -639,8 +642,9 @@ class ReaderViewModel @Inject constructor(
      * Resuming the newest known chapter still refreshes, since that may reveal the next one.
      */
     private suspend fun isStoredCopyEnough(manga: Manga): Boolean {
-        val chapterId = savedStateHandle.get<ReaderState>(ReaderIntent.EXTRA_STATE)?.chapterId
-            ?: historyRepository.getOne(manga)?.chapterId
+        val chapterId = withContext(Dispatchers.Main.immediate) {
+            savedStateHandle.get<ReaderState>(ReaderIntent.EXTRA_STATE)?.chapterId
+        } ?: historyRepository.getOne(manga)?.chapterId
             ?: return false
         val chapter = manga.findChapterById(chapterId) ?: return false
         return manga.getChapters(chapter.branch).lastOrNull()?.id != chapter.id
@@ -927,7 +931,14 @@ class ReaderViewModel @Inject constructor(
         // changed): fall through to the next strategy instead of failing the whole reader.
 
         // specific state is requested
-        val requestedState: ReaderState? = savedStateHandle[ReaderIntent.EXTRA_STATE]
+        // SavedStateHandle is a main-thread API; only copy its values there.
+        val (requestedState, requestedBranch, hasRequestedBranch) = withContext(Dispatchers.Main.immediate) {
+            Triple(
+                savedStateHandle.get<ReaderState>(ReaderIntent.EXTRA_STATE),
+                savedStateHandle.get<String>(ReaderIntent.EXTRA_BRANCH),
+                ReaderIntent.EXTRA_BRANCH in savedStateHandle,
+            )
+        }
         if (requestedState != null) {
             when {
                 manga.findChapterById(requestedState.chapterId) != null ->
@@ -936,7 +947,6 @@ class ReaderViewModel @Inject constructor(
             }
         }
 
-        val requestedBranch: String? = savedStateHandle[ReaderIntent.EXTRA_BRANCH]
         // continue reading
         val history = historyRepository.getOne(manga)
         if (history != null) {
@@ -944,7 +954,7 @@ class ReaderViewModel @Inject constructor(
             when {
                 chapter == null -> if (!isLoaded) return null
                 // specified branch is requested
-                ReaderIntent.EXTRA_BRANCH in savedStateHandle -> return if (chapter.branch == requestedBranch) {
+                hasRequestedBranch -> return if (chapter.branch == requestedBranch) {
                     ReaderState(history).logChosen(manga, isLoaded, "history")
                 } else {
                     ReaderState(manga, requestedBranch).logChosen(manga, isLoaded, "start of branch $requestedBranch")

@@ -19,6 +19,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.yield
+import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
@@ -109,10 +110,13 @@ class CloudFlareActivity : BaseBrowserActivity() {
 				showSnackbar(e.getDisplayMessage(resources))
 			}
 			if (!isBrowserUsable()) return@launch
+			// Read the pre-navigation clearance off the UI thread, before installing the client.
+			val oldClearance = readClearance(url)
+			if (!isBrowserUsable()) return@launch
 			cfClient = if (shouldUseInterception(source)) {
-				CloudFlareInterceptClient(cookieJar, this@CloudFlareActivity, adBlock, url, baseHttpClient)
+				CloudFlareInterceptClient(this@CloudFlareActivity, adBlock, url, baseHttpClient, oldClearance)
 			} else {
-				CloudFlareClient(cookieJar, this@CloudFlareActivity, adBlock, url)
+				CloudFlareClient(this@CloudFlareActivity, adBlock, url, oldClearance)
 			}
 			viewBinding.webView.webViewClient = cfClient
 			if (savedInstanceState == null) {
@@ -174,10 +178,17 @@ class CloudFlareActivity : BaseBrowserActivity() {
 		// of guessing from the cookie. Silent, and only once per distinct cookie: this fires on
 		// every page load, including the challenge pages the user is still working through, and
 		// neither a "captcha required" toast nor a repeated request belongs there.
-		val clearance = intent?.dataString?.let { CloudFlareHelper.getClearanceCookie(cookieJar, it) }
-		if (clearance != null && clearance != rejectedClearance) {
-			onCheckPassed(silentFor = clearance)
+		val url = intent?.dataString ?: return
+		lifecycleScope.launch {
+			val clearance = readClearance(url)
+			if (isBrowserUsable() && clearance != null && clearance != rejectedClearance) {
+				onCheckPassed(silentFor = clearance)
+			}
 		}
+	}
+
+	internal suspend fun readClearance(url: String): String? = withContext(Dispatchers.IO) {
+		CloudFlareHelper.getClearanceCookie(cookieJar, url)
 	}
 
 	fun onLoopDetected() {

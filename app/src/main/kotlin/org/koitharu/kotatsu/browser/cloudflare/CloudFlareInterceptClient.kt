@@ -6,7 +6,6 @@ import android.webkit.WebView
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.koitharu.kotatsu.core.network.CloudFlareInterceptor
-import org.koitharu.kotatsu.core.network.cookies.MutableCookieJar
 import org.koitharu.kotatsu.core.network.webview.adblock.AdBlock
 import java.net.URI
 import java.util.Locale
@@ -23,12 +22,12 @@ private val BLOCKED_HEADERS = setOf(
  * (X-Requested-With, Client Hints) stripped, to avoid Turnstile blocks.
  */
 class CloudFlareInterceptClient(
-	cookieJar: MutableCookieJar,
 	callback: CloudFlareActivity,
 	adBlock: AdBlock,
 	targetUrl: String,
 	baseHttpClient: OkHttpClient,
-) : CloudFlareClient(cookieJar, callback, adBlock = adBlock, targetUrl = targetUrl) {
+	oldClearance: String?,
+) : CloudFlareClient(callback, adBlock = adBlock, targetUrl = targetUrl, oldClearance = oldClearance) {
 
 	private val targetUri = runCatching { URI(targetUrl) }.getOrNull()
 
