@@ -187,9 +187,13 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
         requireArguments().getString(ARG_SOURCE_FINGERPRINT)?.let { expected ->
             require(OnlineNovelShelfStore.fingerprint(source) == expected) { "Source changed" }
         }
-        bookmarkKey = OnlineNovelBookmarkStore.key(sourceUrl, bookUrl, OnlineNovelShelfStore.fingerprint(source))
         val seedVars = requireArguments().getBundle(ARG_VARIABLES)
         val vars = seedVars?.let { bundle -> bundle.keySet().associateWith { bundle.getString(it).orEmpty() } }.orEmpty()
+        // Transient search variables may identify a different book at the same URL.
+        // Do not persist bookmarks for such seeds.
+        bookmarkKey = if (vars.isEmpty()) OnlineNovelBookmarkStore.key(
+            sourceUrl, bookUrl, OnlineNovelShelfStore.fingerprint(source),
+        ) else null
         val reader = LegadoHttpReader(source, File(root, "cookies"))
         val disk = OnlineNovelDiskCache(File(requireContext().applicationContext.cacheDir, "legado-online-v1"),
             source.url, source.original.toString())
