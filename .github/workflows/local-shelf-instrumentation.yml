@@ -1,0 +1,122 @@
+name: Local shelf Android instrumentation
+
+on:
+  push:
+    branches:
+      - test/local-shelf-instrumentation
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: local-shelf-instrumentation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  shelf-widget:
+    if: github.actor == github.repository_owner && github.ref == 'refs/heads/test/local-shelf-instrumentation'
+    runs-on: ubuntu-latest
+    timeout-minutes: 65
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch native dependencies
+        run: |
+          git submodule update --init --depth 1 app/src/main/cpp/libjxl
+          git -C app/src/main/cpp/libjxl submodule update --init --depth 1 \
+            third_party/highway third_party/brotli third_party/skcms
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Install pinned native toolchain and Android 35 emulator image
+        timeout-minutes: 15
+        run: |
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMANAGER" --licenses >/dev/null
+          "$SDKMANAGER" --install "ndk;28.2.13676358" "cmake;3.31.6" \
+            "platform-tools" "emulator" "system-images;android-35;google_apis;x86_64"
+          test -c /dev/kvm
+          sudo chmod a+rw /dev/kvm
+          "$ANDROID_HOME/emulator/emulator" -accel-check
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd \
+            --force --name shelf-api35 --package "system-images;android-35;google_apis;x86_64"
+
+      - name: Boot emulator and run focused Android tests
+        timeout-minutes: 40
+        run: |
+          set -euo pipefail
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          export ANDROID_SERIAL=emulator-5554
+          mkdir -p qa-logs
+          "$ANDROID_HOME/emulator/emulator" -avd shelf-api35 -port 5554 \
+            -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect \
+            >qa-logs/emulator.log 2>&1 &
+          emulator_pid=$!
+          cleanup() {
+            timeout 20 adb logcat -d -t 5000 >qa-logs/logcat.txt 2>&1 || true
+            timeout 10 adb emu kill >/dev/null 2>&1 || true
+            kill "$emulator_pid" 2>/dev/null || true
+          }
+          trap cleanup EXIT
+          timeout 240 adb wait-for-device
+          ready=0
+          for attempt in $(seq 1 60); do
+            if [ "$(timeout 5 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" = "1" ]; then
+              ready=1
+              break
+            fi
+            kill -0 "$emulator_pid"
+            sleep 5
+          done
+          test "$ready" = 1
+          adb shell input keyevent 82
+          chmod +x gradlew
+          timeout 1800 ./gradlew :app:connectedGithubDebugAndroidTest \
+            -Pandroid.testInstrumentationRunnerArguments.class=org.koitharu.kotatsu.local.ui.LocalShelfSelectorTest \
+            --no-daemon --stacktrace --console=plain
+
+      - name: Require all five expected widget tests to pass
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+
+          root = Path("app/build/outputs/androidTest-results/connected")
+          expected = {
+              "userClicksSelectExactlyOneShelf",
+              "clickingSelectedShelfCannotClearSelection",
+              "switchingShelvesNotifiesOnlyNewCheckedIdWhenFiltered",
+              "englishLabels",
+              "simplifiedChineseLabels",
+          }
+          target = "org.koitharu.kotatsu.local.ui.LocalShelfSelectorTest"
+          seen = set()
+          for file in root.rglob("TEST-*.xml"):
+              for case in ET.parse(file).iter("testcase"):
+                  if case.get("classname") != target:
+                      continue
+                  name = case.get("name")
+                  if any(case.find(tag) is not None for tag in ("failure", "error", "skipped")):
+                      raise SystemExit(f"Unsuccessful test: {name}")
+                  seen.add(name)
+          if seen != expected:
+              raise SystemExit(f"Unexpected test results: missing={expected-seen}, extra={seen-expected}")
+          print("Verified all five expected widget tests passed.")
+          PY
+
+      - name: Upload emulator diagnostics and Android test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: local-shelf-android-test-${{ github.sha }}
+          path: |
+            qa-logs/
+            app/build/outputs/androidTest-results/
+            app/build/reports/androidTests/
+          if-no-files-found: warn
+          retention-days: 14
