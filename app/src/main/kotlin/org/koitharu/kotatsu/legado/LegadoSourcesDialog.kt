@@ -115,15 +115,17 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
     private fun performMaintenance(request: MaintenanceRequest) = task {
         maintenance = null
         try {
-            withContext(Dispatchers.IO) {
+            val applied = withContext(Dispatchers.IO) {
                 val source = request.source
-                check(store.list().contains(source)) { "Source changed" }
-                if (request.action == Maintenance.REMOVE) check(store.removeIfUnchanged(source))
+                if (!store.list().contains(source)) return@withContext false
+                if (request.action == Maintenance.REMOVE && !store.removeIfUnchanged(source)) return@withContext false
                 check(onlineCache(source).clearSource()) { "Cache cleanup failed" }
                 if (request.action != Maintenance.CACHE) {
                     LegadoCookieJar.forSource(cookieDirectory, source.url).clear()
                 }
+                true
             }
+            if (!applied) message = getString(R.string.tsubaki_online_discovery_error)
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
