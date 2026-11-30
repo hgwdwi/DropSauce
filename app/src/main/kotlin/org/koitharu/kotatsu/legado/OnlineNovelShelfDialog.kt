@@ -68,7 +68,7 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
     private data class ChapterLocation(val number: Int, val total: Int, val title: String)
     private val readerCallbacks = object : FragmentManager.FragmentLifecycleCallbacks() {
         override fun onFragmentDetached(fm: FragmentManager, f: Fragment) {
-            if (f is OnlineNovelReaderDialog || f is LegadoSourcesDialog) task { refresh() }
+            if (f is OnlineNovelReaderDialog || f is LegadoSourcesDialog || f is OnlineNovelOfflineLibraryDialog) task { refresh() }
         }
     }
 
@@ -244,6 +244,9 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
                         TextButton(enabled = !busy, onClick = { task { refresh() } }) {
                             Text(stringResource(R.string.tsubaki_online_shelf_reload))
                         }
+                        TextButton(enabled = !busy && !selecting, onClick = {
+                            OnlineLibraryNavigation.openOffline(parentFragmentManager)
+                        }) { Text(stringResource(R.string.tsubaki_online_offline_library)) }
                         TextButton(enabled = !busy && !selecting, onClick = {
                             val manager = parentFragmentManager
                             if (OnlineLibraryNavigation.canOpenReader(manager)) {
