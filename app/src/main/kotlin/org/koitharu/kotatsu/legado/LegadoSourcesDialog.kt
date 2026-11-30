@@ -96,7 +96,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
     private var taskJob: Job? = null
     private var book by mutableStateOf<LegadoCssReader.Book?>(null)
     private var onlineSeed: LegadoCssReader.Book? = null
-    private var cachedBooks by mutableStateOf<List<OnlineNovelDiskCache.BookSummary>?>(null)
+    private var cachedBooks by mutableStateOf<OnlineNovelDiskCache.Inventory?>(null)
     private fun onlineCache(source: LegadoSourcePreflight.Inspection) =
         OnlineNovelDiskCache(File(requireContext().applicationContext.cacheDir, "legado-online-v1"),
             source.url, source.original.toString())
@@ -404,26 +404,50 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                             TextButton(enabled = !busy, onClick = {
                                 task {
                                     val cache = onlineCache(selected)
-                                    cachedBooks = withContext(Dispatchers.IO) { cache.books() }
+                                    cachedBooks = withContext(Dispatchers.IO) { cache.inventory() }
                                 }
                             }) { Text(stringResource(R.string.tsubaki_online_cached_books)) }
                             TextButton(enabled = !busy, onClick = {
                                 maintenance = MaintenanceRequest(selected, Maintenance.CACHE)
                             }) { Text(stringResource(R.string.tsubaki_online_clear_cache)) }
                         }
-                        cachedBooks?.let { books ->
-                            if (books.isEmpty()) Text(stringResource(R.string.tsubaki_online_cache_empty))
-                            books.take(100).forEach { cached ->
-                                TextButton(enabled = !busy, onClick = {
-                                    task {
-                                        if (parentFragmentManager.findFragmentByTag("online-novel-reader") == null) {
-                                            OnlineNovelReaderDialog.newInstance(selected,
-                                                LegadoCssReader.Book(cached.title, cached.bookUrl), cachedOnly = true)
-                                                .show(parentFragmentManager, "online-novel-reader")
+                        cachedBooks?.let { inventory ->
+                            val context = requireContext()
+                            fun size(bytes: Long) = android.text.format.Formatter.formatFileSize(context, bytes)
+                            Text(stringResource(R.string.tsubaki_online_offline_source_usage, size(inventory.sourceBytes)),
+                                style = MaterialTheme.typography.bodySmall)
+                            Text(stringResource(R.string.tsubaki_online_offline_global_usage,
+                                size(inventory.totalBytes), size(inventory.byteBudget),
+                                inventory.totalFiles, inventory.fileBudget),
+                                style = MaterialTheme.typography.bodySmall)
+                            Text(stringResource(R.string.tsubaki_online_offline_inventory_notice),
+                                style = MaterialTheme.typography.bodySmall)
+                            if (inventory.books.isEmpty()) Text(stringResource(R.string.tsubaki_online_cache_empty))
+                            inventory.books.take(100).forEach { cached ->
+                                Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                                    Text(cached.title, style = MaterialTheme.typography.titleSmall)
+                                    Text(stringResource(R.string.tsubaki_online_offline_coverage,
+                                        cached.cachedChapters, cached.totalChapters, cached.imageFiles, size(cached.bytes)),
+                                        style = MaterialTheme.typography.bodySmall)
+                                    TextButton(enabled = !busy && cached.cachedChapters > 0, onClick = {
+                                        task {
+                                            val current = withContext(Dispatchers.IO) {
+                                                store.list().singleOrNull { it == selected && it.enabled && it.supportedSubset }
+                                                    ?.takeIf { onlineCache(it).peekDirectory(cached.bookUrl) != null }
+                                            } ?: error("Source or directory changed")
+                                            val manager = parentFragmentManager
+                                            if (OnlineLibraryNavigation.canOpenReader(manager)) {
+                                                OnlineNovelReaderDialog.newInstance(current,
+                                                    LegadoCssReader.Book(cached.title, cached.bookUrl), cachedOnly = true,
+                                                    expectedSourceFingerprint = OnlineNovelShelfStore.fingerprint(current))
+                                                    .showNow(manager, OnlineLibraryNavigation.READER_TAG)
+                                            }
                                         }
-                                    }
-                                }) { Text(cached.title) }
+                                    }) { Text(stringResource(R.string.tsubaki_online_offline_open)) }
+                                }
                             }
+                            if (inventory.books.size > 100) Text(stringResource(
+                                R.string.tsubaki_online_offline_inventory_limit, inventory.books.size))
                         }
                         OutlinedTextField(
                             value = query, onValueChange = { query = it.take(256) }, enabled = !busy,
