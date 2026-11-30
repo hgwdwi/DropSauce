@@ -260,7 +260,7 @@
 					android:layout_height="wrap_content"
 					android:layout_marginStart="12dp"
 					android:drawablePadding="10dp"
-					android:drawableTint="?attr/colorOnSurface"
+					app:drawableTint="?attr/colorOnSurface"
 					android:ellipsize="end"
 					android:gravity="center_vertical"
 					android:maxLines="1"
