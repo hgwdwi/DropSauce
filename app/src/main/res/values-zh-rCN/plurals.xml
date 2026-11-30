@@ -54,4 +54,25 @@
     <plurals name="items_per_row">
         <item quantity="other">每行 %d 项</item>
     </plurals>
+    <plurals name="imported_titles">
+        <item quantity="other">已导入 %d 部作品</item>
+    </plurals>
+    <plurals name="stats_categories_selected">
+        <item quantity="other">%1$d 个分类</item>
+    </plurals>
+    <plurals name="stats_pages">
+        <item quantity="other">%1$d 页</item>
+    </plurals>
+    <plurals name="stats_days">
+        <item quantity="other">%1$d 天</item>
+    </plurals>
+    <plurals name="stats_range_months">
+        <item quantity="other">最近 %1$d 个月</item>
+    </plurals>
+    <plurals name="stats_titles">
+        <item quantity="other">%1$d 部作品</item>
+    </plurals>
+    <plurals name="duplicates_remaining">
+        <item quantity="other">还有 %1$d 部作品待审核</item>
+    </plurals>
 </resources>
