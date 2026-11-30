@@ -1,0 +1,5 @@
+# RC9-E — typography and display
+
+Three layout presets (Compact 16sp/140%, Balanced 18sp/160%, Large 24sp/180%) change typography and margins but retain the selected font, theme and immersive preference. New letter spacing 0–1sp (0.1sp steps), optional justification and soft green palette use backward-compatible SharedPreferences defaults. Existing themes retain their values. The settings dialog shows a localized sample using the chosen font, size, line height, letter spacing, alignment, margins and colors; this is not a measurement of actual chapter pagination or medical eye protection. Font/theme controls wrap with selected-state chips. Existing reset restores defaults.
+
+Two new JVM test declarations and expanded instrumentation round-trip test; nine new localized resource keys. Device gates: all five palettes, legacy settings, presets retaining theme/font, reset, CJK and Latin justification, large accessibility font, narrow screens, mixed content scroll checkpoints, rotation and preference persistence. No actual device execution yet.

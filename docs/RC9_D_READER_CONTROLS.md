@@ -1,0 +1,7 @@
+# RC9-D — compact reader controls and directory navigation
+
+The online reader uses wrapping secondary controls, a More menu for the existing opt-in prefetch setting, and a temporary reveal of controls in immersive mode. Hiding controls enables immersive preference; revealing controls does not permanently disable it. The reveal flag survives recreation. Loading and error states retain accessible navigation.
+
+Directory search uses NFKC and case-insensitive title matching or an exact one-based chapter number (including full-width digits). Cached-only reading offers an additional cached-chapters filter without renumbering chapter indices. The list shows matching/total counts, explicit current chapter semantics and uncached chapter labels, and a return-to-reading action without requesting a chapter. Initial scroll maps the current chapter to the filtered list, never a raw out-of-range directory index. Query draft is bounded and saved; full directory panel/scope restoration is not guaranteed. No new network request is introduced by filtering.
+
+Three new unit test declarations cover normalized title and number search, cached filtering, and filtered index mapping. Eight new three-language resources. Device acceptance: immersive hide/reveal, settings and error recovery, prefetch toggle, narrow and landscape screens, TalkBack selection, directory opening at current chapter, full-width number search, cached-only filtering, no-match search, returning without progress changes, rotation. Gradle and device checks pending RC9-F.

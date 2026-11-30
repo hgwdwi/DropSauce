@@ -12,6 +12,12 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.repeatOnLifecycle
 import android.view.ViewGroup
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -41,12 +47,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.Lifecycle
 import androidx.compose.material3.Switch
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Slider
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -82,8 +92,18 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
     }
     private var preferences by mutableStateOf(OnlineNovelReaderPreferences())
     private var settingsVisible by mutableStateOf(false)
+    private val bookmarkStore by lazy {
+        OnlineNovelBookmarkStore(File(requireContext().applicationContext.filesDir, "legado"))
+    }
+    private var bookmarkKey: String? = null
+    private var bookmarksVisible by mutableStateOf(false)
+    private var bookmarks by mutableStateOf<List<OnlineNovelBookmarkStore.Bookmark>>(emptyList())
+    private var bookmarkBusy by mutableStateOf(false)
+    private var bookmarkFailed by mutableStateOf(false)
     private var visibleBlock by mutableIntStateOf(0)
     private var directoryQuery by mutableStateOf("")
+    private var directoryScope by mutableStateOf(OnlineNovelDirectoryQuery.Scope.ALL)
+    private var controlsRevealed by mutableStateOf(false)
     private var prefetchEnabled by mutableStateOf(false)
     private var cachedOnly by mutableStateOf(false)
     private var offlineAvailable by mutableStateOf<Set<String>>(emptySet())
@@ -109,6 +129,8 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
         super.onCreate(savedInstanceState)
         preferences = OnlineNovelReaderPreferences.load(settings)
         prefetchEnabled = settings.getBoolean("prefetch_next", false)
+        directoryQuery = savedInstanceState?.getString("directory_query").orEmpty().take(100)
+        controlsRevealed = savedInstanceState?.getBoolean("controls_revealed") ?: false
         cachedOnly = savedInstanceState?.getBoolean(STATE_CACHED_ONLY, requireArguments().getBoolean(ARG_CACHED_ONLY))
             ?: requireArguments().getBoolean(ARG_CACHED_ONLY)
         savedInstanceState?.getString(STATE_CHAPTER)?.let { url ->
@@ -129,6 +151,8 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
             outState.putInt(STATE_BLOCK, it.blockIndex ?: -1)
         }
         outState.putBoolean(STATE_CACHED_ONLY, cachedOnly)
+        outState.putString("directory_query", directoryQuery)
+        outState.putBoolean("controls_revealed", controlsRevealed)
         super.onSaveInstanceState(outState)
     }
 
@@ -178,6 +202,11 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
         }
         val seedVars = requireArguments().getBundle(ARG_VARIABLES)
         val vars = seedVars?.let { bundle -> bundle.keySet().associateWith { bundle.getString(it).orEmpty() } }.orEmpty()
+        // Transient search variables may identify a different book at the same URL.
+        // Do not persist bookmarks for such seeds.
+        bookmarkKey = if (vars.isEmpty()) OnlineNovelBookmarkStore.key(
+            sourceUrl, bookUrl, OnlineNovelShelfStore.fingerprint(source),
+        ) else null
         val reader = LegadoHttpReader(source, File(root, "cookies"))
         val disk = OnlineNovelDiskCache(File(requireContext().applicationContext.cacheDir, "legado-online-v1"),
             source.url, source.original.toString())
@@ -305,6 +334,50 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
         display(requireNotNull(session).open(index))
     }
 
+    private fun bookmarkTask(action: suspend () -> Unit) {
+        if (bookmarkBusy || busy || view == null) return
+        bookmarkBusy = true
+        bookmarkFailed = false
+        viewLifecycleOwner.lifecycleScope.launch {
+            try {
+                action()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                bookmarkFailed = true
+            } finally {
+                bookmarkBusy = false
+            }
+        }
+    }
+
+    private suspend fun reloadBookmarks() {
+        val key = requireNotNull(bookmarkKey)
+        bookmarks = withContext(Dispatchers.IO) { bookmarkStore.list(key) }
+    }
+
+    private fun openBookmarks() {
+        if (bookmarkKey == null || busy) return
+        bookmarksVisible = true
+        bookmarks = emptyList()
+        bookmarkTask { reloadBookmarks() }
+    }
+
+    private fun jumpBookmark(item: OnlineNovelBookmarkStore.Bookmark) {
+        if (bookmarkBusy || busy || item.bookKey != bookmarkKey ||
+            chapters.none { it.url == item.chapterUrl } ||
+            (cachedOnly && item.chapterUrl !in offlineAvailable)) return
+        bookmarksVisible = false
+        task {
+            prefetchJob?.cancelAndJoin()
+            prefetchJob = null
+            flushCheckpoint()
+            val restored = requireNotNull(session).restore(item.position())
+                ?: error("Bookmark chapter missing")
+            display(restored)
+        }
+    }
+
     private fun checkpoint(url: String, offset: Int, index: Int) {
         if (busy || page?.position?.chapterUrl != url || directoryVisible) return
         visibleBlock = index
@@ -337,14 +410,14 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
     }
 
     private fun restoredBlock(blocks: List<OnlineNovelMixedContent.Block>, anchor: OnlineNovelSession.Position): Int =
-        anchor.blockIndex?.takeIf { blocks.getOrNull(it)?.start == anchor.characterOffset }
-            ?: OnlineNovelMixedContent.indexForOffset(blocks, anchor.characterOffset)
+        OnlineNovelChapterLocation.restore(blocks, anchor)
 
     private fun updatePreferences(value: OnlineNovelReaderPreferences) {
         preferences = value.normalized()
         preferences.save(settings)
     }
 
+    @OptIn(ExperimentalLayoutApi::class)
     @Composable
     override fun Content() {
         LaunchedEffect(Unit) {
@@ -353,7 +426,7 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
         val palette = readerPalette(preferences.theme)
         val scheme = when (preferences.theme) {
             OnlineNovelReaderPreferences.Theme.APP -> MaterialTheme.colorScheme
-            OnlineNovelReaderPreferences.Theme.PAPER -> lightColorScheme(background = palette.background,
+            OnlineNovelReaderPreferences.Theme.PAPER, OnlineNovelReaderPreferences.Theme.GREEN -> lightColorScheme(background = palette.background,
                 onBackground = palette.foreground, surface = palette.background, onSurface = palette.foreground)
             else -> darkColorScheme(background = palette.background, onBackground = palette.foreground,
                 surface = palette.background, onSurface = palette.foreground)
@@ -361,9 +434,10 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
         MaterialTheme(colorScheme = scheme) {
         Surface(modifier = Modifier.fillMaxSize(), color = palette.background, contentColor = palette.foreground) {
             Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = preferences.margin.dp)) {
-                if (preferences.immersive && page != null && !directoryVisible && !busy && !failed) {
+                val controlsVisible = !preferences.immersive || controlsRevealed || page == null || directoryVisible || busy || failed
+                if (!controlsVisible) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        TextButton(onClick = { updatePreferences(preferences.copy(immersive = false)) }) {
+                        TextButton(onClick = { controlsRevealed = true }) {
                             Text(stringResource(R.string.tsubaki_online_show_controls))
                         }
                     }
@@ -377,26 +451,46 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
                         if (page != null || !directoryVisible) { directoryVisible = !directoryVisible; directoryQuery = "" }
                     }) { Text(stringResource(R.string.tsubaki_online_directory)) }
                 }
-                val controlsVisible = !preferences.immersive || page == null || directoryVisible || busy || failed
-                if (controlsVisible) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                if (controlsVisible) FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     TextButton(onClick = { settingsVisible = true }) {
                         Text(stringResource(R.string.tsubaki_online_settings))
+                    }
+                    TextButton(enabled = !busy && !bookmarkBusy && bookmarkKey != null && chapters.isNotEmpty(),
+                        onClick = ::openBookmarks) {
+                        Text(stringResource(R.string.tsubaki_online_bookmarks))
+                    }
+                    if (page != null && !directoryVisible && !busy && !failed) {
+                        TextButton(onClick = {
+                            if (!preferences.immersive) updatePreferences(preferences.copy(immersive = true))
+                            controlsRevealed = false
+                        }) { Text(stringResource(R.string.tsubaki_online_hide_controls)) }
+                    }
+                    if (!cachedOnly) {
+                        var menu by remember { mutableStateOf(false) }
+                        Box {
+                            TextButton(enabled = !busy, onClick = { menu = true }) {
+                                Text(stringResource(R.string.tsubaki_online_reader_more))
+                            }
+                            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                                DropdownMenuItem(text = {
+                                    Text(stringResource(R.string.tsubaki_online_prefetch))
+                                }, trailingIcon = {
+                                    Switch(checked = prefetchEnabled, onCheckedChange = null)
+                                }, onClick = {
+                                    menu = false
+                                    prefetchEnabled = !prefetchEnabled
+                                    settings.edit().putBoolean("prefetch_next", prefetchEnabled).apply()
+                                    if (prefetchEnabled) schedulePrefetch() else {
+                                        prefetchJob?.cancel()
+                                        prefetchJob = null
+                                    }
+                                })
+                            }
+                        }
                     }
                 }
                 if (controlsVisible && cachedOnly) Text(stringResource(R.string.tsubaki_online_cached_only),
                     style = MaterialTheme.typography.labelMedium)
-                if (controlsVisible && !cachedOnly) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(R.string.tsubaki_online_prefetch), Modifier.weight(1f),
-                        style = MaterialTheme.typography.labelMedium)
-                    Switch(checked = prefetchEnabled, enabled = !busy, onCheckedChange = { enabled ->
-                        prefetchEnabled = enabled
-                        settings.edit().putBoolean("prefetch_next", enabled).apply()
-                        if (enabled) schedulePrefetch() else {
-                            prefetchJob?.cancel()
-                            prefetchJob = null
-                        }
-                    })
-                }
                 if (busy) Row(verticalAlignment = Alignment.CenterVertically) {
                     CircularProgressIndicator(Modifier.padding(8.dp))
                     Text(stringResource(R.string.tsubaki_legado_loading))
@@ -416,26 +510,45 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
                     OutlinedTextField(value = directoryQuery, onValueChange = { directoryQuery = it.take(100) },
                         label = { Text(stringResource(R.string.tsubaki_online_find_chapter)) },
                         singleLine = true, modifier = Modifier.fillMaxWidth())
-                    val matches = remember(chapters, directoryQuery) {
-                        val query = directoryQuery.trim()
-                        if (query.isEmpty()) chapters.indices.toList() else {
-                            val number = query.toIntOrNull()
-                            chapters.indices.filter { index -> if (number != null) index + 1 == number
-                                else chapters[index].title.contains(query, ignoreCase = true) }
-                        }
+                    val scope = if (cachedOnly) directoryScope else OnlineNovelDirectoryQuery.Scope.ALL
+                    val matches = remember(chapters, directoryQuery, scope, offlineAvailable) {
+                        OnlineNovelDirectoryQuery.select(chapters, directoryQuery, scope, offlineAvailable)
                     }
-                    val list = rememberLazyListState(initialFirstVisibleItemIndex = current?.index ?: 0)
-                    LaunchedEffect(directoryQuery) {
-                        if (matches.isNotEmpty()) list.scrollToItem(if (directoryQuery.isBlank()) (current?.index ?: 0).coerceIn(0, matches.lastIndex) else 0)
+                    val list = rememberLazyListState(initialFirstVisibleItemIndex =
+                        OnlineNovelDirectoryQuery.initialIndex(matches, current?.index))
+                    LaunchedEffect(matches, directoryQuery, current?.index) {
+                        if (matches.isNotEmpty()) list.scrollToItem(
+                            if (directoryQuery.isBlank()) OnlineNovelDirectoryQuery.initialIndex(matches, current?.index) else 0)
                     }
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        if (cachedOnly) TextButton(enabled = !busy, onClick = {
+                            directoryScope = if (directoryScope == OnlineNovelDirectoryQuery.Scope.ALL)
+                                OnlineNovelDirectoryQuery.Scope.CACHED else OnlineNovelDirectoryQuery.Scope.ALL
+                        }) { Text(stringResource(if (scope == OnlineNovelDirectoryQuery.Scope.CACHED)
+                            R.string.tsubaki_online_directory_cached else R.string.tsubaki_online_directory_all)) }
+                        if (current != null) TextButton(enabled = !busy, onClick = {
+                            directoryQuery = ""
+                            directoryScope = OnlineNovelDirectoryQuery.Scope.ALL
+                            directoryVisible = false
+                        }) { Text(stringResource(R.string.tsubaki_online_directory_return)) }
+                    }
+                    Text(stringResource(R.string.tsubaki_online_directory_count, matches.size, chapters.size),
+                        style = MaterialTheme.typography.labelMedium)
                     if (matches.isEmpty()) Text(stringResource(R.string.tsubaki_online_no_chapter))
                     LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list) {
                         itemsIndexed(matches, key = { _, index -> index }) { _, index ->
                             val chapter = chapters[index]
                             TextButton(enabled = !busy && (!cachedOnly || chapter.url in offlineAvailable), onClick = { jump(index) }, modifier = Modifier.fillMaxWidth()) {
-                                Text("${index + 1}. ${chapter.title}", modifier = Modifier.fillMaxWidth(),
-                                    color = if (current?.index == index) MaterialTheme.colorScheme.primary
-                                    else MaterialTheme.colorScheme.onSurface)
+                                Column(Modifier.fillMaxWidth().semantics { selected = current?.index == index }) {
+                                    Text("${index + 1}. ${chapter.title}", modifier = Modifier.fillMaxWidth(),
+                                        color = if (current?.index == index) MaterialTheme.colorScheme.primary
+                                        else MaterialTheme.colorScheme.onSurface)
+                                    if (current?.index == index) Text(stringResource(R.string.tsubaki_online_directory_current),
+                                        style = MaterialTheme.typography.labelSmall)
+                                    if (cachedOnly && chapter.url !in offlineAvailable)
+                                        Text(stringResource(R.string.tsubaki_online_directory_not_cached),
+                                            style = MaterialTheme.typography.labelSmall)
+                                }
                             }
                         }
                     }
@@ -445,8 +558,7 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
                             modifier = Modifier.padding(vertical = 8.dp))
                         Text(stringResource(R.string.tsubaki_online_chapter_index, current.index + 1, current.count),
                             style = MaterialTheme.typography.labelMedium)
-                        val fraction = if (current.blocks.size <= 1) 1f
-                            else (visibleBlock.toFloat() / (current.blocks.size - 1)).coerceIn(0f, 1f)
+                        val fraction = OnlineNovelChapterLocation.fraction(visibleBlock, current.blocks.size)
                         LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
                         Text(stringResource(R.string.tsubaki_online_block_progress, (fraction * 100).toInt()),
                             style = MaterialTheme.typography.labelSmall)
@@ -461,11 +573,65 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
                             restoredBlock(displayed, anchor)
                         }
                         val list = rememberLazyListState(initialFirstVisibleItemIndex = initial)
-                        // First visible text chunk is a real UTF-16 offset, not a pixel estimate.
+                        val scope = rememberCoroutineScope()
+                        var locate by remember { mutableStateOf(false) }
+                        var target by remember { mutableIntStateOf(initial) }
+                        var seeking by remember { mutableStateOf(false) }
+                        // Recheck after busy transitions as well as scrolling. Persist only an actual visible block.
                         LaunchedEffect(list, current.position.chapterUrl) {
-                            snapshotFlow { list.firstVisibleItemIndex }.collect { index ->
-                                displayed.getOrNull(index)?.let { checkpoint(current.position.chapterUrl, it.start, index) }
+                            snapshotFlow { Triple(list.firstVisibleItemIndex, busy, seeking) }.collect { (index, loading, moving) ->
+                                if (!loading && !moving) OnlineNovelChapterLocation.anchor(
+                                    current.position.chapterUrl, displayed, index,
+                                )?.let { checkpoint(it.chapterUrl, it.characterOffset, index) }
                             }
+                        }
+                        if (controlsVisible && displayed.size > 1) {
+                            TextButton(enabled = !busy && !seeking, onClick = {
+                                target = list.firstVisibleItemIndex.coerceIn(0, displayed.lastIndex)
+                                locate = true
+                            }) { Text(stringResource(R.string.tsubaki_online_locate)) }
+                        }
+                        if (locate && !busy) {
+                            AlertDialog(
+                                onDismissRequest = { locate = false },
+                                title = { Text(stringResource(R.string.tsubaki_online_locate)) },
+                                text = {
+                                    Column {
+                                        Text(stringResource(R.string.tsubaki_online_locate_hint))
+                                        Text(stringResource(R.string.tsubaki_online_locate_block, target + 1, displayed.size))
+                                        Slider(value = OnlineNovelChapterLocation.fraction(target, displayed.size),
+                                            onValueChange = { target = OnlineNovelChapterLocation.index(it, displayed.size) })
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                            TextButton(onClick = { target = 0 }) {
+                                                Text(stringResource(R.string.tsubaki_online_locate_start))
+                                            }
+                                            TextButton(onClick = { target = displayed.lastIndex }) {
+                                                Text(stringResource(R.string.tsubaki_online_locate_end))
+                                            }
+                                        }
+                                    }
+                                },
+                                confirmButton = {
+                                    TextButton(enabled = !seeking, onClick = {
+                                        locate = false
+                                        seeking = true
+                                        val destination = target
+                                        scope.launch {
+                                            try {
+                                                list.scrollToItem(destination)
+                                                // A short tail may clamp the first visible block. Save what is actually shown.
+                                            } finally {
+                                                seeking = false
+                                            }
+                                        }
+                                    }) { Text(stringResource(R.string.tsubaki_online_locate_apply)) }
+                                },
+                                dismissButton = {
+                                    TextButton(onClick = { locate = false }) {
+                                        Text(stringResource(android.R.string.cancel))
+                                    }
+                                },
+                            )
                         }
                         LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list,
                             verticalArrangement = Arrangement.spacedBy(preferences.spacing.dp)) {
@@ -475,6 +641,8 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
                                         Text(block.text, fontSize = preferences.fontSize.sp,
                                             lineHeight = (preferences.fontSize * preferences.linePercent / 100f).sp,
                                             fontFamily = readerFont(preferences.font),
+                                            letterSpacing = (preferences.letterSpacingTenths / 10f).sp,
+                                            textAlign = if (preferences.justify) TextAlign.Justify else TextAlign.Start,
                                             modifier = Modifier.fillMaxWidth())
                                     is OnlineNovelMixedContent.Block.Image ->
                                         illustrations?.let { loader -> IllustrationBlock(loader, block.url) }
@@ -496,7 +664,77 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
             }
         }
         if (settingsVisible) OnlineNovelSettingsDialog(preferences, ::updatePreferences) { settingsVisible = false }
+        if (bookmarksVisible) BookmarkDialog()
         }
+    }
+
+    @Composable
+    private fun BookmarkDialog() {
+        val current = page
+        val anchor = latest?.takeIf { it.chapterUrl == current?.position?.chapterUrl }
+        val directoryUrls = remember(chapters) { chapters.map { it.url }.toSet() }
+        AlertDialog(
+            onDismissRequest = { if (!bookmarkBusy) bookmarksVisible = false },
+            title = { Text(stringResource(R.string.tsubaki_online_bookmarks)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(enabled = !bookmarkBusy && !busy && !directoryVisible &&
+                        current != null && anchor != null && bookmarkKey != null, onClick = {
+                        val position = requireNotNull(anchor)
+                        val title = requireNotNull(current).title
+                        bookmarkTask {
+                            val key = requireNotNull(bookmarkKey)
+                            withContext(Dispatchers.IO) { bookmarkStore.add(key, title, position) }
+                            reloadBookmarks()
+                        }
+                    }) { Text(stringResource(R.string.tsubaki_online_bookmark_add)) }
+                    if (bookmarkBusy) Text(stringResource(R.string.tsubaki_legado_loading))
+                    if (bookmarkFailed) {
+                        Text(stringResource(R.string.tsubaki_online_bookmark_error),
+                            color = MaterialTheme.colorScheme.error)
+                        TextButton(enabled = !bookmarkBusy, onClick = { bookmarkTask { reloadBookmarks() } }) {
+                            Text(stringResource(R.string.tsubaki_online_retry))
+                        }
+                    }
+                    if (!bookmarkBusy && !bookmarkFailed && bookmarks.isEmpty()) {
+                        Text(stringResource(R.string.tsubaki_online_bookmark_empty))
+                    }
+                    LazyColumn(Modifier.fillMaxWidth().heightIn(max = 320.dp)) {
+                        itemsIndexed(bookmarks, key = { _, item -> item.id }) { _, item ->
+                            val available = item.chapterUrl in directoryUrls &&
+                                (!cachedOnly || item.chapterUrl in offlineAvailable)
+                            Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+                                Text(item.chapterTitle.ifBlank {
+                                    stringResource(R.string.tsubaki_online_bookmark_untitled)
+                                }, style = MaterialTheme.typography.titleSmall)
+                                item.block?.let {
+                                    Text(stringResource(R.string.tsubaki_online_bookmark_block, it + 1),
+                                        style = MaterialTheme.typography.bodySmall)
+                                }
+                                if (!available) Text(stringResource(R.string.tsubaki_online_bookmark_unavailable),
+                                    color = MaterialTheme.colorScheme.error)
+                                TextButton(enabled = available && !bookmarkBusy && !busy,
+                                    onClick = { jumpBookmark(item) }) {
+                                    Text(stringResource(R.string.tsubaki_online_locate_apply))
+                                }
+                                TextButton(enabled = !bookmarkBusy && !busy, onClick = {
+                                    bookmarkTask {
+                                        val key = requireNotNull(bookmarkKey)
+                                        withContext(Dispatchers.IO) { bookmarkStore.remove(key, item.id) }
+                                        reloadBookmarks()
+                                    }
+                                }) { Text(stringResource(R.string.tsubaki_online_bookmark_remove)) }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = !bookmarkBusy, onClick = { bookmarksVisible = false }) {
+                    Text(stringResource(android.R.string.ok))
+                }
+            },
+        )
     }
 
     @Composable
