@@ -211,4 +211,10 @@
     <string name="tsubaki_online_discovery_confirm_cookies">このソースのキャッシュと Cookie を削除しますか？蔵書、読書位置、しおりは残ります。</string>
     <string name="tsubaki_online_discovery_confirm_remove">このソースを削除し、キャッシュと Cookie を消去しますか？蔵書、読書位置、しおりは残りますが、ソースは利用できなくなります。</string>
     <string name="tsubaki_online_discovery_previous">前回の検索結果を表示しています。現在の条件で再検索してください。</string>
+    <string name="tsubaki_online_offline_source_usage">ソースキャッシュ：%1$s（旧設定を含む）</string>
+    <string name="tsubaki_online_offline_global_usage">共有キャッシュ：%1$s / %2$s · %3$d / %4$d ファイル</string>
+    <string name="tsubaki_online_offline_inventory_notice">ファイル情報に基づく集計です。章の可読性や画像の完全性は保証されず、キャッシュは削除される場合があります。</string>
+    <string name="tsubaki_online_offline_coverage">%1$d / %2$d 章 · 画像 %3$d 件 · %4$s</string>
+    <string name="tsubaki_online_offline_open">オフラインで開く</string>
+    <string name="tsubaki_online_offline_inventory_limit">%1$d 件の目次のうち最初の100件を表示します。</string>
 </resources>
