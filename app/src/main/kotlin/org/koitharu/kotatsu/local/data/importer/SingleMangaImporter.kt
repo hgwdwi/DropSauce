@@ -110,12 +110,17 @@ class SingleMangaImporter @Inject constructor(
 				runInterruptible { stage.repackRarToCbz() }.also { converted = it }
 			} else stage
 			val outputName = if (hasRarExtension(name)) name.substringBeforeLast('.') + ".cbz" else name
-			val output = synchronized(importGuard) {
-				val target = uniqueFile(directory, outputName)
-				java.nio.file.Files.move(input.toPath(), target.toPath())
-				target
+			val (output, reused) = runInterruptible {
+				synchronized(importGuard) {
+					val existing = LocalImportDuplicates.find(input, directory, outputName)
+					if (existing != null) existing to true else {
+						val target = uniqueFile(directory, outputName)
+						java.nio.file.Files.move(input.toPath(), target.toPath())
+						target to false
+					}
+				}
 			}
-			destination = output
+			if (!reused) destination = output
 			LocalMangaParser(output).getManga(withDetails = false)
 		} catch (e: Exception) {
 			destination?.delete()
