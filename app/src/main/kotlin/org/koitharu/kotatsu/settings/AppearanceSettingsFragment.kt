@@ -47,7 +47,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -260,40 +262,31 @@ private fun AppearanceScreen(
 	onProtectToggle: (Boolean) -> Unit,
 ) {
 	val ctx = LocalContext.current
+	val resources = LocalResources.current
 
 	// Enum-backed array sources
-	val themeEntries = remember { ctx.resources.getStringArray(R.array.themes).toList() }
-	val themeValues = remember { ctx.resources.getStringArray(R.array.values_theme).toList() }
+	val themeEntries = stringArrayResource(R.array.themes).toList()
+	val themeValues = stringArrayResource(R.array.values_theme).toList()
 
 	// Same names as the display options sheet on the lists themselves.
-	val listModeEntries = remember {
-		listOf(R.string.compact, R.string.details, R.string.grid, R.string.cover_only).map(ctx::getString)
-	}
+	val listModeEntries = listOf(R.string.compact, R.string.details, R.string.grid, R.string.cover_only).map(resources::getString)
 	val listModeValues = remember { ListMode.entries.names().toList() }
-	val badgeEntries = remember { ctx.resources.getStringArray(R.array.list_badges).toList() }
-	val badgeValues = remember { ctx.resources.getStringArray(R.array.values_list_badges).toList() }
-	val detailsTabEntries = remember { ctx.resources.getStringArray(R.array.details_tabs).toList() }
-	val detailsTabValues = remember { ctx.resources.getStringArray(R.array.details_tabs_values).toList() }
-	val readingIndicatorEntries = remember { ctx.resources.getStringArray(R.array.reading_indicator_modes).toList() }
-	val readingIndicatorValues = remember { ctx.resources.getStringArray(R.array.values_reading_indicator_modes).toList() }
-	val searchSuggestionEntries = remember {
-		SearchSuggestionType.entries.map { ctx.getString(it.titleResId) }
-	}
+	val badgeEntries = stringArrayResource(R.array.list_badges).toList()
+	val badgeValues = stringArrayResource(R.array.values_list_badges).toList()
+	val detailsTabEntries = stringArrayResource(R.array.details_tabs).toList()
+	val detailsTabValues = stringArrayResource(R.array.details_tabs_values).toList()
+	val readingIndicatorEntries = stringArrayResource(R.array.reading_indicator_modes).toList()
+	val readingIndicatorValues = stringArrayResource(R.array.values_reading_indicator_modes).toList()
+	val searchSuggestionEntries = SearchSuggestionType.entries.map { resources.getString(it.titleResId) }
 	val searchSuggestionValues = remember { SearchSuggestionType.entries.names().toList() }
-	val protectTimeoutEntries = remember {
-		AppProtectionTimeout.entries.map { ctx.getString(it.titleResId) }
-	}
+	val protectTimeoutEntries = AppProtectionTimeout.entries.map { resources.getString(it.titleResId) }
 	val protectTimeoutValues = remember { AppProtectionTimeout.entries.names().toList() }
-	val screenshotsPolicyEntries = remember {
-		ctx.resources.getStringArray(R.array.screenshots_policy).toList()
-	}
+	val screenshotsPolicyEntries = stringArrayResource(R.array.screenshots_policy).toList()
 	val screenshotsPolicyValues = remember { ScreenshotsPolicy.entries.names().toList() }
 	val locales = remember {
 		ctx.getLocalesConfig().toList().sortedWithSafe(LocaleComparator())
 	}
-	val localeEntries = remember(locales) {
-		listOf(ctx.getString(R.string.follow_system)) + locales.map { it.getDisplayName(it).toTitleCase(it) }
-	}
+	val localeEntries = listOf(resources.getString(R.string.follow_system)) + locales.map { it.getDisplayName(it).toTitleCase(it) }
 	val localeValues = remember(locales) {
 		listOf("") + locales.map { it.toLanguageTag() }
 	}
@@ -309,12 +302,12 @@ private fun AppearanceScreen(
 	var locale by rememberStringPref(AppSettings.KEY_APP_LOCALE, "")
 	var listMode by rememberStringPref(AppSettings.KEY_LIST_MODE, ListMode.GRID.name)
 	var gridSize by rememberIntPref(AppSettings.KEY_GRID_SIZE, 100)
-	val gridWidth = remember { GridColumns.referenceWidth(ctx.resources) }
-	val maxGridColumns = remember { GridColumns.maxColumns(ctx.resources, gridWidth) }
+	val gridWidth = GridColumns.referenceWidth(resources)
+	val maxGridColumns = GridColumns.maxColumns(resources, gridWidth)
 	var quickFilter by rememberBooleanPref(AppSettings.KEY_QUICK_FILTER, true)
 	var listCheckpoint by rememberBooleanPref(AppSettings.KEY_LIST_CHECKPOINT, true)
 	var readingIndicator by rememberReadingIndicatorPref(AppSettings.KEY_PROGRESS_INDICATORS)
-	val badgeDefaults = remember { ctx.resources.getStringArray(R.array.values_list_badges_default).toSet() }
+	val badgeDefaults = stringArrayResource(R.array.values_list_badges_default).toSet()
 	var mangaListBadges by rememberStringSetPref(AppSettings.KEY_MANGA_LIST_BADGES, badgeDefaults)
 
 	var descriptionCollapse by rememberBooleanPref(AppSettings.KEY_COLLAPSE_DESCRIPTION, true)
@@ -436,11 +429,11 @@ private fun AppearanceScreen(
 						stepSize = 10,
 						valueLabel = { v ->
 							when {
-								v <= 80 -> ctx.getString(R.string.ui_scale_smallest)
-								v < 100 -> ctx.getString(R.string.ui_scale_smaller)
-								v == 100 -> ctx.getString(R.string.ui_scale_default)
-								v < 120 -> ctx.getString(R.string.ui_scale_larger)
-								else -> ctx.getString(R.string.ui_scale_largest)
+								v <= 80 -> resources.getString(R.string.ui_scale_smallest)
+								v < 100 -> resources.getString(R.string.ui_scale_smaller)
+								v == 100 -> resources.getString(R.string.ui_scale_default)
+								v < 120 -> resources.getString(R.string.ui_scale_larger)
+								else -> resources.getString(R.string.ui_scale_largest)
 							}
 						},
 						onValueChange = { uiScale = it },
@@ -487,7 +480,7 @@ private fun AppearanceScreen(
 				}
 				item { pos ->
 					// Picked as items per row, bigger covers to the right; stored as the matching size.
-					val columns = GridColumns.columnsFor(ctx.resources, gridWidth, gridSize / 100f)
+					val columns = GridColumns.columnsFor(resources, gridWidth, gridSize / 100f)
 					SliderSettingsItem(
 						title = stringResource(R.string.grid_size),
 						value = maxGridColumns + 1 - columns,
@@ -496,12 +489,12 @@ private fun AppearanceScreen(
 						stepSize = 1,
 						valueLabel = { position ->
 							val count = maxGridColumns + 1 - position
-							ctx.resources.getQuantityString(R.plurals.items_per_row, count, count)
+							resources.getQuantityString(R.plurals.items_per_row, count, count)
 						},
 						onValueChange = { position ->
 							val count = maxGridColumns + 1 - position
 							if (count != columns) {
-								gridSize = GridColumns.gridSizeFor(ctx.resources, gridWidth, count)
+								gridSize = GridColumns.gridSizeFor(resources, gridWidth, count)
 							}
 						},
 						icon = R.drawable.ic_grid,

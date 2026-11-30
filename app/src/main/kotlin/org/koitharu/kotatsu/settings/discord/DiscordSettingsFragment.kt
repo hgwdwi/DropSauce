@@ -20,7 +20,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -86,7 +85,6 @@ private fun DiscordScreen(
 	tokenState: StateFlow<Pair<TokenState, String?>>,
 	onSignIn: () -> Unit,
 ) {
-	val ctx = LocalContext.current
 	val tokenPair by tokenState.collectAsState()
 	val state = tokenPair.first
 	val stateToken = tokenPair.second
@@ -152,9 +150,9 @@ private fun DiscordScreen(
 	if (showTokenDialog) {
 		DiscordTokenDialog(
 			initialValue = token,
-			message = ctx.getString(
+			message = stringResource(
 				R.string.discord_token_description,
-				ctx.getString(R.string.sign_in),
+				stringResource(R.string.sign_in),
 			),
 			onConfirm = { token = it },
 			onSignIn = {

@@ -16,8 +16,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
@@ -182,18 +183,12 @@ private fun ExtensionsScreen(
 	onBrowseSortOrderChanged: (SortOrder) -> Unit,
 	contentFilter: ContentWarning,
 ) {
-	val ctx = LocalContext.current
+	val resources = LocalResources.current
 	val colors = CategoryPalette.forKey("extensions")
-	val sortEntries = remember {
-		SourcesSortOrder.entries.map { ctx.getString(it.titleResId) }
-	}
+	val sortEntries = SourcesSortOrder.entries.map { resources.getString(it.titleResId) }
 	val sortValues = remember { SourcesSortOrder.entries.names().toList() }
-	val incognitoEntries = remember {
-		ctx.resources.getStringArray(R.array.incognito_nsfw_options).toList()
-	}
-	val incognitoValues = remember {
-		ctx.resources.getStringArray(R.array.incognito_nsfw_values).toList()
-	}
+	val incognitoEntries = stringArrayResource(R.array.incognito_nsfw_options).toList()
+	val incognitoValues = stringArrayResource(R.array.incognito_nsfw_values).toList()
 
 	var sortOrder by rememberStringPref(AppSettings.KEY_SOURCES_ORDER, SourcesSortOrder.ALPHABETIC.name)
 	var layoutName by rememberStringPref(AppSettings.KEY_SOURCES_LAYOUT, ExtensionLayout.CHIPS.name)

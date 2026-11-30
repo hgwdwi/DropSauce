@@ -136,6 +136,8 @@ internal fun DescriptionCard(
 	val text = rich.text
 	val cardColor = MaterialTheme.colorScheme.surfaceContainerHigh
 	val context = LocalContext.current
+	val descriptionLabel = stringResource(R.string.description)
+	val copiedLabel = stringResource(R.string.copied_to_clipboard)
 	val haptic = LocalHapticFeedback.current
 	val fadeAlpha by animateFloatAsState(
 		targetValue = if (!expanded && hasOverflow) 1f else 0f,
@@ -191,10 +193,10 @@ internal fun DescriptionCard(
 					interactionSource = remember { MutableInteractionSource() },
 					onLongClick = {
 						haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-						context.copyToClipboard(context.getString(R.string.description), text)
+						context.copyToClipboard(descriptionLabel, text)
 						// Android 13+ shows its own clipboard confirmation, so don't stack a second one.
 						if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-							context.toast(context.getString(R.string.copied_to_clipboard))
+							context.toast(copiedLabel)
 						}
 					},
 					onClick = {

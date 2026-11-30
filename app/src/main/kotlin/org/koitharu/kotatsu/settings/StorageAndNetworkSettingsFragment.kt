@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.viewModels
@@ -120,20 +121,12 @@ private fun StorageNetworkScreen(
 	val ctx = LocalContext.current
 	val colors = CategoryPalette.forKey("storage")
 
-	val networkPolicyEntries = remember {
-		ctx.resources.getStringArray(R.array.network_policy).toList()
-	}
-	val networkPolicyValues = remember {
-		ctx.resources.getStringArray(R.array.values_network_policy).toList()
-	}
-	val dohEntries = remember { ctx.resources.getStringArray(R.array.doh_providers).toList() }
+	val networkPolicyEntries = stringArrayResource(R.array.network_policy).toList()
+	val networkPolicyValues = stringArrayResource(R.array.values_network_policy).toList()
+	val dohEntries = stringArrayResource(R.array.doh_providers).toList()
 	val dohValues = remember { DoHProvider.entries.names().toList() }
-	val imageProxyEntries = remember {
-		ctx.resources.getStringArray(R.array.image_proxies).toList()
-	}
-	val imageProxyValues = remember {
-		ctx.resources.getStringArray(R.array.values_image_proxies).toList()
-	}
+	val imageProxyEntries = stringArrayResource(R.array.image_proxies).toList()
+	val imageProxyValues = stringArrayResource(R.array.values_image_proxies).toList()
 
 	var prefetchContent by rememberStringPref(AppSettings.KEY_PREFETCH_CONTENT, "1")
 	var doh by rememberStringPref(AppSettings.KEY_DOH, DoHProvider.NONE.name)
@@ -147,7 +140,7 @@ private fun StorageNetworkScreen(
 	val storageSummary = usage?.let {
 		val used = it.savedManga.bytes + it.pagesCache.bytes + it.otherCache.bytes
 		val total = used + it.available.bytes
-		ctx.getString(
+		stringResource(
 			R.string.memory_usage_pattern,
 			FileSize.BYTES.format(ctx, used),
 			FileSize.BYTES.format(ctx, total),

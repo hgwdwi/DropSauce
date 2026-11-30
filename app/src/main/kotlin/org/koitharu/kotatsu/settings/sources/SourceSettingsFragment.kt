@@ -539,7 +539,7 @@ private fun MihonPreferenceRow(
 		is MultiSelectListPreference -> {
 			val entries = pref.entries?.map { it.toString() } ?: emptyList()
 			val values = pref.entryValues?.map { it.toString() } ?: emptyList()
-			var selected by remember(rev) { mutableStateOf(pref.values) }
+			var selected by remember(rev) { mutableStateOf<Set<String>>(pref.values.toSet()) }
 			MultiSelectSettingsItem(
 				title = title,
 				entries = entries,
@@ -548,7 +548,7 @@ private fun MihonPreferenceRow(
 				onValuesChange = { newVals ->
 					if (pref.callChangeListener(newVals)) {
 						pref.values = newVals
-						selected = newVals
+						selected = newVals.toSet()
 					}
 				},
 				shape = shape,
