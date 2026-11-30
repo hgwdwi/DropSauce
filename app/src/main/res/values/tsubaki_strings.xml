@@ -162,4 +162,12 @@
     <string name="tsubaki_online_bookmark_block">Content block %1$d</string>
     <string name="tsubaki_online_bookmark_unavailable">Chapter unavailable</string>
     <string name="tsubaki_online_bookmark_remove">Remove bookmark</string>
+    <string name="tsubaki_online_hide_controls">Hide controls</string>
+    <string name="tsubaki_online_reader_more">More</string>
+    <string name="tsubaki_online_directory_cached">Cached chapters only</string>
+    <string name="tsubaki_online_directory_all">All chapters</string>
+    <string name="tsubaki_online_directory_return">Return to reading</string>
+    <string name="tsubaki_online_directory_count">%1$d of %2$d chapters</string>
+    <string name="tsubaki_online_directory_current">Current chapter</string>
+    <string name="tsubaki_online_directory_not_cached">Not cached</string>
 </resources>
