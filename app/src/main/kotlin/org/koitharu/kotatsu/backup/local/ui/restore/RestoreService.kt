@@ -13,6 +13,7 @@ import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runInterruptible
 import org.koitharu.kotatsu.backup.local.domain.BackupPreflight
+import org.koitharu.kotatsu.backup.local.domain.BackupStaging
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import org.koitharu.kotatsu.R
@@ -71,7 +72,7 @@ class RestoreService : BaseBackupRestoreService() {
 			} else {
 				null
 			}
-			val stage = java.io.File.createTempFile("backup-restore-", ".zip", cacheDir)
+			val stage = BackupStaging.create(cacheDir, "restore")
 			val result = try {
 				runInterruptible(Dispatchers.IO) {
 					val digest = (contentResolver.openInputStream(source) ?: throw FileNotFoundException()).use {
@@ -84,7 +85,7 @@ class RestoreService : BaseBackupRestoreService() {
 					repository.restoreBackup(input, sections, progress)
 				}
 			} finally {
-				stage.delete()
+				BackupStaging.release(stage)
 				progressUpdateJob?.cancel()
 			}
 			progressUpdateJob?.join()
