@@ -63,4 +63,26 @@
 		android:text="@string/tsubaki_online_shelf"
 		android:textAllCaps="false" />
 
+	<TextView
+		android:id="@+id/onlineSummary"
+		android:layout_width="match_parent"
+		android:layout_height="wrap_content"
+		android:layout_marginHorizontal="16dp"
+		android:layout_marginBottom="4dp"
+		android:accessibilityLiveRegion="polite"
+		android:textAppearance="?attr/textAppearanceBodySmall" />
+
+	<com.google.android.material.button.MaterialButton
+		android:id="@+id/onlineRecent"
+		style="@style/Widget.Material3.Button.TextButton"
+		android:layout_width="match_parent"
+		android:layout_height="wrap_content"
+		android:layout_marginHorizontal="16dp"
+		android:layout_marginBottom="4dp"
+		android:minHeight="48dp"
+		android:maxLines="2"
+		android:ellipsize="end"
+		android:textAllCaps="false"
+		android:visibility="gone" />
+
 </LinearLayout>
