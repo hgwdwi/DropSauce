@@ -46,13 +46,18 @@ class SingleMangaImporter @Inject constructor(
 
 	private val contentResolver = context.contentResolver
 
-	suspend fun import(uri: Uri, textCharset: Charset? = null): List<LocalManga> {
+	suspend fun import(uri: Uri, textCharset: Charset? = null): List<LocalManga> =
+		importWithReport(uri, textCharset).books
+
+	internal data class ImportResult(val books: List<LocalManga>, val reused: Boolean)
+
+	internal suspend fun importWithReport(uri: Uri, textCharset: Charset? = null): ImportResult {
 		val result = if (isDirectory(uri)) {
-			importDirectory(uri)
+			ImportResult(importDirectory(uri), false)
 		} else {
-			listOf(importFile(uri, textCharset))
+			importFile(uri, textCharset)
 		}
-		for (manga in result) {
+		for (manga in result.books) {
 			localStorageChanges.emit(manga)
 		}
 		return result
@@ -88,12 +93,12 @@ class SingleMangaImporter @Inject constructor(
 		TextFolderResult(books, failed)
 	}
 
-	private suspend fun importFile(uri: Uri, textCharset: Charset? = null): LocalManga = withContext(Dispatchers.IO) {
+	private suspend fun importFile(uri: Uri, textCharset: Charset? = null): ImportResult = withContext(Dispatchers.IO) {
 		val contentResolver = storageManager.contentResolver
 		val name = contentResolver.resolveName(uri) ?: throw IOException("Cannot fetch document name")
 		require(LocalImportPreflight.safeName(name)) { "Unsafe document name" }
 		if (name.endsWith(".txt", ignoreCase = true)) {
-			return@withContext importTextNovel(uri, name, textCharset)
+			return@withContext ImportResult(listOf(importTextNovel(uri, name, textCharset)), false)
 		}
 		if (!isSupportedArchive(name)) {
 			throw UnsupportedFileException("Unsupported file $name on $uri")
@@ -103,8 +108,13 @@ class SingleMangaImporter @Inject constructor(
 		var converted: File? = null
 		var destination: File? = null
 		try {
-			runInterruptible { contentResolver.openSource(uri) }.use { source ->
-				stage.sink().buffer().use { output -> output.writeAllCancellable(source) }
+			runInterruptible {
+				val input = contentResolver.openInputStream(uri) ?: throw IOException("Cannot open document")
+				input.use { source ->
+					stage.outputStream().use { output ->
+						LocalImportCopy.copy(source, output) { directory.usableSpace }
+					}
+				}
 			}
 			val input = if (hasRarExtension(name)) {
 				runInterruptible { stage.repackRarToCbz() }.also { converted = it }
@@ -121,7 +131,7 @@ class SingleMangaImporter @Inject constructor(
 					}
 				}
 			}
-			LocalMangaParser(output).getManga(withDetails = false)
+			ImportResult(listOf(LocalMangaParser(output).getManga(withDetails = false)), destination == null)
 		} catch (e: Exception) {
 			destination?.delete()
 			throw e
@@ -163,9 +173,12 @@ class SingleMangaImporter @Inject constructor(
 			runInterruptible {
 				stage.outputStream().use(write)
 			}
-			val output = uniqueFile(directory, "$safeName.epub")
-			if (!stage.renameTo(output)) throw IOException("Cannot move novel into library")
-			destination = output
+			val output = synchronized(importGuard) {
+				val target = uniqueFile(directory, "$safeName.epub")
+				java.nio.file.Files.move(stage.toPath(), target.toPath())
+				destination = target
+				target
+			}
 			val manga = LocalMangaParser(output).getManga(withDetails = false)
 			localStorageChanges.emit(manga)
 			return manga
@@ -191,11 +204,12 @@ class SingleMangaImporter @Inject constructor(
 				val chapters = TxtNovelConverter.chapters(text)
 				stage.outputStream().use { TxtNovelConverter.writeEpub(title, chapters, it) }
 			}
-			val output = uniqueFile(directory, "$title.epub")
-			if (!stage.renameTo(output)) {
-				throw IOException("Cannot move converted EPUB into library")
+			val output = synchronized(importGuard) {
+				val target = uniqueFile(directory, "$title.epub")
+				java.nio.file.Files.move(stage.toPath(), target.toPath())
+				destination = target
+				target
 			}
-			destination = output
 			return LocalMangaParser(output).getManga(withDetails = false)
 		} catch (e: Exception) {
 			destination?.delete()
