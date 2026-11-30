@@ -54,6 +54,9 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
     private val store by lazy {
         LegadoSourceStore(File(requireContext().applicationContext.filesDir, "legado"))
     }
+    private val shelf by lazy {
+        OnlineNovelShelfStore(File(requireContext().applicationContext.filesDir, "legado"))
+    }
     private var sources by mutableStateOf<List<LegadoSourcePreflight.Inspection>>(emptyList())
     private var pending by mutableStateOf<List<LegadoSourcePreflight.Inspection>>(emptyList())
     private var pendingVisibleCount by mutableIntStateOf(100)
@@ -159,6 +162,82 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                         selectedBook.author?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
                         selectedBook.intro?.let { Text(it.take(500), style = MaterialTheme.typography.bodySmall) }
                         Text(stringResource(R.string.tsubaki_legado_chapter_count, chapters.size))
+                        val seed = onlineSeed
+                        var shelfEntry by remember(selected.url, seed?.url) {
+                            mutableStateOf<OnlineNovelShelfStore.Entry?>(null)
+                        }
+                        var shelfReady by remember(selected.url, seed?.url) { mutableStateOf(false) }
+                        var shelfFailed by remember(selected.url, seed?.url) { mutableStateOf(false) }
+                        var shelfAttempt by remember(selected.url, seed?.url) { mutableIntStateOf(0) }
+                        LaunchedEffect(selected.url, seed?.url, shelfAttempt) {
+                            shelfReady = false
+                            shelfFailed = false
+                            try {
+                                shelfEntry = withContext(Dispatchers.IO) {
+                                    shelf.list().firstOrNull { it.sourceUrl == selected.url && it.bookUrl == seed?.url }
+                                }
+                                shelfReady = true
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (_: Exception) {
+                                shelfFailed = true
+                            }
+                        }
+                        val saved = shelfEntry
+                        val stale = remember(saved, selected) {
+                            saved != null && shelf.resolve(saved, listOf(selected)) == null
+                        }
+                        if (shelfFailed) {
+                            Text(stringResource(R.string.tsubaki_online_shelf_error),
+                                color = MaterialTheme.colorScheme.error)
+                            TextButton(enabled = !busy, onClick = { shelfAttempt++ }) {
+                                Text(stringResource(R.string.tsubaki_online_retry))
+                            }
+                        }
+                        if (seed != null && shelfReady) {
+                            if (saved != null) {
+                                TextButton(enabled = !busy, onClick = {
+                                    task {
+                                        try {
+                                            withContext(Dispatchers.IO) { shelf.remove(selected.url, seed.url) }
+                                            shelfEntry = null
+                                        } catch (e: CancellationException) {
+                                            throw e
+                                        } catch (_: Exception) {
+                                            shelfFailed = true
+                                            shelfReady = false
+                                        }
+                                    }
+                                }) { Text(stringResource(R.string.tsubaki_online_shelf_remove)) }
+                            }
+                            if (saved == null || stale) {
+                                if (seed.variables.isNotEmpty()) {
+                                    Text(stringResource(R.string.tsubaki_online_shelf_transient),
+                                        style = MaterialTheme.typography.bodySmall)
+                                } else {
+                                    TextButton(enabled = !busy, onClick = {
+                                        task {
+                                            try {
+                                                shelfEntry = withContext(Dispatchers.IO) {
+                                                    val current = store.list().singleOrNull {
+                                                        it.url == selected.url && it.enabled && it.supportedSubset &&
+                                                            OnlineNovelShelfStore.fingerprint(it) == OnlineNovelShelfStore.fingerprint(selected)
+                                                    } ?: error("Source changed")
+                                                    shelf.save(current, seed.copy(title = selectedBook.title,
+                                                        author = selectedBook.author))
+                                                }
+                                            } catch (e: CancellationException) {
+                                                throw e
+                                            } catch (_: Exception) {
+                                                shelfFailed = true
+                                                shelfReady = false
+                                            }
+                                        }
+                                    }) { Text(stringResource(if (stale) R.string.tsubaki_online_shelf_refresh
+                                        else R.string.tsubaki_online_shelf_add)) }
+                                }
+                            }
+                        }
                         if (chapters.isNotEmpty()) {
                             Button(onClick = {
                                 task {
@@ -291,6 +370,11 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                             enabled = !busy) {
                             Text(stringResource(R.string.tsubaki_legado_import))
                         }
+                        TextButton(enabled = !busy, onClick = {
+                            if (parentFragmentManager.findFragmentByTag("online-novel-shelf") == null) {
+                                OnlineNovelShelfDialog().show(parentFragmentManager, "online-novel-shelf")
+                            }
+                        }) { Text(stringResource(R.string.tsubaki_online_shelf)) }
                         if (pending.isNotEmpty()) {
                             Text(stringResource(R.string.tsubaki_legado_review, pending.size))
                             pending.take(pendingVisibleCount).forEach { candidate ->
