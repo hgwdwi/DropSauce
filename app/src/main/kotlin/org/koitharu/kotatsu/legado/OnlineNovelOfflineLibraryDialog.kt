@@ -1,5 +1,9 @@
 package org.koitharu.kotatsu.legado
 
+import android.os.Bundle
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -67,6 +71,20 @@ class OnlineNovelOfflineLibraryDialog : ComposeAlertDialogFragment() {
         }
     }
 
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        query = savedInstanceState?.getString("offline_query").orEmpty().take(128)
+        cachedOnly = savedInstanceState?.getBoolean("offline_cached_only", true) ?: true
+        visibleCount = savedInstanceState?.getInt("offline_visible", 30)?.coerceIn(30, 512) ?: 30
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString("offline_query", query)
+        outState.putBoolean("offline_cached_only", cachedOnly)
+        outState.putInt("offline_visible", visibleCount)
+        super.onSaveInstanceState(outState)
+    }
+
     override fun onResume() {
         super.onResume()
         task { refresh() }
@@ -85,9 +103,11 @@ class OnlineNovelOfflineLibraryDialog : ComposeAlertDialogFragment() {
             ),
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (busy) Text(stringResource(R.string.tsubaki_legado_loading))
+                if (busy) Text(stringResource(R.string.tsubaki_legado_loading),
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                 if (failed) Text(stringResource(R.string.tsubaki_online_discovery_error),
-                    color = MaterialTheme.colorScheme.error)
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                 TextButton(enabled = !busy, onClick = { task { refresh() } }) {
                     Text(stringResource(R.string.tsubaki_online_shelf_reload))
                 }
@@ -120,7 +140,8 @@ class OnlineNovelOfflineLibraryDialog : ComposeAlertDialogFragment() {
                                     it.source.name.contains(query.trim(), ignoreCase = true))
                         }
                     }
-                    Text(stringResource(R.string.tsubaki_online_shelf_result_count, matches.size))
+                    Text(stringResource(R.string.tsubaki_online_shelf_result_count, matches.size),
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                     if (matches.isEmpty()) Text(stringResource(R.string.tsubaki_online_cache_empty))
                     matches.take(visibleCount).forEach { item ->
                         val cached = item.cached
