@@ -66,6 +66,7 @@ class ServicesSettingsFragment : BaseComposeSettingsFragment(R.string.services) 
 	lateinit var scrobblerAuthHelper: ScrobblerAuthHelper
 
 	private val scrobblerSummary = MutableStateFlow<Map<ScrobblerService, String?>>(emptyMap())
+	private val scrobblerSummaryReadOnly = scrobblerSummary.asStateFlow()
 
 	override fun onCreateView(
 		inflater: LayoutInflater,
@@ -75,7 +76,7 @@ class ServicesSettingsFragment : BaseComposeSettingsFragment(R.string.services) 
 		setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
 		setContent {
 			DropSauceTheme {
-				val summaries by scrobblerSummary.asStateFlow().collectAsState()
+				val summaries by scrobblerSummaryReadOnly.collectAsState()
 				ServicesScreen(
 					scrobblerSummaries = summaries,
 					onOpenSuggestions = {

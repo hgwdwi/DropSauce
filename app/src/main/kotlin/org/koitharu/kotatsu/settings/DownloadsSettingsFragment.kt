@@ -115,9 +115,13 @@ class DownloadsSettingsFragment :
 	lateinit var mihonExtensionManager: MihonExtensionManager
 
 	private val storageSummary = MutableStateFlow<String?>(null)
+	private val storageSummaryReadOnly = storageSummary.asStateFlow()
 	private val directoryCount = MutableStateFlow(0)
+	private val directoryCountReadOnly = directoryCount.asStateFlow()
 	private val pagesDirSummary = MutableStateFlow<String?>(null)
+	private val pagesDirSummaryReadOnly = pagesDirSummary.asStateFlow()
 	private val dozeAvailable = MutableStateFlow(false)
+	private val dozeAvailableReadOnly = dozeAvailable.asStateFlow()
 
 	private val pickFileTreeLauncher = OpenDocumentTreeHelper(this) {
 		if (it != null) onDirectoryPicked(it)
@@ -138,10 +142,10 @@ class DownloadsSettingsFragment :
 		setContent {
 			DropSauceTheme {
 				DownloadsScreen(
-					storageSummary = storageSummary.asStateFlow(),
-					directoryCount = directoryCount.asStateFlow(),
-					pagesDirSummary = pagesDirSummary.asStateFlow(),
-					dozeAvailable = dozeAvailable.asStateFlow(),
+					storageSummary = storageSummaryReadOnly,
+					directoryCount = directoryCountReadOnly,
+					pagesDirSummary = pagesDirSummaryReadOnly,
+					dozeAvailable = dozeAvailableReadOnly,
 					onPickLocalManga = { router.openDirectoriesSettings() },
 					onPickLocalStorage = { router.showDirectorySelectDialog() },
 					onMeteredChanged = { updateDownloadsConstraints() },
