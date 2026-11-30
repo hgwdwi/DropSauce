@@ -14,11 +14,12 @@ internal class OnlineNovelSession(
     private val loadText: suspend (LegadoCssReader.Chapter) -> String,
     private val cacheLimitChars: Int = 4_000_000,
     private val cacheLimitChapters: Int = 5,
+    private val loadMixed: (suspend (LegadoCssReader.Chapter) -> OnlineNovelMixedContent.Content)? = null,
 ) {
     private val directory = chapters.toList()
     private val indices = directory.mapIndexed { index, chapter -> chapter.url to index }.toMap()
     private val lock = Mutex()
-    private val cache = LinkedHashMap<String, String>(16, 0.75f, true)
+    private val cache = LinkedHashMap<String, OnlineNovelMixedContent.Content>(16, 0.75f, true)
     private var cachedChars = 0L
     private var current: Page? = null
 
@@ -36,6 +37,8 @@ internal class OnlineNovelSession(
         val title: String,
         val text: String,
         val position: Position,
+        val blocks: List<OnlineNovelMixedContent.Block> = emptyList(),
+        val textOnlyFallback: Boolean = false,
     ) {
         val hasPrevious: Boolean get() = index > 0
         val hasNext: Boolean get() = index + 1 < count
@@ -78,29 +81,39 @@ internal class OnlineNovelSession(
     private suspend fun openLocked(index: Int, offset: Int): Page {
         require(index in directory.indices)
         val chapter = directory[index]
-        val text = textLocked(index)
-        return Page(index, directory.size, chapter.title, text,
-            Position(chapter.url, offset.coerceIn(0, text.length))).also { current = it }
+        val content = textLocked(index)
+        return Page(index, directory.size, chapter.title, content.text,
+            Position(chapter.url, offset.coerceIn(0, content.text.length)), content.blocks,
+            content.textOnlyFallback).also { current = it }
     }
 
-    private suspend fun textLocked(index: Int): String {
+    private suspend fun textLocked(index: Int): OnlineNovelMixedContent.Content {
         val chapter = directory[index]
         cache[chapter.url]?.let { return it }
-        val text = loadText(chapter)
-        require(text.isNotBlank() && text.length <= MAX_CHAPTER_CHARS) { "Empty or oversized online chapter" }
+        val content = loadMixed?.invoke(chapter) ?: OnlineNovelMixedContent.plain(loadText(chapter))
+        require(content.text.length <= MAX_CHAPTER_CHARS &&
+            (content.text.isNotBlank() || content.blocks.any { it is OnlineNovelMixedContent.Block.Image })) {
+            "Empty or oversized online chapter"
+        }
+        val weight = weight(content)
         // Oversized-for-cache chapters can still be read, but are not retained.
-        if (text.length <= cacheLimitChars) {
-            cache[chapter.url] = text
-            cachedChars += text.length
+        if (weight <= cacheLimitChars) {
+            cache[chapter.url] = content
+            cachedChars += weight
             val iterator = cache.entries.iterator()
             while (cachedChars > cacheLimitChars || cache.size > cacheLimitChapters) {
                 val entry = iterator.next()
-                cachedChars -= entry.value.length
+                cachedChars -= weight(entry.value)
                 iterator.remove()
             }
         }
-        return text
+        return content
     }
+
+    private fun weight(content: OnlineNovelMixedContent.Content): Long =
+        content.text.length.toLong() + content.blocks.sumOf {
+            if (it is OnlineNovelMixedContent.Block.Image) it.url.length.toLong() else 0L
+        }
 
     companion object {
         private const val MAX_CHAPTER_CHARS = 2_000_000
