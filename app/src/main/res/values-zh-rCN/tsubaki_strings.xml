@@ -199,4 +199,14 @@
     <string name="tsubaki_online_results_source_count">%1$d 个书源</string>
     <string name="tsubaki_online_results_entry_number">入口 %1$d</string>
     <string name="tsubaki_online_results_probe_status">各书源搜索状态</string>
+    <string name="tsubaki_online_shelf_batch_enter">批量选择</string>
+    <string name="tsubaki_online_shelf_batch_exit">退出选择</string>
+    <string name="tsubaki_online_shelf_batch_visible">选择可见藏书</string>
+    <string name="tsubaki_online_shelf_batch_count">已选 %1$d 本 · 隐藏 %2$d 本</string>
+    <string name="tsubaki_online_shelf_batch_group">批量分组</string>
+    <string name="tsubaki_online_shelf_batch_remove">批量移除</string>
+    <string name="tsubaki_online_shelf_batch_confirm">对已选的 %1$d 本书执行此操作？</string>
+    <string name="tsubaki_online_shelf_batch_ungroup">分组名称留空即可取消分组。</string>
+    <string name="tsubaki_online_shelf_batch_keep_data">仅移除收藏记录，保留阅读进度、书签与缓存。</string>
+    <string name="tsubaki_online_shelf_batch_error">批量操作未完成，请检查选择后重试。</string>
 </resources>
