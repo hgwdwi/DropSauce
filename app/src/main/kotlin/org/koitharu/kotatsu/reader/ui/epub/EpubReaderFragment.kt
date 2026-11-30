@@ -225,6 +225,8 @@ class EpubReaderFragment : BaseReaderFragment<FragmentReaderEpubBinding>() {
 				cachedCustomTypefaceStamp = Long.MIN_VALUE
 				if (settings.epubFontFamily == EPUB_FONT_CUSTOM) scheduleReflow()
 			}
+		settings.observeAsFlow(AppSettings.KEY_EPUB_LETTER_SPACING) { epubLetterSpacing }
+			.observe(viewLifecycleOwner) { scheduleReflow() }
 		settings.observeAsFlow(AppSettings.KEY_EPUB_LINE_HEIGHT) { epubLineHeight }
 			.observe(viewLifecycleOwner) { scheduleReflow() }
 		settings.observeAsFlow(AppSettings.KEY_EPUB_PARAGRAPH_SPACING) { epubParagraphSpacing }
@@ -835,7 +837,7 @@ class EpubReaderFragment : BaseReaderFragment<FragmentReaderEpubBinding>() {
 		val generation = ++renderGeneration
 		val key = "${container.width}:${container.height}:$effectiveFontSize:${readerTypeface.hashCode()}:" +
 			"${settings.epubCustomFontRevision}:" +
-			"$effectiveLineHeight:$effectiveParagraphSpacing:$effectiveHorizontalPadding:$effectiveVerticalPadding:" +
+			"$effectiveLineHeight:$effectiveParagraphSpacing:$effectiveHorizontalPadding:$effectiveVerticalPadding:$effectiveLetterSpacing:" +
 			"$effectiveTextAlign:${settings.epubReadingMode}:${settings.isEpubRtl}:${settings.isEpubPublisherStyleEnabled}:" +
 			"${settings.isEpubBionicReadingEnabled}"
 		container.setBackgroundColor(backgroundColor)
@@ -957,6 +959,7 @@ class EpubReaderFragment : BaseReaderFragment<FragmentReaderEpubBinding>() {
 			textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 16f, resources.displayMetrics) *
 				effectiveFontSize / 100f
 			typeface = readerTypeface
+			letterSpacing = effectiveLetterSpacing
 		}
 		// A page fragment gets its own font padding when rendered. Reserving one line prevents the
 		// final baseline from being clipped when the vertical margins leave a tight viewport.
@@ -1070,6 +1073,7 @@ class EpubReaderFragment : BaseReaderFragment<FragmentReaderEpubBinding>() {
 		setBackgroundColor(backgroundColor)
 		textSize = 16f * effectiveFontSize / 100f
 		typeface = readerTypeface
+		letterSpacing = effectiveLetterSpacing
 		setLineSpacing(0f, effectiveLineHeight / 100f)
 		includeFontPadding = true
 		applyTextAlignment(this)
@@ -1532,6 +1536,7 @@ class EpubReaderFragment : BaseReaderFragment<FragmentReaderEpubBinding>() {
 		else -> settings.epubTextAlign
 	}
 	private val effectiveFontSize get() = if (settings.isEpubPublisherStyleEnabled) 100 else settings.epubFontSize
+	private val effectiveLetterSpacing get() = EpubTypography.letterSpacingEm(settings.epubLetterSpacing, settings.isEpubPublisherStyleEnabled)
 	private val effectiveLineHeight get() = if (settings.isEpubPublisherStyleEnabled) 120 else settings.epubLineHeight
 	private val effectiveParagraphSpacing get() =
 		if (settings.isEpubPublisherStyleEnabled) 0 else settings.epubParagraphSpacing
