@@ -46,4 +46,10 @@
     <string name="tsubaki_online_chapter_index">第 %1$d / %2$d 章</string>
     <string name="tsubaki_online_previous">上一章</string>
     <string name="tsubaki_online_next">下一章</string>
+    <string name="tsubaki_online_cached_only">仅阅读已缓存章节</string>
+    <string name="tsubaki_online_prefetch">预加载下一章</string>
+    <string name="tsubaki_online_cached_books">已缓存小说</string>
+    <string name="tsubaki_online_clear_cache">清理书源缓存</string>
+    <string name="tsubaki_online_cache_empty">暂无已缓存小说。</string>
+    <string name="tsubaki_online_cache_clear_failed">部分缓存文件未能清理。</string>
 </resources>
