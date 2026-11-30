@@ -47,6 +47,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.lifecycleScope
@@ -425,7 +426,7 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
         val palette = readerPalette(preferences.theme)
         val scheme = when (preferences.theme) {
             OnlineNovelReaderPreferences.Theme.APP -> MaterialTheme.colorScheme
-            OnlineNovelReaderPreferences.Theme.PAPER -> lightColorScheme(background = palette.background,
+            OnlineNovelReaderPreferences.Theme.PAPER, OnlineNovelReaderPreferences.Theme.GREEN -> lightColorScheme(background = palette.background,
                 onBackground = palette.foreground, surface = palette.background, onSurface = palette.foreground)
             else -> darkColorScheme(background = palette.background, onBackground = palette.foreground,
                 surface = palette.background, onSurface = palette.foreground)
@@ -640,6 +641,8 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
                                         Text(block.text, fontSize = preferences.fontSize.sp,
                                             lineHeight = (preferences.fontSize * preferences.linePercent / 100f).sp,
                                             fontFamily = readerFont(preferences.font),
+                                            letterSpacing = (preferences.letterSpacingTenths / 10f).sp,
+                                            textAlign = if (preferences.justify) TextAlign.Justify else TextAlign.Start,
                                             modifier = Modifier.fillMaxWidth())
                                     is OnlineNovelMixedContent.Block.Image ->
                                         illustrations?.let { loader -> IllustrationBlock(loader, block.url) }
