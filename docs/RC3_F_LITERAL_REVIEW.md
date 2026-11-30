@@ -1,0 +1,3 @@
+# RC3-F literal review, pass 2
+
+Base 90790fa24563cd4092342124f1c8b1a3a62268da. The full audit found 17 candidates. Confirmed user-facing literals: Services General/External, About Updates/Links/Diagnostics, Verbose logging title and both state descriptions, Tracker section. These nine strings are now Android resources in default and zh-CN, and Kotlin screens use stringResource. Remaining candidates were reviewed as non-translatable previews (Aa/Abc/Ag/Chip), dynamic share/progress/filter values, author handle, or version metadata. Audit scanner now strips Kotlin interpolation and ignores known sample/credit literals to reduce false positives. This is still heuristic; build CI and manual device verification required.

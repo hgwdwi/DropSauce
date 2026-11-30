@@ -209,7 +209,7 @@ private fun ServicesScreen(
 
 	SettingsScaffold {
 		item {
-			SettingsGroup(title = "General") {
+			SettingsGroup(title = stringResource(R.string.services_general_group)) {
 				item { pos ->
 					NavigationSettingsItem(
 						title = stringResource(R.string.suggestions),
@@ -331,7 +331,7 @@ private fun ServicesScreen(
 		}
 		item { Spacer(Modifier.height(8.dp).fillMaxWidth()) }
 		item {
-			SettingsGroup(title = "External") {
+			SettingsGroup(title = stringResource(R.string.services_external_group)) {
 				item { pos ->
 					NavigationSettingsItem(
 						title = stringResource(R.string.discord_rpc),

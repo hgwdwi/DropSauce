@@ -199,7 +199,7 @@ private fun AboutScreen(
 		item { AboutHero(appVersion = appVersion) }
 		item { Spacer(Modifier.height(16.dp).fillMaxWidth()) }
 		item {
-			SettingsGroup(title = "Updates") {
+			SettingsGroup(title = stringResource(R.string.about_updates_group)) {
 				item { pos ->
 					ActionSettingsItem(
 						title = stringResource(R.string.check_for_updates),
@@ -223,7 +223,7 @@ private fun AboutScreen(
 		}
 		item { Spacer(Modifier.height(8.dp).fillMaxWidth()) }
 		item {
-			SettingsGroup(title = "Links") {
+			SettingsGroup(title = stringResource(R.string.about_links_group)) {
 				item { pos ->
 					ActionSettingsItem(
 						title = stringResource(R.string.user_manual),
@@ -255,14 +255,14 @@ private fun AboutScreen(
 		}
 		item { Spacer(Modifier.height(8.dp).fillMaxWidth()) }
 		item {
-			SettingsGroup(title = "Diagnostics") {
+			SettingsGroup(title = stringResource(R.string.about_diagnostics_group)) {
 				item { pos ->
 					SwitchSettingsItem(
-						title = "Verbose logging",
+						title = stringResource(R.string.verbose_logging_title),
 						subtitle = if (isVerboseLogging) {
-							"Recording, even across restarts and crashes. Reproduce the issue now, then turn off or export the log"
+							stringResource(R.string.verbose_logging_enabled_summary)
 						} else {
-							"Turn on first, then reproduce the issue, then turn off or export a log for the developer"
+							stringResource(R.string.verbose_logging_disabled_summary)
 						},
 						icon = R.drawable.ic_script,
 						shape = pos.shape,

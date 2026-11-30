@@ -210,7 +210,7 @@ private fun TrackerScreen(
 		}
 		item { Spacer(Modifier.height(8.dp).fillMaxWidth()) }
 		item {
-			SettingsGroup(title = "Tracker") {
+			SettingsGroup(title = stringResource(R.string.tracker_settings_group)) {
 				item { pos ->
 					SwitchSettingsItem(
 						title = stringResource(R.string.only_using_wifi),
