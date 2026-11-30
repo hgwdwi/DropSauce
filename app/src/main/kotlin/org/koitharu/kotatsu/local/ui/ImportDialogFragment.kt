@@ -10,6 +10,8 @@ import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runInterruptible
+import org.koitharu.kotatsu.local.data.input.TxtNovelConverter
 import kotlinx.coroutines.withContext
 import org.koitharu.kotatsu.local.data.importer.LocalImportPreflight
 import android.widget.Toast
@@ -151,7 +153,7 @@ class ImportDialogFragment : ComposeAlertDialogFragment() {
 				launch(importTxtDirCall.tryLaunch(null))
 			}
 			}
-			candidates?.let { rows ->
+			if (!inspecting) candidates?.let { rows ->
 				Column {
 					Text(stringResource(R.string.tsubaki_import_batch_summary, selected.size, rows.size))
 					Text(stringResource(R.string.tsubaki_import_batch_notice), style = MaterialTheme.typography.bodySmall)
@@ -262,7 +264,7 @@ class ImportDialogFragment : ComposeAlertDialogFragment() {
 		}
 	}
 
-	private fun showTxtEncodingPicker(uris: Collection<Uri>, textFolder: Boolean) {
+	private fun showTxtEncodingPicker(uris: Collection<Uri>, textFolder: Boolean, initialIndex: Int = 0) {
 		val encodings = TxtNovelEncoding.values()
 		val labels = arrayOf(
 			getString(R.string.tsubaki_txt_encoding_auto),
@@ -272,7 +274,7 @@ class ImportDialogFragment : ComposeAlertDialogFragment() {
 			getString(R.string.tsubaki_txt_encoding_shift_jis),
 			getString(R.string.tsubaki_txt_encoding_windows31j),
 		)
-		var selectedIndex = 0
+		var selectedIndex = initialIndex.coerceIn(encodings.indices)
 		MaterialAlertDialogBuilder(requireContext())
 			.setTitle(R.string.tsubaki_txt_encoding_title)
 			.setMessage(R.string.tsubaki_txt_encoding_message)
@@ -280,10 +282,64 @@ class ImportDialogFragment : ComposeAlertDialogFragment() {
 				selectedIndex = which
 			}
 			.setNegativeButton(android.R.string.cancel, null)
-			.setPositiveButton(R.string.tsubaki_txt_encoding_import) { _, _ ->
-				enqueueImport(uris, textFolder, encodings[selectedIndex].intentValue)
+			.setPositiveButton(if (textFolder) R.string.tsubaki_txt_encoding_import
+				else R.string.tsubaki_import_preview_open) { _, _ ->
+				if (textFolder) enqueueImport(uris, true, encodings[selectedIndex].intentValue)
+				else previewTxt(uris.toList(), selectedIndex)
 			}
 			.show()
+	}
+
+	private fun previewTxt(uris: List<Uri>, encodingIndex: Int) {
+		if (inspecting || view == null) return
+		val encoding = TxtNovelEncoding.values()[encodingIndex]
+		val first = candidates.orEmpty().firstOrNull {
+			it.uri in uris && it.kind == LocalImportPreflight.Kind.TXT
+		} ?: return
+		inspecting = true
+		viewLifecycleOwner.lifecycleScope.launch {
+			val result = try {
+				val preview = runInterruptible(Dispatchers.IO) {
+					val input = storageManager.contentResolver.openInputStream(first.uri)
+						?: throw java.io.IOException("Cannot open TXT")
+					input.use { TxtNovelConverter.preview(it, encoding.charsetOrNull()) }
+				}
+				Result.success(preview)
+			} catch (e: CancellationException) {
+				throw e
+			} catch (e: Exception) {
+				Result.failure(e)
+			} finally {
+				inspecting = false
+			}
+			if (!isAdded || view == null) return@launch
+			val preview = result.getOrNull()
+			val dialog = MaterialAlertDialogBuilder(requireContext())
+				.setTitle(R.string.tsubaki_import_preview_open)
+				.setNegativeButton(R.string.tsubaki_import_preview_change) { _, _ ->
+					showTxtEncodingPicker(uris, false, encodingIndex)
+				}
+			if (preview == null) {
+				dialog.setMessage(R.string.tsubaki_import_preview_error)
+			} else {
+				val summary = buildString {
+					appendLine(first.name.orEmpty())
+					appendLine(getString(R.string.tsubaki_import_preview_summary, preview.charset, preview.chapterCount))
+					if (preview.bom) appendLine(getString(R.string.tsubaki_import_preview_bom))
+					if (preview.fallback) appendLine(getString(R.string.tsubaki_import_preview_fallback))
+					appendLine(getString(R.string.tsubaki_import_preview_notice))
+					appendLine()
+					preview.headings.forEach { appendLine(it) }
+					appendLine()
+					append(preview.sample)
+				}
+				dialog.setMessage(summary)
+					.setPositiveButton(R.string.tsubaki_txt_encoding_import) { _, _ ->
+						enqueueImport(uris, false, encoding.intentValue)
+					}
+			}
+			dialog.show()
+		}
 	}
 
 	private fun enqueueImport(uris: Collection<Uri>, textFolder: Boolean, charsetName: String?) {
