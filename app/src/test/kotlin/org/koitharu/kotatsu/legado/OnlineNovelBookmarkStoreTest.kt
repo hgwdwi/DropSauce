@@ -43,7 +43,7 @@ class OnlineNovelBookmarkStoreTest {
         assertTrue(runCatching { store.add(key, "Overflow", position.copy(characterOffset = 1000)) }.isFailure)
         assertTrue(runCatching { store.add(other, "Invalid", position.copy(characterOffset = -1)) }.isFailure)
         assertEquals(before, store.list(key).toSet())
-        assertEquals(1, listOf(store.add(other, "Other", position)).size)
+        store.add(other, "Other", position)
         assertEquals(1, store.list(other).size)
     }
 
