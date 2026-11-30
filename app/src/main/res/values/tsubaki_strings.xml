@@ -248,4 +248,11 @@
     <string name="tsubaki_import_batch_txt">TXT novel</string>
     <string name="tsubaki_import_batch_archive">Supported book or comic format</string>
     <string name="tsubaki_import_batch_unsafe">Unsafe file name</string>
+    <string name="tsubaki_import_preview_open">Preview TXT</string>
+    <string name="tsubaki_import_preview_change">Change encoding</string>
+    <string name="tsubaki_import_preview_error">Cannot decode or segment this document. Check the encoding and file size.</string>
+    <string name="tsubaki_import_preview_summary">Encoding: %1$s · %2$d reading sections</string>
+    <string name="tsubaki_import_preview_bom">Unicode BOM takes precedence over the selected encoding.</string>
+    <string name="tsubaki_import_preview_fallback">Automatic UTF-8 decoding failed; GB18030 was used. Check for garbled text.</string>
+    <string name="tsubaki_import_preview_notice">Only the first selected TXT is previewed. Up to 8 section titles and 1200 characters are shown. The same encoding setting applies to all selected TXT files.</string>
 </resources>
