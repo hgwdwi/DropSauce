@@ -10,10 +10,11 @@ import android.widget.Toast
 import androidx.annotation.CheckResult
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
-import androidx.documentfile.provider.DocumentFile
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.runInterruptible
+import org.koitharu.kotatsu.backup.local.domain.BackupStaging
+import org.koitharu.kotatsu.backup.local.domain.BackupPreflight
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -65,19 +66,36 @@ class BackupService : BaseBackupRestoreService() {
 			} else {
 				null
 			}
+			val stage = BackupStaging.create(cacheDir, "write")
 			try {
-				ZipOutputStream(contentResolver.openOutputStream(destination)).use { output ->
-					repository.createBackup(output, progress, selected)
+				withContext(Dispatchers.IO) {
+					ZipOutputStream(BackupStaging.bounded(stage.outputStream())).use { output ->
+						repository.createBackup(output, progress, selected)
+					}
 				}
-			} catch (e: Throwable) {
-				try {
-					DocumentFile.fromSingleUri(applicationContext, destination)?.delete()
-				} catch (e2: Throwable) {
-					e.addSuppressed(e2)
+				runInterruptible(Dispatchers.IO) {
+					val review = BackupPreflight.inspect(stage, "")
+					require(review.index != null && review.counts.keys == selected && review.unknownEntries == 0)
+					// Destination providers are not necessarily transactional. Do not delete the
+					// selected URI if an output stream fails or is interrupted.
+					val output = contentResolver.openOutputStream(destination, "wt") ?: throw FileNotFoundException()
+					output.use { out ->
+						stage.inputStream().use { input ->
+							val buffer = ByteArray(65536)
+							while (true) {
+								if (Thread.currentThread().isInterrupted) throw java.io.InterruptedIOException()
+								val n = input.read(buffer)
+								if (n < 0) break
+								out.write(buffer, 0, n)
+							}
+						}
+					}
 				}
-				throw e
+			} finally {
+				BackupStaging.release(stage)
+				progressUpdateJob?.cancel()
 			}
-			progressUpdateJob?.cancelAndJoin()
+			progressUpdateJob?.join()
 			contentResolver.notifyChange(destination, null)
 			showResultNotification(destination, CompositeResult.success())
 			withContext(Dispatchers.Main) {
