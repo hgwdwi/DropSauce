@@ -73,4 +73,12 @@
     <string name="tsubaki_online_no_chapter">一致する章がありません。</string>
     <string name="tsubaki_online_block_progress">章内位置：%1$d%%</string>
     <string name="tsubaki_online_reset_zoom">拡大率をリセット</string>
+    <string name="tsubaki_online_shelf">オンライン小説の本棚</string>
+    <string name="tsubaki_online_shelf_add">オンライン本棚に追加</string>
+    <string name="tsubaki_online_shelf_remove">オンライン本棚から削除</string>
+    <string name="tsubaki_online_shelf_transient">検索時の一時変数が必要なため、保存して直接開くことはできません。</string>
+    <string name="tsubaki_online_shelf_empty">オンラインのお気に入りはありません。</string>
+    <string name="tsubaki_online_shelf_unavailable">書籍ソースが利用できないか変更されています。再検索して追加してください。</string>
+    <string name="tsubaki_online_shelf_error">オンライン本棚を読み込むか更新できませんでした。</string>
+    <string name="tsubaki_online_shelf_refresh">保存した書籍を更新</string>
 </resources>
