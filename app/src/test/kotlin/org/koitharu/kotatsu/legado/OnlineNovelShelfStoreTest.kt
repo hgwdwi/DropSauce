@@ -146,6 +146,43 @@ class OnlineNovelShelfStoreTest {
         assertEquals(listOf(alternate), store.list())
     }
 
+    @Test fun batchGroupAndUngroupPreserveUnselectedRecords() {
+        val store = OnlineNovelShelfStore(folder.root)
+        val a = store.save(source(), seed)
+        val b = store.save(source(), seed.copy(url = "https://example.com/book/2"))
+        val c = store.save(source(), seed.copy(url = "https://example.com/book/3"))
+        assertTrue(store.setGroupBatch(setOf(a, b), "  Reading  "))
+        val grouped = store.list().filter { it.group == "Reading" }.toSet()
+        assertEquals(setOf(a.copy(group = "Reading"), b.copy(group = "Reading")), grouped)
+        assertTrue(c in store.list())
+        assertTrue(store.setGroupBatch(grouped, " "))
+        assertEquals(setOf(a, b, c), OnlineNovelShelfStore(folder.root).list().toSet())
+    }
+
+    @Test fun batchMutationsRejectAnyStaleSnapshotWithoutPartialChanges() {
+        val store = OnlineNovelShelfStore(folder.root)
+        val a = store.save(source(), seed)
+        val b = store.save(source(), seed.copy(url = "https://example.com/book/2"))
+        store.setGroup(a.sourceUrl, a.bookUrl, "Changed")
+        val before = store.list().toSet()
+        assertFalse(store.setGroupBatch(setOf(a, b), "New"))
+        assertFalse(store.removeBatch(setOf(a, b)))
+        assertEquals(before, store.list().toSet())
+    }
+
+    @Test fun batchRemoveOnlySelectedEntriesAndRejectInvalidGroup() {
+        val store = OnlineNovelShelfStore(folder.root)
+        val a = store.save(source(), seed)
+        val b = store.save(source(), seed.copy(url = "https://example.com/book/2"))
+        val c = store.save(source(), seed.copy(url = "https://example.com/book/3"))
+        assertTrue(runCatching { store.setGroupBatch(setOf(a, b), "x".repeat(41)) }.isFailure)
+        assertTrue(runCatching { store.removeBatch(emptySet()) }.isFailure)
+        assertEquals(setOf(a, b, c), store.list().toSet())
+        assertTrue(store.removeBatch(setOf(a, b)))
+        assertFalse(store.removeBatch(setOf(a, b)))
+        assertEquals(listOf(c), OnlineNovelShelfStore(folder.root).list())
+    }
+
     @Test fun malformedRegistryIsNotSilentlyOverwritten() {
         val store = OnlineNovelShelfStore(folder.root)
         val file = File(folder.root, "online-shelf-v1.json")
