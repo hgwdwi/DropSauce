@@ -300,4 +300,7 @@
     <string name="tsubaki_backup_review_summary">识别分类：%1$d 个 · 跳过未知分类：%2$d 个</string>
     <string name="tsubaki_backup_conflict_notice">原生记录和所选设置可能覆盖本地同一记录，Legado 保留已有数据。恢复并非原子操作，无法自动撤销。</string>
     <string name="tsubaki_backup_restore_acknowledge">我了解恢复冲突处理规则及部分恢复失败的风险。</string>
+    <string name="tsubaki_backup_restore_interrupted">恢复已中断，部分记录可能已经写入。</string>
+    <string name="tsubaki_backup_review_interrupted">备份预检已中断，尚未开始恢复。</string>
+    <string name="tsubaki_backup_write_interrupted">备份已中断，请检查目标位置是否存在不完整文件。</string>
 </resources>
