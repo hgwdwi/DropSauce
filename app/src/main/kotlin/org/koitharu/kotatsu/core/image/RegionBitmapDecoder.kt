@@ -81,17 +81,19 @@ class RegionBitmapDecoder(
 		val head = Buffer().also { source.peek().read(it, 64L) }.readByteArray()
 		val format = sniffBundledFormat(head) ?: return null
 		val full = BitmapDecoderCompat.decode(source.inputStream(), format)
-		val dstWidth = options.size.widthPx(options.scale) { full.width }
-		val dstHeight = options.size.heightPx(options.scale) { full.height }
-		val rect = regionRect(full.width, full.height, dstWidth, dstHeight)
-		rect.intersect(0, 0, full.width, full.height)
-		var scale = DecodeUtils.computeSizeMultiplier(rect.width(), rect.height(), dstWidth, dstHeight, options.scale, Size.ORIGINAL)
-		if (options.precision == Precision.INEXACT) {
-			scale = scale.coerceAtMost(1.0)
-		}
-		val matrix = Matrix().apply { setScale(scale.toFloat(), scale.toFloat()) }
 		var bitmap: Bitmap? = null
 		try {
+			val dstWidth = options.size.widthPx(options.scale) { full.width }
+			val dstHeight = options.size.heightPx(options.scale) { full.height }
+			val rect = regionRect(full.width, full.height, dstWidth, dstHeight)
+			require(rect.intersect(0, 0, full.width, full.height)) {
+				"Requested image region does not intersect the decoded bitmap"
+			}
+			var scale = DecodeUtils.computeSizeMultiplier(rect.width(), rect.height(), dstWidth, dstHeight, options.scale, Size.ORIGINAL)
+			if (options.precision == Precision.INEXACT) {
+				scale = scale.coerceAtMost(1.0)
+			}
+			val matrix = Matrix().apply { setScale(scale.toFloat(), scale.toFloat()) }
 			bitmap = Bitmap.createBitmap(full, rect.left, rect.top, rect.width(), rect.height(), matrix, true)
 		} finally {
 			if (bitmap !== full) full.recycle()
