@@ -16,6 +16,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.Row
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
@@ -62,6 +69,9 @@ class RestoreDialogFragment : ComposeAlertDialogFragment() {
 		val isLoading by viewModel.isLoading.collectAsState()
 		val entries by viewModel.availableEntries.collectAsState()
 		val backupDate by viewModel.backupDate.collectAsState()
+		val review by viewModel.review.collectAsState()
+		val selection = entries.filter { it.isChecked }.map { it.section }
+		var acknowledged by remember(selection, review) { mutableStateOf(false) }
 		val colors = MaterialTheme.colorScheme
 		val subtitle = when {
 			isLoading -> stringResource(R.string.processing_)
@@ -82,7 +92,7 @@ class RestoreDialogFragment : ComposeAlertDialogFragment() {
 					text = stringResource(R.string.restore_backup),
 					icon = painterResource(R.drawable.ic_backup_restore),
 					primary = true,
-					enabled = !isLoading && entries.any { it.isChecked },
+					enabled = !isLoading && review != null && selection.isNotEmpty() && acknowledged,
 				) {
 					val ctx = context ?: return@ExpressivePillButton
 					val started = startRestoreService()
@@ -106,6 +116,14 @@ class RestoreDialogFragment : ComposeAlertDialogFragment() {
 					LoadingIndicator()
 				}
 			} else {
+				review?.let { info ->
+					Text(if (info.index == null) stringResource(R.string.tsubaki_backup_legacy_notice)
+						else stringResource(R.string.tsubaki_backup_format_version, info.index.formatVersion),
+						style = MaterialTheme.typography.labelMedium)
+					Text(stringResource(R.string.tsubaki_backup_review_summary, info.counts.size, info.unknownEntries),
+						modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+					Text(stringResource(R.string.tsubaki_backup_conflict_notice), color = colors.onSurfaceVariant)
+				}
 				entries.forEachIndexed { index, item ->
 					ExpressiveOptionGroupItem(
 						index = index,
@@ -140,6 +158,11 @@ class RestoreDialogFragment : ComposeAlertDialogFragment() {
 						}
 					}
 				}
+				Row(verticalAlignment = Alignment.CenterVertically) {
+					Checkbox(checked = acknowledged, onCheckedChange = { acknowledged = it })
+					Text(stringResource(R.string.tsubaki_backup_restore_acknowledge),
+						modifier = Modifier.weight(1f))
+				}
 			}
 		}
 	}
@@ -149,6 +172,7 @@ class RestoreDialogFragment : ComposeAlertDialogFragment() {
 			context ?: return false,
 			viewModel.uri ?: return false,
 			viewModel.getCheckedSections(),
+			viewModel.review.value?.sha256 ?: return false,
 		)
 	}
 
