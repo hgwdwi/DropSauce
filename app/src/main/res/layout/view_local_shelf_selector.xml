@@ -12,8 +12,7 @@
 		android:layout_marginHorizontal="16dp"
 		android:layout_marginTop="8dp"
 		android:text="@string/tsubaki_library_local_heading"
-		android:textAppearance="?attr/textAppearanceTitleSmall"
-		android:accessibilityHeading="true" />
+		android:textAppearance="?attr/textAppearanceTitleSmall" />
 
 	<com.google.android.material.button.MaterialButtonToggleGroup
 		android:id="@+id/shelfToggleGroup"
