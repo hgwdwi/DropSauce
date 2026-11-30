@@ -75,6 +75,9 @@ internal object BackupScopeDialog {
                             Text(stringResource(R.string.tsubaki_backup_record_count, it),
                                 style = MaterialTheme.typography.labelMedium)
                         }
+                        if (section == BackupSection.LEGADO_LIBRARY) Text(
+                            stringResource(R.string.tsubaki_backup_legado_notice),
+                            style = MaterialTheme.typography.bodySmall)
                         if (section == BackupSection.SETTINGS) Text(
                             stringResource(R.string.tsubaki_backup_settings_notice),
                             style = MaterialTheme.typography.bodySmall)
