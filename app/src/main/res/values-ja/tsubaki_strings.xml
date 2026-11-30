@@ -157,4 +157,12 @@
     <string name="tsubaki_online_bookmark_block">内容ブロック %1$d</string>
     <string name="tsubaki_online_bookmark_unavailable">利用できない章</string>
     <string name="tsubaki_online_bookmark_remove">しおりを削除</string>
+    <string name="tsubaki_online_hide_controls">操作を隠す</string>
+    <string name="tsubaki_online_reader_more">その他</string>
+    <string name="tsubaki_online_directory_cached">キャッシュ済みの章のみ</string>
+    <string name="tsubaki_online_directory_all">すべての章</string>
+    <string name="tsubaki_online_directory_return">読書に戻る</string>
+    <string name="tsubaki_online_directory_count">%1$d / %2$d 章</string>
+    <string name="tsubaki_online_directory_current">現在の章</string>
+    <string name="tsubaki_online_directory_not_cached">未キャッシュ</string>
 </resources>
