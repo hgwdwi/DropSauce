@@ -37,4 +37,13 @@
     <string name="tsubaki_legado_save_first_illustrated">保存前 %1$d 章（含插画）</string>
     <string name="tsubaki_legado_illustrated_notice">实验功能：仅支持同源 JPEG/PNG 和 HTML 正文规则。外域图片会被忽略；下载失败时停止保存。仍可选择纯文本保存。</string>
     <string name="tsubaki_legado_illustrated_failed">图文保存失败：%1$s。可重试或选择纯文本保存。</string>
+    <string name="tsubaki_online_read">在线阅读 / 继续阅读</string>
+    <string name="tsubaki_online_directory">目录</string>
+    <string name="tsubaki_online_load_failed">章节或目录加载失败。</string>
+    <string name="tsubaki_online_retry">重试</string>
+    <string name="tsubaki_online_save_failed">阅读进度保存失败。</string>
+    <string name="tsubaki_online_missing_chapter">原阅读章节已不存在，请从目录重新选择。</string>
+    <string name="tsubaki_online_chapter_index">第 %1$d / %2$d 章</string>
+    <string name="tsubaki_online_previous">上一章</string>
+    <string name="tsubaki_online_next">下一章</string>
 </resources>
