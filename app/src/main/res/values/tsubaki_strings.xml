@@ -273,4 +273,12 @@
     <string name="tsubaki_epub_position_jump">Jump</string>
     <string name="tsubaki_epub_position_unavailable">Load a readable chapter before choosing a position.</string>
     <string name="tsubaki_epub_position_value">Chapter position: %1$d.%2$d%%</string>
+    <string name="tsubaki_comic_navigation">Comic navigation</string>
+    <string name="tsubaki_comic_page_current">Page %1$d / %2$d</string>
+    <string name="tsubaki_comic_page_target">Page number</string>
+    <string name="tsubaki_comic_first_page">First</string>
+    <string name="tsubaki_comic_last_page">Last</string>
+    <string name="tsubaki_comic_original_page_notice">Page numbers refer to original chapter images, not split halves or double-page spreads.</string>
+    <string name="tsubaki_comic_layout">Reading layout</string>
+    <string name="tsubaki_comic_current_layout">Current</string>
 </resources>
