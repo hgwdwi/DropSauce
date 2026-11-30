@@ -30,4 +30,28 @@
     <plurals name="download_chapters_failed">
         <item quantity="other">%1$d 章下载失败：%2$s</item>
     </plurals>
+    <plurals name="search_genres">
+        <item quantity="other">搜索 %1$d 个题材</item>
+    </plurals>
+    <plurals name="manga_failed_to_fetch_new_chapters">
+        <item quantity="other">%1$d 部作品获取新章节失败。</item>
+    </plurals>
+    <plurals name="manga_updated">
+        <item quantity="other">已更新 %1$d 部作品</item>
+    </plurals>
+    <plurals name="extension_updates_available_message">
+        <item quantity="other">有 %d 个扩展更新可安装</item>
+    </plurals>
+    <plurals name="migrate_manga">
+        <item quantity="other">迁移 %d 部作品</item>
+    </plurals>
+    <plurals name="manga_migrated">
+        <item quantity="other">已迁移 %d 部作品</item>
+    </plurals>
+    <plurals name="manga_count">
+        <item quantity="other">%d 部作品</item>
+    </plurals>
+    <plurals name="items_per_row">
+        <item quantity="other">每行 %d 项</item>
+    </plurals>
 </resources>
