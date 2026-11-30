@@ -127,7 +127,7 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
             }
         } ?: error("Source unavailable")
         val seedVars = requireArguments().getBundle(ARG_VARIABLES)
-        val vars = seedVars?.keySet()?.associateWith { seedVars.getString(it).orEmpty() }.orEmpty()
+        val vars = seedVars?.let { bundle -> bundle.keySet().associateWith { bundle.getString(it).orEmpty() } }.orEmpty()
         val reader = LegadoHttpReader(source, File(root, "cookies"))
         val directory = reader.directory(LegadoCssReader.Book(bookTitle, bookUrl, variables = vars))
         require(directory.chapters.isNotEmpty())
@@ -207,7 +207,7 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
                     Text(bookTitle, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
                         style = MaterialTheme.typography.titleMedium)
                     TextButton(enabled = !busy && chapters.isNotEmpty(), onClick = {
-                        directoryVisible = !directoryVisible
+                        if (page != null || !directoryVisible) directoryVisible = !directoryVisible
                     }) { Text(stringResource(R.string.tsubaki_online_directory)) }
                 }
                 if (busy) Row(verticalAlignment = Alignment.CenterVertically) {
@@ -243,7 +243,11 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
                         style = MaterialTheme.typography.labelMedium)
                     key(revision) {
                         val displayed = chunks
-                        val initial = remember { OnlineNovelTextChunks.indexForOffset(displayed, current.position.characterOffset) }
+                        val initial = remember {
+                            val anchor = latest?.takeIf { it.chapterUrl == current.position.chapterUrl }
+                                ?: current.position
+                            OnlineNovelTextChunks.indexForOffset(displayed, anchor.characterOffset)
+                        }
                         val list = rememberLazyListState(initialFirstVisibleItemIndex = initial)
                         // First visible text chunk is a real UTF-16 offset, not a pixel estimate.
                         LaunchedEffect(list, current.position.chapterUrl) {
