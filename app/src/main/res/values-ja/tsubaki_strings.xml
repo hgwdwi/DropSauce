@@ -204,4 +204,11 @@
     <string name="tsubaki_online_shelf_batch_ungroup">グループ名を空欄にすると分類を解除します。</string>
     <string name="tsubaki_online_shelf_batch_keep_data">本棚の登録のみ削除します。読書位置、しおり、キャッシュは残ります。</string>
     <string name="tsubaki_online_shelf_batch_error">一括操作を完了できませんでした。選択内容を確認してください。</string>
+    <string name="tsubaki_online_discovery_error">操作に失敗しました。ソース、接続、保存領域を確認して再試行してください。</string>
+    <string name="tsubaki_online_discovery_dismiss_error">エラーを閉じる</string>
+    <string name="tsubaki_online_discovery_reload">保存済みソースを再読み込み</string>
+    <string name="tsubaki_online_discovery_confirm_cache">このソースの章と画像のキャッシュを削除しますか？蔵書、読書位置、しおりは残ります。</string>
+    <string name="tsubaki_online_discovery_confirm_cookies">このソースのキャッシュと Cookie を削除しますか？蔵書、読書位置、しおりは残ります。</string>
+    <string name="tsubaki_online_discovery_confirm_remove">このソースを削除し、キャッシュと Cookie を消去しますか？蔵書、読書位置、しおりは残りますが、ソースは利用できなくなります。</string>
+    <string name="tsubaki_online_discovery_previous">前回の検索結果を表示しています。現在の条件で再検索してください。</string>
 </resources>
