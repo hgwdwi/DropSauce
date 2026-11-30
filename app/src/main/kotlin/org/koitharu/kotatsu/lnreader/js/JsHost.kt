@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.util.Base64
 import android.webkit.JavascriptInterface
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -62,6 +63,8 @@ class JsHost @Inject constructor(
 	private val bootMutex = Mutex()
 	private val seq = AtomicLong()
 	private val pending = ConcurrentHashMap<Long, CompletableDeferred<String>>()
+	// Only accessed on Main, like WebView itself.
+	private val pendingEvaluations = mutableSetOf<CompletableDeferred<String>>()
 	private val userAgent: String by lazy {
 		(webViewExecutor.defaultUserAgent ?: UserAgents.FIREFOX_MOBILE)
 			.replace(Regex("; Android .*?\\)"), "; Android 10; K)")
@@ -97,24 +100,46 @@ class JsHost @Inject constructor(
 			withContext(Dispatchers.Main) {
 				val loaded = CompletableDeferred<Unit>()
 				val view = WebView(context)
+				var rendererGone = false
+				var ready = false
+				try {
 				view.settings.javaScriptEnabled = true
 				view.settings.domStorageEnabled = true
 				view.webViewClient = object : WebViewClient() {
+					override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+						rendererGone = true
+						val error = JsException("Novel extension renderer exited; retry the operation")
+						loaded.completeExceptionally(error)
+						if (webView === view) {
+							webView = null
+							pending.values.forEach { it.completeExceptionally(error) }
+							pendingEvaluations.forEach { it.completeExceptionally(error) }
+							cloudFlareErrors.clear()
+						}
+						view.destroy()
+						return true
+					}
+
 					override fun onPageFinished(view: WebView, url: String?) {
 						loaded.complete(Unit)
 					}
 				}
-				view.addJavascriptInterface(Bridge(), "Native")
+				view.addJavascriptInterface(Bridge(view), "Native")
 				// A real https origin rather than about:blank: DOM storage is unavailable on an opaque
 				// origin, and some plugins build urls against location.
 				view.loadDataWithBaseURL(BASE_URL, "<html><body></body></html>", "text/html", "utf-8", null)
-				loaded.await()
+				withTimeout(DEFAULT_TIMEOUT_MS) { loaded.await() }
+				if (rendererGone) throw JsException("Novel extension renderer exited during startup")
 				// Host glue first - it installs globalThis.fetch, and the libs bundle would otherwise
 				// capture the real one and bypass OkHttp.
 				view.evaluateJavascript(hostJs, null)
 				view.evaluateJavascript(libsJs, null)
 				webView = view
+				ready = true
 				view
+				} finally {
+					if (!ready && !rendererGone) view.destroy()
+				}
 			}
 		}
 	}
@@ -123,9 +148,15 @@ class JsHost @Inject constructor(
 	private suspend fun eval(script: String): String {
 		val view = ensureReady()
 		return withContext(Dispatchers.Main) {
+			if (webView !== view) throw JsException("Novel extension renderer was replaced")
 			val result = CompletableDeferred<String>()
-			view.evaluateJavascript(script) { result.complete(it ?: "null") }
-			result.await()
+			pendingEvaluations.add(result)
+			try {
+				view.evaluateJavascript(script) { result.complete(it ?: "null") }
+				withTimeout(DEFAULT_TIMEOUT_MS) { result.await() }
+			} finally {
+				pendingEvaluations.remove(result)
+			}
 		}.unwrapJsString()
 	}
 
@@ -163,9 +194,10 @@ class JsHost @Inject constructor(
 		val view = ensureReady()
 		val id = seq.incrementAndGet()
 		val deferred = CompletableDeferred<String>()
-		pending[id] = deferred
 		try {
 			withContext(Dispatchers.Main) {
+				if (webView !== view) throw JsException("Novel extension renderer was replaced")
+				pending[id] = deferred
 				view.evaluateJavascript(
 					"__host.call($id,${JSONObject.quote(pluginId)},${JSONObject.quote(fn)},${JSONObject.quote(argsJson)})",
 					null,
@@ -192,11 +224,11 @@ class JsHost @Inject constructor(
 		}
 	}
 
-	private inner class Bridge {
+	private inner class Bridge(private val owner: WebView) {
 
 		@JavascriptInterface
 		fun resolve(id: String, json: String) {
-			pending[id.toLongOrNull() ?: return]?.complete(json)
+			if (webView === owner) pending[id.toLongOrNull() ?: return]?.complete(json)
 		}
 
 		@JavascriptInterface
@@ -212,9 +244,9 @@ class JsHost @Inject constructor(
 				} catch (e: Exception) {
 					JSONObject().put("err", e.toString())
 				}
-				val view = webView ?: return@launch
 				withContext(Dispatchers.Main) {
-					view.evaluateJavascript(
+					if (webView !== owner) return@withContext
+					owner.evaluateJavascript(
 						"__host.httpResolve(${JSONObject.quote(id)},${JSONObject.quote(reply.toString())})",
 						null,
 					)
