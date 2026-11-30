@@ -95,19 +95,25 @@ class SingleMangaImporter @Inject constructor(
 		if (!isSupportedArchive(name)) {
 			throw UnsupportedFileException("Unsupported file $name on $uri")
 		}
-		val dest = File(getOutputDir(), name).also { outputFile ->
-			if (outputFile.isDirectory && outputFile.listFiles()?.isEmpty() == true && !outputFile.delete()) {
-				throw IOException("Cannot remove empty import directory: $outputFile")
-			}
-			runInterruptible {
-				contentResolver.openSource(uri)
-			}.use { source ->
-				outputFile.sink().buffer().use { output ->
-					output.writeAllCancellable(source)
+		StagedArchiveImport.run(
+			directory = getOutputDir(),
+			name = name,
+			prepare = { stage ->
+				runInterruptible { contentResolver.openSource(uri) }.use { source ->
+					stage.sink().buffer().use { output ->
+						output.writeAllCancellable(source)
+					}
 				}
-			}
-		}.let { if (hasRarExtension(name)) runInterruptible { it.repackRarToCbz() } else it }
-		LocalMangaParser(dest).getManga(withDetails = false)
+				if (hasRarExtension(name)) runInterruptible { stage.repackRarToCbz() } else stage
+			},
+			validate = { stage ->
+				val parsed = LocalMangaParser(stage).getManga(withDetails = true)
+				if (parsed.manga.chapters.isNullOrEmpty()) {
+					throw IOException("No readable chapters in archive: $name")
+				}
+			},
+			readPublished = { output -> LocalMangaParser(output).getManga(withDetails = false) },
+		)
 	}
 
 	/** Import a user-requested offline text snapshot into the existing local library. */

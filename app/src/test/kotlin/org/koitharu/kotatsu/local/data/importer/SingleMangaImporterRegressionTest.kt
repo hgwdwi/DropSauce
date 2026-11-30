@@ -20,15 +20,13 @@ class SingleMangaImporterRegressionTest {
 	}
 
 	@Test
-	fun `file import removes only an empty directory left by the old bug`() {
-		val source = source().replace(Regex("\\s+"), "")
-
-		assertTrue(
-			source.contains(
-				"outputFile.isDirectory&&outputFile.listFiles()?.isEmpty()==true&&!outputFile.delete()",
-			),
-		)
-		assertFalse(source.contains("outputFile.deleteRecursively()"))
+	fun `archive import uses staging before publishing`() {
+		val source = source().substringAfter("private suspend fun importFile(")
+			.substringBefore("internal suspend fun importGeneratedNovel(")
+		assertTrue(source.contains("StagedArchiveImport.run("))
+		assertTrue(source.contains("validate ="))
+		assertTrue(source.contains("readPublished ="))
+		assertFalse(source.contains("File(getOutputDir(), name)"))
 	}
 
 	private fun source(): String {
