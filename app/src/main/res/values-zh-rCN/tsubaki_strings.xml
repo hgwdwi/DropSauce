@@ -222,4 +222,15 @@
     <string name="tsubaki_online_offline_coverage">%1$d / %2$d 章 · %3$d 个图片文件 · %4$s</string>
     <string name="tsubaki_online_offline_open">离线打开</string>
     <string name="tsubaki_online_offline_inventory_limit">共 %1$d 个目录，仅显示前 100 个。</string>
+    <string name="tsubaki_online_cache_batch_open">批量缓存章节</string>
+    <string name="tsubaki_online_cache_batch_notice">仅准备临时章节缓存，不下载图片。仍受共享缓存上限及淘汰机制限制，仅在前台主动执行。</string>
+    <string name="tsubaki_online_cache_batch_start">起始章节</string>
+    <string name="tsubaki_online_cache_batch_end">结束章节</string>
+    <string name="tsubaki_online_cache_batch_invalid">请选择第 1–%1$d 章，单次最多 %2$d 章。</string>
+    <string name="tsubaki_online_cache_batch_progress">已处理 %1$d / %2$d 章 · 新写入 %3$d · 复用 %4$d · 失败 %5$d</string>
+    <string name="tsubaki_online_cache_batch_retained">当前存在缓存文件：%1$d / %2$d 章（元数据估计）</string>
+    <string name="tsubaki_online_cache_batch_stopped">已停止剩余章节，可重新执行此范围。</string>
+    <string name="tsubaki_online_cache_batch_no_directory">目录已不在缓存中，可能无法离线打开。</string>
+    <string name="tsubaki_online_cache_batch_stop">当前章节完成后停止</string>
+    <string name="tsubaki_online_cache_batch_run">开始 / 重试范围</string>
 </resources>
