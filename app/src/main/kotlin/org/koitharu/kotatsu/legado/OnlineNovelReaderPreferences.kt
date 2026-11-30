@@ -11,15 +11,26 @@ internal data class OnlineNovelReaderPreferences(
     val font: Font = Font.DEFAULT,
     val theme: Theme = Theme.APP,
     val immersive: Boolean = false,
+    val letterSpacingTenths: Int = 0,
+    val justify: Boolean = false,
 ) {
     enum class Font { DEFAULT, SERIF, SANS, MONOSPACE }
-    enum class Theme { APP, PAPER, DARK, OLED }
+    enum class Theme { APP, PAPER, DARK, OLED, GREEN }
+    enum class Preset { COMPACT, BALANCED, LARGE }
+
+    /** Layout only: never overrides the selected theme or immersive behavior. */
+    fun applyPreset(preset: Preset): OnlineNovelReaderPreferences = when (preset) {
+        Preset.COMPACT -> copy(fontSize = 16, linePercent = 140, spacing = 2, margin = 12, letterSpacingTenths = 0, justify = false)
+        Preset.BALANCED -> copy(fontSize = 18, linePercent = 160, spacing = 2, margin = 16, letterSpacingTenths = 0, justify = false)
+        Preset.LARGE -> copy(fontSize = 24, linePercent = 180, spacing = 8, margin = 20, letterSpacingTenths = 2, justify = false)
+    }.normalized()
 
     fun normalized() = copy(
         fontSize = fontSize.coerceIn(12, 36),
         linePercent = linePercent.coerceIn(120, 220),
         spacing = spacing.coerceIn(0, 24),
         margin = margin.coerceIn(8, 40),
+        letterSpacingTenths = letterSpacingTenths.coerceIn(0, 10),
     )
 
     fun save(prefs: SharedPreferences) {
@@ -30,7 +41,9 @@ internal data class OnlineNovelReaderPreferences(
             .putInt("page_margin", value.margin)
             .putString("font_family", value.font.name)
             .putString("reading_theme", value.theme.name)
-            .putBoolean("immersive", value.immersive).apply()
+            .putBoolean("immersive", value.immersive)
+            .putInt("letter_spacing_tenths", value.letterSpacingTenths)
+            .putBoolean("justify_text", value.justify).apply()
     }
 
     companion object {
@@ -45,6 +58,8 @@ internal data class OnlineNovelReaderPreferences(
                 font = Font.entries.firstOrNull { it.name == string("font_family") } ?: Font.DEFAULT,
                 theme = Theme.entries.firstOrNull { it.name == string("reading_theme") } ?: Theme.APP,
                 immersive = runCatching { prefs.getBoolean("immersive", false) }.getOrDefault(false),
+                letterSpacingTenths = number("letter_spacing_tenths", 0),
+                justify = runCatching { prefs.getBoolean("justify_text", false) }.getOrDefault(false),
             ).normalized()
         }
     }
