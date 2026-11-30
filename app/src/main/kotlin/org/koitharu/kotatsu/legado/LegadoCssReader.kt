@@ -83,9 +83,8 @@ internal class LegadoCssReader(
 
     private fun metadata(group: String, field: String, root: Any, vars: LegadoVariables): String? {
         val rule = optionalRule(group, field) ?: return null
-        val value = first(rule, root, vars) ?: return null
-        return (if (rule.extraction == "html") Jsoup.parseBodyFragment(value).text() else value)
-            .take(2000).takeIf { it.isNotBlank() }
+        return rule.metadataValues(root, vars).firstOrNull { it.isNotBlank() }
+            ?.trim()?.take(2000)?.takeIf { it.isNotBlank() }
     }
 
     fun nextDirectoryUrls(
