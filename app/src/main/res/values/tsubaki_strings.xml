@@ -199,4 +199,14 @@
     <string name="tsubaki_online_results_source_count">%1$d sources</string>
     <string name="tsubaki_online_results_entry_number">Entry %1$d</string>
     <string name="tsubaki_online_results_probe_status">Source search status</string>
+    <string name="tsubaki_online_shelf_batch_enter">Select books</string>
+    <string name="tsubaki_online_shelf_batch_exit">Exit selection</string>
+    <string name="tsubaki_online_shelf_batch_visible">Select visible books</string>
+    <string name="tsubaki_online_shelf_batch_count">%1$d selected · %2$d hidden</string>
+    <string name="tsubaki_online_shelf_batch_group">Group selected books</string>
+    <string name="tsubaki_online_shelf_batch_remove">Remove selected books</string>
+    <string name="tsubaki_online_shelf_batch_confirm">Apply this action to %1$d selected books?</string>
+    <string name="tsubaki_online_shelf_batch_ungroup">Leave the group empty to ungroup.</string>
+    <string name="tsubaki_online_shelf_batch_keep_data">Only shelf entries are removed. Reading positions, bookmarks and cache remain.</string>
+    <string name="tsubaki_online_shelf_batch_error">Unable to apply batch action. Check the selection and try again.</string>
 </resources>
