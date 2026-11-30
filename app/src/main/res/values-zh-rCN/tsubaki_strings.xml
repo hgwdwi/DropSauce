@@ -263,4 +263,14 @@
     <string name="tsubaki_epub_preset_large">大字</string>
     <string name="tsubaki_epub_letter_spacing">字间距</string>
     <string name="tsubaki_epub_typography_preview">清晨的阳光洒在安静的房间里。翻开书页，一段新的故事开始了。</string>
+    <string name="tsubaki_epub_navigation">小说导航</string>
+    <string name="tsubaki_epub_directory">目录</string>
+    <string name="tsubaki_epub_highlights">高亮书签</string>
+    <string name="tsubaki_epub_position">章节位置</string>
+    <string name="tsubaki_epub_navigation_count">共 %1$d 项</string>
+    <string name="tsubaki_epub_current">当前章节</string>
+    <string name="tsubaki_epub_navigation_more">显示更多</string>
+    <string name="tsubaki_epub_position_jump">跳转</string>
+    <string name="tsubaki_epub_position_unavailable">请先打开可读章节，再选择阅读位置。</string>
+    <string name="tsubaki_epub_position_value">章节位置：%1$d.%2$d%%</string>
 </resources>
