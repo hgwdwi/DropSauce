@@ -277,7 +277,6 @@ class ImportDialogFragment : ComposeAlertDialogFragment() {
 		var selectedIndex = initialIndex.coerceIn(encodings.indices)
 		MaterialAlertDialogBuilder(requireContext())
 			.setTitle(R.string.tsubaki_txt_encoding_title)
-			.setMessage(R.string.tsubaki_txt_encoding_message)
 			.setSingleChoiceItems(labels, selectedIndex) { _, which ->
 				selectedIndex = which
 			}
@@ -327,6 +326,7 @@ class ImportDialogFragment : ComposeAlertDialogFragment() {
 					appendLine(getString(R.string.tsubaki_import_preview_summary, preview.charset, preview.chapterCount))
 					if (preview.bom) appendLine(getString(R.string.tsubaki_import_preview_bom))
 					if (preview.fallback) appendLine(getString(R.string.tsubaki_import_preview_fallback))
+					appendLine(getString(R.string.tsubaki_txt_encoding_message))
 					appendLine(getString(R.string.tsubaki_import_preview_notice))
 					appendLine()
 					preview.headings.forEach { appendLine(it) }
