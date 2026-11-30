@@ -170,4 +170,13 @@
     <string name="tsubaki_online_directory_count">显示 %1$d / %2$d 章</string>
     <string name="tsubaki_online_directory_current">当前章节</string>
     <string name="tsubaki_online_directory_not_cached">未缓存</string>
+    <string name="tsubaki_online_theme_green">柔和绿</string>
+    <string name="tsubaki_online_preset_compact">紧凑</string>
+    <string name="tsubaki_online_preset_balanced">均衡</string>
+    <string name="tsubaki_online_preset_large">大字</string>
+    <string name="tsubaki_online_presets">排版预设</string>
+    <string name="tsubaki_online_preview_title">实时预览</string>
+    <string name="tsubaki_online_preview_text">午后的光落在书页上。安静的片刻，适合慢慢读完一行又一行文字。</string>
+    <string name="tsubaki_online_letter_spacing">字间距（0.1 sp）：%1$d</string>
+    <string name="tsubaki_online_justify">两端对齐</string>
 </resources>
