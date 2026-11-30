@@ -114,7 +114,7 @@ internal class OnlineNovelDiskCache(
     }
 
     private fun decode(file: File, touch: Boolean = true): Directory? = runCatching {
-        val json = JSONObject(read(file, MAX_DIRECTORY_BYTES, touch) ?: return null)
+        val json = JSONObject(read(file, MAX_DIRECTORY_BYTES, touch) ?: return@runCatching null)
         require(json.getInt("version") == 1)
         val book = json.getString("book")
         val title = json.getString("title")
