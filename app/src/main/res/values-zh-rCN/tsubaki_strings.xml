@@ -86,4 +86,10 @@
     <string name="tsubaki_online_shelf_unavailable">书源不可用或已变更，请重新搜索并收藏此书。</string>
     <string name="tsubaki_online_shelf_error">无法读取或更新在线书架。</string>
     <string name="tsubaki_online_shelf_refresh">更新收藏</string>
+    <string name="tsubaki_online_shelf_continue">继续阅读</string>
+    <string name="tsubaki_online_shelf_last_read">最近记录：%1$s</string>
+    <string name="tsubaki_online_shelf_chapter">上次目录：第 %1$d / %2$d 章</string>
+    <string name="tsubaki_online_shelf_checkpoint">已有阅读进度</string>
+    <string name="tsubaki_online_shelf_unread">暂无阅读进度</string>
+    <string name="tsubaki_online_shelf_reload">刷新书架</string>
 </resources>
