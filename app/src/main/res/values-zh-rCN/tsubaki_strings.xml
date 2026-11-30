@@ -248,4 +248,11 @@
     <string name="tsubaki_import_batch_txt">TXT 小说</string>
     <string name="tsubaki_import_batch_archive">支持的书籍或漫画格式</string>
     <string name="tsubaki_import_batch_unsafe">不安全的文件名称</string>
+    <string name="tsubaki_import_preview_open">预览 TXT</string>
+    <string name="tsubaki_import_preview_change">更改编码</string>
+    <string name="tsubaki_import_preview_error">无法解码或切分此文件，请检查编码及文件大小。</string>
+    <string name="tsubaki_import_preview_summary">实际编码：%1$s · %2$d 个阅读章节</string>
+    <string name="tsubaki_import_preview_bom">Unicode BOM 优先于手动选择的编码。</string>
+    <string name="tsubaki_import_preview_fallback">自动 UTF-8 解码失败，已回退到 GB18030，请检查是否乱码。</string>
+    <string name="tsubaki_import_preview_notice">仅预览首个选中的 TXT，最多展示 8 个章节标题和 1200 字符。所选编码设置应用于全部选中的 TXT。</string>
 </resources>
