@@ -233,4 +233,11 @@
     <string name="tsubaki_online_cache_batch_no_directory">Directory no longer cached; offline opening may fail.</string>
     <string name="tsubaki_online_cache_batch_stop">Stop after current chapter</string>
     <string name="tsubaki_online_cache_batch_run">Start / retry range</string>
+    <string name="tsubaki_online_offline_library">Offline library</string>
+    <string name="tsubaki_online_offline_library_notice">Only current enabled compatible sources are listed. Shared storage usage also includes unlisted and older cache files.</string>
+    <string name="tsubaki_online_offline_with_chapters">Directories with cached chapters</string>
+    <string name="tsubaki_online_offline_all_directories">All cached directories</string>
+    <string name="tsubaki_online_offline_clear_book">Clear book cache</string>
+    <string name="tsubaki_online_offline_clear_book_confirm">Clear the directory, chapters and images cached for %1$s? Shelf entries, progress and bookmarks remain.</string>
+    <string name="tsubaki_online_offline_more">Show more</string>
 </resources>
