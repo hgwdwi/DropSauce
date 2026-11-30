@@ -12,6 +12,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runInterruptible
 import org.koitharu.kotatsu.backup.local.domain.BackupStaging
 import org.koitharu.kotatsu.backup.local.domain.BackupPreflight
@@ -91,6 +92,9 @@ class BackupService : BaseBackupRestoreService() {
 						}
 					}
 				}
+			} catch (e: CancellationException) {
+				showResultNotification(null, CompositeResult.failure(java.io.IOException(getString(R.string.tsubaki_backup_write_interrupted))))
+				throw e
 			} finally {
 				BackupStaging.release(stage)
 				progressUpdateJob?.cancel()
