@@ -114,6 +114,27 @@ internal class OnlineNovelShelfStore(directory: File) {
         true
     }
 
+    /** All-or-nothing mutation of explicitly selected, unchanged entries. */
+    fun removeBatch(selected: Set<Entry>): Boolean = synchronized(guard) {
+        require(selected.size in 1..MAX_BOOKS)
+        val entries = read()
+        if (!entries.containsAll(selected)) return@synchronized false
+        write(entries.filterNot { it in selected })
+        true
+    }
+
+    fun setGroupBatch(selected: Set<Entry>, group: String?): Boolean = synchronized(guard) {
+        require(selected.size in 1..MAX_BOOKS)
+        val normalized = group?.trim()?.takeIf { it.isNotEmpty() }
+        require(normalized == null || (normalized.length <= MAX_GROUP && normalized.none { it.isISOControl() }))
+        val entries = read()
+        if (!entries.containsAll(selected)) return@synchronized false
+        val updated = entries.map { if (it in selected) it.copy(group = normalized) else it }
+        updated.forEach(::validate)
+        if (updated != entries) write(updated)
+        true
+    }
+
     /** Missing, disabled or changed sources must not be used for a request. */
     fun resolve(entry: Entry, sources: List<LegadoSourcePreflight.Inspection>): LegadoSourcePreflight.Inspection? =
         sources.firstOrNull {
