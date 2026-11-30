@@ -255,4 +255,7 @@
     <string name="tsubaki_import_preview_bom">Unicode BOM takes precedence over the selected encoding.</string>
     <string name="tsubaki_import_preview_fallback">Automatic UTF-8 decoding failed; GB18030 was used. Check for garbled text.</string>
     <string name="tsubaki_import_preview_notice">Only the first selected TXT is previewed. Up to 8 section titles and 1200 characters are shown. The same encoding setting applies to all selected TXT files.</string>
+    <string name="tsubaki_import_queue_progress">Processed %1$d / %2$d documents</string>
+    <string name="tsubaki_import_queue_result">New %1$d · Reused %2$d · Failed %3$d · Unprocessed %4$d</string>
+    <string name="tsubaki_import_queue_stopped">Import stopped</string>
 </resources>
