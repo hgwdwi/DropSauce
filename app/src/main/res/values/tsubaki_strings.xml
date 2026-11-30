@@ -295,4 +295,9 @@
     <string name="tsubaki_backup_inventory_failed">Could not count backup records. Try again.</string>
     <string name="tsubaki_backup_legado_library">Legado online library</string>
     <string name="tsubaki_backup_legado_notice">Optional: exports eligible shelf entries, bookmarks and checkpoints. URLs with queries or fragments are omitted. Titles and URL paths can still be private. Restore requires the same reviewed source configuration.</string>
+    <string name="tsubaki_backup_legacy_notice">Legacy backup without a version index</string>
+    <string name="tsubaki_backup_format_version">Backup format version: %1$d</string>
+    <string name="tsubaki_backup_review_summary">Recognized sections: %1$d · Unknown sections skipped: %2$d</string>
+    <string name="tsubaki_backup_conflict_notice">Native records and selected settings can overwrite matching local data. Legado preserves existing records. Restore is not atomic and cannot be undone automatically.</string>
+    <string name="tsubaki_backup_restore_acknowledge">I understand the restore conflict policy and partial-failure risk.</string>
 </resources>
