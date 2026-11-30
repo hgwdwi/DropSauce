@@ -255,4 +255,7 @@
     <string name="tsubaki_import_preview_bom">Unicode BOM 优先于手动选择的编码。</string>
     <string name="tsubaki_import_preview_fallback">自动 UTF-8 解码失败，已回退到 GB18030，请检查是否乱码。</string>
     <string name="tsubaki_import_preview_notice">仅预览首个选中的 TXT，最多展示 8 个章节标题和 1200 字符。所选编码设置应用于全部选中的 TXT。</string>
+    <string name="tsubaki_import_queue_progress">已处理 %1$d / %2$d 个文件</string>
+    <string name="tsubaki_import_queue_result">新导入 %1$d · 重复复用 %2$d · 失败 %3$d · 未处理 %4$d</string>
+    <string name="tsubaki_import_queue_stopped">导入已停止</string>
 </resources>
