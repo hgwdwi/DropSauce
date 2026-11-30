@@ -153,6 +153,14 @@ class LegadoHttpReaderIntegrationTest {
     }
 
     @Test
+    fun batchModeDisallowsRuleAjaxBeforeSecondRequest() = runBlocking {
+        server.enqueue(htmlResponse())
+        val reader = LegadoHttpReader(source(nameRule = "@js:java.ajax('/title')"), allowRuleAjax = false)
+        assertTrue(runCatching { reader.search("term", maxResults = 20) }.isFailure)
+        assertEquals(1, server.requestCount)
+    }
+
+    @Test
     fun javaAjaxRejectsCrossOriginBeforeSecondRequest() = runBlocking {
         server.enqueue(htmlResponse())
         val reader = LegadoHttpReader(source(nameRule = "@js:java.ajax('https://other.example/title')"))

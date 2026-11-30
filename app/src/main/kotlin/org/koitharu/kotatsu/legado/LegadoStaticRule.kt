@@ -4,8 +4,6 @@ import kotlinx.serialization.json.*
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Element
 import org.jsoup.nodes.Entities
-import org.jsoup.nodes.Node
-import java.util.Locale
 
 /**
  * Deterministic subset of Legado selectors. No JS, native bridge, or network.
@@ -23,7 +21,15 @@ internal class LegadoStaticRule private constructor(
     private enum class Mode { CSS, DEFAULT, XPATH, JSON, VARIABLE }
     private data class Branch(val mode: Mode, val expression: String, val extraction: String?)
     private data class Step(val selector: String, val index: Int?)
-    val extraction: String? get() = branches.firstOrNull()?.extraction
+    val extractions: Set<String> get() = branches.mapNotNull { it.extraction }.toSet()
+
+    /** Metadata is normalized according to each actual result, not the first fallback branch. */
+    fun metadataValues(root: Any, variables: LegadoVariables): List<String> =
+        evaluate(root, false, variables).mapNotNull { value ->
+            val text = value.asText() ?: return@mapNotNull null
+            val replaced = replacement?.apply(text) ?: text
+            if (value is Html) Jsoup.parseBodyFragment(replaced).text() else replaced
+        }
 
     fun elements(root: Any, variables: LegadoVariables = LegadoVariables()): List<Any> = evaluate(root, false, variables)
 
@@ -61,7 +67,7 @@ internal class LegadoStaticRule private constructor(
                     val element = root as? Element ?: continue
                     val selected = when (branch.mode) {
                         Mode.CSS -> if (branch.expression.isEmpty()) listOf(element) else element.select(branch.expression)
-                        Mode.XPATH -> element.selectXpath(branch.expression)
+                        Mode.XPATH -> if (branch.expression == ".") listOf(element) else element.selectXpath(branch.expression)
                         else -> defaultSelect(element, branch.expression)
                     }
                     if (list) selected else selected.map { node ->
@@ -98,7 +104,9 @@ internal class LegadoStaticRule private constructor(
         private const val MAX_RESULTS = 10000
         private val blocked = listOf("@regex:")
         private val extractors = setOf("text", "ownText", "textNodes", "html", "all", "href", "src", "content", "title", "data-src", "data-original")
+        private val childrenStep = Regex("""children(?:\.(-?\d+))?""")
         private val defaultStep = Regex("""(class|id|tag|text)\.([^@.]+)(?:\.(-?\d+))?""")
+        private val xpathDirect = Regex("""(?:@[A-Za-z_][A-Za-z0-9_:-]*|text\(\))""")
         private val xpathAttribute = Regex("""/(@[A-Za-z_][A-Za-z0-9_:-]*|text\(\))$""")
 
         fun parse(raw: String, list: Boolean): LegadoStaticRule {
@@ -129,20 +137,29 @@ internal class LegadoStaticRule private constructor(
                         LegadoJsonPath.parse(expression)
                         Branch(Mode.JSON, expression, null)
                     }
-                    rule.startsWith("@xpath:", true) || rule.startsWith("//") || rule.startsWith(".//") -> {
+                    rule.startsWith("@xpath:", true) || rule.startsWith("//") || rule.startsWith("./") -> {
                         var expression = if (rule.startsWith("@xpath:", true)) rule.substring(7).trim() else rule
+                        val direct = xpathDirect.matchEntire(expression)
                         val suffix = xpathAttribute.find(expression)
-                        val extraction = if (!list && suffix != null) {
-                            expression = expression.substring(0, suffix.range.first).ifBlank { "." }
-                            suffix.groupValues[1].let { if (it == "text()") "text" else it.substring(1) }
-                        } else null
+                        require(!list || (direct == null && suffix == null)) { "XPath list requires elements" }
+                        val extraction = when {
+                            direct != null -> {
+                                expression = "."
+                                direct.value.let { if (it == "text()") "textNodes" else it.substring(1) }
+                            }
+                            suffix != null -> {
+                                expression = expression.substring(0, suffix.range.first).ifBlank { "." }
+                                suffix.groupValues[1].let { if (it == "text()") "text" else it.substring(1) }
+                            }
+                            else -> null
+                        }
                         require(expression.isNotBlank() && expression.length <= 512)
-                        Jsoup.parse("").selectXpath(expression)
+                        if (expression != ".") Jsoup.parse("").selectXpath(expression)
                         Branch(Mode.XPATH, expression, extraction)
                     }
                     rule.startsWith("@css:", true) -> {
                         val expr = rule.substring(5).trim()
-                        val at = expr.lastIndexOf('@')
+                        val at = cssExtractionSeparator(expr)
                         val selector = if (list) expr else if (at >= 0) expr.substring(0, at).trim() else expr
                         val extraction = if (list) null else if (at >= 0) expr.substring(at + 1).trim() else "text"
                         require(list || extraction in extractors)
@@ -234,10 +251,38 @@ internal class LegadoStaticRule private constructor(
             return parts to operator
         }
 
+        /** Ignore @ inside CSS attributes, quoted strings and pseudo-class arguments. */
+        private fun cssExtractionSeparator(expr: String): Int {
+            var quote: Char? = null
+            var depth = 0
+            var escaped = false
+            var separator = -1
+            for ((i, ch) in expr.withIndex()) {
+                when {
+                    escaped -> escaped = false
+                    ch == '\\' -> escaped = true
+                    quote != null -> if (ch == quote) quote = null
+                    ch == '\'' || ch == '"' -> quote = ch
+                    ch == '[' || ch == '(' -> depth++
+                    ch == ']' || ch == ')' -> depth--
+                    ch == '@' && depth == 0 -> separator = i
+                }
+                require(depth >= 0)
+            }
+            require(quote == null && depth == 0 && !escaped)
+            return separator
+        }
+
+        private fun parseIndex(raw: String): Int? =
+            if (raw.isEmpty()) null else raw.toInt().also { require(it in -MAX_RESULTS..MAX_RESULTS) }
+
         private fun parseDefault(expr: String): List<Step> {
             if (expr.isBlank()) return emptyList()
-            return expr.split('@').map { step ->
-                if (step == "children") return@map Step(":scope > *", null)
+            val steps = expr.split('@')
+            require(steps.size <= 32) { "Default selector step limit exceeded" }
+            return steps.map { step ->
+                val children = childrenStep.matchEntire(step)
+                if (children != null) return@map Step(":scope > *", parseIndex(children.groupValues[1]))
                 val match = defaultStep.matchEntire(step) ?: error("Unsupported default selector: $step")
                 val kind = match.groupValues[1]
                 val value = match.groupValues[2]
@@ -248,21 +293,25 @@ internal class LegadoStaticRule private constructor(
                     "tag" -> value
                     else -> ":containsOwn($value)"
                 }
-                Step(selector, match.groupValues[3].toIntOrNull())
+                Step(selector, parseIndex(match.groupValues[3]))
             }
         }
 
         private fun defaultSelect(root: Element, expression: String): List<Element> {
             var current = listOf(root)
             for (step in parseDefault(expression)) {
-                current = current.flatMap { node ->
+                val next = ArrayList<Element>()
+                for (node in current) {
                     val matches = if (step.selector == ":scope > *") node.children().toList()
                         else node.select(step.selector).filterNot { it === node }
-                    if (step.index == null) matches else {
+                    val selected = if (step.index == null) matches else {
                         val i = if (step.index < 0) matches.size + step.index else step.index
                         listOfNotNull(matches.getOrNull(i))
                     }
-                }.take(MAX_RESULTS)
+                    next.addAll(selected.take(MAX_RESULTS - next.size))
+                    if (next.size >= MAX_RESULTS) break
+                }
+                current = next
             }
             return current
         }

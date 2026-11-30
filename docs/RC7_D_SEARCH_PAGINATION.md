@@ -1,0 +1,10 @@
+# RC7-D — explicit search pagination
+
+- The single-source dialog keeps an immutable search snapshot (query, successful page, deduplicated results, stop reason). A failed request leaves the previous snapshot intact; the same search or next page can be retried. A successful new search replaces it. Changing source resets it.
+- Users request the next page manually; no speculative network access. The next request is compared with the current resolved request (including POST body), without networking. No page request is made if the resolved next request would be identical or cannot be constructed.
+- Stop on an empty or entirely duplicate page, invalid/identical next request, 20 successful pages, or 200 distinct book URLs. This heuristic may stop before later results on an unusual source; no claim of exhaustive search.
+- Results remain in first-seen order; first result metadata and transient variables are preserved. Display is increased in batches of 50, including results from large pages. Existing directory, reader and shelf navigation remain unchanged. A query edit disables the next-page action until a new search is performed or the previous query restored. The displayed summary identifies the last successful query.
+- Search snapshot is dialog-local, not durable across process death. Existing per-source cookies, request/redirect policies, and source limits are unchanged.
+- Explicit directory/content traversal keeps the existing 20/10-page and 16 Mi-character aggregate limits; it now checks cancellation between pages and bounds the pending unique URL queue at enqueue time. It still fails closed if the configured page limit would be exceeded; cycles are ignored.
+- Added 5 synthetic test declarations covering merge/order, stop reasons, page/result bounds, GET/POST request differentiation, and excessive directory/content queue fan-out. No public websites were requested.
+- Six localized resources per language added (English, Simplified Chinese, Japanese). Static key/placeholder comparison: 78 online keys per language; all six new keys referenced. Full Gradle tests, Lint and device behavior remain pending RC7 CI.

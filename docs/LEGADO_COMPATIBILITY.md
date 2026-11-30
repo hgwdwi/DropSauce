@@ -1,6 +1,6 @@
 # Experimental Legado source compatibility
 
-This document describes the implementation in this branch. It is a deliberately limited compatibility layer, not a claim of full Legado support.
+This document describes the RC7 candidate (based on RC6). It is a deliberately limited compatibility layer, not a claim of full Legado support. See the RC7 acceptance report for gates and limitations.
 
 ## Import and review
 
@@ -24,7 +24,7 @@ Required rules:
 
 Recognized optional fields include search/book metadata, `ruleBookInfo.tocUrl`, `ruleToc.nextTocUrl`, `ruleContent.nextContentUrl`, and the bounded `replaceRegex` replacement rule.
 
-The parser supports explicit CSS selectors, a small default-selector grammar, XPath node selections, a bounded JSONPath subset, source-local variables (`@put` / `@get`), fallback/concatenation operators, and bounded regular-expression replacement using RE2J.
+The parser supports explicit CSS selectors, a small default-selector grammar (including indexed direct children), XPath node selections and limited relative attribute/text extraction, a bounded JSONPath subset (including property unions, reverse slices and single typed comparisons), source-local variables (`@put` / `@get`), fallback/concatenation operators, and bounded regular-expression replacement using RE2J.
 
 Some `@js:` / `<js>` expressions are accepted by a restricted Rhino AST evaluator. This is **not** a general JavaScript runtime. It allows scalar expressions, selected string operations, and the `java.get`, `java.put`, and origin-restricted `java.ajax` bridge. Loops, assignments, user-defined functions, object/array construction, arbitrary properties, native Java objects, `eval`, and general WebView execution are not supported.
 
@@ -49,17 +49,16 @@ The base application's `network_security_config.xml` is unchanged by this branch
 2. Import a trusted JSON source file.
 3. Review each detected source and its preflight issues.
 4. Save only supported sources.
-5. Search, open a book, inspect its chapter list, and preview a chapter.
-6. Save one previewed chapter or the first ten chapters as a separate offline book.
-
-This is not yet a full online novel reader. Search results are capped in the UI, only the first 200 chapters are shown for preview, and offline export is limited to one chapter or the first ten chapters.
+5. Search, manually load subsequent pages where supported, open a book, inspect its directory and enter the online reader. The preview list is capped at 200 chapters; the full reader uses a bounded directory.
+6. Save one previewed chapter or the first ten chapters as a separate offline book, or add eligible books to the online shelf.
+7. Optionally select trusted saved sources for first-page batch search/health probes. Batch mode excludes rule AJAX. From the shelf, find matching-title alternatives and explicitly add one while keeping the original and its checkpoint.
 
 ## Explicitly unsupported or not yet implemented
 
 - General Legado JavaScript, `jsLib`, login flows, WebView execution, arbitrary request methods, arbitrary headers, and dynamic request configuration.
 - Cross-origin redirects, cross-origin chapter links, and cross-origin AJAX.
 - Unrecognized source fields or rule syntax; these are not silently executed.
-- Full source discovery, full-book background download, online reader integration, source synchronization, and general Legado compatibility.
+- Full source discovery, full-book background download, source synchronization, automatic cross-edition checkpoint migration, and general Legado compatibility.
 - Real-world website compatibility has not been established by the local test suite. Site behavior, anti-bot challenges, TLS/network conditions, and provider-specific rules still require separate validation.
 
 ## Automated verification

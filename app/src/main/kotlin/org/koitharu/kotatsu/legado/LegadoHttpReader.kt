@@ -25,6 +25,7 @@ internal class LegadoHttpReader(
     private val source: LegadoSourcePreflight.Inspection,
     cookieDirectory: File? = null,
     private val inspectImage: (ByteArray) -> IllustrationBounds = ::androidIllustrationBounds,
+    private val allowRuleAjax: Boolean = true,
 ) {
 
     private val origin = LegadoUrl.parse(source.url)
@@ -39,15 +40,22 @@ internal class LegadoHttpReader(
         .callTimeout(35, TimeUnit.SECONDS)
         .build()
     private val reader = LegadoCssReader(source) { url, timeoutMs ->
+        check(allowRuleAjax) { "Rule AJAX is not supported in batch search" }
         runBlocking(Dispatchers.IO) { fetchAjax(url, timeoutMs) }
     }
 
     fun clearCookies() = cookieJar.clear()
 
-    suspend fun search(query: String, page: Int = 1): List<LegadoCssReader.Book> = withContext(Dispatchers.IO) {
+    suspend fun search(query: String, page: Int = 1, maxResults: Int = 10000): List<LegadoCssReader.Book> = withContext(Dispatchers.IO) {
         val spec = reader.searchRequest(query, page)
-        reader.searchResults(fetchSpec(spec), spec.url)
+        reader.searchResults(fetchSpec(spec), spec.url, maxResults)
     }
+
+    /** Compare fully resolved URL and body (including POST pagination), without a request. */
+    fun hasDistinctNextSearchRequest(query: String, page: Int): Boolean =
+        page < LegadoSearchPages.MAX_PAGES && runCatching {
+            reader.searchRequest(query, page) != reader.searchRequest(query, page + 1)
+        }.getOrDefault(false)
 
     data class BookDirectory(val book: LegadoCssReader.Book, val chapters: List<LegadoCssReader.Chapter>)
 
