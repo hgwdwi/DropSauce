@@ -129,15 +129,10 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                 prepare = { url ->
                     withContext(Dispatchers.IO) {
                         check(store.list().contains(source))
-                        val rich = disk.readRich(seed.url, url)
-                        val plain = disk.readChapter(seed.url, url)
-                        val validRich = rich != null && runCatching {
-                            OnlineNovelMixedContent.parse(rich, url, source.url)
-                        }.getOrNull()?.blocks?.isNotEmpty() == true
-                        if (validRich || !plain.isNullOrBlank()) {
+                        val chapter = requireNotNull(requested[url])
+                        if (url in disk.verifiedChapterUrls(seed.url, listOf(chapter))) {
                             OnlineNovelCacheBatch.Outcome.REUSED
                         } else {
-                            val chapter = requireNotNull(requested[url])
                             val html = try {
                                 reader.content(chapter, preserveIllustrations = true)
                             } catch (e: IllegalArgumentException) {
@@ -146,7 +141,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                             }
                             val written = if (html != null) {
                                 val parsed = OnlineNovelMixedContent.parse(html, url, source.url)
-                                check(parsed.blocks.isNotEmpty())
+                                check(parsed.text.isNotBlank())
                                 disk.writeRich(seed.url, url, html)
                             } else {
                                 disk.writeChapter(seed.url, url, chapterText(reader.content(chapter)))
@@ -156,7 +151,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                     }
                 },
                 retained = { withContext(Dispatchers.IO) {
-                    disk.cachedChapterUrls(seed.url, requested.values.toList())
+                    disk.verifiedChapterUrls(seed.url, requested.values.toList())
                 } },
                 directoryRetained = { withContext(Dispatchers.IO) { disk.peekDirectory(seed.url) != null } },
             )
