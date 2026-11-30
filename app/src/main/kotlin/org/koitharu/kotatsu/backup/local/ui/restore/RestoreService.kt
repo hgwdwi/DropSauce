@@ -10,7 +10,9 @@ import androidx.annotation.CheckResult
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import dagger.hilt.android.AndroidEntryPoint
-import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runInterruptible
+import org.koitharu.kotatsu.backup.local.domain.BackupPreflight
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import org.koitharu.kotatsu.R
@@ -53,11 +55,10 @@ class RestoreService : BaseBackupRestoreService() {
 		)
 		val source = intent.getStringExtra(AppRouter.KEY_DATA)?.toUriOrNull()
 			?: throw FileNotFoundException()
-		val sections = intent.getStringArrayExtra(AppRouter.KEY_ENTRIES)?.mapNotNullTo(
+		val sections = intent.getStringArrayExtra(AppRouter.KEY_ENTRIES)?.mapTo(
 			EnumSet.noneOf(BackupSection::class.java),
-		) { name ->
-			runCatching { BackupSection.valueOf(name) }.getOrNull()
-		}.orEmpty()
+		) { name -> BackupSection.valueOf(name) }.orEmpty()
+		val expectedDigest = intent.getStringExtra(EXTRA_DIGEST)
 		require(sections.isNotEmpty()) { "No sections selected" }
 		applicationContext.powerManager.withPartialWakeLock(TAG) {
 			val progress = MutableStateFlow(Progress.INDETERMINATE)
@@ -70,10 +71,23 @@ class RestoreService : BaseBackupRestoreService() {
 			} else {
 				null
 			}
-			val result = ZipInputStream(contentResolver.openInputStream(source)).use { input ->
-				repository.restoreBackup(input, sections, progress)
+			val stage = java.io.File.createTempFile("backup-restore-", ".zip", cacheDir)
+			val result = try {
+				runInterruptible(Dispatchers.IO) {
+					val digest = (contentResolver.openInputStream(source) ?: throw FileNotFoundException()).use {
+						BackupPreflight.stage(it, stage)
+					}
+					require(expectedDigest == null || expectedDigest == digest) { "Backup changed since review" }
+					BackupPreflight.validateSelection(sections, BackupPreflight.inspect(stage, digest))
+				}
+				ZipInputStream(stage.inputStream().buffered()).use { input ->
+					repository.restoreBackup(input, sections, progress)
+				}
+			} finally {
+				stage.delete()
+				progressUpdateJob?.cancel()
 			}
-			progressUpdateJob?.cancelAndJoin()
+			progressUpdateJob?.join()
 			showResultNotification(source, result)
 			// If the restored backup came from another Kotatsu fork (it carries built-in source
 			// names this app doesn't have), auto-convert its library onto the matching Mihon
@@ -119,14 +133,16 @@ class RestoreService : BaseBackupRestoreService() {
 	companion object {
 
 		private const val TAG = "RESTORE"
+		private const val EXTRA_DIGEST = "review_sha256"
 		private const val FOREGROUND_NOTIFICATION_ID = 39
 
 		@CheckResult
-		fun start(context: Context, uri: Uri, sections: Set<BackupSection>): Boolean = try {
+		fun start(context: Context, uri: Uri, sections: Set<BackupSection>, reviewedDigest: String? = null): Boolean = try {
 			require(sections.isNotEmpty())
 			val intent = Intent(context, RestoreService::class.java)
 			intent.putExtra(AppRouter.KEY_DATA, uri.toString())
 			intent.putExtra(AppRouter.KEY_ENTRIES, sections.map { it.name }.toTypedArray())
+			intent.putExtra(EXTRA_DIGEST, reviewedDigest)
 			ContextCompat.startForegroundService(context, intent)
 			true
 		} catch (e: Exception) {
