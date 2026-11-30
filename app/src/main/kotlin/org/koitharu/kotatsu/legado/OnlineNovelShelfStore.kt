@@ -27,6 +27,7 @@ internal class OnlineNovelShelfStore(directory: File) {
         val title: String,
         val author: String? = null,
         val addedAt: Long,
+        val group: String? = null,
     ) {
         fun seed() = LegadoCssReader.Book(title, bookUrl, author)
     }
@@ -51,7 +52,7 @@ internal class OnlineNovelShelfStore(directory: File) {
             val entries = read()
             val previous = entries.firstOrNull { it.sourceUrl == source.url && it.bookUrl == seed.url }
             val entry = Entry(source.url, fingerprint(source), seed.url, seed.title.take(MAX_TITLE),
-                seed.author?.take(MAX_TITLE), previous?.addedAt ?: System.currentTimeMillis())
+                seed.author?.take(MAX_TITLE), previous?.addedAt ?: System.currentTimeMillis(), previous?.group)
             validate(entry)
             val updated = entries.filterNot { it.sourceUrl == entry.sourceUrl && it.bookUrl == entry.bookUrl } + entry
             require(updated.size <= MAX_BOOKS) { "Online shelf is full" }
@@ -66,6 +67,23 @@ internal class OnlineNovelShelfStore(directory: File) {
             write(remaining)
             true
         }
+    }
+
+    /** Empty group means ungrouped. Preserve group on source refresh. */
+    fun setGroup(sourceUrl: String, bookUrl: String, group: String?): Boolean = synchronized(guard) {
+        val normalized = group?.trim()?.takeIf { it.isNotEmpty() }
+        require(normalized == null || (normalized.length <= MAX_GROUP && normalized.none { it.isISOControl() })) {
+            "Invalid group"
+        }
+        val entries = read()
+        val existing = entries.firstOrNull { it.sourceUrl == sourceUrl && it.bookUrl == bookUrl }
+            ?: return@synchronized false
+        if (existing.group != normalized) {
+            val updated = existing.copy(group = normalized)
+            validate(updated)
+            write(entries.map { if (it == existing) updated else it })
+        }
+        true
     }
 
     /** Missing, disabled or changed sources must not be used for a request. */
@@ -112,6 +130,8 @@ internal class OnlineNovelShelfStore(directory: File) {
         require(entry.sourceUrl.length in 1..8192 && entry.bookUrl.length in 1..8192)
         require(entry.title.isNotBlank() && entry.title.length <= MAX_TITLE)
         require((entry.author?.length ?: 0) <= MAX_TITLE)
+        require(entry.group == null || (entry.group.isNotBlank() && entry.group == entry.group.trim() &&
+            entry.group.length <= MAX_GROUP && entry.group.none { it.isISOControl() }))
         require(entry.addedAt >= 0 && FINGERPRINT.matches(entry.sourceFingerprint))
         require(LegadoRedirectPolicy.isSameOrigin(LegadoUrl.parse(entry.sourceUrl),
             LegadoUrl.parse(entry.bookUrl))) { "Cross-origin shelf entry" }
@@ -120,6 +140,7 @@ internal class OnlineNovelShelfStore(directory: File) {
     companion object {
         private val guard = Any()
         private val FINGERPRINT = Regex("[0-9a-f]{64}")
+        const val MAX_GROUP = 40
         private const val MAX_TITLE = 512
         private const val MAX_BOOKS = 200
         private const val MAX_BYTES = 2 * 1024 * 1024
