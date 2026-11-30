@@ -179,4 +179,14 @@
     <string name="tsubaki_online_preview_text">The afternoon light falls across the page. A quiet moment to read, one line at a time.</string>
     <string name="tsubaki_online_letter_spacing">Letter spacing (0.1 sp): %1$d</string>
     <string name="tsubaki_online_justify">Justify text</string>
+    <string name="tsubaki_online_source_filter">Filter sources by name, URL or group</string>
+    <string name="tsubaki_online_source_all">All sources</string>
+    <string name="tsubaki_online_source_ready">Enabled and compatible</string>
+    <string name="tsubaki_online_source_disabled">Disabled</string>
+    <string name="tsubaki_online_source_unsupported">Unsupported</string>
+    <string name="tsubaki_online_source_reset">Reset source filters</string>
+    <string name="tsubaki_online_source_count">%1$d of %2$d sources</string>
+    <string name="tsubaki_online_source_no_matches">No matching sources</string>
+    <string name="tsubaki_online_source_select_visible">Select visible sources (up to limit)</string>
+    <string name="tsubaki_online_source_clear_selection">Clear selection</string>
 </resources>
