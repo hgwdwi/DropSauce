@@ -154,4 +154,12 @@
     <string name="tsubaki_online_locate_start">Start</string>
     <string name="tsubaki_online_locate_end">End</string>
     <string name="tsubaki_online_locate_apply">Jump</string>
+    <string name="tsubaki_online_bookmarks">Bookmarks</string>
+    <string name="tsubaki_online_bookmark_add">Bookmark current position</string>
+    <string name="tsubaki_online_bookmark_error">Unable to load or update bookmarks. Storage may be full.</string>
+    <string name="tsubaki_online_bookmark_empty">No bookmarks yet</string>
+    <string name="tsubaki_online_bookmark_untitled">Untitled chapter</string>
+    <string name="tsubaki_online_bookmark_block">Content block %1$d</string>
+    <string name="tsubaki_online_bookmark_unavailable">Chapter unavailable</string>
+    <string name="tsubaki_online_bookmark_remove">Remove bookmark</string>
 </resources>
