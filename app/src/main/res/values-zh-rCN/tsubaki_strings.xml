@@ -295,4 +295,9 @@
     <string name="tsubaki_backup_inventory_failed">无法统计备份记录，请重试。</string>
     <string name="tsubaki_backup_legado_library">Legado 在线书库</string>
     <string name="tsubaki_backup_legado_notice">可选：导出符合条件的藏书、书签和阅读进度。跳过含查询参数或片段的 URL；标题和 URL 路径仍可能包含私人信息。恢复前须导入相同且已审查的书源配置。</string>
+    <string name="tsubaki_backup_legacy_notice">旧版备份：无版本索引</string>
+    <string name="tsubaki_backup_format_version">备份格式版本：%1$d</string>
+    <string name="tsubaki_backup_review_summary">识别分类：%1$d 个 · 跳过未知分类：%2$d 个</string>
+    <string name="tsubaki_backup_conflict_notice">原生记录和所选设置可能覆盖本地同一记录，Legado 保留已有数据。恢复并非原子操作，无法自动撤销。</string>
+    <string name="tsubaki_backup_restore_acknowledge">我了解恢复冲突处理规则及部分恢复失败的风险。</string>
 </resources>
