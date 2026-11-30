@@ -179,4 +179,14 @@
     <string name="tsubaki_online_preview_text">午后的光落在书页上。安静的片刻，适合慢慢读完一行又一行文字。</string>
     <string name="tsubaki_online_letter_spacing">字间距（0.1 sp）：%1$d</string>
     <string name="tsubaki_online_justify">两端对齐</string>
+    <string name="tsubaki_online_source_filter">按名称、网址或分组筛选书源</string>
+    <string name="tsubaki_online_source_all">全部书源</string>
+    <string name="tsubaki_online_source_ready">已启用且兼容</string>
+    <string name="tsubaki_online_source_disabled">已禁用</string>
+    <string name="tsubaki_online_source_unsupported">不兼容</string>
+    <string name="tsubaki_online_source_reset">重置书源筛选</string>
+    <string name="tsubaki_online_source_count">显示 %1$d / %2$d 个书源</string>
+    <string name="tsubaki_online_source_no_matches">没有匹配书源</string>
+    <string name="tsubaki_online_source_select_visible">选择可见书源（最多至上限）</string>
+    <string name="tsubaki_online_source_clear_selection">清空选择</string>
 </resources>
