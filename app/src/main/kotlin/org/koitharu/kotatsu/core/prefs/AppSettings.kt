@@ -371,7 +371,11 @@ class AppSettings @Inject constructor(@ApplicationContext context: Context) {
 	 * ([isEpubRtl]) so RTL works in scroll mode too.
 	 */
 	var epubReadingMode: String
-		get() = if (rawEpubReadingMode.startsWith("paged")) "paged" else "scroll"
+		get() = when {
+			rawEpubReadingMode == "vertical_ja" -> "vertical_ja"
+			rawEpubReadingMode.startsWith("paged") -> "paged"
+			else -> "scroll"
+		}
 		set(value) = prefs.edit { putString(KEY_EPUB_READING_MODE, value) }
 
 	/**

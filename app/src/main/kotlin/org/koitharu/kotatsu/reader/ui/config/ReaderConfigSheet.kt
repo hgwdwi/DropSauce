@@ -464,6 +464,7 @@ class ReaderConfigSheet : BaseAdaptiveSheet<SheetReaderConfigBinding>() {
 									choices = listOf(
 										"scroll" to stringResource(R.string.epub_mode_scroll),
 										"paged" to stringResource(R.string.epub_mode_paged),
+										"vertical_ja" to stringResource(R.string.tsubaki_epub_mode_vertical_ja),
 									),
 									selected = readingMode,
 									shape = pos.shape,

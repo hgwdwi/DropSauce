@@ -43,4 +43,6 @@
     <string name="tsubaki_novel_volume_unread">未読</string>
     <string name="tsubaki_novel_series_error">小説シリーズを読み込めませんでした</string>
     <string name="tsubaki_vertical_illustration">挿絵ページ</string>
+    <string name="tsubaki_epub_mode_vertical_ja">縦書き（実験）</string>
+    <string name="tsubaki_epub_vertical_fallback">縦書きにできないため横書きページに切り替えました。</string>
 </resources>

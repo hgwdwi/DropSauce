@@ -45,6 +45,7 @@ internal class VerticalNovelPageView(context: Context) : View(context) {
     var onPageChanged: ((Int) -> Unit)? = null
     var onOffsetTapped: ((Int) -> Unit)? = null
     var onIllustrationTapped: ((Int) -> Unit)? = null
+    var onBoundary: ((Int) -> Unit)? = null
     val pageCount: Int get() = pages.size
     val pageIndex: Int get() = index
     val visibleOffset: Int get() = pages.getOrNull(index)?.start ?: anchor
@@ -105,6 +106,12 @@ internal class VerticalNovelPageView(context: Context) : View(context) {
     fun nextPage(): Boolean = move(1)
     fun previousPage(): Boolean = move(-1)
 
+    fun showPage(position: Int) {
+        val page = pages.getOrNull(position.coerceIn(0, pages.lastIndex.coerceAtLeast(0))) ?: return
+        showOffset(page.start)
+        onPageChanged?.invoke(visibleOffset)
+    }
+
     fun showOffset(offset: Int) {
         anchor = offset.coerceIn(0, section.length)
         index = VerticalNovelLayout.pageForOffset(pages, anchor) ?: 0
@@ -133,7 +140,11 @@ internal class VerticalNovelPageView(context: Context) : View(context) {
 
     private fun move(delta: Int): Boolean {
         val target = index + delta
-        if (target !in pages.indices) return false
+        if (pages.isEmpty()) return false
+        if (target !in pages.indices) {
+            onBoundary?.invoke(delta)
+            return false
+        }
         index = target
         anchor = visibleOffset
         selectedOffset = null

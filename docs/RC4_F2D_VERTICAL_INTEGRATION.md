@@ -1,0 +1,3 @@
+# RC4-F2D experimental reader mode
+
+Base e2cfaa865d9dd0f73ea8536055d48b4fa8bff0b1. Adds persisted vertical_ja mode to EPUB reader configuration, reuses chapter/UTF-16 offset and existing progress API, local chapter rich spans, chapter boundary navigation, slider and full-screen illustration entry. Falls back to horizontal pages on chapter preparation failure. No schema changes. Direction fixed RTL in vertical mode; native selection, highlight painting, full TTS sentence highlight, accessibility focus, zoom-container gestures, long chapters and asynchronous layout failures need explicit device testing. Existing reading settings and horizontal modes must be regression-tested. CI from F2B runs separately; no compile/device claim for this branch, no APK/merge/release.

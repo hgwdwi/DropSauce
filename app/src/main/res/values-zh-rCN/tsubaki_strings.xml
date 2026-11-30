@@ -48,4 +48,6 @@
     <string name="tsubaki_novel_volume_unread">未读</string>
     <string name="tsubaki_novel_series_error">无法加载轻小说系列</string>
     <string name="tsubaki_vertical_illustration">插画页</string>
+    <string name="tsubaki_epub_mode_vertical_ja">日语竖排（实验）</string>
+    <string name="tsubaki_epub_vertical_fallback">当前章节无法竖排，已切换到横排翻页。</string>
 </resources>
