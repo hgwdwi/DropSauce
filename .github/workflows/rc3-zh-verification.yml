@@ -1,0 +1,88 @@
+name: RC3 Chinese localization verification
+
+# Verify localization and cumulative fixes without publishing an APK.
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feat/rc3-zh-localization
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rc3-zh-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: Localization, unit tests and strict lint
+    if: github.actor == github.repository_owner && github.ref == 'refs/heads/feat/rc3-zh-localization'
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Audit Chinese localization resources
+        run: python3 scripts/audit_zh_localization.py --strict-resources --out build/zh-audit.json
+
+      - name: Upload localization audit
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: zh-localization-audit-${{ github.sha }}
+          path: build/zh-audit.json
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Fetch libjxl source
+        run: |
+          git submodule update --init --depth 1 app/src/main/cpp/libjxl
+          git -C app/src/main/cpp/libjxl submodule update --init --depth 1 \
+            third_party/highway third_party/brotli third_party/skcms
+
+      - name: Set up JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Install Android NDK and CMake
+        run: |
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMANAGER" --licenses >/dev/null
+          "$SDKMANAGER" --install "ndk;28.2.13676358" "cmake;3.31.6"
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      - name: Run unit tests
+        timeout-minutes: 15
+        run: ./gradlew :app:testGithubDebugUnitTest --no-daemon --stacktrace --console=plain --info
+
+      - name: Upload unit test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-reports-${{ github.sha }}
+          path: |
+            app/build/reports/tests/testGithubDebugUnitTest/
+            app/build/test-results/testGithubDebugUnitTest/
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Run strict Android Lint
+        if: always() && !cancelled()
+        timeout-minutes: 20
+        run: ./gradlew :app:lintGithubPreview --no-daemon --stacktrace --console=plain
+
+      - name: Upload lint reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rc3-lint-reports-${{ github.sha }}
+          path: app/build/reports/lint-results-*
+          if-no-files-found: warn
+          retention-days: 14
