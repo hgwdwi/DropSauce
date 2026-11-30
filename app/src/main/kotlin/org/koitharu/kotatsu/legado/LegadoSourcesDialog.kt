@@ -113,6 +113,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
         val directory = chapters.toList()
         val requested = range.map { directory[it] }.associateBy { it.url }
         cacheBatchReport = null
+        cacheBatchProgress = null
         cacheBatchRunning = true
         cacheBatchStop = false
         try {
@@ -748,10 +749,14 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                         Text(stringResource(R.string.tsubaki_online_cache_batch_notice))
                         OutlinedTextField(value = cacheStart, onValueChange = {
                             cacheStart = it.filter(Char::isDigit).take(5)
+                            cacheBatchProgress = null
+                            cacheBatchReport = null
                         }, enabled = !busy, singleLine = true,
                             label = { Text(stringResource(R.string.tsubaki_online_cache_batch_start)) })
                         OutlinedTextField(value = cacheEnd, onValueChange = {
                             cacheEnd = it.filter(Char::isDigit).take(5)
+                            cacheBatchProgress = null
+                            cacheBatchReport = null
                         }, enabled = !busy, singleLine = true,
                             label = { Text(stringResource(R.string.tsubaki_online_cache_batch_end)) })
                         if (range == null) Text(stringResource(R.string.tsubaki_online_cache_batch_invalid,
