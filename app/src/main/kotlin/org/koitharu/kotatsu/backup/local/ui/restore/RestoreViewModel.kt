@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runInterruptible
 import org.koitharu.kotatsu.backup.local.domain.BackupSection
 import org.koitharu.kotatsu.backup.local.domain.BackupPreflight
+import org.koitharu.kotatsu.backup.local.domain.BackupStaging
 import org.koitharu.kotatsu.core.nav.AppRouter
 import org.koitharu.kotatsu.core.ui.BaseViewModel
 import org.koitharu.kotatsu.core.util.ext.toUriOrNull
@@ -41,14 +42,14 @@ class RestoreViewModel @Inject constructor(
 	private suspend fun loadBackupInfo() {
 		val result = runInterruptible(Dispatchers.IO) {
 			val source = uri ?: throw FileNotFoundException()
-			val stage = java.io.File.createTempFile("backup-review-", ".zip", cacheDir)
+			val stage = BackupStaging.create(cacheDir, "review")
 			try {
 				val digest = (contentResolver.openInputStream(source) ?: throw FileNotFoundException()).use {
 					BackupPreflight.stage(it, stage)
 				}
 				BackupPreflight.inspect(stage, digest)
 			} finally {
-				stage.delete()
+				BackupStaging.release(stage)
 			}
 		}
 		val map = BackupSection.entries.filter { it in result.counts }.associateWithTo(EnumMap(BackupSection::class.java)) { entry ->
