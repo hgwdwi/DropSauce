@@ -253,4 +253,9 @@
     <string name="tsubaki_import_queue_progress">%1$d / %2$d ファイルを処理</string>
     <string name="tsubaki_import_queue_result">新規 %1$d · 再利用 %2$d · 失敗 %3$d · 未処理 %4$d</string>
     <string name="tsubaki_import_queue_stopped">インポートを停止しました</string>
+    <string name="tsubaki_import_books">書籍とアーカイブ</string>
+    <string name="tsubaki_import_books_description">TXT、EPUB、PDF、対応アーカイブをインポート</string>
+    <string name="tsubaki_import_txt_folder">TXT フォルダー</string>
+    <string name="tsubaki_import_txt_folder_description">選択したフォルダー内の各 TXT を個別の書籍としてインポート</string>
+    <string name="tsubaki_import_partial_result">%1$d 冊をインポート、%2$d 冊に失敗</string>
 </resources>
