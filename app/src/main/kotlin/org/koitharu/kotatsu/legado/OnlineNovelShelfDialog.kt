@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
@@ -16,6 +18,11 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Button
+import androidx.compose.runtime.key
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -87,6 +94,8 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
     private var editingGroup by mutableStateOf<OnlineNovelShelfStore.Entry?>(null)
     private var groupDraft by mutableStateOf("")
     private var groupError by mutableStateOf(false)
+    private var filtersExpanded by mutableStateOf(false)
+    private var removing by mutableStateOf<OnlineNovelShelfStore.Entry?>(null)
     private var replacing by mutableStateOf<Item?>(null)
     private var replacementSources by mutableStateOf<List<LegadoSourcePreflight.Inspection>>(emptyList())
     private var replacementSelection by mutableStateOf<Set<String>>(emptySet())
@@ -99,6 +108,7 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
         super.onCreate(savedInstanceState)
         query = arguments?.getString(ARG_INITIAL_QUERY).orEmpty().take(128)
         savedInstanceState?.let { saved ->
+            filtersExpanded = saved.getBoolean("shelf_filters_expanded")
             query = saved.getString("shelf_query").orEmpty().take(128)
             status = saved.getString("shelf_status")?.let {
                 runCatching { OnlineNovelShelfQuery.Status.valueOf(it) }.getOrNull()
@@ -112,6 +122,7 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
+        outState.putBoolean("shelf_filters_expanded", filtersExpanded)
         outState.putString("shelf_query", query)
         outState.putString("shelf_status", status.name)
         outState.putString("shelf_sort", sort.name)
@@ -179,6 +190,7 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
         }
     }
 
+    @OptIn(ExperimentalLayoutApi::class)
     @Composable
     override fun Content() {
         LaunchedEffect(Unit) { task { refresh() } }
@@ -203,6 +215,7 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
                 if (original != null) {
                     ReplacementContent(original)
                 } else {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     TextButton(enabled = !busy, onClick = { task { refresh() } }) {
                         Text(stringResource(R.string.tsubaki_online_shelf_reload))
                     }
@@ -213,12 +226,21 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
                             else OnlineLibraryNavigation.openSources(manager)
                         }
                     }) { Text(stringResource(R.string.tsubaki_legado_sources)) }
+                    }
                     val all = entries
                     OutlinedTextField(value = query, onValueChange = {
                         query = it.take(128)
                         visibleCount = 30
                     }, label = { Text(stringResource(R.string.tsubaki_online_shelf_search)) },
                         singleLine = true, modifier = Modifier.fillMaxWidth())
+                    val activeFilters = (if (status != OnlineNovelShelfQuery.Status.ALL) 1 else 0) +
+                        (if (sort != OnlineNovelShelfQuery.Sort.RECENT) 1 else 0) + (if (groupFilter != null) 1 else 0)
+                    TextButton(enabled = !busy, onClick = { filtersExpanded = !filtersExpanded }) {
+                        Text(stringResource(if (filtersExpanded) R.string.tsubaki_library_hide_filters
+                            else R.string.tsubaki_library_show_filters, activeFilters))
+                    }
+                    if (filtersExpanded) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     Choice(status, listOf(
                         OnlineNovelShelfQuery.Status.ALL to stringResource(R.string.tsubaki_online_shelf_status_all),
                         OnlineNovelShelfQuery.Status.HAS_POSITION to stringResource(R.string.tsubaki_online_shelf_status_read),
@@ -237,6 +259,8 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
                         "" to stringResource(R.string.tsubaki_online_shelf_group_none),
                     ) + groups.map { it to it }
                     Choice(groupFilter, groupOptions) { groupFilter = it }
+                    }
+                    }
                     if (query.isNotEmpty() || status != OnlineNovelShelfQuery.Status.ALL ||
                         sort != OnlineNovelShelfQuery.Sort.RECENT || groupFilter != null) {
                         TextButton(enabled = !busy, onClick = {
@@ -259,11 +283,13 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
                     }
                     items.take(visibleCount).forEach { item ->
                         val entry = item.entry
+                        key(entry.sourceUrl, entry.bookUrl) {
                         Surface(shape = MaterialTheme.shapes.medium,
                             color = MaterialTheme.colorScheme.surface,
                             modifier = Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(12.dp)) {
-                                Text(entry.title, style = MaterialTheme.typography.titleMedium)
+                                Text(entry.title, style = MaterialTheme.typography.titleMedium,
+                                    modifier = Modifier.semantics { heading() })
                                 entry.author?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                                 if (item.sourceName == null) {
                                     Text(stringResource(R.string.tsubaki_online_shelf_unavailable),
@@ -296,46 +322,55 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
                                             style = MaterialTheme.typography.bodySmall)
                                     }
                                 }
-                                Row {
-                                    TextButton(enabled = !busy && item.sourceName != null, onClick = {
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Button(enabled = !busy && item.sourceName != null, onClick = {
                                         task {
                                             val source = withContext(Dispatchers.IO) {
-                                                shelf.resolve(entry, sources.list())
+                                                if (shelf.list().contains(entry)) shelf.resolve(entry, sources.list()) else null
                                             }
                                             if (source == null) {
                                                 refresh()
-                                            } else if (!parentFragmentManager.isStateSaved && parentFragmentManager.findFragmentByTag("online-novel-reader") == null) {
+                                            } else if (OnlineLibraryNavigation.canOpenReader(parentFragmentManager)) {
                                                 OnlineNovelReaderDialog.newInstance(source, entry.seed(),
                                                     expectedSourceFingerprint = entry.sourceFingerprint)
-                                                    .showNow(parentFragmentManager, "online-novel-reader")
+                                                    .showNow(parentFragmentManager, OnlineLibraryNavigation.READER_TAG)
                                             }
                                         }
                                     }) { Text(stringResource(if (record != null) R.string.tsubaki_online_shelf_continue else R.string.tsubaki_online_read)) }
-                                    TextButton(enabled = !busy, onClick = {
-                                        task {
-                                            withContext(Dispatchers.IO) { shelf.remove(entry.sourceUrl, entry.bookUrl) }
-                                            refresh()
+                                    var menu by remember { mutableStateOf(false) }
+                                    Box {
+                                        OutlinedButton(enabled = !busy, onClick = { menu = true }) {
+                                            Text(stringResource(R.string.tsubaki_library_book_actions))
                                         }
-                                    }) { Text(stringResource(R.string.tsubaki_online_shelf_remove)) }
-                                }
-                                TextButton(enabled = !busy, onClick = {
-                                    task {
-                                        replacementSources = withContext(Dispatchers.IO) {
-                                            sources.list().filter { it.enabled && it.supportedSubset }
+                                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                                            DropdownMenuItem(text = { Text(stringResource(R.string.tsubaki_online_replace_open)) },
+                                                onClick = {
+                                                    menu = false
+                                                    task {
+                                                        replacementSources = withContext(Dispatchers.IO) {
+                                                            sources.list().filter { it.enabled && it.supportedSubset }
+                                                        }
+                                                        replacementSelection = emptySet()
+                                                        replacementQuery = entry.title.take(256)
+                                                        replacementVisible = 30
+                                                        replacementReport = null
+                                                        replacing = item
+                                                    }
+                                                })
+                                            DropdownMenuItem(text = { Text(stringResource(R.string.tsubaki_online_shelf_group_edit)) },
+                                                onClick = {
+                                                    menu = false
+                                                    editingGroup = entry
+                                                    groupDraft = entry.group.orEmpty()
+                                                    groupError = false
+                                                })
+                                            DropdownMenuItem(text = { Text(stringResource(R.string.tsubaki_online_shelf_remove)) },
+                                                onClick = { menu = false; removing = entry })
                                         }
-                                        replacementSelection = emptySet()
-                                        replacementQuery = entry.title.take(256)
-                                        replacementVisible = 30
-                                        replacementReport = null
-                                        replacing = item
                                     }
-                                }) { Text(stringResource(R.string.tsubaki_online_replace_open)) }
-                                TextButton(enabled = !busy, onClick = {
-                                    editingGroup = entry
-                                    groupDraft = entry.group.orEmpty()
-                                    groupError = false
-                                }) { Text(stringResource(R.string.tsubaki_online_shelf_group_edit)) }
+                                }
                             }
+                        }
                         }
                     }
                     val remaining = items.size - visibleCount
@@ -344,6 +379,34 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
                     }
                 }
             }
+        }
+        removing?.let { entry ->
+            AlertDialog(
+                onDismissRequest = { if (!busy) removing = null },
+                title = { Text(stringResource(R.string.tsubaki_online_shelf_remove)) },
+                text = {
+                    Column {
+                        Text(entry.title)
+                        Text(stringResource(R.string.tsubaki_library_remove_notice))
+                        if (failed) Text(stringResource(R.string.tsubaki_online_shelf_error),
+                            color = MaterialTheme.colorScheme.error)
+                    }
+                },
+                confirmButton = {
+                    TextButton(enabled = !busy, onClick = {
+                        task {
+                            check(withContext(Dispatchers.IO) { shelf.removeIfUnchanged(entry) })
+                            removing = null
+                            refresh()
+                        }
+                    }) { Text(stringResource(R.string.tsubaki_online_shelf_remove)) }
+                },
+                dismissButton = {
+                    TextButton(enabled = !busy, onClick = { removing = null }) {
+                        Text(stringResource(android.R.string.cancel))
+                    }
+                },
+            )
         }
         confirming?.let { candidate ->
             val original = replacing
