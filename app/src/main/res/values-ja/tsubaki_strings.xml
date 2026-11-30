@@ -51,4 +51,26 @@
     <string name="tsubaki_online_image_loading">挿絵を読み込み中…</string>
     <string name="tsubaki_online_image_failed">挿絵を表示できません。</string>
     <string name="tsubaki_online_text_fallback">この章は本文のみ表示します。挿絵は利用できません。</string>
+    <string name="tsubaki_online_settings">読書設定</string>
+    <string name="tsubaki_online_font_size">文字サイズ：%1$d sp</string>
+    <string name="tsubaki_online_line_height">行の高さ：%1$d%%</string>
+    <string name="tsubaki_online_spacing">ブロック間隔：%1$d dp</string>
+    <string name="tsubaki_online_margin">余白：%1$d dp</string>
+    <string name="tsubaki_online_font_family">フォント</string>
+    <string name="tsubaki_online_font_default">システム既定</string>
+    <string name="tsubaki_online_font_serif">セリフ</string>
+    <string name="tsubaki_online_font_sans">サンセリフ</string>
+    <string name="tsubaki_online_font_mono">等幅</string>
+    <string name="tsubaki_online_theme">読書テーマ</string>
+    <string name="tsubaki_online_theme_app">アプリに合わせる</string>
+    <string name="tsubaki_online_theme_paper">紙</string>
+    <string name="tsubaki_online_theme_dark">夜間</string>
+    <string name="tsubaki_online_theme_oled">OLED 黒</string>
+    <string name="tsubaki_online_immersive">没入読書</string>
+    <string name="tsubaki_online_reset">既定に戻す</string>
+    <string name="tsubaki_online_show_controls">操作を表示</string>
+    <string name="tsubaki_online_find_chapter">章番号またはタイトルで検索</string>
+    <string name="tsubaki_online_no_chapter">一致する章がありません。</string>
+    <string name="tsubaki_online_block_progress">章内位置：%1$d%%</string>
+    <string name="tsubaki_online_reset_zoom">拡大率をリセット</string>
 </resources>
