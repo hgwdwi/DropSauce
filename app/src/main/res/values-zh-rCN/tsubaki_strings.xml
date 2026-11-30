@@ -162,4 +162,12 @@
     <string name="tsubaki_online_bookmark_block">第 %1$d 个内容块</string>
     <string name="tsubaki_online_bookmark_unavailable">章节不可用</string>
     <string name="tsubaki_online_bookmark_remove">移除书签</string>
+    <string name="tsubaki_online_hide_controls">隐藏控制栏</string>
+    <string name="tsubaki_online_reader_more">更多</string>
+    <string name="tsubaki_online_directory_cached">仅显示缓存章节</string>
+    <string name="tsubaki_online_directory_all">全部章节</string>
+    <string name="tsubaki_online_directory_return">返回阅读</string>
+    <string name="tsubaki_online_directory_count">显示 %1$d / %2$d 章</string>
+    <string name="tsubaki_online_directory_current">当前章节</string>
+    <string name="tsubaki_online_directory_not_cached">未缓存</string>
 </resources>
