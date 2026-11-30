@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -86,6 +87,13 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
     private var editingGroup by mutableStateOf<OnlineNovelShelfStore.Entry?>(null)
     private var groupDraft by mutableStateOf("")
     private var groupError by mutableStateOf(false)
+    private var replacing by mutableStateOf<Item?>(null)
+    private var replacementSources by mutableStateOf<List<LegadoSourcePreflight.Inspection>>(emptyList())
+    private var replacementSelection by mutableStateOf<Set<String>>(emptySet())
+    private var replacementQuery by mutableStateOf("")
+    private var replacementVisible by mutableIntStateOf(30)
+    private var replacementReport by mutableStateOf<LegadoBatchSearch.Result?>(null)
+    private var confirming by mutableStateOf<OnlineNovelSourceReplacement.Candidate?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -190,6 +198,10 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
                         Text(stringResource(R.string.tsubaki_online_retry))
                     }
                 }
+                val original = replacing
+                if (original != null) {
+                    ReplacementContent(original)
+                } else {
                 TextButton(enabled = !busy, onClick = { task { refresh() } }) {
                     Text(stringResource(R.string.tsubaki_online_shelf_reload))
                 }
@@ -289,6 +301,18 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
                                 }) { Text(stringResource(R.string.tsubaki_online_shelf_remove)) }
                             }
                             TextButton(enabled = !busy, onClick = {
+                                task {
+                                    replacementSources = withContext(Dispatchers.IO) {
+                                        sources.list().filter { it.enabled && it.supportedSubset }
+                                    }
+                                    replacementSelection = emptySet()
+                                    replacementQuery = entry.title.take(256)
+                                    replacementVisible = 30
+                                    replacementReport = null
+                                    replacing = item
+                                }
+                            }) { Text(stringResource(R.string.tsubaki_online_replace_open)) }
+                            TextButton(enabled = !busy, onClick = {
                                 editingGroup = entry
                                 groupDraft = entry.group.orEmpty()
                                 groupError = false
@@ -300,6 +324,51 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
                 if (remaining > 0) TextButton(enabled = !busy, onClick = { visibleCount += 30 }) {
                     Text(stringResource(R.string.tsubaki_legado_show_more, remaining))
                 }
+                }
+            }
+        }
+        confirming?.let { candidate ->
+            val original = replacing
+            if (original != null) {
+                AlertDialog(
+                    onDismissRequest = { if (!busy) confirming = null },
+                    title = { Text(stringResource(R.string.tsubaki_online_replace_confirm)) },
+                    text = {
+                        Column {
+                            Text(candidate.book.title)
+                            candidate.book.author?.let { Text(it) }
+                            Text(candidate.source.name)
+                            Text(stringResource(R.string.tsubaki_online_replace_keep))
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(enabled = !busy, onClick = {
+                            task {
+                                withContext(Dispatchers.IO) {
+                                    val current = sources.list().singleOrNull {
+                                        it.url == candidate.source.url && it.enabled && it.supportedSubset &&
+                                            OnlineNovelShelfStore.fingerprint(it) ==
+                                            OnlineNovelShelfStore.fingerprint(candidate.source)
+                                    } ?: error("Source changed")
+                                    shelf.addAlternate(original.entry, current, candidate.book)
+                                }
+                                confirming = null
+                                replacing = null
+                                replacementReport = null
+                                status = OnlineNovelShelfQuery.Status.ALL
+                                query = ""
+                                groupFilter = null
+                                visibleCount = 30
+                                refresh()
+                            }
+                        }) { Text(stringResource(R.string.tsubaki_online_replace_add)) }
+                    },
+                    dismissButton = {
+                        TextButton(enabled = !busy, onClick = { confirming = null }) {
+                            Text(stringResource(android.R.string.cancel))
+                        }
+                    },
+                )
             }
         }
         editingGroup?.let { entry ->
@@ -342,6 +411,93 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
                     }
                 },
             )
+        }
+    }
+
+    @Composable
+    private fun ReplacementContent(original: Item) {
+        TextButton(enabled = !busy, onClick = {
+            replacing = null
+            replacementReport = null
+        }) { Text(stringResource(R.string.tsubaki_legado_back)) }
+        Text(original.entry.title, style = MaterialTheme.typography.titleMedium)
+        original.entry.author?.let { Text(it) }
+        original.chapter?.let { chapter ->
+            Text(stringResource(R.string.tsubaki_online_shelf_chapter, chapter.number, chapter.total))
+            Text(chapter.title)
+        }
+        if (original.record != null) {
+            Text(stringResource(R.string.tsubaki_online_replace_progress))
+        }
+        Text(stringResource(R.string.tsubaki_online_replace_notice), style = MaterialTheme.typography.bodySmall)
+        OutlinedTextField(value = replacementQuery, onValueChange = { replacementQuery = it.take(256) },
+            enabled = !busy, singleLine = true, modifier = Modifier.fillMaxWidth(),
+            label = { Text(stringResource(R.string.tsubaki_legado_query)) })
+        Text(stringResource(R.string.tsubaki_online_batch_selected, replacementSelection.size,
+            LegadoBatchSearch.MAX_SOURCES))
+        replacementSources.take(replacementVisible).forEach { source ->
+            val checked = source.url in replacementSelection
+            Row {
+                Checkbox(checked = checked, enabled = !busy &&
+                    (checked || replacementSelection.size < LegadoBatchSearch.MAX_SOURCES),
+                    onCheckedChange = { on ->
+                        replacementSelection = if (on) replacementSelection + source.url
+                            else replacementSelection - source.url
+                    })
+                Column(Modifier.padding(top = 10.dp)) {
+                    Text(source.name)
+                    Text(source.url, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+        if (replacementSources.size > replacementVisible) {
+            TextButton(enabled = !busy, onClick = {
+                replacementVisible = (replacementVisible + 30).coerceAtMost(replacementSources.size)
+            }) { Text(stringResource(R.string.tsubaki_legado_show_more,
+                replacementSources.size - replacementVisible)) }
+        }
+        TextButton(enabled = !busy && replacementSelection.isNotEmpty() && replacementQuery.isNotBlank(),
+            onClick = {
+                val selected = replacementSelection.toSet()
+                val term = replacementQuery.trim()
+                task {
+                    val cookies = File(root, "cookies")
+                    val registered = withContext(Dispatchers.IO) {
+                        sources.list().filter { it.enabled && it.supportedSubset && it.url in selected }
+                    }
+                    check(registered.map { it.url }.toSet() == selected)
+                    replacementReport = LegadoBatchSearch.search(registered, term) { source, query ->
+                        withContext(Dispatchers.IO) {
+                            LegadoHttpReader(source, cookies, allowRuleAjax = false)
+                                .search(query, maxResults = LegadoBatchSearch.MAX_BOOKS_PER_SOURCE)
+                        }
+                    }
+                }
+            }) { Text(stringResource(R.string.tsubaki_online_batch_run)) }
+        val report = replacementReport ?: return
+        Text(stringResource(R.string.tsubaki_online_batch_report, report.query, report.probes.size))
+        val candidates = remember(original.entry, report) {
+            OnlineNovelSourceReplacement.match(original.entry, report)
+        }
+        if (candidates.isEmpty()) Text(stringResource(R.string.tsubaki_online_replace_empty))
+        candidates.forEach { candidate ->
+            Text(candidate.book.title, style = MaterialTheme.typography.titleSmall)
+            candidate.book.author?.let { Text(it) }
+            Text(candidate.source.name)
+            Text(stringResource(if (candidate.match == OnlineNovelSourceReplacement.Match.TITLE_AND_AUTHOR)
+                R.string.tsubaki_online_replace_title_author else R.string.tsubaki_online_replace_title_only))
+            TextButton(enabled = !busy, onClick = { confirming = candidate }) {
+                Text(stringResource(R.string.tsubaki_online_replace_add))
+            }
+        }
+        for (probe in report.probes) {
+            val label = when (probe.status) {
+                LegadoBatchSearch.Status.RESULTS -> R.string.tsubaki_online_batch_results
+                LegadoBatchSearch.Status.EMPTY -> R.string.tsubaki_online_batch_empty
+                LegadoBatchSearch.Status.FAILED -> R.string.tsubaki_online_batch_failed
+                LegadoBatchSearch.Status.TIMEOUT -> R.string.tsubaki_online_batch_timeout
+            }
+            Text(probe.source.name + " · " + stringResource(label), style = MaterialTheme.typography.bodySmall)
         }
     }
 }
