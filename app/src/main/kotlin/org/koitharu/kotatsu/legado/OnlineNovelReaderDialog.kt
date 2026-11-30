@@ -1,0 +1,600 @@
+package org.koitharu.kotatsu.legado
+
+import android.os.Bundle
+import android.graphics.Bitmap
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.repeatOnLifecycle
+import android.view.ViewGroup
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.Lifecycle
+import androidx.compose.material3.Switch
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.graphics.graphicsLayer
+import java.io.IOException
+import org.jsoup.Jsoup
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import org.koitharu.kotatsu.R
+import org.koitharu.kotatsu.core.ui.ComposeAlertDialogFragment
+import java.io.File
+
+/** Separate full-window, illustrated online reader. Only bounded book seed arguments survive recreation. */
+class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
+    private val sourceUrl get() = requireArguments().getString(ARG_SOURCE).orEmpty()
+    private val bookUrl get() = requireArguments().getString(ARG_BOOK).orEmpty()
+    private val bookTitle get() = requireArguments().getString(ARG_TITLE).orEmpty()
+    private val progress by lazy { OnlineNovelProgressStore(requireContext()) }
+    private val settings by lazy {
+        requireContext().applicationContext.getSharedPreferences("legado_online_reader_settings", android.content.Context.MODE_PRIVATE)
+    }
+    private var preferences by mutableStateOf(OnlineNovelReaderPreferences())
+    private var settingsVisible by mutableStateOf(false)
+    private var visibleBlock by mutableIntStateOf(0)
+    private var directoryQuery by mutableStateOf("")
+    private var prefetchEnabled by mutableStateOf(false)
+    private var cachedOnly by mutableStateOf(false)
+    private var offlineAvailable by mutableStateOf<Set<String>>(emptySet())
+    private var prefetchJob: Job? = null
+
+    private var session: OnlineNovelSession? = null
+    private var chapters by mutableStateOf<List<LegadoCssReader.Chapter>>(emptyList())
+    private var page by mutableStateOf<OnlineNovelSession.Page?>(null)
+    private var illustrations: OnlineNovelIllustrations? = null
+    private var revision by mutableIntStateOf(0)
+    private var busy by mutableStateOf(false)
+    private var failed by mutableStateOf(false)
+    private var missing by mutableStateOf(false)
+    private var saveFailed by mutableStateOf(false)
+    private var directoryVisible by mutableStateOf(false)
+    private var retry: (suspend () -> Unit)? = null
+    private var latest: OnlineNovelSession.Position? = null
+    private var savedCheckpoint: OnlineNovelSession.Position? = null
+    private var checkpointJob: Job? = null
+    private val saveLock = Mutex()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        preferences = OnlineNovelReaderPreferences.load(settings)
+        prefetchEnabled = settings.getBoolean("prefetch_next", false)
+        cachedOnly = savedInstanceState?.getBoolean(STATE_CACHED_ONLY, requireArguments().getBoolean(ARG_CACHED_ONLY))
+            ?: requireArguments().getBoolean(ARG_CACHED_ONLY)
+        savedInstanceState?.getString(STATE_CHAPTER)?.let { url ->
+            latest = OnlineNovelSession.Position(url, savedInstanceState.getInt(STATE_OFFSET).coerceAtLeast(0),
+                savedInstanceState.getInt(STATE_BLOCK, -1).takeIf { it >= 0 })
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        dialog?.window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        latest?.let {
+            outState.putString(STATE_CHAPTER, it.chapterUrl)
+            outState.putInt(STATE_OFFSET, it.characterOffset)
+            outState.putInt(STATE_BLOCK, it.blockIndex ?: -1)
+        }
+        outState.putBoolean(STATE_CACHED_ONLY, cachedOnly)
+        super.onSaveInstanceState(outState)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        schedulePrefetch()
+    }
+
+    override fun onPause() {
+        prefetchJob?.cancel()
+        prefetchJob = null
+        // Best effort for system back/background. Explicit close also flushes before dismissal.
+        if (view != null && !busy && latest != savedCheckpoint) {
+            viewLifecycleOwner.lifecycleScope.launch { flushCheckpoint() }
+        }
+        super.onPause()
+    }
+
+    private fun task(action: suspend () -> Unit) {
+        if (busy || view == null) return
+        busy = true
+        failed = false
+        retry = action
+        viewLifecycleOwner.lifecycleScope.launch {
+            try {
+                action()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Do not expose URLs, rule values or headers in error messages.
+                failed = true
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    private suspend fun initialize() {
+        val root = File(requireContext().applicationContext.filesDir, "legado")
+        val source = withContext(Dispatchers.IO) {
+            LegadoSourceStore(root).list().singleOrNull {
+                it.url == sourceUrl && it.enabled && it.supportedSubset
+            }
+        } ?: error("Source unavailable")
+        val seedVars = requireArguments().getBundle(ARG_VARIABLES)
+        val vars = seedVars?.let { bundle -> bundle.keySet().associateWith { bundle.getString(it).orEmpty() } }.orEmpty()
+        val reader = LegadoHttpReader(source, File(root, "cookies"))
+        val disk = OnlineNovelDiskCache(File(requireContext().applicationContext.cacheDir, "legado-online-v1"),
+            source.url, source.original.toString())
+        val directory = if (cachedOnly) {
+            withContext(Dispatchers.IO) { disk.readDirectory(bookUrl) }?.chapters
+                ?: throw IOException("Cached directory unavailable")
+        } else {
+            try {
+                val fetched = reader.directory(LegadoCssReader.Book(bookTitle, bookUrl, variables = vars))
+                require(fetched.chapters.isNotEmpty())
+                withContext(Dispatchers.IO) {
+                    runCatching { disk.writeDirectory(bookUrl, fetched.book.title, fetched.chapters) }
+                }
+                fetched.chapters
+            } catch (e: IOException) {
+                val cached = withContext(Dispatchers.IO) { disk.readDirectory(bookUrl) } ?: throw e
+                cachedOnly = true
+                cached.chapters
+            }
+        }
+        require(directory.isNotEmpty())
+        val offline = cachedOnly
+        offlineAvailable = if (offline) withContext(Dispatchers.IO) {
+            disk.cachedChapterUrls(bookUrl, directory)
+        } else emptySet()
+        illustrations = OnlineNovelIllustrations(reader, disk, bookUrl, source.url, offline)
+        val nextSession = OnlineNovelSession(directory, { error("Mixed loader required") }, loadMixed = { chapter ->
+            val rich = withContext(Dispatchers.IO) {
+                runCatching { disk.readRich(bookUrl, chapter.url) }.getOrNull()
+            }
+            val parsed = rich?.let { html ->
+                withContext(Dispatchers.Default) {
+                    runCatching { OnlineNovelMixedContent.parse(html, chapter.url, source.url) }.getOrNull()
+                }
+            }
+            if (parsed != null) parsed else {
+                val legacy = withContext(Dispatchers.IO) {
+                    runCatching { disk.readChapter(bookUrl, chapter.url) }.getOrNull()
+                }
+                if (offline) {
+                    OnlineNovelMixedContent.plain(legacy ?: throw IOException("Chapter not cached"), fallback = true)
+                } else {
+                    val html = try {
+                        reader.content(chapter, preserveIllustrations = true)
+                    } catch (e: IllegalArgumentException) {
+                        if (e.message != "Illustrated chapters with replaceRegex are unsupported") throw e
+                        null
+                    } catch (e: IOException) {
+                        if (legacy == null) throw e
+                        null
+                    }
+                    if (html != null) {
+                        val content = withContext(Dispatchers.Default) {
+                            OnlineNovelMixedContent.parse(html, chapter.url, source.url)
+                        }
+                        withContext(Dispatchers.IO) {
+                            runCatching { disk.writeRich(bookUrl, chapter.url, html) }
+                        }
+                        content
+                    } else {
+                        val text = legacy ?: withContext(Dispatchers.Default) {
+                            LegadoTextExtractor.extract(Jsoup.parseBodyFragment(reader.content(chapter)).body())
+                        }
+                        require(text.isNotBlank() && text.length <= 2_000_000)
+                        withContext(Dispatchers.IO) {
+                            runCatching { disk.writeChapter(bookUrl, chapter.url, text) }
+                        }
+                        OnlineNovelMixedContent.plain(text, fallback = true)
+                    }
+                }
+            }
+        })
+        chapters = directory
+        session = nextSession
+        val position = latest ?: progress.load(sourceUrl, bookUrl)
+        if (position == null) {
+            if (offline && directory.first().url !in offlineAvailable) directoryVisible = true
+            else display(nextSession.open())
+        } else {
+            latest = position
+            if (offline && position.chapterUrl !in offlineAvailable) {
+                directoryVisible = true
+                return
+            }
+            val restored = nextSession.restore(position)
+            if (restored == null) {
+                missing = true
+                directoryVisible = true
+            } else display(restored)
+        }
+    }
+
+    private suspend fun display(next: OnlineNovelSession.Page) {
+        latest = next.position
+        page = next
+        visibleBlock = restoredBlock(next.blocks, next.position)
+        revision++
+        missing = false
+        directoryVisible = false
+        flushCheckpoint()
+        schedulePrefetch()
+    }
+
+    private fun schedulePrefetch() {
+        prefetchJob?.cancel()
+        val active = session ?: return
+        if (!prefetchEnabled || cachedOnly || page?.hasNext != true || view == null ||
+            !viewLifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return
+        prefetchJob = viewLifecycleOwner.lifecycleScope.launch {
+            delay(750)
+            try {
+                active.prefetchNext()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Speculative loads must not replace the visible page or show a foreground error.
+            }
+        }
+    }
+
+    private fun jump(index: Int) = task {
+        prefetchJob?.cancelAndJoin()
+        prefetchJob = null
+        flushCheckpoint()
+        display(requireNotNull(session).open(index))
+    }
+
+    private fun checkpoint(url: String, offset: Int, index: Int) {
+        if (busy || page?.position?.chapterUrl != url || directoryVisible) return
+        visibleBlock = index
+        val position = OnlineNovelSession.Position(url, offset, index)
+        if (position == latest) return
+        latest = position
+        checkpointJob?.cancel()
+        checkpointJob = viewLifecycleOwner.lifecycleScope.launch {
+            delay(500)
+            saveCheckpoint(position)
+        }
+    }
+
+    private suspend fun flushCheckpoint() {
+        checkpointJob?.cancelAndJoin()
+        checkpointJob = null
+        latest?.let { saveCheckpoint(it) }
+    }
+
+    private suspend fun saveCheckpoint(position: OnlineNovelSession.Position) = saveLock.withLock {
+        if (position != latest || position == savedCheckpoint) return@withLock
+        try {
+            saveFailed = !progress.save(sourceUrl, bookUrl, position)
+            if (!saveFailed) savedCheckpoint = position
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            saveFailed = true
+        }
+    }
+
+    private fun restoredBlock(blocks: List<OnlineNovelMixedContent.Block>, anchor: OnlineNovelSession.Position): Int =
+        anchor.blockIndex?.takeIf { blocks.getOrNull(it)?.start == anchor.characterOffset }
+            ?: OnlineNovelMixedContent.indexForOffset(blocks, anchor.characterOffset)
+
+    private fun updatePreferences(value: OnlineNovelReaderPreferences) {
+        preferences = value.normalized()
+        preferences.save(settings)
+    }
+
+    @Composable
+    override fun Content() {
+        LaunchedEffect(Unit) {
+            if (session == null && !busy) task { initialize() }
+        }
+        val palette = readerPalette(preferences.theme)
+        val scheme = when (preferences.theme) {
+            OnlineNovelReaderPreferences.Theme.APP -> MaterialTheme.colorScheme
+            OnlineNovelReaderPreferences.Theme.PAPER -> lightColorScheme(background = palette.background,
+                onBackground = palette.foreground, surface = palette.background, onSurface = palette.foreground)
+            else -> darkColorScheme(background = palette.background, onBackground = palette.foreground,
+                surface = palette.background, onSurface = palette.foreground)
+        }
+        MaterialTheme(colorScheme = scheme) {
+        Surface(modifier = Modifier.fillMaxSize(), color = palette.background, contentColor = palette.foreground) {
+            Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = preferences.margin.dp)) {
+                if (preferences.immersive && page != null && !directoryVisible && !busy && !failed) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        TextButton(onClick = { updatePreferences(preferences.copy(immersive = false)) }) {
+                            Text(stringResource(R.string.tsubaki_online_show_controls))
+                        }
+                    }
+                } else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = {
+                        if (busy) dismiss() else task { flushCheckpoint(); dismiss() }
+                    }) { Text(stringResource(R.string.tsubaki_legado_back)) }
+                    Text(bookTitle, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.titleMedium)
+                    TextButton(enabled = !busy && chapters.isNotEmpty(), onClick = {
+                        if (page != null || !directoryVisible) { directoryVisible = !directoryVisible; directoryQuery = "" }
+                    }) { Text(stringResource(R.string.tsubaki_online_directory)) }
+                }
+                val controlsVisible = !preferences.immersive || page == null || directoryVisible || busy || failed
+                if (controlsVisible) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = { settingsVisible = true }) {
+                        Text(stringResource(R.string.tsubaki_online_settings))
+                    }
+                }
+                if (controlsVisible && cachedOnly) Text(stringResource(R.string.tsubaki_online_cached_only),
+                    style = MaterialTheme.typography.labelMedium)
+                if (controlsVisible && !cachedOnly) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.tsubaki_online_prefetch), Modifier.weight(1f),
+                        style = MaterialTheme.typography.labelMedium)
+                    Switch(checked = prefetchEnabled, enabled = !busy, onCheckedChange = { enabled ->
+                        prefetchEnabled = enabled
+                        settings.edit().putBoolean("prefetch_next", enabled).apply()
+                        if (enabled) schedulePrefetch() else {
+                            prefetchJob?.cancel()
+                            prefetchJob = null
+                        }
+                    })
+                }
+                if (busy) Row(verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(Modifier.padding(8.dp))
+                    Text(stringResource(R.string.tsubaki_legado_loading))
+                }
+                if (failed) Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.tsubaki_online_load_failed), Modifier.weight(1f),
+                        color = MaterialTheme.colorScheme.error)
+                    TextButton(enabled = !busy, onClick = { retry?.let { task(it) } }) {
+                        Text(stringResource(R.string.tsubaki_online_retry))
+                    }
+                }
+                if (saveFailed) Text(stringResource(R.string.tsubaki_online_save_failed),
+                    color = MaterialTheme.colorScheme.error)
+                if (missing) Text(stringResource(R.string.tsubaki_online_missing_chapter))
+                val current = page
+                if (directoryVisible) {
+                    OutlinedTextField(value = directoryQuery, onValueChange = { directoryQuery = it.take(100) },
+                        label = { Text(stringResource(R.string.tsubaki_online_find_chapter)) },
+                        singleLine = true, modifier = Modifier.fillMaxWidth())
+                    val matches = remember(chapters, directoryQuery) {
+                        val query = directoryQuery.trim()
+                        if (query.isEmpty()) chapters.indices.toList() else {
+                            val number = query.toIntOrNull()
+                            chapters.indices.filter { index -> if (number != null) index + 1 == number
+                                else chapters[index].title.contains(query, ignoreCase = true) }
+                        }
+                    }
+                    val list = rememberLazyListState(initialFirstVisibleItemIndex = current?.index ?: 0)
+                    LaunchedEffect(directoryQuery) {
+                        if (matches.isNotEmpty()) list.scrollToItem(if (directoryQuery.isBlank()) (current?.index ?: 0).coerceIn(0, matches.lastIndex) else 0)
+                    }
+                    if (matches.isEmpty()) Text(stringResource(R.string.tsubaki_online_no_chapter))
+                    LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list) {
+                        itemsIndexed(matches, key = { _, index -> index }) { _, index ->
+                            val chapter = chapters[index]
+                            TextButton(enabled = !busy && (!cachedOnly || chapter.url in offlineAvailable), onClick = { jump(index) }, modifier = Modifier.fillMaxWidth()) {
+                                Text("${index + 1}. ${chapter.title}", modifier = Modifier.fillMaxWidth(),
+                                    color = if (current?.index == index) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.onSurface)
+                            }
+                        }
+                    }
+                } else if (current != null) {
+                    if (controlsVisible) {
+                        Text(current.title, style = MaterialTheme.typography.titleLarge,
+                            modifier = Modifier.padding(vertical = 8.dp))
+                        Text(stringResource(R.string.tsubaki_online_chapter_index, current.index + 1, current.count),
+                            style = MaterialTheme.typography.labelMedium)
+                        val fraction = if (current.blocks.size <= 1) 1f
+                            else (visibleBlock.toFloat() / (current.blocks.size - 1)).coerceIn(0f, 1f)
+                        LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
+                        Text(stringResource(R.string.tsubaki_online_block_progress, (fraction * 100).toInt()),
+                            style = MaterialTheme.typography.labelSmall)
+                    }
+                    if (current.textOnlyFallback) Text(stringResource(R.string.tsubaki_online_text_fallback),
+                        style = MaterialTheme.typography.labelMedium)
+                    key(revision) {
+                        val displayed = current.blocks
+                        val initial = remember {
+                            val anchor = latest?.takeIf { it.chapterUrl == current.position.chapterUrl }
+                                ?: current.position
+                            restoredBlock(displayed, anchor)
+                        }
+                        val list = rememberLazyListState(initialFirstVisibleItemIndex = initial)
+                        // First visible text chunk is a real UTF-16 offset, not a pixel estimate.
+                        LaunchedEffect(list, current.position.chapterUrl) {
+                            snapshotFlow { list.firstVisibleItemIndex }.collect { index ->
+                                displayed.getOrNull(index)?.let { checkpoint(current.position.chapterUrl, it.start, index) }
+                            }
+                        }
+                        LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list,
+                            verticalArrangement = Arrangement.spacedBy(preferences.spacing.dp)) {
+                            itemsIndexed(displayed, key = { index, _ -> index }) { _, block ->
+                                when (block) {
+                                    is OnlineNovelMixedContent.Block.Text ->
+                                        Text(block.text, fontSize = preferences.fontSize.sp,
+                                            lineHeight = (preferences.fontSize * preferences.linePercent / 100f).sp,
+                                            fontFamily = readerFont(preferences.font),
+                                            modifier = Modifier.fillMaxWidth())
+                                    is OnlineNovelMixedContent.Block.Image ->
+                                        illustrations?.let { loader -> IllustrationBlock(loader, block.url) }
+                                }
+                            }
+                        }
+                    }
+                    if (controlsVisible) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Button(enabled = !busy && current.hasPrevious && (!cachedOnly || chapters.getOrNull(current.index - 1)?.url in offlineAvailable), onClick = { jump(current.index - 1) }) {
+                            Text(stringResource(R.string.tsubaki_online_previous))
+                        }
+                        Button(enabled = !busy && current.hasNext && (!cachedOnly || chapters.getOrNull(current.index + 1)?.url in offlineAvailable), onClick = { jump(current.index + 1) }) {
+                            Text(stringResource(R.string.tsubaki_online_next))
+                        }
+                    }
+                } else {
+                    Box(Modifier.weight(1f).fillMaxWidth())
+                }
+            }
+        }
+        if (settingsVisible) OnlineNovelSettingsDialog(preferences, ::updatePreferences) { settingsVisible = false }
+        }
+    }
+
+    @Composable
+    private fun IllustrationBlock(loader: OnlineNovelIllustrations, url: String) {
+        var bitmap by remember(loader, url) { mutableStateOf<Bitmap?>(null) }
+        var error by remember(loader, url) { mutableStateOf(false) }
+        var attempt by remember(loader, url) { mutableIntStateOf(0) }
+        var expanded by remember(loader, url) { mutableStateOf(false) }
+        val owner = viewLifecycleOwner
+        LaunchedEffect(loader, url, attempt, owner) {
+            owner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                if (bitmap != null) return@repeatOnLifecycle
+                error = false
+                try {
+                    bitmap = loader.load(url)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    error = true
+                }
+            }
+        }
+        val image = bitmap
+        if (image != null) {
+            val description = stringResource(R.string.tsubaki_online_illustration)
+            val rendered = remember(image) { image.asImageBitmap() }
+            Image(rendered, contentDescription = description,
+                modifier = Modifier.fillMaxWidth().heightIn(max = 600.dp).clickable { expanded = true },
+                contentScale = ContentScale.Fit)
+            if (expanded) Dialog(onDismissRequest = { expanded = false },
+                properties = DialogProperties(usePlatformDefaultWidth = false)) {
+                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                    Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+                        TextButton(onClick = { expanded = false }) {
+                            Text(stringResource(R.string.tsubaki_legado_back))
+                        }
+                        var scale by remember { mutableStateOf(1f) }
+                        var translation by remember { mutableStateOf(Offset.Zero) }
+                        TextButton(onClick = { scale = 1f; translation = Offset.Zero }) {
+                            Text(stringResource(R.string.tsubaki_online_reset_zoom))
+                        }
+                        Box(Modifier.weight(1f).fillMaxWidth().clipToBounds().pointerInput(image) {
+                            detectTransformGestures { _, pan, zoom, _ ->
+                                val next = (scale * zoom).coerceIn(1f, 4f)
+                                val maxX = size.width * (next - 1f) / 2f
+                                val maxY = size.height * (next - 1f) / 2f
+                                translation = Offset(
+                                    (translation.x + pan.x).coerceIn(-maxX, maxX),
+                                    (translation.y + pan.y).coerceIn(-maxY, maxY),
+                                )
+                                scale = next
+                            }
+                        }) {
+                            Image(rendered, contentDescription = description, contentScale = ContentScale.Fit,
+                                modifier = Modifier.fillMaxSize().graphicsLayer {
+                                    scaleX = scale; scaleY = scale
+                                    translationX = translation.x; translationY = translation.y
+                                })
+                        }
+                    }
+                }
+            }
+        } else if (error) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.tsubaki_online_image_failed), Modifier.weight(1f),
+                    color = MaterialTheme.colorScheme.error)
+                TextButton(onClick = { attempt++ }) { Text(stringResource(R.string.tsubaki_online_retry)) }
+            }
+        } else {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                CircularProgressIndicator(Modifier.padding(8.dp))
+                Text(stringResource(R.string.tsubaki_online_image_loading))
+            }
+        }
+    }
+
+    companion object {
+        private const val ARG_SOURCE = "source"
+        private const val ARG_BOOK = "book"
+        private const val ARG_TITLE = "title"
+        private const val ARG_VARIABLES = "variables"
+        private const val ARG_CACHED_ONLY = "cached_only"
+        private const val STATE_CHAPTER = "chapter"
+        private const val STATE_OFFSET = "offset"
+        private const val STATE_BLOCK = "block"
+        private const val STATE_CACHED_ONLY = "cached_only_state"
+
+        internal fun newInstance(source: LegadoSourcePreflight.Inspection, seed: LegadoCssReader.Book, cachedOnly: Boolean = false): OnlineNovelReaderDialog {
+            require(source.url.length <= 8192 && seed.url.length <= 8192)
+            require(seed.variables.entries.sumOf { it.key.length + it.value.length } <= 24_000)
+            return OnlineNovelReaderDialog().apply {
+                arguments = Bundle().apply {
+                    putBoolean(ARG_CACHED_ONLY, cachedOnly)
+                    putString(ARG_SOURCE, source.url)
+                    putString(ARG_BOOK, seed.url)
+                    putString(ARG_TITLE, seed.title.take(2000))
+                    putBundle(ARG_VARIABLES, Bundle().apply {
+                        seed.variables.forEach { (key, value) -> putString(key, value) }
+                    })
+                }
+            }
+        }
+    }
+}

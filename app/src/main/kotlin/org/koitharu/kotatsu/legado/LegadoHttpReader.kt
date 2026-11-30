@@ -142,6 +142,11 @@ internal class LegadoHttpReader(
         assets
     }
 
+    /** Single on-demand illustration, with the same session and validation as EPUB import. */
+    suspend fun illustration(url: String): NovelIllustration = withContext(Dispatchers.IO) {
+        fetchIllustration(url, NovelIllustration.MAX_BYTES)
+    }
+
     private suspend fun fetchIllustration(url: String, budget: Int): NovelIllustration {
         require(budget > 0) { "Illustration budget exceeded" }
         var current = LegadoUrl.parse(url)

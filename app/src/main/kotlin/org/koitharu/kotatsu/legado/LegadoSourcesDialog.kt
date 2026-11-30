@@ -61,6 +61,11 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
     private var active by mutableStateOf<LegadoSourcePreflight.Inspection?>(null)
     private var results by mutableStateOf<List<LegadoCssReader.Book>>(emptyList())
     private var book by mutableStateOf<LegadoCssReader.Book?>(null)
+    private var onlineSeed: LegadoCssReader.Book? = null
+    private var cachedBooks by mutableStateOf<List<OnlineNovelDiskCache.BookSummary>?>(null)
+    private fun onlineCache(source: LegadoSourcePreflight.Inspection) =
+        OnlineNovelDiskCache(File(requireContext().applicationContext.cacheDir, "legado-online-v1"),
+            source.url, source.original.toString())
     private var chapters by mutableStateOf<List<LegadoCssReader.Chapter>>(emptyList())
     private var preview by mutableStateOf<TxtNovelConverter.Chapter?>(null)
     private var message by mutableStateOf<String?>(null)
@@ -147,7 +152,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                         Text(chapterPreview.body.take(16000))
                     }
                     selectedBook != null && selected != null -> {
-                        TextButton(onClick = { book = null; chapters = emptyList() }, enabled = !busy) {
+                        TextButton(onClick = { book = null; onlineSeed = null; chapters = emptyList() }, enabled = !busy) {
                             Text(stringResource(R.string.tsubaki_legado_back))
                         }
                         Text(selectedBook.title, style = MaterialTheme.typography.titleMedium)
@@ -155,6 +160,17 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                         selectedBook.intro?.let { Text(it.take(500), style = MaterialTheme.typography.bodySmall) }
                         Text(stringResource(R.string.tsubaki_legado_chapter_count, chapters.size))
                         if (chapters.isNotEmpty()) {
+                            Button(onClick = {
+                                task {
+                                    val seed = requireNotNull(onlineSeed)
+                                    if (parentFragmentManager.findFragmentByTag("online-novel-reader") == null) {
+                                        OnlineNovelReaderDialog.newInstance(selected, seed)
+                                            .show(parentFragmentManager, "online-novel-reader")
+                                    }
+                                }
+                            }, enabled = !busy && onlineSeed != null) {
+                                Text(stringResource(R.string.tsubaki_online_read))
+                            }
                             val count = minOf(chapters.size, 10)
                             Button(onClick = {
                                 val requested = chapters.take(count)
@@ -204,10 +220,40 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                         if (chapters.size > 200) Text(stringResource(R.string.tsubaki_legado_preview_limit))
                     }
                     selected != null -> {
-                        TextButton(onClick = { active = null; results = emptyList() }, enabled = !busy) {
+                        TextButton(onClick = { active = null; results = emptyList(); cachedBooks = null }, enabled = !busy) {
                             Text(stringResource(R.string.tsubaki_legado_back))
                         }
                         Text(selected.name, style = MaterialTheme.typography.titleMedium)
+                        Row {
+                            TextButton(enabled = !busy, onClick = {
+                                task {
+                                    val cache = onlineCache(selected)
+                                    cachedBooks = withContext(Dispatchers.IO) { cache.books() }
+                                }
+                            }) { Text(stringResource(R.string.tsubaki_online_cached_books)) }
+                            TextButton(enabled = !busy, onClick = {
+                                task {
+                                    val cache = onlineCache(selected)
+                                    val cleared = withContext(Dispatchers.IO) { cache.clearSource() }
+                                    cachedBooks = withContext(Dispatchers.IO) { cache.books() }
+                                    if (!cleared) message = getString(R.string.tsubaki_online_cache_clear_failed)
+                                }
+                            }) { Text(stringResource(R.string.tsubaki_online_clear_cache)) }
+                        }
+                        cachedBooks?.let { books ->
+                            if (books.isEmpty()) Text(stringResource(R.string.tsubaki_online_cache_empty))
+                            books.take(100).forEach { cached ->
+                                TextButton(enabled = !busy, onClick = {
+                                    task {
+                                        if (parentFragmentManager.findFragmentByTag("online-novel-reader") == null) {
+                                            OnlineNovelReaderDialog.newInstance(selected,
+                                                LegadoCssReader.Book(cached.title, cached.bookUrl), cachedOnly = true)
+                                                .show(parentFragmentManager, "online-novel-reader")
+                                        }
+                                    }
+                                }) { Text(cached.title) }
+                            }
+                        }
                         OutlinedTextField(
                             value = query, onValueChange = { query = it.take(256) },
                             label = { Text(stringResource(R.string.tsubaki_legado_query)) },
@@ -224,6 +270,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                                 task {
                                     val directory = httpReader(selected).directory(result)
                                     chapters = directory.chapters
+                                    onlineSeed = result
                                     book = directory.book
                                 }
                             }, enabled = !busy, modifier = Modifier.fillMaxWidth(),
@@ -292,15 +339,23 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                                     Text(source.url, style = MaterialTheme.typography.bodySmall)
                                     Row {
                                         TextButton(enabled = !busy && source.enabled && source.supportedSubset,
-                                            onClick = { active = source; results = emptyList() }) {
+                                            onClick = { active = source; results = emptyList(); cachedBooks = null }) {
                                             Text(stringResource(R.string.tsubaki_legado_search))
                                         }
                                         TextButton(enabled = !busy, onClick = {
-                                            task { withContext(Dispatchers.IO) { LegadoCookieJar.forSource(cookieDirectory, source.url).clear() } }
+                                            task {
+                                                val cache = onlineCache(source)
+                                                withContext(Dispatchers.IO) {
+                                                    check(cache.clearSource()) { "Could not clear online cache" }
+                                                    LegadoCookieJar.forSource(cookieDirectory, source.url).clear()
+                                                }
+                                            }
                                         }) { Text(stringResource(R.string.tsubaki_legado_cookies_clear)) }
                                         TextButton(enabled = !busy, onClick = {
                                             task {
+                                                val cache = onlineCache(source)
                                                 sources = withContext(Dispatchers.IO) {
+                                                    check(cache.clearSource()) { "Could not clear online cache" }
                                                     store.remove(source.url)
                                                     LegadoCookieJar.forSource(cookieDirectory, source.url).clear()
                                                     store.list()
