@@ -7,9 +7,6 @@ import androidx.documentfile.provider.DocumentFile
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runInterruptible
-import okio.buffer
-import okio.sink
-import okio.source
 import org.jetbrains.annotations.Blocking
 import org.koitharu.kotatsu.core.prefs.AppSettings
 import org.koitharu.kotatsu.core.util.ext.printStackTraceDebug
@@ -38,14 +35,27 @@ class ExternalBackupStorage @Inject constructor(
 		e.printStackTraceDebug()
 	}.getOrNull()
 
-	suspend fun put(file: File): Uri = runInterruptible(Dispatchers.IO) {
+	suspend fun put(file: File, name: String = file.name): Uri = runInterruptible(Dispatchers.IO) {
 		val out = checkNotNull(
-			getRootOrThrow().createFile(BackupUtils.MIME_TYPE, file.name),
+			getRootOrThrow().createFile(BackupUtils.MIME_TYPE, name),
 		) { "Cannot create target backup file" }
-		checkNotNull(context.contentResolver.openOutputStream(out.uri, "wt")).sink().use { sink ->
-			file.source().buffer().use { src ->
-				src.readAll(sink)
+		try {
+			val output = checkNotNull(context.contentResolver.openOutputStream(out.uri, "wt"))
+			output.use { sink ->
+				file.inputStream().use { src ->
+					val buffer = ByteArray(65536)
+					while (true) {
+						if (Thread.currentThread().isInterrupted) throw java.io.InterruptedIOException()
+						val count = src.read(buffer)
+						if (count < 0) break
+						sink.write(buffer, 0, count)
+					}
+				}
 			}
+		} catch (e: Throwable) {
+			// This URI was created by this operation, unlike a user-selected destination.
+			runCatching { out.delete() }.onFailure { e.addSuppressed(it) }
+			throw e
 		}
 		out.uri
 	}
