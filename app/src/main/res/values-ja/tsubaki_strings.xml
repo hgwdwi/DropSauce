@@ -243,4 +243,11 @@
     <string name="tsubaki_import_batch_txt">TXT 小説</string>
     <string name="tsubaki_import_batch_archive">対応する書籍・漫画形式</string>
     <string name="tsubaki_import_batch_unsafe">安全でないファイル名</string>
+    <string name="tsubaki_import_preview_open">TXT プレビュー</string>
+    <string name="tsubaki_import_preview_change">文字コードを変更</string>
+    <string name="tsubaki_import_preview_error">デコードまたは章分割ができません。文字コードとファイルサイズを確認してください。</string>
+    <string name="tsubaki_import_preview_summary">文字コード：%1$s · %2$d セクション</string>
+    <string name="tsubaki_import_preview_bom">Unicode BOM は選択した文字コードより優先されます。</string>
+    <string name="tsubaki_import_preview_fallback">UTF-8 の自動デコードに失敗したため GB18030 を使用しました。文字化けを確認してください。</string>
+    <string name="tsubaki_import_preview_notice">選択した最初の TXT のみプレビューします。最大8件の章タイトルと1200文字を表示し、選択した文字コード設定をすべての TXT に適用します。</string>
 </resources>
