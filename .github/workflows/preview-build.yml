@@ -20,10 +20,27 @@ jobs:
     name: Unit tests
     if: github.actor == github.repository_owner
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 65
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
+
+      - name: Audit Chinese localization resources
+        run: python3 scripts/audit_zh_localization.py --strict-resources --out build/zh-audit.json
+
+      - name: Audit RC5 reader resources
+        run: python3 scripts/audit_rc5_reader.py
+
+      - name: Upload localization and reader audit
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rc5-resource-audit-${{ github.sha }}
+          path: |
+            build/zh-audit.json
+            build/rc5-reader-audit.json
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Fetch libjxl source
         run: |
@@ -59,6 +76,21 @@ jobs:
           path: |
             app/build/reports/tests/testGithubDebugUnitTest/
             app/build/test-results/testGithubDebugUnitTest/
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Compile Android instrumentation
+        timeout-minutes: 25
+        run: ./gradlew :app:assembleGithubDebugAndroidTest --no-daemon --stacktrace --console=plain
+
+      - name: Upload instrumentation compilation diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rc5-compile-diagnostics-${{ github.sha }}
+          path: |
+            app/build/reports/
+            ~/.gradle/daemon/*/daemon-*.out.log
           if-no-files-found: warn
           retention-days: 14
 
@@ -115,12 +147,14 @@ jobs:
         id: apk
         run: |
           set -euo pipefail
-          APK=$(find app/build/outputs/apk/github/preview -name '*.apk' | head -n1)
-          if [ -z "$APK" ]; then
-            echo "::error::No preview APK found under app/build/outputs/apk/github/preview"
+          mapfile -t apks < <(find app/build/outputs/apk/github/preview -type f -name '*.apk' | sort)
+          if [ "${#apks[@]}" -ne 1 ]; then
+            echo "::error::Expected exactly one universal preview APK"
             exit 1
           fi
-          SHORT_SHA=$(git rev-parse --short HEAD)
+          APK="${apks[0]}"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          SHORT_SHA=$(git rev-parse --short=12 HEAD)
           SAFE_REF=$(echo "${GITHUB_REF_NAME}" | tr '/ ' '__')
           DEST="DropSauce-preview-${SAFE_REF}-${SHORT_SHA}.apk"
           cp "$APK" "$DEST"
@@ -130,6 +164,8 @@ jobs:
           MD5=$(md5sum "$DEST" | awk '{print $1}')
           SIZE=$(du -h "$DEST" | cut -f1)
           echo "apk_name=${DEST}" >> "$GITHUB_OUTPUT"
+          sha256sum "$DEST" > SHA256SUMS.txt
+          printf '%s\n' "$GITHUB_SHA" > COMMIT.txt
 
           {
             echo "**Preview build of \`${GITHUB_REF_NAME}\`** — non-debuggable, installs alongside the store build."
@@ -149,7 +185,10 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: ${{ steps.apk.outputs.apk_name }}
-          path: ${{ steps.apk.outputs.apk_name }}
+          path: |
+            ${{ steps.apk.outputs.apk_name }}
+            SHA256SUMS.txt
+            COMMIT.txt
           if-no-files-found: error
           retention-days: 30
 
