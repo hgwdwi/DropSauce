@@ -228,4 +228,11 @@
     <string name="tsubaki_online_cache_batch_no_directory">目次のキャッシュがないため、オフラインで開けない場合があります。</string>
     <string name="tsubaki_online_cache_batch_stop">現在の章の処理後に停止</string>
     <string name="tsubaki_online_cache_batch_run">開始 / 再試行</string>
+    <string name="tsubaki_online_offline_library">オフライン書庫</string>
+    <string name="tsubaki_online_offline_library_notice">現在有効で対応しているソースのみ表示します。共有容量には一覧外のキャッシュや旧設定のファイルも含まれます。</string>
+    <string name="tsubaki_online_offline_with_chapters">章のキャッシュがある書籍のみ</string>
+    <string name="tsubaki_online_offline_all_directories">すべてのキャッシュ済み目次</string>
+    <string name="tsubaki_online_offline_clear_book">書籍のキャッシュを削除</string>
+    <string name="tsubaki_online_offline_clear_book_confirm">%1$s の目次、章、画像キャッシュを削除しますか？蔵書、読書位置、しおりは残ります。</string>
+    <string name="tsubaki_online_offline_more">さらに表示</string>
 </resources>
