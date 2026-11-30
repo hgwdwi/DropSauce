@@ -21,7 +21,7 @@ open class CloudFlareClient(
 
 	override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
 		super.onPageStarted(view, url, favicon)
-		checkClearance()
+		if (callback.isBrowserUsable()) checkClearance()
 	}
 
 	override fun onPageCommitVisible(view: WebView, url: String) {

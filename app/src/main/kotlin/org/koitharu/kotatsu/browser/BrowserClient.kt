@@ -3,6 +3,7 @@ package org.koitharu.kotatsu.browser
 import android.annotation.SuppressLint
 import android.graphics.Bitmap
 import android.os.Looper
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
@@ -23,6 +24,9 @@ open class BrowserClient(
 	 * https://stackoverflow.com/questions/57414530/illegalstateexception-reasonphrase-cant-be-empty-with-android-webview
 	 */
 
+	final override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean =
+		callback.onBrowserRendererGone(view)
+
 	override fun onPageFinished(webView: WebView, url: String) {
 		super.onPageFinished(webView, url)
 		callback.onLoadingStateChanged(isLoading = false)
@@ -34,6 +38,7 @@ open class BrowserClient(
 	}
 
 	override fun onPageCommitVisible(view: WebView, url: String) {
+		if (!callback.isBrowserUsable()) return
 		super.onPageCommitVisible(view, url)
 		callback.onTitleChanged(view.title.orEmpty(), url)
 	}
@@ -72,10 +77,10 @@ open class BrowserClient(
 	@SuppressLint("WrongThread")
 	@AnyThread
 	private fun WebView.getUrlSafe(): String? = if (Looper.myLooper() == Looper.getMainLooper()) {
-		url
+		if (callback.isBrowserUsable()) url else null
 	} else {
 		runBlocking(Dispatchers.Main.immediate) {
-			url
+			if (callback.isBrowserUsable()) url else null
 		}
 	}
 }

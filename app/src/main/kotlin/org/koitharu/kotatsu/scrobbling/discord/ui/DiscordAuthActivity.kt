@@ -30,7 +30,7 @@ class DiscordAuthActivity : BaseBrowserActivity() {
 
 	override fun onOptionsItemSelected(item: MenuItem): Boolean = when (item.itemId) {
 		android.R.id.home -> {
-			viewBinding.webView.stopLoading()
+			if (isBrowserUsable()) viewBinding.webView.stopLoading()
 			finishAfterTransition()
 			true
 		}
@@ -39,6 +39,7 @@ class DiscordAuthActivity : BaseBrowserActivity() {
 	}
 
 	fun onTokenObtained(token: String) {
+		if (!isBrowserUsable()) return
 		settings.discordToken = token
 		setResult(RESULT_OK)
 		finish()

@@ -12,6 +12,7 @@ import androidx.core.view.isVisible
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.snackbar.Snackbar
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -87,7 +88,7 @@ class CloudFlareActivity : BaseBrowserActivity() {
 			)
 			hiddenTimeoutJob = lifecycleScope.launch {
 				delay(HIDDEN_TIMEOUT_MS)
-				viewBinding.webView.stopLoading()
+				if (isBrowserUsable()) viewBinding.webView.stopLoading()
 				finishAfterTransition()
 			}
 		} else {
@@ -101,9 +102,13 @@ class CloudFlareActivity : BaseBrowserActivity() {
 		lifecycleScope.launch {
 			try {
 				proxyProvider.applyWebViewConfig()
+			} catch (e: CancellationException) {
+				throw e
 			} catch (e: Exception) {
+				if (!isBrowserUsable()) return@launch
 				showSnackbar(e.getDisplayMessage(resources))
 			}
+			if (!isBrowserUsable()) return@launch
 			cfClient = if (shouldUseInterception(source)) {
 				CloudFlareInterceptClient(cookieJar, this@CloudFlareActivity, adBlock, url, baseHttpClient)
 			} else {
@@ -127,7 +132,7 @@ class CloudFlareActivity : BaseBrowserActivity() {
 
 	override fun onOptionsItemSelected(item: MenuItem): Boolean = when (item.itemId) {
 		android.R.id.home -> {
-			viewBinding.webView.stopLoading()
+			if (isBrowserUsable()) viewBinding.webView.stopLoading()
 			finishAfterTransition()
 			true
 		}
@@ -142,6 +147,7 @@ class CloudFlareActivity : BaseBrowserActivity() {
 
 	override fun finish() {
 		hiddenTimeoutJob?.cancel()
+		if (rendererLost) pendingResult = RESULT_CANCELED
 		setResult(pendingResult)
 		if (isAutoResolve && !resultNotified) {
 			resultNotified = true
@@ -158,6 +164,7 @@ class CloudFlareActivity : BaseBrowserActivity() {
 	override fun onLoadingStateChanged(isLoading: Boolean) = Unit
 
 	fun onPageLoaded() {
+		if (!isBrowserUsable()) return
 		if (!isHidden) {
 			viewBinding.progressBar.isInvisible = true
 		}
@@ -174,6 +181,7 @@ class CloudFlareActivity : BaseBrowserActivity() {
 	}
 
 	fun onLoopDetected() {
+		if (!isBrowserUsable()) return
 		// Deliberately no restartCheck() in the hidden/auto pass: it deletes the site's Cloudflare
 		// cookies, and this activity is FLAG_NOT_TOUCHABLE with alpha 0.01, so an interactive
 		// challenge can never be solved here anyway. It used to throw away a clearance the user had
@@ -194,6 +202,7 @@ class CloudFlareActivity : BaseBrowserActivity() {
 	 * blacklisting that one would ignore a clearance nobody ever tested.
 	 */
 	fun onCheckPassed(silentFor: String? = null) {
+		if (!isBrowserUsable()) return
 		if (clearanceVerificationJob?.isActive == true) {
 			return
 		}
@@ -209,6 +218,7 @@ class CloudFlareActivity : BaseBrowserActivity() {
 				}
 				return@launch
 			}
+			if (!isBrowserUsable()) return@launch
 			pendingResult = RESULT_OK
 			val source = intent?.getStringExtra(AppRouter.KEY_SOURCE)
 			if (source != null) {
@@ -259,14 +269,17 @@ class CloudFlareActivity : BaseBrowserActivity() {
 	}
 
 	private fun restartCheck() {
+		if (!isBrowserUsable()) return
 		lifecycleScope.launch {
+			if (!isBrowserUsable() || !::cfClient.isInitialized) return@launch
 			viewBinding.webView.stopLoading()
 			yield()
+			if (!isBrowserUsable()) return@launch
 			cfClient.reset()
 			val targetUrl = intent?.dataString?.toHttpUrlOrNull()
 			if (targetUrl != null) {
 				clearCfCookies(targetUrl)
-				viewBinding.webView.loadUrl(targetUrl.toString())
+				if (isBrowserUsable()) viewBinding.webView.loadUrl(targetUrl.toString())
 			}
 		}
 	}

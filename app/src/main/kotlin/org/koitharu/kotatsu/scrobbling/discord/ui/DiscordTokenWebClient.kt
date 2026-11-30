@@ -9,7 +9,7 @@ class DiscordTokenWebClient(private val callback: DiscordAuthActivity) : Browser
 
 	override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
 		super.onPageStarted(view, url, favicon)
-		if (view != null) {
+		if (view != null && callback.isBrowserUsable()) {
 			checkToken(view)
 		}
 	}

@@ -9,6 +9,7 @@ import androidx.activity.result.contract.ActivityResultContract
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.snackbar.Snackbar
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.koitharu.kotatsu.R
 import org.koitharu.kotatsu.core.exceptions.InteractiveActionRequiredException
@@ -40,10 +41,14 @@ class BrowserActivity : BaseBrowserActivity() {
 		lifecycleScope.launch {
 			try {
 				proxyProvider.applyWebViewConfig()
+			} catch (e: CancellationException) {
+				throw e
 			} catch (e: Exception) {
+				if (!isBrowserUsable()) return@launch
 				e.printStackTraceDebug()
 				Snackbar.make(viewBinding.webView, e.getDisplayMessage(resources), Snackbar.LENGTH_LONG).show()
 			}
+			if (!isBrowserUsable()) return@launch
 			if (savedInstanceState == null) {
 				val url = intent?.dataString
 				if (url.isNullOrEmpty()) {
@@ -67,13 +72,13 @@ class BrowserActivity : BaseBrowserActivity() {
 
 	override fun onOptionsItemSelected(item: MenuItem): Boolean = when (item.itemId) {
 		android.R.id.home -> {
-			viewBinding.webView.stopLoading()
+			if (isBrowserUsable()) viewBinding.webView.stopLoading()
 			finishAfterTransition()
 			true
 		}
 
 		R.id.action_browser -> {
-			if (!router.openExternalBrowser(viewBinding.webView.url.orEmpty(), item.title)) {
+			if (isBrowserUsable() && !router.openExternalBrowser(viewBinding.webView.url.orEmpty(), item.title)) {
 				Snackbar.make(viewBinding.webView, R.string.operation_not_supported, Snackbar.LENGTH_SHORT).show()
 			}
 			true
@@ -83,6 +88,11 @@ class BrowserActivity : BaseBrowserActivity() {
 	}
 
 	override fun finish() {
+		if (rendererLost) {
+			setResult(RESULT_CANCELED)
+			super.finish()
+			return
+		}
 		if (successCookieUrl != null && successCookieName != null) {
 			// Flush before reading so cookies the WebView just set are visible.
 			CookieManager.getInstance().flush()

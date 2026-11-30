@@ -3,6 +3,10 @@ package org.koitharu.kotatsu.browser
 import android.os.Bundle
 import android.view.View
 import android.view.ViewGroup
+import android.webkit.WebView
+import android.util.Log
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.cancelChildren
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isVisible
 import androidx.core.view.updatePadding
@@ -34,12 +38,39 @@ abstract class BaseBrowserActivity : BaseActivity<ActivityBrowserBinding>() {
 	@Inject
 	lateinit var adBlock: AdBlock
 
+	private var webViewReleased = false
+	protected var rendererLost = false
+		private set
+
+	/** Main-thread only; never dereference a dead renderer's WebView. */
+	internal fun isBrowserUsable(): Boolean =
+		hasViewBinding() && !webViewReleased && !isFinishing && !isDestroyed
+
+	internal fun onBrowserRendererGone(view: WebView): Boolean {
+		if (hasViewBinding() && view === viewBinding.webView) {
+			if (webViewReleased) return true
+			rendererLost = true
+			webViewReleased = true
+			onBackPressedCallback.isEnabled = false
+			lifecycleScope.coroutineContext.cancelChildren()
+			(view.parent as? ViewGroup)?.removeView(view)
+			view.destroy()
+			Log.w("BaseBrowserActivity", "WebView renderer exited; closing browser")
+			setResult(RESULT_CANCELED)
+			finish()
+		} else {
+			(view.parent as? ViewGroup)?.removeView(view)
+			view.destroy()
+		}
+		return true
+	}
+
 	private val onBackPressedCallback = object : PredictiveBackCallback(false) {
 		override val backPreviewTarget: View?
 			get() = predictiveBackTarget()
 
 		override fun onBackConfirmed() {
-			viewBinding.webView.goBack()
+			if (isBrowserUsable()) viewBinding.webView.goBack()
 		}
 	}
 
@@ -48,6 +79,7 @@ abstract class BaseBrowserActivity : BaseActivity<ActivityBrowserBinding>() {
 		if (!setContentViewWebViewSafe { ActivityBrowserBinding.inflate(layoutInflater) }) {
 			return
 		}
+		viewBinding.webView.webViewClient = BrowserClient(this, null)
 		viewBinding.webView.webChromeClient = ProgressChromeClient(viewBinding.progressBar)
 		onBackPressedCallback.isEnabled = viewBinding.webView.canGoBack()
 		onBackPressedDispatcher.addCallback(onBackPressedCallback)
@@ -72,6 +104,7 @@ abstract class BaseBrowserActivity : BaseActivity<ActivityBrowserBinding>() {
 	): WindowInsetsCompat {
 		val type = WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.ime()
 		val barsInsets = insets.getInsets(type)
+		if (!isBrowserUsable()) return insets
 		viewBinding.webView.updatePadding(
 			left = barsInsets.left,
 			right = barsInsets.right,
@@ -86,17 +119,18 @@ abstract class BaseBrowserActivity : BaseActivity<ActivityBrowserBinding>() {
 	}
 
 	override fun onPause() {
-		viewBinding.webView.onPause()
+		if (isBrowserUsable()) viewBinding.webView.onPause()
 		super.onPause()
 	}
 
 	override fun onResume() {
 		super.onResume()
-		viewBinding.webView.onResume()
+		if (isBrowserUsable()) viewBinding.webView.onResume()
 	}
 
 	override fun onDestroy() {
-		if (hasViewBinding()) {
+		if (hasViewBinding() && !webViewReleased) {
+			webViewReleased = true
 			viewBinding.webView.stopLoading()
 			(viewBinding.webView.parent as? ViewGroup)?.removeView(viewBinding.webView)
 			viewBinding.webView.destroy()
@@ -105,7 +139,7 @@ abstract class BaseBrowserActivity : BaseActivity<ActivityBrowserBinding>() {
 	}
 
 	open fun onLoadingStateChanged(isLoading: Boolean) {
-		viewBinding.progressBar.isVisible = isLoading
+		if (isBrowserUsable()) viewBinding.progressBar.isVisible = isLoading
 	}
 
 	open fun onTitleChanged(title: CharSequence, subtitle: CharSequence?) {
@@ -114,6 +148,6 @@ abstract class BaseBrowserActivity : BaseActivity<ActivityBrowserBinding>() {
 	}
 
 	fun onHistoryChanged() {
-		onBackPressedCallback.isEnabled = viewBinding.webView.canGoBack()
+		onBackPressedCallback.isEnabled = isBrowserUsable() && viewBinding.webView.canGoBack()
 	}
 }
