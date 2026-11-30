@@ -1,0 +1,9 @@
+# RC12-A/B — local import review
+
+Audit: existing Android OpenMultipleDocuments already supports multiple documents and ImportService enqueues one foreground-service intent per URI. Separate image/Mihon folder and top-level TXT folder paths exist. TXT is converted into a local EPUB; generated online EPUB snapshots remain separate. Existing direct archive import wrote to the original display name and could overwrite an existing library file.
+
+The file-picker path now deduplicates URIs, rejects selections exceeding 50 unique documents, resolves names on IO, displays every candidate with a format status, preselects supported items and allows explicit deselection before enqueue. Invalid or unreadable names and unsupported extensions cannot be selected. Metadata checks do not establish valid contents or readable books. No persistent grants or copy during preflight. TXT encoding picker remains shared across chosen TXT files. Folder paths remain unchanged.
+
+Single-file archive copies now stage in the destination filesystem, convert RAR/CBR using the existing converter if needed, choose a unique final name, move without replacement, and clean staging/output on ordinary failure. Names containing separators/control characters or exceeding 255 characters are rejected. Existing same-name archives are preserved. This is collision avoidance, not content deduplication; folder merge behavior is unchanged. Process death, provider changes, archive size/decompression and cancellation require further review.
+
+Three new JVM test declarations, eight localized resource keys. Device checks: picker cancel, mixed TXT/EPUB/CBZ/PDF/CBR and unsupported files, selection cap, unreadable providers, encoding choice, duplicate URI/name, archive conversion, partial service launch, failed parse and staging cleanup. No Gradle or device verification yet.
