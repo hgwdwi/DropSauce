@@ -54,7 +54,11 @@ class NovelExtensionCompatibilityTest {
 		).readText()
 
 		// Applies to every source now (lnreader included), not only LN_ ones.
-		assertTrue(activity.contains("CloudFlareHelper.getClearanceCookie(cookieJar, it)"))
+		// The worker-thread lookup is shared with the page-start client and runs off Main.
+		assertTrue(activity.contains("val clearance = readClearance(url)"))
+		assertTrue(activity.contains("internal suspend fun readClearance(url: String): String? = withContext(Dispatchers.IO)"))
+		assertTrue(activity.contains("CloudFlareHelper.getClearanceCookie(cookieJar, url)"))
+		assertTrue(activity.contains("isBrowserUsable() && clearance != null && clearance != rejectedClearance"))
 		assertTrue(activity.contains("onCheckPassed(silentFor = clearance)"))
 	}
 
