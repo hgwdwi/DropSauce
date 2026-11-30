@@ -112,12 +112,12 @@ class SingleMangaImporter @Inject constructor(
 				val input = contentResolver.openInputStream(uri) ?: throw IOException("Cannot open document")
 				input.use { source ->
 					stage.outputStream().use { output ->
-						LocalImportCopy.copy(source, output) { directory.usableSpace }
+						LocalImportCopy.copy(source, output, available = { directory.usableSpace })
 					}
 				}
 			}
 			val input = if (hasRarExtension(name)) {
-				runInterruptible { stage.repackRarToCbz() }.also { converted = it }
+				runInterruptible { stage.repackRarToCbz().also { converted = it } }
 			} else stage
 			val outputName = if (hasRarExtension(name)) name.substringBeforeLast('.') + ".cbz" else name
 			val output = runInterruptible {
