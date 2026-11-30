@@ -106,6 +106,7 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
     private var controlsRevealed by mutableStateOf(false)
     private var prefetchEnabled by mutableStateOf(false)
     private var cachedOnly by mutableStateOf(false)
+    private var offlineDisk: OnlineNovelDiskCache? = null
     private var offlineAvailable by mutableStateOf<Set<String>>(emptySet())
     private var prefetchJob: Job? = null
 
@@ -184,6 +185,14 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
             } catch (_: Exception) {
                 // Do not expose URLs, rule values or headers in error messages.
                 failed = true
+                if (cachedOnly) {
+                    val disk = offlineDisk
+                    if (disk != null) {
+                        offlineAvailable = withContext(Dispatchers.IO) {
+                            disk.cachedChapterUrls(bookUrl, chapters)
+                        }
+                    }
+                }
             } finally {
                 busy = false
             }
@@ -229,6 +238,7 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
         }
         require(directory.isNotEmpty())
         val offline = cachedOnly
+        offlineDisk = if (offline) disk else null
         offlineAvailable = if (offline) withContext(Dispatchers.IO) {
             disk.cachedChapterUrls(bookUrl, directory)
         } else emptySet()
