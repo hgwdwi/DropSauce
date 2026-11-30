@@ -12,10 +12,10 @@ internal object OnlineLibraryNavigation {
         !manager.isStateSaved && !manager.isDestroyed &&
             manager.fragments.none { it is OnlineNovelReaderDialog }
 
-    fun openShelf(manager: FragmentManager) {
+    fun openShelf(manager: FragmentManager, query: String? = null) {
         if (!canOpenReader(manager)) return
         if (manager.fragments.any { it is OnlineNovelShelfDialog }) return
-        OnlineNovelShelfDialog().showNow(manager, SHELF_TAG)
+        OnlineNovelShelfDialog.newInstance(query).showNow(manager, SHELF_TAG)
     }
 
     fun openSources(manager: FragmentManager) {
