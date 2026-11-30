@@ -209,4 +209,11 @@
     <string name="tsubaki_online_shelf_batch_ungroup">Leave the group empty to ungroup.</string>
     <string name="tsubaki_online_shelf_batch_keep_data">Only shelf entries are removed. Reading positions, bookmarks and cache remain.</string>
     <string name="tsubaki_online_shelf_batch_error">Unable to apply batch action. Check the selection and try again.</string>
+    <string name="tsubaki_online_discovery_error">Operation failed. Check the source, connection or storage and try again.</string>
+    <string name="tsubaki_online_discovery_dismiss_error">Dismiss error</string>
+    <string name="tsubaki_online_discovery_reload">Reload saved sources</string>
+    <string name="tsubaki_online_discovery_confirm_cache">Clear cached chapters and images for this source? Saved books, progress and bookmarks remain.</string>
+    <string name="tsubaki_online_discovery_confirm_cookies">Clear cached content and cookies for this source? Saved books, progress and bookmarks remain.</string>
+    <string name="tsubaki_online_discovery_confirm_remove">Remove this source and clear its cache and cookies? Saved books, progress and bookmarks remain, but the source will become unavailable.</string>
+    <string name="tsubaki_online_discovery_previous">Showing previous search results. Run a new search to apply the current choices.</string>
 </resources>
