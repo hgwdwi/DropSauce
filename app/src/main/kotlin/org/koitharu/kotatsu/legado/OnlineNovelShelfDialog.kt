@@ -97,6 +97,7 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        query = arguments?.getString(ARG_INITIAL_QUERY).orEmpty().take(128)
         savedInstanceState?.let { saved ->
             query = saved.getString("shelf_query").orEmpty().take(128)
             status = saved.getString("shelf_status")?.let {
@@ -236,6 +237,16 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
                         "" to stringResource(R.string.tsubaki_online_shelf_group_none),
                     ) + groups.map { it to it }
                     Choice(groupFilter, groupOptions) { groupFilter = it }
+                    if (query.isNotEmpty() || status != OnlineNovelShelfQuery.Status.ALL ||
+                        sort != OnlineNovelShelfQuery.Sort.RECENT || groupFilter != null) {
+                        TextButton(enabled = !busy, onClick = {
+                            query = ""
+                            status = OnlineNovelShelfQuery.Status.ALL
+                            sort = OnlineNovelShelfQuery.Sort.RECENT
+                            groupFilter = null
+                            visibleCount = 30
+                        }) { Text(stringResource(R.string.tsubaki_library_reset_filters)) }
+                    }
                     val items = remember(all, query, status, sort, groupFilter) {
                         OnlineNovelShelfQuery.select(all.orEmpty(), query, status, sort, groupFilter) {
                             OnlineNovelShelfQuery.Metadata(it.entry, it.sourceName, it.record != null, it.record?.updatedAt)
@@ -507,6 +518,13 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
                 LegadoBatchSearch.Status.TIMEOUT -> R.string.tsubaki_online_batch_timeout
             }
             Text(probe.source.name + " · " + stringResource(label), style = MaterialTheme.typography.bodySmall)
+        }
+    }
+    companion object {
+        private const val ARG_INITIAL_QUERY = "initial_shelf_query"
+
+        internal fun newInstance(query: String?) = OnlineNovelShelfDialog().apply {
+            arguments = Bundle().apply { putString(ARG_INITIAL_QUERY, query.orEmpty().take(128)) }
         }
     }
 }
