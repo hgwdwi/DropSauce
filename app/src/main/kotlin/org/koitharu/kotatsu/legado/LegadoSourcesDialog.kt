@@ -12,7 +12,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -99,6 +104,40 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
     private var preview by mutableStateOf<TxtNovelConverter.Chapter?>(null)
     private var message by mutableStateOf<String?>(null)
     private var busy by mutableStateOf(false)
+    private enum class Maintenance { CACHE, CACHE_AND_COOKIES, REMOVE }
+    private data class MaintenanceRequest(val source: LegadoSourcePreflight.Inspection, val action: Maintenance)
+    private var maintenance by mutableStateOf<MaintenanceRequest?>(null)
+
+    private fun reloadSources() = task {
+        sources = withContext(Dispatchers.IO) { store.list() }
+    }
+
+    private fun performMaintenance(request: MaintenanceRequest) = task {
+        maintenance = null
+        try {
+            withContext(Dispatchers.IO) {
+                val source = request.source
+                check(store.list().contains(source)) { "Source changed" }
+                if (request.action == Maintenance.REMOVE) check(store.removeIfUnchanged(source))
+                check(onlineCache(source).clearSource()) { "Cache cleanup failed" }
+                if (request.action != Maintenance.CACHE) {
+                    LegadoCookieJar.forSource(cookieDirectory, source.url).clear()
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            message = getString(R.string.tsubaki_online_cache_clear_failed)
+        } finally {
+            // Registry and cache/cookies are independent; reflect completed steps even if cleanup fails.
+            sources = withContext(Dispatchers.IO) { store.list() }
+            cachedBooks = null
+            if (active?.let { it !in sources } == true) {
+                active = null
+                resetSearch()
+            }
+        }
+    }
 
     private val picker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) task {
@@ -135,7 +174,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                message = e.message?.take(300) ?: e.javaClass.simpleName
+                message = getString(R.string.tsubaki_online_discovery_error)
             } finally {
                 busy = false
             }
@@ -175,8 +214,15 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
             ),
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (busy) Text(stringResource(R.string.tsubaki_legado_loading))
-                message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                if (busy) Text(stringResource(R.string.tsubaki_legado_loading),
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                message?.let {
+                    Text(it, color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                    TextButton(enabled = !busy, onClick = { message = null }) {
+                        Text(stringResource(R.string.tsubaki_online_discovery_dismiss_error))
+                    }
+                }
                 val selected = active
                 val selectedBook = book
                 val chapterPreview = preview
@@ -360,12 +406,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                                 }
                             }) { Text(stringResource(R.string.tsubaki_online_cached_books)) }
                             TextButton(enabled = !busy, onClick = {
-                                task {
-                                    val cache = onlineCache(selected)
-                                    val cleared = withContext(Dispatchers.IO) { cache.clearSource() }
-                                    cachedBooks = withContext(Dispatchers.IO) { cache.books() }
-                                    if (!cleared) message = getString(R.string.tsubaki_online_cache_clear_failed)
-                                }
+                                maintenance = MaintenanceRequest(selected, Maintenance.CACHE)
                             }) { Text(stringResource(R.string.tsubaki_online_clear_cache)) }
                         }
                         cachedBooks?.let { books ->
@@ -401,6 +442,8 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                         }
                         val pages = searchPages
                         if (pages != null) {
+                            if (query.trim() != pages.query) Text(stringResource(R.string.tsubaki_online_discovery_previous),
+                                style = MaterialTheme.typography.labelMedium)
                             Text(stringResource(R.string.tsubaki_online_search_summary,
                                 pages.query, pages.page, pages.books.size),
                                 style = MaterialTheme.typography.bodySmall)
@@ -514,7 +557,11 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                                 Text(stringResource(R.string.tsubaki_legado_clear))
                             }
                         }
-                        Text(stringResource(R.string.tsubaki_legado_saved, sources.size))
+                        Text(stringResource(R.string.tsubaki_legado_saved, sources.size),
+                            modifier = Modifier.semantics { heading() })
+                        TextButton(enabled = !busy, onClick = ::reloadSources) {
+                            Text(stringResource(R.string.tsubaki_online_discovery_reload))
+                        }
                         OutlinedTextField(value = sourceQuery, onValueChange = {
                             sourceQuery = it.take(128); savedVisibleCount = 100
                         }, enabled = !busy, singleLine = true, modifier = Modifier.fillMaxWidth(),
@@ -570,24 +617,10 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                                             Text(stringResource(R.string.tsubaki_legado_search))
                                         }
                                         TextButton(enabled = !busy, onClick = {
-                                            task {
-                                                val cache = onlineCache(source)
-                                                withContext(Dispatchers.IO) {
-                                                    check(cache.clearSource()) { "Could not clear online cache" }
-                                                    LegadoCookieJar.forSource(cookieDirectory, source.url).clear()
-                                                }
-                                            }
+                                            maintenance = MaintenanceRequest(source, Maintenance.CACHE_AND_COOKIES)
                                         }) { Text(stringResource(R.string.tsubaki_legado_cookies_clear)) }
                                         TextButton(enabled = !busy, onClick = {
-                                            task {
-                                                val cache = onlineCache(source)
-                                                sources = withContext(Dispatchers.IO) {
-                                                    check(cache.clearSource()) { "Could not clear online cache" }
-                                                    store.remove(source.url)
-                                                    LegadoCookieJar.forSource(cookieDirectory, source.url).clear()
-                                                    store.list()
-                                                }
-                                            }
+                                            maintenance = MaintenanceRequest(source, Maintenance.REMOVE)
                                         }) { Text(stringResource(R.string.tsubaki_legado_remove)) }
                                     }
                                 }
@@ -603,6 +636,36 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                     }
                 }
             }
+        }
+        maintenance?.let { request ->
+            AlertDialog(
+                onDismissRequest = { if (!busy) maintenance = null },
+                title = { Text(stringResource(when (request.action) {
+                    Maintenance.CACHE -> R.string.tsubaki_online_clear_cache
+                    Maintenance.CACHE_AND_COOKIES -> R.string.tsubaki_legado_cookies_clear
+                    Maintenance.REMOVE -> R.string.tsubaki_legado_remove
+                })) },
+                text = {
+                    Column {
+                        Text(request.source.name)
+                        Text(stringResource(when (request.action) {
+                            Maintenance.CACHE -> R.string.tsubaki_online_discovery_confirm_cache
+                            Maintenance.CACHE_AND_COOKIES -> R.string.tsubaki_online_discovery_confirm_cookies
+                            Maintenance.REMOVE -> R.string.tsubaki_online_discovery_confirm_remove
+                        }))
+                    }
+                },
+                confirmButton = {
+                    TextButton(enabled = !busy, onClick = { performMaintenance(request) }) {
+                        Text(stringResource(android.R.string.ok))
+                    }
+                },
+                dismissButton = {
+                    TextButton(enabled = !busy, onClick = { maintenance = null }) {
+                        Text(stringResource(android.R.string.cancel))
+                    }
+                },
+            )
         }
     }
 
@@ -691,6 +754,10 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
             }
         }
         val report = batchResult ?: return
+        if (batchQuery.trim() != report.query || batchSelection != report.probes.map { it.source.url }.toSet()) {
+            Text(stringResource(R.string.tsubaki_online_discovery_previous),
+                style = MaterialTheme.typography.labelMedium)
+        }
         Text(stringResource(R.string.tsubaki_online_batch_report, report.query, report.probes.size),
             style = MaterialTheme.typography.titleMedium)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -833,8 +900,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            message = getString(R.string.tsubaki_legado_illustrated_failed,
-                (e.message ?: e.javaClass.simpleName).take(200))
+            message = getString(R.string.tsubaki_online_discovery_error)
         }
     }
 
