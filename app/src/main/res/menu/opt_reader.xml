@@ -4,6 +4,13 @@
 	xmlns:app="http://schemas.android.com/apk/res-auto">
 
 	<item
+		android:id="@+id/action_epub_navigation"
+		android:icon="@drawable/ic_book_page"
+		android:title="@string/tsubaki_epub_navigation"
+		android:visible="false"
+		app:showAsAction="ifRoom" />
+
+	<item
 		android:id="@+id/action_epub_search"
 		android:icon="@drawable/ic_search"
 		android:title="@string/search_text"
