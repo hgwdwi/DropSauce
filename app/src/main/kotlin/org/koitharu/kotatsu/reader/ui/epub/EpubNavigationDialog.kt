@@ -15,6 +15,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -73,7 +76,8 @@ internal object EpubNavigationDialog {
                 when (mode) {
                     0 -> {
                         val hits = remember(chapters, query) { EpubNavigation.filter(chapters, query) }
-                        Text(stringResource(R.string.tsubaki_epub_navigation_count, hits.size))
+                        Text(stringResource(R.string.tsubaki_epub_navigation_count, hits.size),
+                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                         hits.take(limit).forEach { hit ->
                             TextButton(onClick = { dismiss(); onChapter(hit.chapter.id) },
                                 modifier = Modifier.fillMaxWidth()) {
@@ -96,7 +100,8 @@ internal object EpubNavigationDialog {
                                     chapterTitles[bookmark.chapterId]?.contains(query.trim(), ignoreCase = true) == true
                             }
                         }
-                        Text(stringResource(R.string.tsubaki_epub_navigation_count, hits.size))
+                        Text(stringResource(R.string.tsubaki_epub_navigation_count, hits.size),
+                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                         hits.take(limit).forEach { bookmark ->
                             Column {
                                 Text(chapterTitles[bookmark.chapterId].orEmpty(),
@@ -120,7 +125,8 @@ internal object EpubNavigationDialog {
                     }
                     else -> {
                         if (initialPermille == null) {
-                            Text(stringResource(R.string.tsubaki_epub_position_unavailable))
+                            Text(stringResource(R.string.tsubaki_epub_position_unavailable),
+                                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                         } else {
                             Text(stringResource(R.string.tsubaki_epub_position_value, target / 10, target % 10))
                             Slider(value = target.toFloat(), onValueChange = { target = it.roundToInt() },
