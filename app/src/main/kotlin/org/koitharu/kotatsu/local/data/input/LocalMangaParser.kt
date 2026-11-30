@@ -111,7 +111,8 @@ class LocalMangaParser(private val uri: Uri) {
 					},
 				)
 			} else {
-				val title = rootFile.name.fileNameToTitle()
+				val metadata = if (rootFile.isZipArchive) ComicArchiveMetadata.read(rootFile) else null
+				val title = metadata?.title ?: rootFile.name.fileNameToTitle()
 				Manga(
 					id = rootFile.absolutePath.longHashCode(),
 					title = title,
@@ -155,9 +156,9 @@ class LocalMangaParser(private val uri: Uri) {
 					contentRating = null,
 					tags = emptySet(),
 					state = null,
-					authors = emptySet(),
+					authors = metadata?.authors.orEmpty(),
 					largeCoverUrl = null,
-					description = null,
+					description = metadata?.summary,
 				)
 			}.let { LocalManga(it, rootFile) }
 		}
