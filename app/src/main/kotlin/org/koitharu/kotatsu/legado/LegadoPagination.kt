@@ -1,5 +1,8 @@
 package org.koitharu.kotatsu.legado
 
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+
 /** Explicit next-page traversal. Never guesses URLs. Cycles are ignored and limits fail closed. */
 internal object LegadoPagination {
     suspend fun <T> collect(
@@ -17,6 +20,7 @@ internal object LegadoPagination {
         var totalChars = 0L
         pending.add(firstUrl)
         while (pending.isNotEmpty()) {
+            currentCoroutineContext().ensureActive()
             val url = pending.removeFirst()
             if (!seen.add(url)) continue
             require(result.size < limit) { "Pagination page limit exceeded" }
@@ -25,7 +29,10 @@ internal object LegadoPagination {
             require(totalChars <= 16L * 1024 * 1024) { "Pagination size limit exceeded" }
             result.add(extract(page, url))
             for (link in next(page, url)) {
-                if (link !in seen && link !in pending) pending.addLast(link)
+                if (link !in seen && link !in pending) {
+                    require(seen.size + pending.size < limit) { "Pagination page limit exceeded" }
+                    pending.addLast(link)
+                }
             }
         }
         return result
