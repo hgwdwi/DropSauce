@@ -1344,4 +1344,18 @@
     <string name="import_from_tracker">从追踪服务导入</string>
     <string name="import_from_tracker_hint">导入的数值会填入编辑器，保存前可以检查。</string>
     <string name="import_from_tracker_empty">此作品尚未关联任何追踪服务</string>
+    <!-- RC3-E: localized settings section labels -->
+    <string name="reader_mode_group">阅读模式</string>
+    <string name="reader_zoom_group">缩放</string>
+    <string name="reader_two_pages_group">双页阅读</string>
+    <string name="reader_controls_group">阅读操作</string>
+    <string name="reader_image_group">图像</string>
+    <string name="reader_display_group">显示</string>
+    <string name="reader_info_group">阅读信息</string>
+    <string name="reader_background_group">背景</string>
+    <string name="network_settings_group">网络</string>
+    <string name="default_device_webview">默认（设备 WebView）</string>
+    <string name="theme_settings_group">主题</string>
+    <string name="extension_catalog_group">目录</string>
+    <string name="downloads_general_group">常规</string>
 </resources>

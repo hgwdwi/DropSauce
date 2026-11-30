@@ -180,7 +180,7 @@ private fun StorageNetworkScreen(
 		}
 		item { Spacer(Modifier.height(8.dp).fillMaxWidth()) }
 		item {
-			SettingsGroup(title = "Network") {
+			SettingsGroup(title = stringResource(R.string.network_settings_group)) {
 				item { pos ->
 					ListSettingsItem(
 						title = stringResource(R.string.prefetch_content),
@@ -220,7 +220,7 @@ private fun StorageNetworkScreen(
 						title = stringResource(R.string.user_agent),
 						value = userAgent,
 						// Blank uses the device default; AppSettings.mihonUserAgentOverride returns null.
-						hint = "Default (device WebView)",
+						hint = stringResource(R.string.default_device_webview),
 						onValueChange = { userAgent = it.trim() },
 						icon = R.drawable.ic_script,
 						shape = pos.shape,

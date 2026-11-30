@@ -213,7 +213,7 @@ private fun ExtensionsScreen(
 
 	SettingsScaffold {
 		item {
-			SettingsGroup(title = "Catalog") {
+			SettingsGroup(title = stringResource(R.string.extension_catalog_group)) {
 				item { pos ->
 					ActionSettingsItem(
 						title = stringResource(R.string.manage_extensions),

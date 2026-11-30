@@ -164,7 +164,7 @@ private fun ReaderScreen(
 
 	SettingsScaffold {
 		item {
-			SettingsGroup(title = "Mode") {
+			SettingsGroup(title = stringResource(R.string.reader_mode_group)) {
 				item { pos ->
 					PreviewChoiceSettingsItem(
 						title = stringResource(R.string.default_mode),
@@ -221,7 +221,7 @@ private fun ReaderScreen(
 		}
 		item { Spacer(Modifier.height(8.dp).fillMaxWidth()) }
 		item {
-			SettingsGroup(title = "Zoom") {
+			SettingsGroup(title = stringResource(R.string.reader_zoom_group)) {
 				item { pos ->
 					ListSettingsItem(
 						title = stringResource(R.string.scale_mode),
@@ -301,7 +301,7 @@ private fun ReaderScreen(
 		}
 		item { Spacer(Modifier.height(8.dp).fillMaxWidth()) }
 		item {
-			SettingsGroup(title = "Two pages") {
+			SettingsGroup(title = stringResource(R.string.reader_two_pages_group)) {
 				item { pos ->
 					SwitchSettingsItem(
 						title = stringResource(R.string.use_two_pages_landscape),
@@ -339,7 +339,7 @@ private fun ReaderScreen(
 		}
 		item { Spacer(Modifier.height(8.dp).fillMaxWidth()) }
 		item {
-			SettingsGroup(title = "Controls") {
+			SettingsGroup(title = stringResource(R.string.reader_controls_group)) {
 				item { pos ->
 					NavigationSettingsItem(
 						title = stringResource(R.string.reader_controls_in_bottom_bar),
@@ -419,7 +419,7 @@ private fun ReaderScreen(
 		}
 		item { Spacer(Modifier.height(8.dp).fillMaxWidth()) }
 		item {
-			SettingsGroup(title = "Image") {
+			SettingsGroup(title = stringResource(R.string.reader_image_group)) {
 				item { pos ->
 					SwitchSettingsItem(
 						title = stringResource(R.string.enhanced_colors),
@@ -483,7 +483,7 @@ private fun ReaderScreen(
 		}
 		item { Spacer(Modifier.height(8.dp).fillMaxWidth()) }
 		item {
-			SettingsGroup(title = "Display") {
+			SettingsGroup(title = stringResource(R.string.reader_display_group)) {
 				item { pos ->
 					SwitchSettingsItem(
 						title = stringResource(R.string.fullscreen_mode),
@@ -533,7 +533,7 @@ private fun ReaderScreen(
 		}
 		item { Spacer(Modifier.height(8.dp).fillMaxWidth()) }
 		item {
-			SettingsGroup(title = "Reading info") {
+			SettingsGroup(title = stringResource(R.string.reader_info_group)) {
 				item { pos ->
 					SwitchSettingsItem(
 						title = stringResource(R.string.reader_info_bar),
@@ -560,7 +560,7 @@ private fun ReaderScreen(
 		}
 		item { Spacer(Modifier.height(8.dp).fillMaxWidth()) }
 		item {
-			SettingsGroup(title = "Background") {
+			SettingsGroup(title = stringResource(R.string.reader_background_group)) {
 				item { pos ->
 					ListSettingsItem(
 						title = stringResource(R.string.background),

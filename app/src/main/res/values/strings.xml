@@ -1396,4 +1396,18 @@
     <string name="text_local_comics_empty_hint">Import a CBZ, CBR, ZIP, PDF, or an image folder to start reading.</string>
     <string name="text_local_novels_empty">No novels yet</string>
     <string name="text_local_novels_empty_hint">Import an EPUB or a TXT novel to add it to your shelf.</string>
+    <!-- RC3-E: localized settings section labels -->
+    <string name="reader_mode_group">Mode</string>
+    <string name="reader_zoom_group">Zoom</string>
+    <string name="reader_two_pages_group">Two pages</string>
+    <string name="reader_controls_group">Controls</string>
+    <string name="reader_image_group">Image</string>
+    <string name="reader_display_group">Display</string>
+    <string name="reader_info_group">Reading info</string>
+    <string name="reader_background_group">Background</string>
+    <string name="network_settings_group">Network</string>
+    <string name="default_device_webview">Default (device WebView)</string>
+    <string name="theme_settings_group">Theme</string>
+    <string name="extension_catalog_group">Catalog</string>
+    <string name="downloads_general_group">General</string>
 </resources>

@@ -1,0 +1,5 @@
+# RC3-E hardcoded UI audit, pass 1
+
+Base 6f2bfd7de9c39ab873c698ba0242b8aa14ffeed8. Reviewed 30 selected Kotlin UI files using direct literal matching; 13 visible settings labels/hints were moved into paired EN/zh-CN resources (5 Kotlin files). Compose animation labels and Aa typography sample were left intact. Reviewed arrays.xml: all arrays explicitly non-translatable, visible options generally reference localized strings, remaining provider names/protocols and machine values intentionally preserved. Other default value files sampled; release values contains bools only.
+
+Added scripts/audit_zh_localization.py for full source-set inventory and heuristic UI literal scan. Run with python3 scripts/audit_zh_localization.py --out build/zh-audit.json --strict-resources. Not yet run on a full checkout; candidates require human review and heuristic misses are possible. Prior primary key count 1424, added 13 paired keys (1437 expected). No reader behavior changes. Build and full scan pending; third-party content is outside this claim.
