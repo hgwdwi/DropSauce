@@ -21,4 +21,13 @@
     <plurals name="minutes">
         <item quantity="other">%1$d 分钟</item>
     </plurals>
+    <plurals name="missing_chapters">
+        <item quantity="other">缺少 %d 章</item>
+    </plurals>
+    <plurals name="delete_read_chapters_keep_summary">
+        <item quantity="other">保留当前阅读位置之前的 %d 章</item>
+    </plurals>
+    <plurals name="download_chapters_failed">
+        <item quantity="other">%1$d 章下载失败：%2$s</item>
+    </plurals>
 </resources>

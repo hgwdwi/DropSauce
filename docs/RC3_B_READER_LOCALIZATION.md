@@ -1,0 +1,3 @@
+# RC3-B reader localization
+
+Base 7311137c44bed8633d7c18d77fa0f66c368d3503. Added 163 strings and 3 Chinese plurals. Covers EPUB typography, page and scroll modes, comic page split/zoom/upscale, highlighting, chapter jump, existing Android TTS controls, eye-rest reminders. No reader behavior change or new TTS integration. Verified resource names absent in prior zh-CN, present in defaults, and matching printf placeholders. Chinese uses the other plural form. Android build and device visual review pending. Primary inventory baseline 840/1424; now 1006/1424, remaining 418. Hardcoded text not included.
