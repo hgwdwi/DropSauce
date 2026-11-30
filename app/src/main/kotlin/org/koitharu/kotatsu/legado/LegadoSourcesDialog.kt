@@ -62,7 +62,12 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
     private var pendingVisibleCount by mutableIntStateOf(100)
     private var savedVisibleCount by mutableIntStateOf(100)
     private var active by mutableStateOf<LegadoSourcePreflight.Inspection?>(null)
-    private var results by mutableStateOf<List<LegadoCssReader.Book>>(emptyList())
+    private var searchPages by mutableStateOf<LegadoSearchPages?>(null)
+    private var searchVisibleCount by mutableIntStateOf(50)
+    private fun resetSearch() {
+        searchPages = null
+        searchVisibleCount = 50
+    }
     private var book by mutableStateOf<LegadoCssReader.Book?>(null)
     private var onlineSeed: LegadoCssReader.Book? = null
     private var cachedBooks by mutableStateOf<List<OnlineNovelDiskCache.BookSummary>?>(null)
@@ -299,7 +304,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                         if (chapters.size > 200) Text(stringResource(R.string.tsubaki_legado_preview_limit))
                     }
                     selected != null -> {
-                        TextButton(onClick = { active = null; results = emptyList(); cachedBooks = null }, enabled = !busy) {
+                        TextButton(onClick = { active = null; resetSearch(); cachedBooks = null }, enabled = !busy) {
                             Text(stringResource(R.string.tsubaki_legado_back))
                         }
                         Text(selected.name, style = MaterialTheme.typography.titleMedium)
@@ -334,17 +339,29 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                             }
                         }
                         OutlinedTextField(
-                            value = query, onValueChange = { query = it.take(256) },
+                            value = query, onValueChange = { query = it.take(256) }, enabled = !busy,
                             label = { Text(stringResource(R.string.tsubaki_legado_query)) },
                             singleLine = true, modifier = Modifier.fillMaxWidth(),
                         )
                         Button(onClick = {
                             val term = query.trim()
-                            task { results = httpReader(selected).search(term) }
+                            task {
+                                val reader = httpReader(selected)
+                                val incoming = reader.search(term)
+                                searchPages = LegadoSearchPages.first(term, incoming,
+                                    reader.hasDistinctNextSearchRequest(term, 1))
+                                searchVisibleCount = 50
+                            }
                         }, enabled = !busy && query.isNotBlank()) {
                             Text(stringResource(R.string.tsubaki_legado_search))
                         }
-                        results.take(50).forEach { result ->
+                        val pages = searchPages
+                        if (pages != null) {
+                            Text(stringResource(R.string.tsubaki_online_search_summary,
+                                pages.query, pages.page, pages.books.size),
+                                style = MaterialTheme.typography.bodySmall)
+                        }
+                        pages?.books.orEmpty().take(searchVisibleCount).forEach { result ->
                             Surface(onClick = {
                                 task {
                                     val directory = httpReader(selected).directory(result)
@@ -360,6 +377,35 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                                     result.author?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                                     result.lastChapter?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                                 }
+                            }
+                        }
+                        if (pages != null) {
+                            if (pages.books.size > searchVisibleCount) {
+                                TextButton(enabled = !busy, onClick = {
+                                    searchVisibleCount = (searchVisibleCount + 50).coerceAtMost(pages.books.size)
+                                }) { Text(stringResource(R.string.tsubaki_legado_show_more,
+                                    pages.books.size - searchVisibleCount)) }
+                            } else if (pages.canLoadMore) {
+                                Button(enabled = !busy && query.trim() == pages.query, onClick = {
+                                    task {
+                                        val reader = httpReader(selected)
+                                        val next = pages.page + 1
+                                        val incoming = reader.search(pages.query, next)
+                                        searchPages = pages.append(incoming,
+                                            reader.hasDistinctNextSearchRequest(pages.query, next))
+                                        searchVisibleCount = (searchVisibleCount + 50)
+                                            .coerceAtMost(searchPages?.books?.size ?: 0)
+                                    }
+                                }) { Text(stringResource(R.string.tsubaki_online_search_next, pages.page + 1)) }
+                            }
+                            pages.stop?.let { reason ->
+                                val label = when (reason) {
+                                    LegadoSearchPages.Stop.EMPTY -> R.string.tsubaki_online_search_empty_page
+                                    LegadoSearchPages.Stop.REPEATED -> R.string.tsubaki_online_search_repeated_page
+                                    LegadoSearchPages.Stop.LIMIT -> R.string.tsubaki_online_search_limit
+                                    LegadoSearchPages.Stop.SAME_REQUEST -> R.string.tsubaki_online_search_no_paging
+                                }
+                                Text(stringResource(label), style = MaterialTheme.typography.bodySmall)
                             }
                         }
                     }
@@ -423,7 +469,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                                     Text(source.url, style = MaterialTheme.typography.bodySmall)
                                     Row {
                                         TextButton(enabled = !busy && source.enabled && source.supportedSubset,
-                                            onClick = { active = source; results = emptyList(); cachedBooks = null }) {
+                                            onClick = { active = source; resetSearch(); cachedBooks = null }) {
                                             Text(stringResource(R.string.tsubaki_legado_search))
                                         }
                                         TextButton(enabled = !busy, onClick = {
