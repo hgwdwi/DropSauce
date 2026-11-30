@@ -33,6 +33,8 @@ import org.koitharu.kotatsu.databinding.ViewLocalShelfSelectorBinding
 import org.koitharu.kotatsu.legado.OnlineNovelShelfDialog
 import org.koitharu.kotatsu.legado.OnlineNovelReaderDialog
 import org.koitharu.kotatsu.legado.OnlineLibraryOverviewLoader
+import org.koitharu.kotatsu.legado.OnlineLibraryNavigation
+import org.koitharu.kotatsu.legado.LegadoSourcesDialog
 import org.koitharu.kotatsu.local.data.LocalShelf
 import org.koitharu.kotatsu.filter.ui.FilterCoordinator
 import org.koitharu.kotatsu.list.ui.MangaListFragment
@@ -93,10 +95,10 @@ class LocalListFragment : MangaListFragment(), FilterCoordinator.Owner {
 			}
 		}
 		shelfBinding.openOnlineShelf.setOnClickListener {
-			val manager = parentFragmentManager
-			if (!manager.isStateSaved && manager.findFragmentByTag("online-novel-shelf") == null) {
-				OnlineNovelShelfDialog().showNow(manager, "online-novel-shelf")
-			}
+			OnlineLibraryNavigation.openShelf(parentFragmentManager)
+		}
+		shelfBinding.openOnlineSources.setOnClickListener {
+			OnlineLibraryNavigation.openSources(parentFragmentManager)
 		}
 		bindOnlineOverview(shelfBinding)
 		addMenuProvider(MangaSearchMenuProvider(filterCoordinator, viewModel, activity))
@@ -125,20 +127,18 @@ class LocalListFragment : MangaListFragment(), FilterCoordinator.Owner {
 					binding.onlineRecent.visibility = View.VISIBLE
 					binding.onlineRecent.isEnabled = !opening
 					binding.onlineRecent.setOnClickListener {
-						if (!opening && !manager.isStateSaved &&
-							manager.findFragmentByTag("online-novel-reader") == null &&
-							manager.findFragmentByTag("online-novel-shelf") == null) {
+						if (!opening && OnlineLibraryNavigation.canOpenReader(manager) &&
+							manager.fragments.none { it is OnlineNovelShelfDialog || it is LegadoSourcesDialog }) {
 							opening = true
 							binding.onlineRecent.isEnabled = false
 							owner.lifecycleScope.launch {
 								try {
 									val source = loader.resolve(entry)
-									if (source != null && !manager.isStateSaved &&
-										manager.findFragmentByTag("online-novel-reader") == null &&
-										manager.findFragmentByTag("online-novel-shelf") == null) {
+									if (source != null && OnlineLibraryNavigation.canOpenReader(manager) &&
+										manager.fragments.none { it is OnlineNovelShelfDialog || it is LegadoSourcesDialog }) {
 										OnlineNovelReaderDialog.newInstance(source, entry.seed(),
 											expectedSourceFingerprint = entry.sourceFingerprint)
-											.showNow(manager, "online-novel-reader")
+											.showNow(manager, OnlineLibraryNavigation.READER_TAG)
 									} else {
 										refresh()
 									}
@@ -164,7 +164,7 @@ class LocalListFragment : MangaListFragment(), FilterCoordinator.Owner {
 
 		val callbacks = object : FragmentManager.FragmentLifecycleCallbacks() {
 			override fun onFragmentDetached(fm: FragmentManager, f: Fragment) {
-				if (f is OnlineNovelShelfDialog || f is OnlineNovelReaderDialog) refresh()
+				if (f is OnlineNovelShelfDialog || f is OnlineNovelReaderDialog || f is LegadoSourcesDialog) refresh()
 			}
 		}
 		manager.registerFragmentLifecycleCallbacks(callbacks, false)
