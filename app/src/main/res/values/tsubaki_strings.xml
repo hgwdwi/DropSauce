@@ -216,4 +216,10 @@
     <string name="tsubaki_online_discovery_confirm_cookies">Clear cached content and cookies for this source? Saved books, progress and bookmarks remain.</string>
     <string name="tsubaki_online_discovery_confirm_remove">Remove this source and clear its cache and cookies? Saved books, progress and bookmarks remain, but the source will become unavailable.</string>
     <string name="tsubaki_online_discovery_previous">Showing previous search results. Run a new search to apply the current choices.</string>
+    <string name="tsubaki_online_offline_source_usage">Source cache: %1$s (all configurations)</string>
+    <string name="tsubaki_online_offline_global_usage">Shared cache: %1$s / %2$s · %3$d / %4$d files</string>
+    <string name="tsubaki_online_offline_inventory_notice">Counts are based on file metadata, not a guarantee of readable chapters or complete images. Cached content may be evicted.</string>
+    <string name="tsubaki_online_offline_coverage">%1$d / %2$d chapters · %3$d image files · %4$s</string>
+    <string name="tsubaki_online_offline_open">Open cached book</string>
+    <string name="tsubaki_online_offline_inventory_limit">Showing the first 100 of %1$d directories.</string>
 </resources>
