@@ -16,7 +16,12 @@ internal class OnlineNovelProgressStore(context: Context) {
         "legado_online_novel_progress_v1", Context.MODE_PRIVATE,
     )
 
+    data class Record(val position: OnlineNovelSession.Position, val updatedAt: Long?)
+
     suspend fun load(sourceUrl: String, bookUrl: String): OnlineNovelSession.Position? =
+        loadRecord(sourceUrl, bookUrl)?.position
+
+    suspend fun loadRecord(sourceUrl: String, bookUrl: String): Record? =
         withContext(Dispatchers.IO) {
             val key = key(sourceUrl, bookUrl)
             synchronized(guard) {
@@ -27,7 +32,8 @@ internal class OnlineNovelProgressStore(context: Context) {
                     val url = json.getString("chapter")
                     val offset = json.getInt("offset")
                     if (url.isBlank() || url.length > MAX_URL_CHARS || offset < 0) null
-                    else OnlineNovelSession.Position(url, offset, json.optInt("block", -1).takeIf { it in 0..2_000_000 })
+                    else Record(OnlineNovelSession.Position(url, offset, json.optInt("block", -1).takeIf { it in 0..2_000_000 }),
+                        json.optLong("updated", 0).takeIf { it > 0 })
                 }.getOrNull()
             }
         }
