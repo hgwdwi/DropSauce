@@ -278,4 +278,9 @@
     <string name="tsubaki_comic_current_layout">現在</string>
     <string name="tsubaki_epub_search_failed">検索を完了できませんでした。再試行してください。</string>
     <string name="tsubaki_comic_page_invalid">1〜%1$d のページ番号を入力してください。</string>
+    <string name="tsubaki_import_books">書籍とアーカイブ</string>
+    <string name="tsubaki_import_books_description">TXT、EPUB、PDF、対応アーカイブをインポート</string>
+    <string name="tsubaki_import_txt_folder">TXT フォルダー</string>
+    <string name="tsubaki_import_txt_folder_description">選択したフォルダー内の各 TXT を個別の書籍としてインポート</string>
+    <string name="tsubaki_import_partial_result">%1$d 冊をインポート、%2$d 冊に失敗</string>
 </resources>
