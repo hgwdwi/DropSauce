@@ -10,6 +10,8 @@ import android.os.Looper
 import android.view.PixelCopy
 import android.view.WindowManager
 import android.widget.ImageView
+import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
 import androidx.core.view.WindowCompat
 import androidx.core.view.doOnPreDraw
 import org.koitharu.kotatsu.core.util.ext.applyNightMode
@@ -20,7 +22,7 @@ import org.koitharu.kotatsu.core.util.ext.applyNightMode
  * flash. This see-through screen survives the switch (it handles uiMode itself), holds a picture
  * of the old look on top while the screen underneath restarts, then fades away.
  */
-class ThemeSwitchCoverActivity : Activity() {
+class ThemeSwitchCoverActivity : ComponentActivity() {
 
 	private var image: ImageView? = null
 	private var isRevealed = false
@@ -42,6 +44,10 @@ class ThemeSwitchCoverActivity : Activity() {
 			finish()
 			return
 		}
+		// Keep the transient cover in place until the underlying screen is ready.
+		onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+			override fun handleOnBackPressed() = Unit
+		})
 		WindowCompat.setDecorFitsSystemWindows(window, false)
 		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
 			window.attributes = window.attributes.apply {
@@ -65,9 +71,6 @@ class ThemeSwitchCoverActivity : Activity() {
 		application.unregisterActivityLifecycleCallbacks(lifecycleCallbacks)
 		super.onDestroy()
 	}
-
-	@Deprecated("Deprecated in Java")
-	override fun onBackPressed() = Unit
 
 	private fun reveal() {
 		val view = image ?: return

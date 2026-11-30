@@ -110,7 +110,7 @@ abstract class BasePageHolder<B : ViewBinding>(
 
 	fun reloadImage() {
 		val source = (viewModel.state.value as? PageState.Shown)?.source ?: return
-		settings.applyBitmapConfig(ssiv)
+		settings.prepareBitmapConfig(ssiv)
 		ssiv.orientation = pageOrientation()
 		ssiv.setImage(source)
 	}
@@ -276,7 +276,7 @@ abstract class BasePageHolder<B : ViewBinding>(
 			is PageState.Loaded -> {
 				bindingInfo.textViewStatus.setText(R.string.preparing_)
 				bindingInfo.textViewStatus.isVisible = true
-				settings.applyBitmapConfig(ssiv)
+				settings.prepareBitmapConfig(ssiv)
 				ssiv.orientation = pageOrientation()
 				ssiv.setImage(state.source, null, takeInitialViewState())
 			}

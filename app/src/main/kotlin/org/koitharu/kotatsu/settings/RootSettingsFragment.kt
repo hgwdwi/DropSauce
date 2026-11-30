@@ -37,6 +37,7 @@ import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.activityViewModels
+import com.google.android.material.snackbar.Snackbar
 import dagger.hilt.android.AndroidEntryPoint
 import org.koitharu.kotatsu.BuildConfig
 import org.koitharu.kotatsu.R
@@ -103,7 +104,9 @@ class RootSettingsFragment : BaseComposeSettingsFragment(R.string.settings) {
 	}
 
 	private fun openGithub() {
-		router.openExternalBrowser(getString(R.string.url_github), getString(R.string.source_code))
+		if (!router.openExternalBrowser(getString(R.string.url_github), getString(R.string.source_code))) {
+			view?.let { Snackbar.make(it, R.string.operation_not_supported, Snackbar.LENGTH_SHORT).show() }
+		}
 	}
 
 	private fun openSection(section: SettingsSection) {

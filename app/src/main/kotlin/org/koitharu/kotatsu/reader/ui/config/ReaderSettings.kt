@@ -83,8 +83,15 @@ data class ReaderSettings(
 		isPagesCropEnabledStandard
 	}
 
+	/** Configures a view before loading an image, when a separate reload is unnecessary. */
+	fun prepareBitmapConfig(ssiv: SubsamplingScaleImageView) {
+		updateBitmapConfig(ssiv)
+	}
+
 	@CheckResult
-	fun applyBitmapConfig(ssiv: SubsamplingScaleImageView): Boolean {
+	fun applyBitmapConfig(ssiv: SubsamplingScaleImageView): Boolean = updateBitmapConfig(ssiv)
+
+	private fun updateBitmapConfig(ssiv: SubsamplingScaleImageView): Boolean {
 		val config = bitmapConfig
 		val factory = ssiv.regionDecoderFactory
 		// Check the type too: the view starts with stock RGB_565 Skia factories, so comparing only
