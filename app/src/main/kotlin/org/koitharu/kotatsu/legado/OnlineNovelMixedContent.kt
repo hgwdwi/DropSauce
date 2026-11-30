@@ -24,8 +24,8 @@ internal object OnlineNovelMixedContent {
         val urls = images.map { it.attr("src") }
         // Choose a marker absent from all source text; use one marker per image in DOM order.
         val original = LegadoTextExtractor.extract(body)
-        var marker = "\uE000"
-        while (original.contains(marker)) marker += "\uE001"
+        val marker = "\uE000" + java.util.UUID.randomUUID().toString() + "\uE001"
+        require(!original.contains(marker)) { "Illustration marker collision" }
         images.forEach { it.replaceWith(TextNode(marker)) }
         val extracted = LegadoTextExtractor.extract(body)
         val parts = extracted.split(marker)
