@@ -174,4 +174,14 @@
     <string name="tsubaki_online_preview_text">午後の光がページに落ちる。静かなひととき、一行ずつゆっくり読み進める。</string>
     <string name="tsubaki_online_letter_spacing">文字間隔（0.1 sp）：%1$d</string>
     <string name="tsubaki_online_justify">両端揃え</string>
+    <string name="tsubaki_online_source_filter">名前・URL・グループで検索</string>
+    <string name="tsubaki_online_source_all">すべての書籍ソース</string>
+    <string name="tsubaki_online_source_ready">有効かつ互換性あり</string>
+    <string name="tsubaki_online_source_disabled">無効</string>
+    <string name="tsubaki_online_source_unsupported">非対応</string>
+    <string name="tsubaki_online_source_reset">絞り込みをリセット</string>
+    <string name="tsubaki_online_source_count">%1$d / %2$d 件のソース</string>
+    <string name="tsubaki_online_source_no_matches">一致するソースがありません</string>
+    <string name="tsubaki_online_source_select_visible">表示中のソースを選択（上限まで）</string>
+    <string name="tsubaki_online_source_clear_selection">選択を解除</string>
 </resources>
