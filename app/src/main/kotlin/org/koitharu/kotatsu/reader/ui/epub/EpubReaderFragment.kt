@@ -84,6 +84,8 @@ import okhttp3.OkHttpClient
 import org.jsoup.Jsoup
 import org.koitharu.kotatsu.R
 import org.koitharu.kotatsu.legado.OnlineReaderWallpaperStore
+import org.koitharu.kotatsu.legado.BookWallpaperKey
+import androidx.activity.result.contract.ActivityResultContracts
 import org.koitharu.kotatsu.legado.ReadingParagraphs
 import org.koitharu.kotatsu.bookmarks.domain.Bookmark
 import org.koitharu.kotatsu.bookmarks.domain.BookmarksRepository
@@ -267,6 +269,57 @@ class EpubReaderFragment : BaseReaderFragment<FragmentReaderEpubBinding>() {
 	private var wallpaperBitmap: Bitmap? = null
 	private var wallpaperJob: Job? = null
 	private var wallpaperDrawable: EpubWallpaperDrawable? = null
+	private var wallpaperBookId: Long? = null
+	private var wallpaperOverride = false
+	private var wallpaperEditJob: Job? = null
+	private var wallpaperPickerBookId: Long? = null
+	private val bookWallpaperPicker = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+		val id = wallpaperPickerBookId
+		wallpaperPickerBookId = null
+		if (uri != null && id != null && currentLocalBookId() == id && view != null) {
+			editBookWallpaper(id) { it.importImage(uri) }
+		}
+	}
+
+	private fun currentLocalBookId(): Long? = viewModel.getMangaOrNull()?.takeIf { it.isLocal }?.id
+
+	private fun localWallpaperStore(id: Long) = OnlineReaderWallpaperStore(requireContext(),
+		OnlineReaderWallpaperStore.Scope.EPUB, BookWallpaperKey.of("local-epub", id.toString()))
+
+	private fun editBookWallpaper(id: Long, action: (OnlineReaderWallpaperStore) -> Unit) {
+		if (wallpaperEditJob?.isActive == true || view == null || currentLocalBookId() != id) return
+		val store = localWallpaperStore(id)
+		wallpaperJob?.cancel()
+		wallpaperEditJob = viewLifecycleOwner.lifecycleScope.launch {
+			try {
+				withContext(Dispatchers.IO) { action(store) }
+			} catch (e: CancellationException) {
+				throw e
+			} catch (_: Exception) {
+				Toast.makeText(requireContext(), R.string.rc26_wallpaper_failed, Toast.LENGTH_LONG).show()
+			} finally {
+				wallpaperEditJob = null
+				if (view != null && currentLocalBookId() == id) reloadWallpaper()
+			}
+		}
+	}
+
+	internal fun showBookWallpaper() {
+		val id = currentLocalBookId() ?: return
+		if (wallpaperEditJob?.isActive == true) return
+		MaterialAlertDialogBuilder(requireContext())
+			.setTitle(R.string.rc26_book_wallpaper)
+			.setMessage(if (wallpaperOverride) R.string.rc26_wallpaper_active else R.string.rc26_wallpaper_inherit)
+			.setPositiveButton(R.string.rc26_wallpaper_choose) { _, _ ->
+				if (currentLocalBookId() == id) {
+					wallpaperPickerBookId = id
+					bookWallpaperPicker.launch("image/*")
+				}
+			}
+			.setNeutralButton(R.string.rc26_wallpaper_clear) { _, _ -> editBookWallpaper(id) { it.clear() } }
+			.setNegativeButton(android.R.string.cancel, null)
+			.show()
+	}
 
 	private fun updateWallpaperBackground(color: Int = backgroundColor) {
 		val container = viewBinding?.readerContainer ?: return
@@ -280,17 +333,29 @@ class EpubReaderFragment : BaseReaderFragment<FragmentReaderEpubBinding>() {
 	}
 
 	private fun reloadWallpaper() {
+		if (view == null || wallpaperEditJob?.isActive == true) return
 		wallpaperJob?.cancel()
+		val id = currentLocalBookId()
+		wallpaperBookId = id
 		val store = OnlineReaderWallpaperStore(requireContext(), OnlineReaderWallpaperStore.Scope.EPUB)
+		val localStore = id?.let(::localWallpaperStore)
 		wallpaperJob = viewLifecycleOwner.lifecycleScope.launch {
-			wallpaperBitmap = try {
-				withContext(Dispatchers.IO) { store.load() }
-			} catch (e: CancellationException) {
-				throw e
-			} catch (_: Exception) {
-				null
+			val result = withContext(Dispatchers.IO) {
+				val local = try { localStore?.load() } catch (e: CancellationException) {
+					throw e
+				} catch (_: Exception) { null }
+				if (local != null) local to true else {
+					val global = try { store.load() } catch (e: CancellationException) {
+						throw e
+					} catch (_: Exception) { null }
+					global to false
+				}
 			}
-			updateWallpaperBackground()
+			if (currentLocalBookId() == id) {
+				wallpaperBitmap = result.first
+				wallpaperOverride = result.second
+				updateWallpaperBackground()
+			}
 		}
 	}
 	private var scrollTopClipPx = 0
@@ -523,6 +588,10 @@ class EpubReaderFragment : BaseReaderFragment<FragmentReaderEpubBinding>() {
 		colorAnimator = null
 		wallpaperJob?.cancel()
 		wallpaperJob = null
+		wallpaperEditJob?.cancel()
+		wallpaperEditJob = null
+		wallpaperBookId = null
+		wallpaperOverride = false
 		wallpaperBitmap = null
 		wallpaperDrawable = null
 		cachedCustomTypeface = null
@@ -586,6 +655,13 @@ class EpubReaderFragment : BaseReaderFragment<FragmentReaderEpubBinding>() {
 		val manga = viewModel.getMangaOrNull() ?: return
 		val state = pendingState ?: viewModel.getCurrentState() ?: return
 		loadBookTypography(manga)
+		val localId = manga.takeIf { it.isLocal }?.id
+		if (wallpaperBookId != localId) {
+			wallpaperBitmap = null
+			wallpaperOverride = false
+			updateWallpaperBackground()
+			reloadWallpaper()
+		}
 		observeHighlights(manga)
 		val mangaChapters = manga.chapters.orEmpty()
 		if (mangaChapters.isEmpty()) return

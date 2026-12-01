@@ -16,10 +16,14 @@ internal class OnlineReaderWallpaperStore(context: Context, private val scope: S
         val storageLock = Any()
         const val MAX_BOOK_WALLPAPERS = 32
     }
-    init { require(bookKey == null || (scope == Scope.ONLINE && BookWallpaperKey.valid(bookKey))) }
+    init { require(bookKey == null || (scope in setOf(Scope.ONLINE, Scope.EPUB) && BookWallpaperKey.valid(bookKey))) }
     private val app = context.applicationContext
     private val bookScoped = bookKey != null
-    private val dir = File(app.noBackupFilesDir, if (bookScoped) "reader_appearance/books" else "reader_appearance")
+    private val dir = File(app.noBackupFilesDir, when {
+        !bookScoped -> "reader_appearance"
+        scope == Scope.EPUB -> "reader_appearance/local_books"
+        else -> "reader_appearance/books"
+    })
     private val fileName = if (bookKey == null) scope.fileName else "$bookKey.png"
     private val target = AtomicFile(File(dir, fileName))
 

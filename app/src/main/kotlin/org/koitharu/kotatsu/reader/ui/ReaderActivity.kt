@@ -300,6 +300,10 @@ class ReaderActivity :
                     if (scrollTimer.isNovelScroll) scrollTimer.setActive(false)
                     (readerManager.currentReader as? EpubReaderFragment)?.showBookTypography()
                 },
+                onBookWallpaper = {
+                    if (scrollTimer.isNovelScroll) scrollTimer.setActive(false)
+                    (readerManager.currentReader as? EpubReaderFragment)?.showBookWallpaper()
+                },
                 onComicNavigation = ::openComicNavigation,
                 isComicNavigationAvailable = { !readerManager.isEpub && readerManager.currentMode != null && currentPdfFile() == null },
                 onSearchBook = ::openBookSearch,

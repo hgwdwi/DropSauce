@@ -12,4 +12,10 @@
     <string name="rc26_horizontal_padding">左右の余白：%1$d</string>
     <string name="rc26_letter_spacing">字間：%1$d</string>
     <string name="rc26_indent">字下げ：%1$d</string>
+    <string name="rc26_book_wallpaper">本ごとの壁紙</string>
+    <string name="rc26_wallpaper_active">専用壁紙を使用中です。不透明度と配置は共通設定です。</string>
+    <string name="rc26_wallpaper_inherit">共通壁紙を使用します（設定済みの場合）。最大32冊のローカル本に対応します。</string>
+    <string name="rc26_wallpaper_choose">画像を選択</string>
+    <string name="rc26_wallpaper_clear">共通壁紙に戻す</string>
+    <string name="rc26_wallpaper_failed">本の壁紙を変更できませんでした。</string>
 </resources>

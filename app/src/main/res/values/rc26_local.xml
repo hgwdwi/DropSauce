@@ -12,4 +12,10 @@
     <string name="rc26_horizontal_padding">Horizontal padding: %1$d</string>
     <string name="rc26_letter_spacing">Letter spacing: %1$d</string>
     <string name="rc26_indent">Paragraph indent: %1$d</string>
+    <string name="rc26_book_wallpaper">Book wallpaper</string>
+    <string name="rc26_wallpaper_active">This book has a separate wallpaper. Opacity and placement are shared.</string>
+    <string name="rc26_wallpaper_inherit">Uses the global wallpaper if available. Up to 32 local book wallpapers.</string>
+    <string name="rc26_wallpaper_choose">Choose image</string>
+    <string name="rc26_wallpaper_clear">Use global wallpaper</string>
+    <string name="rc26_wallpaper_failed">Could not change the book wallpaper.</string>
 </resources>
