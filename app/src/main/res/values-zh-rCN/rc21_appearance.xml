@@ -17,4 +17,13 @@
     <string name="rc21_theme_ink">墨蓝</string>
     <string name="rc21_theme_preview">主题预览</string>
     <string name="rc21_theme_selected">当前主题</string>
+    <string name="rc21_presets_title">个性主题预设</string>
+    <string name="rc21_presets_hint">选择成套配色，可选同步阅读与书架设置。</string>
+    <string name="rc21_preset_washi">温暖纸色，宽松的阅读排版。</string>
+    <string name="rc21_preset_matcha">柔和青绿，均衡的阅读排版。</string>
+    <string name="rc21_preset_ink">冷静墨蓝，简洁克制的视觉风格。</string>
+    <string name="rc21_presets_include_reading">同时应用阅读与书架设置</string>
+    <string name="rc21_presets_scope">在线字号：%1$d sp · EPUB 字号比例：%2$d%% · 行高：%3$d%% · 壁纸浓度：%4$d%% · 在线卡片：%5$d%%</string>
+    <string name="rc21_presets_preserve">保留已有图片、字体文件、阅读数据与深浅色模式。同步阅读设置会改变当前排版及阅读器配色。</string>
+    <string name="rc21_presets_apply">应用主题</string>
 </resources>
