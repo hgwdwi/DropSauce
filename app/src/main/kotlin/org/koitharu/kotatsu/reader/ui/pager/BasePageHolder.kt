@@ -105,7 +105,7 @@ abstract class BasePageHolder<B : ViewBinding>(
 		settings.applyBackground(itemView)
 		if (settings.applyBitmapConfig(ssiv) || ssiv.orientation != pageOrientation()) {
 			reloadImage()
-		} else if (viewModel.state.value is PageState.Shown) {
+		} else if (viewModel.state.value is PageState.Shown && !isTrimmedForMemory) {
 			onReady()
 		}
 		ssiv.applyDownSampling(isResumed())
