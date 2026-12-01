@@ -12,6 +12,8 @@ import androidx.core.content.ContextCompat
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ensureActive
+import kotlin.coroutines.coroutineContext
 import org.koitharu.kotatsu.core.util.CompositeResult
 import kotlinx.coroutines.runInterruptible
 import org.koitharu.kotatsu.backup.local.domain.BackupPreflight
@@ -78,12 +80,12 @@ class RestoreService : BaseBackupRestoreService() {
 			var applying = false
 			val result = try {
 				runInterruptible(Dispatchers.IO) {
-					val digest = (contentResolver.openInputStream(source) ?: throw FileNotFoundException()).use {
-						BackupPreflight.stage(it, stage)
+					val review = (contentResolver.openInputStream(source) ?: throw FileNotFoundException()).use {
+						BackupPreflight.stageReviewed(it, stage, expectedDigest)
 					}
-					require(expectedDigest == null || expectedDigest == digest) { "Backup changed since review" }
-					BackupPreflight.validateSelection(sections, BackupPreflight.inspect(stage, digest))
+					BackupPreflight.validateSelection(sections, review)
 				}
+				coroutineContext.ensureActive()
 				applying = true
 				ZipInputStream(stage.inputStream().buffered()).use { input ->
 					repository.restoreBackup(input, sections, progress)
