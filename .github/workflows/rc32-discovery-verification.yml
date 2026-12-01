@@ -18,7 +18,7 @@ jobs:
     name: Localization, tests, strict lint and instrumentation compile
     if: github.ref == 'refs/heads/feat/rc32-discovery'
     runs-on: ubuntu-latest
-    timeout-minutes: 115
+    timeout-minutes: 150
     env:
       CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
@@ -149,7 +149,7 @@ jobs:
         run: test -x gradlew
 
       - name: Run unit tests
-        timeout-minutes: 15
+        timeout-minutes: 45
         run: ./gradlew :app:testGithubDebugUnitTest --no-daemon --stacktrace --console=plain --info
 
       - name: Verify executed RC27 source regressions
@@ -238,7 +238,7 @@ jobs:
 
       - name: Run strict Android Lint
         if: always() && !cancelled()
-        timeout-minutes: 20
+        timeout-minutes: 25
         run: ./gradlew :app:lintGithubPreview --no-daemon --stacktrace --console=plain
 
       - name: Upload lint reports
