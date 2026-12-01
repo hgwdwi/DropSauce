@@ -117,7 +117,8 @@ class SearchMenuProvider(
 				snapshot.meanLatencyMs?.toString() ?: "—", snapshot.timeouts, snapshot.consecutiveFailures) +
 				"\n" + activity.getString(R.string.rc39a_metrics, detail.empty, detail.failed,
 					detail.medianMs?.toString() ?: "—", detail.p95Ms?.toString() ?: "—",
-					snapshot.lastSuccessEpochMs?.let { date.format(java.util.Date(it)) } ?: unknown)
+					snapshot.lastSuccessEpochMs?.let { date.format(java.util.Date(it)) } ?: unknown) +
+				(detail.lastFailure?.let { "\n" + activity.getString(R.string.rc39b_last_failure, activity.getString(it.labelRes())) } ?: "")
 		}
 		val header = listOf(activity.getString(R.string.rc39a_note),
 			activity.getString(if (viewModel.healthPersistent) R.string.rc39a_persistent else R.string.rc39a_memory),
