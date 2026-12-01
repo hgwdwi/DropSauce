@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc38c_switch_title">Switch source</string>
+    <string name="rc38c_preview">Preview matching chapter</string>
+    <string name="rc38c_title_number">Chapter title and number match</string>
+    <string name="rc38c_title_only">Chapter title matches</string>
+    <string name="rc38c_volume_number">Volume and chapter number match</string>
+    <string name="rc38c_match_preview">Original: %1$s\nCandidate: %2$s\nEvidence: %3$s\n\nPreview starts at the chapter beginning in private peek mode. Neither edition is migrated; page and scroll offsets are not copied. Verify the content yourself.</string>
+    <string name="rc38c_target_history">The target already has reading history. Preview does not replace it.</string>
+    <string name="rc38c_details">Open target details</string>
+    <string name="rc38c_no_history">No original reading history.</string>
+    <string name="rc38c_original_missing">Saved original chapter is unavailable; no position is guessed.</string>
+    <string name="rc38c_work_mismatch">Work title or author metadata conflicts, or the source is not an independent compatible edition.</string>
+    <string name="rc38c_no_match">No sufficiently supported matching chapter. Open the target manually.</string>
+    <string name="rc38c_ambiguous">Several chapters match. Choose manually in the target details.</string>
+</resources>
