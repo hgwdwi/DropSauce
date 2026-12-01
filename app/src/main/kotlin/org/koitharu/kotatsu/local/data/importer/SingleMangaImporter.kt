@@ -95,9 +95,9 @@ class SingleMangaImporter @Inject constructor(
 
 	// Intentionally use currently free space: do not evict other apps’ caches to import a book.
 	@android.annotation.SuppressLint("UsableSpace")
-	private suspend fun importFile(uri: Uri, textCharset: Charset? = null): ImportResult = withContext(Dispatchers.IO) {
+	private suspend fun importFile(uri: Uri, textCharset: Charset? = null, explicitName: String? = null): ImportResult = withContext(Dispatchers.IO) {
 		val contentResolver = storageManager.contentResolver
-		val name = contentResolver.resolveName(uri) ?: throw IOException("Cannot fetch document name")
+		val name = explicitName ?: contentResolver.resolveName(uri) ?: throw IOException("Cannot fetch document name")
 		require(LocalImportPreflight.safeName(name)) { "Unsafe document name" }
 		if (name.endsWith(".txt", ignoreCase = true)) {
 			return@withContext ImportResult(listOf(importTextNovel(uri, name, textCharset)), false)
@@ -148,6 +148,15 @@ class SingleMangaImporter @Inject constructor(
 			stage.delete()
 			converted?.delete()
 		}
+	}
+
+	/** Import a bounded, app-private temporary archive downloaded by the OPDS browser. */
+	internal suspend fun importDownloadedArchive(file: File, name: String): List<LocalManga> {
+		require(file.isFile && file.canonicalFile.toPath().startsWith(context.cacheDir.canonicalFile.toPath()))
+		require(LocalImportPreflight.safeName(name) && name.substringAfterLast('.').lowercase() in setOf("epub", "cbz", "pdf"))
+		val result = importFile(Uri.fromFile(file), explicitName = name)
+		for (manga in result.books) localStorageChanges.emit(manga)
+		return result.books
 	}
 
 	/** Import a user-requested offline text snapshot into the existing local library. */
