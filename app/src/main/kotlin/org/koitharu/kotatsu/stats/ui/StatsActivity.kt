@@ -57,6 +57,8 @@ class StatsActivity : BaseActivity<ActivityStatsBinding>() {
 				val period by viewModel.period.collectAsState()
 				val selectedCategories by viewModel.selectedCategories.collectAsState()
 				val categories by viewModel.favoriteCategories.collectAsState(emptyList())
+				val calendar by viewModel.calendar.collectAsState()
+				val goal by viewModel.goal.collectAsState()
 
 				StatsScreen(
 					stats = stats,
@@ -70,10 +72,19 @@ class StatsActivity : BaseActivity<ActivityStatsBinding>() {
 					onCategoryToggle = viewModel::toggleCategory,
 					onCategoriesClear = viewModel::clearCategories,
 					onMangaClick = { router.openDetails(it) },
+					calendarContent = {
+						ReadingCalendarCard(calendar, goal, viewModel::moveCalendarMonth,
+							{ viewModel.refreshCalendar() }, viewModel::saveReadingGoal)
+					},
 				)
 			}
 		}
 		viewModel.onActionDone.observeEvent(this, ReversibleActionObserver(viewBinding.composeView))
+	}
+
+	override fun onResume() {
+		super.onResume()
+		viewModel.refreshCalendar()
 	}
 
 	override fun onCreateOptionsMenu(menu: Menu?): Boolean {

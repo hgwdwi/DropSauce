@@ -1,0 +1,9 @@
+# RC15-B — native calendar data integration
+
+Native reading calendar uses Room stats rows intersecting the requested date window, with positive duration, nonnegative start, existing manga and non-deleted history. Query avoids addition overflow and orders by start and manga ID. Read in 1,024-row pages inside one Room transaction; accumulator carries the overlap frontier across pages and retains only bounded daily totals and the current page. Offset paging can become expensive for unusually large histories; no performance benchmark yet.
+
+StatsRepository exposes a global native calendar independent of favourite category filters. StatsSnapshot widget now consumes the same calendar source, with actual civil-day boundaries, Monday-to-Sunday layout, current-time clipping and union of overlapping recorded intervals. Existing statistics screen period totals, per-title breakdown and all-time streak calculations remain legacy semantics for now; widget streak retains the same legacy semantics. Calendar and legacy totals can differ intentionally. Local time zone is captured at query time, so changing time zones can reassign old reading dates. No assertion of measured attention.
+
+ReadingGoalStore persists a validated optional daily goal (0=off; 1–600 minutes) in separate private preferences outside the native backup settings section. Android platform backup behavior has not been audited. Goal is not yet surfaced in UI. No change to Room schema, online novel collector, native stats collector, or existing archive format.
+
+Three additional JVM test declarations cover sorted-page overlap, equal starts, midnight, DST and out-of-order rejection. Project build, Room SQL compilation, device testing and performance verification pending. Next RC15-C: locate online novel lifecycle and implement opt-out-aware timing without reconstructing old durations. RC14 release gates remain independent.

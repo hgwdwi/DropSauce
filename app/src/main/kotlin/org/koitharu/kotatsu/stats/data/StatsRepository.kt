@@ -1,5 +1,9 @@
 package org.koitharu.kotatsu.stats.data
 
+import android.content.Context
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.room.withTransaction
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -15,6 +19,7 @@ import org.koitharu.kotatsu.stats.domain.StatsBucketUnit
 import org.koitharu.kotatsu.stats.domain.StatsPeriod
 import org.koitharu.kotatsu.stats.domain.StatsRecord
 import org.koitharu.kotatsu.stats.domain.ReadingStats
+import org.koitharu.kotatsu.stats.domain.ReadingDay
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -30,7 +35,21 @@ import javax.inject.Inject
 class StatsRepository @Inject constructor(
 	private val settings: AppSettings,
 	private val db: MangaDatabase,
+	@ApplicationContext private val context: Context,
 ) {
+
+	internal fun getReadingGoalMinutes(): Int = ReadingGoalStore(context).loadMinutes()
+
+	internal suspend fun setReadingGoalMinutes(minutes: Int): Boolean =
+		ReadingGoalStore(context).saveMinutes(minutes)
+
+	/** Global unified reading calendar, intentionally independent of favourite category filters. */
+	internal suspend fun getReadingCalendar(
+		firstDay: LocalDate,
+		lastDay: LocalDate,
+		zone: ZoneId = ZoneId.systemDefault(),
+		nowMillis: Long = System.currentTimeMillis(),
+	): List<ReadingDay> = db.loadUnifiedReadingDays(context, firstDay, lastDay, zone, nowMillis)
 
 	/**
 	 * One-pass snapshot for the statistics screen: the per-title breakdown, the activity chart
@@ -212,7 +231,8 @@ class StatsRepository @Inject constructor(
 	}
 
 	suspend fun clearStats() {
-		db.getStatsDao().clear()
+		NativeStatsWriteGate.clear { db.getStatsDao().clear() }
+		withContext(Dispatchers.IO) { OnlineReadingStore(context).clear() }
 	}
 
 	fun observeHasStats(mangaId: Long): Flow<Boolean> = settings.observeAsFlow(AppSettings.KEY_STATS_ENABLED) {

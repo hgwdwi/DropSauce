@@ -87,6 +87,7 @@ fun StatsScreen(
 	onCategoryToggle: (FavouriteCategory) -> Unit,
 	onCategoriesClear: () -> Unit,
 	onMangaClick: (Manga) -> Unit,
+	calendarContent: (@Composable () -> Unit)? = null,
 ) {
 	val context = LocalContext.current
 	val resources = context.resources
@@ -117,6 +118,12 @@ fun StatsScreen(
 			contentPadding = PaddingValues(top = 8.dp, bottom = bottomInset + 32.dp),
 			verticalArrangement = Arrangement.spacedBy(10.dp),
 		) {
+			if (calendarContent != null) {
+				item("unified-calendar") { calendarContent() }
+			}
+			item("native-stats-label") {
+				StatsSectionHeader(title = stringResource(R.string.tsubaki_stats_native_details))
+			}
 			item("filters") {
 				LazyRow(
 					modifier = Modifier.fillMaxWidth(),

@@ -1,0 +1,20 @@
+# RC15-A — reading statistics architecture and calendar foundation
+
+Base candidate: 94fcef56926d1907b0ded37de102f979df37b992 (RC14-F). RC14 CI and device acceptance are independent release gates, and later upstream fixes must be reconciled before promotion.
+
+## Source audit
+- StatsEntity uses Room, keyed by manga_id + started_at, and cascades from HistoryEntity. StatsDao filters normal snapshot sessions by non-deleted history and optional favourites category; stats backup is coupled to history. Preserve these privacy/deletion semantics.
+- StatsCollector records wall-clock durations, page transitions and chapter completion heuristics on native reader state changes/pause, and checks stats_enabled before state changes. It has asynchronous upserts, and pause handling, incognito gating, load transitions, idle time, time changes, EPUB completion and process death require explicit regression testing. These records are elapsed estimates, not verified attention or unique pages.
+- StatsRepository/ReadingStats/StatsScreen already provide six ranges, chart, ranked titles, chapter/page counts, active days, average time and current/longest streak. StatsActivity already supports category filters and confirmed clearing; StatsViewModel reloads on period/category changes.
+- StatsWidget/StreakWidget use a shared StatsSnapshot. Widget durations use fixed 24h boundaries (DST error), and its duration query does not apply the same non-deleted-history filter as the screen. Screen buckets/streaks assign a session to the day it begins rather than split by actual overlap.
+- OnlineNovelProgressStore stores only hashed book keys, chapter positions and latest update; those timestamps cannot establish elapsed reading time. Separate Legado activity/session recording path has not yet been exhaustively located, so no claim that it is wholly absent. Never infer duration from progress checkpoints.
+
+## Implementation stages
+A: source audit and pure Kotlin calendar/goal arithmetic. Added ReadingCalendar with six test declarations. No changes to live collectors, DB schema, user-facing UI, widgets or existing backup.
+B: native daily calendar integration using bounded date-window query with correct deleted-history filtering; explicit device-local time-zone policy and shared widget calculation. Keep existing per-title totals unchanged until their semantics are deliberately reconciled. Goal setting is device-local, optional, disabled by default; provisional range 1–600 minutes, zero means off. Goal progress is union of recorded intervals, not sum of overlapping sessions.
+C: locate online novel entrypoints, integrate lifecycle-aware session timing, privacy settings, serialized writes, process-death loss bounds and reset behavior; no prefetch, background, incognito or disabled-stat tracking. Distinguish novel chapters from comic page transitions. No reconstruction of historical time.
+D: unified calendar/goal UI in existing StatsActivity/StatsScreen, explicit metric coverage, accessible calendar navigation, no pressure-oriented notifications. Goals are global, independent of category filters; no claim of historical goal completion when settings change. Revisit backup, restore, clear and widgets for online records.
+E: regression and edge cases: UTC/local midnight, DST, leap day, skipped date, overlap, future/malformed records, exact goal threshold, clear, incognito, disabled stats, source removal, lifecycle, no fabricated history.
+F: exact-SHA resource audits, JVM tests, strict lint, instrumentation compile, preview APK and manual device acceptance.
+
+Calendar foundation computes date boundaries using ZoneId, clips to now, ignores negative starts and nonpositive durations, handles end overflow and merges overlaps. Date span capped at 366 days, but caller must bound input query/row count; it sorts candidate intervals in memory. Existing records do not establish active attention. No new network calls, analytics, cloud sync, TTS, main merge or release. Tests have been declared, not executed in project CI.

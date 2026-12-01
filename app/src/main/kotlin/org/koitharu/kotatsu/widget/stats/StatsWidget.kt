@@ -33,7 +33,7 @@ class StatsWidget : AppWidgetProvider() {
 	) {
 		runAsync(context, TAG) { appContext ->
 			val entry = appContext.widgetEntryPoint()
-			val snapshot = entry.database.loadStatsSnapshot()
+			val snapshot = entry.database.loadStatsSnapshot(appContext)
 			val click = WidgetIntents.openActivity(
 				appContext,
 				Intent(appContext, StatsActivity::class.java),
@@ -164,8 +164,7 @@ class StatsWidget : AppWidgetProvider() {
 		val weekText = formatDuration(context, snapshot.weekMillis)
 		return when {
 			!snapshot.hasAny -> context.getString(R.string.widget_stats_empty)
-			snapshot.streakDays >= 2 -> "${snapshot.streakDays}-day streak · $weekText this week"
-			else -> "$weekText this week"
+			else -> context.getString(R.string.tsubaki_stats_week, weekText)
 		}
 	}
 
