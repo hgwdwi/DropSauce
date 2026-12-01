@@ -1,0 +1,7 @@
+# RC38-C chapter switch preview
+
+Native Alternatives screen now offers matching chapter preview alongside existing explicit migration. Reads the original saved chapter ID directly from HistoryDao and cached chapter metadata; does not recover by percentage or require a request to the original source. Target details are used or fetched with a bounded timeout. Work title must match after NFKC normalization; known author conflicts and media mismatch are rejected. Match uses normalized chapter title and/or explicit volume/number; conflicts and multiple candidates require manual selection. Chapter order and overall completion percentage are never used to guess.
+
+The selected target is opened at the chapter beginning with explicit ReaderState, branch, peek and incognito. No history, favorites, trackers, bookmarks or source IDs are migrated by the preview use case. Existing target history is disclosed; existing explicit migration remains separate and can modify library state if independently confirmed. Reader preview mode may be changed by the user after opening. No page, scroll or text offset mapping across different editions.
+
+Scope: native alternative sources only; Legado has its separate existing chapter matching workflow. No automatic switching from failed reader, cross-engine native-to-Legado continuation, or guarantee that matching metadata represents equal content. Six new offline matcher tests. Compile, lint, unit tests and device acceptance pending.
