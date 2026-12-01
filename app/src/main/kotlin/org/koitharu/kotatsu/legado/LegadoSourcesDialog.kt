@@ -1204,10 +1204,19 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
         var result by remember { mutableStateOf<SourceWorkshop.FixtureResult?>(null) }
         var failed by remember { mutableStateOf(false) }
         var confirm by remember { mutableStateOf(false) }
+        var searchCandidates by remember { mutableStateOf<List<WorkshopHtmlAnalyzer.ListCandidate>>(emptyList()) }
+        var tocCandidates by remember { mutableStateOf<List<WorkshopHtmlAnalyzer.ListCandidate>>(emptyList()) }
+        var contentCandidates by remember { mutableStateOf<List<WorkshopHtmlAnalyzer.ContentCandidate>>(emptyList()) }
+        var analyzed by remember { mutableStateOf(false) }
+        fun clearCandidates() {
+            searchCandidates = emptyList(); tocCandidates = emptyList(); contentCandidates = emptyList()
+            analyzed = false
+        }
         fun invalidate() {
             validated = null; result = null; failed = false; conversionFailed = false
         }
         fun change(next: WorkshopForm) {
+            if (next.url != form.url) clearCandidates()
             form = next
             raw = next.json()
             invalidate()
@@ -1221,6 +1230,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                     }
                     if (parsed == null) conversionFailed = true
                     else {
+                        if (form.url != parsed.url) clearCandidates()
                         form = parsed; formMode = true; conversionFailed = false
                     }
                 }
@@ -1270,7 +1280,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
             }
         } else {
             OutlinedTextField(value = raw, onValueChange = {
-                raw = it.take(SourceWorkshop.MAX_RULE_CHARS); invalidate()
+                raw = it.take(SourceWorkshop.MAX_RULE_CHARS); invalidate(); clearCandidates()
             }, label = { Text(stringResource(R.string.rc41a_rules)) }, enabled = !busy,
                 minLines = 6, maxLines = 12, modifier = Modifier.fillMaxWidth())
         }
@@ -1290,17 +1300,73 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
         if (failed) Text(stringResource(R.string.rc41a_failed), color = MaterialTheme.colorScheme.error)
         Text(stringResource(R.string.rc41a_samples), style = MaterialTheme.typography.titleSmall)
         OutlinedTextField(value = searchSample, onValueChange = {
-            searchSample = it.take(SourceWorkshop.MAX_SAMPLE_CHARS); result = null
+            searchSample = it.take(SourceWorkshop.MAX_SAMPLE_CHARS); result = null; clearCandidates()
         }, label = { Text(stringResource(R.string.rc41a_search_sample)) }, enabled = !busy,
             maxLines = 4, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(value = tocSample, onValueChange = {
-            tocSample = it.take(SourceWorkshop.MAX_SAMPLE_CHARS); result = null
+            tocSample = it.take(SourceWorkshop.MAX_SAMPLE_CHARS); result = null; clearCandidates()
         }, label = { Text(stringResource(R.string.rc41a_toc_sample)) }, enabled = !busy,
             maxLines = 4, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(value = chapterSample, onValueChange = {
-            chapterSample = it.take(SourceWorkshop.MAX_SAMPLE_CHARS); result = null
+            chapterSample = it.take(SourceWorkshop.MAX_SAMPLE_CHARS); result = null; clearCandidates()
         }, label = { Text(stringResource(R.string.rc41a_chapter_sample)) }, enabled = !busy,
             maxLines = 4, modifier = Modifier.fillMaxWidth())
+        if (formMode) {
+            Text(stringResource(R.string.rc41c_notice), style = MaterialTheme.typography.bodySmall)
+            Button(enabled = !busy && (searchSample.isNotBlank() || tocSample.isNotBlank() || chapterSample.isNotBlank()),
+                onClick = {
+                    task {
+                        clearCandidates()
+                        val origin = form.url
+                        val candidates = withContext(Dispatchers.Default) {
+                            Triple(
+                                if (searchSample.isBlank()) emptyList() else runCatching {
+                                    WorkshopHtmlAnalyzer.lists(searchSample, origin)
+                                }.getOrDefault(emptyList()),
+                                if (tocSample.isBlank()) emptyList() else runCatching {
+                                    WorkshopHtmlAnalyzer.lists(tocSample, origin)
+                                }.getOrDefault(emptyList()),
+                                if (chapterSample.isBlank()) emptyList() else runCatching {
+                                    WorkshopHtmlAnalyzer.content(chapterSample)
+                                }.getOrDefault(emptyList())
+                            )
+                        }
+                        searchCandidates = candidates.first
+                        tocCandidates = candidates.second
+                        contentCandidates = candidates.third
+                        analyzed = true
+                    }
+                }) { Text(stringResource(R.string.rc41c_analyze)) }
+            if (analyzed) {
+                Text(stringResource(R.string.rc41c_counts, searchCandidates.size, tocCandidates.size, contentCandidates.size))
+                if (searchCandidates.isEmpty() && tocCandidates.isEmpty() && contentCandidates.isEmpty())
+                    Text(stringResource(R.string.rc41c_none), color = MaterialTheme.colorScheme.error)
+                searchCandidates.forEach { candidate ->
+                    Text(stringResource(R.string.rc41c_list, candidate.rows, candidate.link, candidate.count),
+                        style = MaterialTheme.typography.bodySmall)
+                    Text(candidate.examples.joinToString(" · "), style = MaterialTheme.typography.bodySmall)
+                    TextButton(enabled = !busy, onClick = {
+                        change(form.copy(bookList = candidate.rows, bookName = candidate.title, bookUrl = candidate.link))
+                    }) { Text(stringResource(R.string.rc41c_apply_search)) }
+                }
+                tocCandidates.forEach { candidate ->
+                    Text(stringResource(R.string.rc41c_list, candidate.rows, candidate.link, candidate.count),
+                        style = MaterialTheme.typography.bodySmall)
+                    Text(candidate.examples.joinToString(" · "), style = MaterialTheme.typography.bodySmall)
+                    TextButton(enabled = !busy, onClick = {
+                        change(form.copy(chapterList = candidate.rows, chapterName = candidate.title, chapterUrl = candidate.link))
+                    }) { Text(stringResource(R.string.rc41c_apply_toc)) }
+                }
+                contentCandidates.forEach { candidate ->
+                    Text(stringResource(R.string.rc41c_prose, candidate.selector, candidate.characters, candidate.paragraphs),
+                        style = MaterialTheme.typography.bodySmall)
+                    Text(candidate.preview, style = MaterialTheme.typography.bodySmall)
+                    TextButton(enabled = !busy, onClick = {
+                        change(form.copy(content = candidate.selector))
+                    }) { Text(stringResource(R.string.rc41c_apply_body)) }
+                }
+            }
+        }
         Button(enabled = !busy && validated != null && searchSample.isNotBlank() && tocSample.isNotBlank() && chapterSample.isNotBlank(),
             onClick = {
                 task {
