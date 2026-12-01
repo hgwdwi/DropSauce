@@ -17,4 +17,13 @@
     <string name="rc21_theme_ink">Ink blue</string>
     <string name="rc21_theme_preview">Theme preview</string>
     <string name="rc21_theme_selected">Selected theme</string>
+    <string name="rc21_presets_title">Appearance presets</string>
+    <string name="rc21_presets_hint">Choose a coordinated look. Reading and shelf settings are optional.</string>
+    <string name="rc21_preset_washi">Warm paper tones, generous reading spacing.</string>
+    <string name="rc21_preset_matcha">Soft green tones, balanced typography.</string>
+    <string name="rc21_preset_ink">Cool blue tones, restrained visual styling.</string>
+    <string name="rc21_presets_include_reading">Also apply reading and shelf settings</string>
+    <string name="rc21_presets_scope">Online text: %1$d sp · EPUB scale: %2$d%% · Line height: %3$d%% · Wallpaper: %4$d%% · Online cards: %5$d%%</string>
+    <string name="rc21_presets_preserve">Existing images and font files, reading data, and light/dark mode are preserved. Applying reading settings changes current layout and reader color choices.</string>
+    <string name="rc21_presets_apply">Apply preset</string>
 </resources>
