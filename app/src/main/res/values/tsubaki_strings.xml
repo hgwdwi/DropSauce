@@ -367,4 +367,8 @@
     <string name="tsubaki_labels_merge">Merge labels</string>
     <string name="tsubaki_ui_shelf_tools">Shelf tools</string>
     <string name="tsubaki_ui_preview_paragraph">The next paragraph starts here. Adjust paragraph spacing and line height to find a comfortable layout.</string>
+    <string name="tsubaki_ui_calendar_list">Date list</string>
+    <string name="tsubaki_ui_previous_day">Previous day</string>
+    <string name="tsubaki_ui_choose_day">Choose date</string>
+    <string name="tsubaki_ui_next_day">Next day</string>
 </resources>
