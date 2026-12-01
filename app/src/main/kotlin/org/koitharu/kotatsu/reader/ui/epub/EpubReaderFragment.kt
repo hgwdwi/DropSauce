@@ -1200,7 +1200,7 @@ class EpubReaderFragment : BaseReaderFragment<FragmentReaderEpubBinding>() {
 				.setTextDirection(if (isRtlPagedMode) TextDirectionHeuristics.RTL else TextDirectionHeuristics.FIRSTSTRONG_LTR)
 				.setIncludePad(true)
 				.setLineSpacing(0f, effectiveLineHeight / 100f)
-				.setBreakStrategy(Layout.BREAK_STRATEGY_SIMPLE)
+				.setBreakStrategy(android.graphics.text.LineBreaker.BREAK_STRATEGY_SIMPLE)
 				.setHyphenationFrequency(Layout.HYPHENATION_FREQUENCY_NONE)
 				.apply {
 					if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) setUseLineSpacingFromFallbacks(true)
