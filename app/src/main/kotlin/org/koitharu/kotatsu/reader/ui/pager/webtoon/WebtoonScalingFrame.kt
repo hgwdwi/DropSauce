@@ -88,13 +88,15 @@ class WebtoonScalingFrame @JvmOverloads constructor(
 
 		val consumed = gestureDetector.onTouchEvent(ev)
 		scaleDetector.onTouchEvent(ev)
+		if (consumed || scaleDetector.isInProgress) return true
 
-		// Offset event to inside the child view
-		if (scale < 1 && !targetHitRect.contains(ev.x.toInt(), ev.y.toInt())) {
-			ev.offsetLocation(halfWidth - ev.x + targetHitRect.width() / 3, 0f)
+		// Keep the event seen by the parent and gesture detectors immutable. Only the child
+		// receives the translated copy when the scaled image no longer fills the viewport.
+		if (scale < 1f && !targetHitRect.contains(ev.x.toInt(), ev.y.toInt())) {
+			val offsetX = halfWidth - ev.x + targetHitRect.width() / 3f
+			return ev.dispatchOffsetCopy(offsetX, 0f, ::dispatchToChildren)
 		}
-
-		return consumed || scaleDetector.isInProgress || super.dispatchTouchEvent(ev)
+		return dispatchToChildren(ev)
 	}
 
 	override fun onGenericMotionEvent(event: MotionEvent): Boolean {
@@ -293,6 +295,8 @@ class WebtoonScalingFrame @JvmOverloads constructor(
 			start()
 		}
 	}
+
+	private fun dispatchToChildren(event: MotionEvent): Boolean = super.dispatchTouchEvent(event)
 
 	private fun findTargetChild() = getChildAt(0) as WebtoonRecyclerView
 
