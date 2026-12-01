@@ -67,6 +67,8 @@ import androidx.compose.material3.Slider
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -166,6 +168,7 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
     private var directoryQuery by mutableStateOf("")
     private var directoryScope by mutableStateOf(OnlineNovelDirectoryQuery.Scope.ALL)
     private var controlsRevealed by mutableStateOf(false)
+    private var tapNavigationEnabled by mutableStateOf(false)
     private var prefetchEnabled by mutableStateOf(false)
     private var cachedOnly by mutableStateOf(false)
     private var offlineDisk: OnlineNovelDiskCache? = null
@@ -194,6 +197,7 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
         bookProfileActive = localProfile != null
         preferences = localProfile ?: OnlineNovelReaderPreferences.load(settings)
         prefetchEnabled = settings.getBoolean("prefetch_next", false)
+        tapNavigationEnabled = runCatching { settings.getBoolean("rc29_tap_navigation", false) }.getOrDefault(false)
         directoryQuery = savedInstanceState?.getString("directory_query").orEmpty().take(100)
         controlsRevealed = savedInstanceState?.getBoolean("controls_revealed") ?: false
         cachedOnly = savedInstanceState?.getBoolean(STATE_CACHED_ONLY, requireArguments().getBoolean(ARG_CACHED_ONLY))
@@ -614,7 +618,7 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
                             controlsRevealed = false
                         }) { Text(stringResource(R.string.tsubaki_online_hide_controls)) }
                     }
-                    if (!cachedOnly) {
+                    run {
                         var menu by remember { mutableStateOf(false) }
                         Box {
                             TextButton(enabled = !busy, onClick = { menu = true }) {
@@ -622,6 +626,20 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
                             }
                             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                                 DropdownMenuItem(text = {
+                                    Text(stringResource(R.string.rc29_tap_navigation))
+                                }, trailingIcon = {
+                                    Switch(checked = tapNavigationEnabled, onCheckedChange = null)
+                                }, onClick = {
+                                    menu = false
+                                    autoScrolling = false
+                                    tapNavigationEnabled = !tapNavigationEnabled
+                                    settings.edit().putBoolean("rc29_tap_navigation", tapNavigationEnabled).apply()
+                                })
+                                DropdownMenuItem(text = {
+                                    Text(stringResource(R.string.rc25_quick_layout))
+                                }, enabled = page != null && !directoryVisible && !busy && !failed && !missing,
+                                    onClick = { menu = false; autoScrolling = false; quickLayoutVisible = true })
+                                if (!cachedOnly) DropdownMenuItem(text = {
                                     Text(stringResource(R.string.tsubaki_online_prefetch))
                                 }, trailingIcon = {
                                     Switch(checked = prefetchEnabled, onCheckedChange = null)
@@ -912,7 +930,26 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
                                             fontFamily = readerFont(preferences.font),
                                             letterSpacing = (preferences.letterSpacingTenths / 10f).sp,
                                             textAlign = if (preferences.justify) TextAlign.Justify else TextAlign.Start,
-                                            modifier = Modifier.fillMaxWidth())
+                                            modifier = Modifier.fillMaxWidth().then(
+                                                if (tapNavigationEnabled && !scrollBlocked) Modifier.pointerInput(list, preferences.immersive, controlsRevealed) {
+                                                    detectTapGestures { point ->
+                                                        autoScrolling = false
+                                                        when (OnlineNovelTapNavigation.action(point.x, size.width)) {
+                                                            OnlineNovelTapNavigation.Action.BACK,
+                                                            OnlineNovelTapNavigation.Action.FORWARD -> {
+                                                                val action = OnlineNovelTapNavigation.action(point.x, size.width)
+                                                                val height = list.layoutInfo.viewportEndOffset - list.layoutInfo.viewportStartOffset
+                                                                val distance = OnlineNovelTapNavigation.distance(action, height)
+                                                                if (distance != 0f) scope.launch { list.animateScrollBy(distance) }
+                                                            }
+                                                            OnlineNovelTapNavigation.Action.CENTER -> {
+                                                                if (preferences.immersive) controlsRevealed = !controlsRevealed
+                                                                else quickLayoutVisible = true
+                                                            }
+                                                            OnlineNovelTapNavigation.Action.NONE -> Unit
+                                                        }
+                                                    }
+                                                } else Modifier))
                                     is OnlineNovelMixedContent.Block.Image ->
                                         illustrations?.let { loader -> IllustrationBlock(loader, block.url) { image ->
                                             autoScrolling = false
