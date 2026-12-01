@@ -144,7 +144,7 @@ private object BundledBitmapStash {
 	@Synchronized
 	fun trimMemory(level: Int) {
 		isMemoryConstrained = BundledBitmapCachePolicy.shouldPauseCaching(level)
-		if (isMemoryConstrained) {
+		if (BundledBitmapCachePolicy.shouldClear(level)) {
 			entries.values.forEach { if (!it.isRecycled) it.recycle() }
 			entries.clear()
 			cachedBytes = 0L

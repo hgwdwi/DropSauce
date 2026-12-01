@@ -21,6 +21,7 @@ class BundledBitmapCachePolicyTest {
         assertTrue(BundledBitmapCachePolicy.shouldClear(ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW))
         assertTrue(BundledBitmapCachePolicy.shouldClear(ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL))
         assertTrue(BundledBitmapCachePolicy.shouldClear(ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN))
+        assertTrue(BundledBitmapCachePolicy.shouldClear(ComponentCallbacks2.TRIM_MEMORY_BACKGROUND))
         assertTrue(BundledBitmapCachePolicy.shouldClear(ComponentCallbacks2.TRIM_MEMORY_COMPLETE))
     }
 
