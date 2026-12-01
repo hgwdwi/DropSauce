@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc41e3_registry">Custom manga sources</string>
+    <string name="rc41e3_registry_notice">Saved sources are disabled until you enable them. This private registry is separate from global search and the native reader.</string>
+    <string name="rc41e3_storage_error">Could not load saved sources.</string>
+    <string name="rc41e3_refresh">Refresh list</string>
+    <string name="rc41e3_empty">No saved manga sources.</string>
+    <string name="rc41e3_enable">Enable</string>
+    <string name="rc41e3_disable">Disable</string>
+    <string name="rc41e3_open">Open source</string>
+    <string name="rc41e3_remove">Remove</string>
+    <string name="rc41e3_remove_confirm">Remove %1$s and its saved books and progress?</string>
+    <string name="rc41e3_read_notice">Read authorized content through this source. Each network request requires confirmation. Add books and save the currently loaded page explicitly.</string>
+    <string name="rc41e3_shelf">Source bookshelf</string>
+    <string name="rc41e3_checkpoint_exists">Saved reading position available</string>
+    <string name="rc41e3_save_book">Add to source bookshelf</string>
+    <string name="rc41e3_book_remove_confirm">Remove %1$s and its saved position?</string>
+    <string name="rc41e3_save_progress">Save current page</string>
+    <string name="rc41e3_register">Register new source</string>
+    <string name="rc41e3_registered">Saved as disabled. Open custom manga sources to enable it.</string>
+    <string name="rc41e3_register_confirm">Save this validated configuration and optional CDN? It will remain disabled until you enable it.</string>
+    <string name="rc41e3_chapter_missing">Saved chapter is absent from the current directory.</string>
+    <string name="rc41e3_resume">Resume saved chapter: %1$s</string>
+    <string name="rc41e3_resume_ok">Exact saved page found. Load the selected image to continue.</string>
+    <string name="rc41e3_page_missing">Saved image URL no longer matches. Showing page one; saved position has not been changed.</string>
+</resources>
