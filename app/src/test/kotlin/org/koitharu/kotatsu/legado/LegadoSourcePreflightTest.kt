@@ -59,6 +59,15 @@ class LegadoSourcePreflightTest {
         variants.forEach { assertFalse(LegadoSourcePreflight.inspect(it).single().supportedSubset) }
     }
 
+    @Test fun volumePredicateRejectsDynamicAndUrlExtractors() {
+        listOf("@js:java.ajax('/x')", "@get:{v}", "class.volume@href", "@css:.v@text||text").forEach { marker ->
+            val candidate = source.replace("\"chapterList\":", "\"isVolume\":\"$marker\",\"chapterList\":")
+            val inspection = LegadoSourcePreflight.inspect(candidate).single()
+            assertFalse(inspection.supportedSubset)
+            assertTrue(inspection.issues.contains("Unsupported ruleToc.isVolume"))
+        }
+    }
+
     @Test fun extractsCssFromInertHtml() {
         val root = Jsoup.parse("<div class='book'><h2>中文书名</h2><a href='/book/1'>阅读</a></div>")
         val book = LegadoSourcePreflight.parseRule("@css:.book", true).elements(root).single()

@@ -133,7 +133,11 @@ internal class LegadoCssReader(
         val rows = rule("ruleToc", "chapterList", true).elements(doc)
         val names = rule("ruleToc", "chapterName")
         val urls = rule("ruleToc", "chapterUrl")
+        val volumeRule = (source.original["ruleToc"] as? JsonObject)?.string("isVolume")
+            ?.takeIf { it.isNotBlank() }?.let(LegadoVolumeRule::parse)
         return rows.asSequence().mapNotNull { row ->
+            // Volume markers are metadata, not chapters. Never resolve or request their links.
+            if (volumeRule?.matches(row) == true) return@mapNotNull null
             val vars = newVariables(bookVariables)
             val name = first(names, row, vars) ?: return@mapNotNull null
             val url = first(urls, row, vars)?.let { resolve(pageUrl, it) } ?: return@mapNotNull null

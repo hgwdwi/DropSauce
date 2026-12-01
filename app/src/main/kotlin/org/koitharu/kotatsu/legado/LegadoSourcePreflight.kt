@@ -36,7 +36,7 @@ internal object LegadoSourcePreflight {
     private val optional = mapOf(
         "ruleSearch" to setOf("author", "intro", "lastChapter", "kind", "wordCount", "coverUrl"),
         "ruleBookInfo" to setOf("name", "author", "intro", "lastChapter", "kind", "wordCount", "coverUrl", "tocUrl"),
-        "ruleToc" to setOf("nextTocUrl"),
+        "ruleToc" to setOf("nextTocUrl", "isVolume"),
         "ruleContent" to setOf("nextContentUrl", "replaceRegex"),
     )
     private val scriptFields = setOf(
@@ -95,6 +95,12 @@ internal object LegadoSourcePreflight {
                     if (field in required[group].orEmpty()) continue
                     if (value.toString() in listOf("null", "\"\"")) continue
                     if (field in optional[group].orEmpty()) {
+                        if (group == "ruleToc" && field == "isVolume") {
+                            if (runCatching { LegadoVolumeRule.parse(rules.string(field)) }.isFailure) {
+                                issues += "Unsupported $group.$field"
+                            }
+                            continue
+                        }
                         if (field == "replaceRegex") {
                             if (runCatching { LegadoReplacement.parse(rules.string(field)) }.isFailure) issues += "Unsupported $group.$field"
                             continue
