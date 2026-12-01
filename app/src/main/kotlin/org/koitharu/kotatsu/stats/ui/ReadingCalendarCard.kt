@@ -31,6 +31,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -164,7 +165,7 @@ private fun ResponsiveCalendar(calendar: ReadingCalendarUiState) {
     val formatter = remember(locale) { DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL).withLocale(locale) }
     val initial = CalendarPresentation.initialDate(calendar.month, calendar.today) ?: return
     var selectedDay by rememberSaveable(calendar.month.toString(), calendar.today.toString()) {
-        mutableStateOf(initial.dayOfMonth)
+        mutableIntStateOf(initial.dayOfMonth)
     }
     var preferList by rememberSaveable { mutableStateOf(false) }
     var pickerOpen by rememberSaveable { mutableStateOf(false) }
