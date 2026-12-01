@@ -241,4 +241,49 @@ class OnlineNovelShelfStoreTest {
         assertTrue(runCatching { OnlineShelfLabels.normalize("x".repeat(41)) }.isFailure)
         assertTrue(runCatching { OnlineShelfLabels.normalize(" ") }.isFailure)
     }
+
+    @Test fun globalRenameMergesMembershipsWithoutTouchingOtherMetadata() {
+        val store = OnlineNovelShelfStore(folder.root)
+        val a = store.save(source(), seed)
+        val b = store.save(source(), seed.copy(url = "https://example.com/book/2"))
+        val c = store.save(source(), seed.copy(url = "https://example.com/book/3"))
+        assertTrue(store.editLabelBatch(setOf(a, b), "Old", true))
+        val refreshedA = store.list().single { it.bookUrl == a.bookUrl }
+        assertTrue(store.editLabelBatch(setOf(refreshedA, c), "Target", true))
+        val before = store.list().toSet()
+        val affected = before.filter { "Old" in it.labels }.toSet()
+        assertTrue(store.renameLabel("Old", "Target", affected, true))
+        val expected = before.map {
+            if (it in affected) it.copy(labels = listOf("Target")) else it
+        }.toSet()
+        assertEquals(expected, OnlineNovelShelfStore(folder.root).list().toSet())
+    }
+
+    @Test fun globalRenameRejectsNewAffectedTitlesAndUnexpectedMerge() {
+        val store = OnlineNovelShelfStore(folder.root)
+        val a = store.save(source(), seed)
+        val b = store.save(source(), seed.copy(url = "https://example.com/book/2"))
+        assertTrue(store.editLabelBatch(setOf(a), "Old", true))
+        val affected = store.list().filter { "Old" in it.labels }.toSet()
+        assertTrue(store.editLabelBatch(setOf(b), "Target", true))
+        val before = store.list().toSet()
+        assertFalse(store.renameLabel("Old", "Target", affected, false))
+        assertEquals(before, store.list().toSet())
+        val currentB = before.single { it.bookUrl == b.bookUrl }
+        assertTrue(store.editLabelBatch(setOf(currentB), "Old", true))
+        val changed = store.list().toSet()
+        assertFalse(store.renameLabel("Old", "New", affected, false))
+        assertEquals(changed, store.list().toSet())
+    }
+
+    @Test fun renameKeepsLimitAndCanonicalOrder() {
+        val full = (1..OnlineShelfLabels.MAX_PER_BOOK).map { "Label-$it" }.sorted()
+        val renamed = OnlineShelfLabels.rename(full, "Label-1", " New ")
+        assertEquals(full.size, renamed.size)
+        assertTrue("New" in renamed)
+        assertFalse("Label-1" in renamed)
+        val merged = OnlineShelfLabels.rename(full, "Label-1", "Label-2")
+        assertEquals(full.size - 1, merged.size)
+        OnlineShelfLabels.validate(merged)
+    }
 }
