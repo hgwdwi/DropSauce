@@ -295,6 +295,11 @@ class ReaderActivity :
                     )
                 },
                 isEpub = { readerManager.isEpub },
+                isBookTypographyAvailable = { readerManager.isEpub && viewModel.getMangaOrNull()?.isLocal == true },
+                onBookTypography = {
+                    if (scrollTimer.isNovelScroll) scrollTimer.setActive(false)
+                    (readerManager.currentReader as? EpubReaderFragment)?.showBookTypography()
+                },
                 onComicNavigation = ::openComicNavigation,
                 isComicNavigationAvailable = { !readerManager.isEpub && readerManager.currentMode != null && currentPdfFile() == null },
                 onSearchBook = ::openBookSearch,

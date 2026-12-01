@@ -11,7 +11,8 @@ errors = []
 manifest = ET.parse(main / "AndroidManifest.xml").getroot()
 app = manifest.find("application")
 expected = {("file", "legado/"), ("sharedpref", "legado_online_novel_progress_v1.xml"),
-            ("sharedpref", "online_book_reading_profiles.xml")}
+            ("sharedpref", "online_book_reading_profiles.xml"),
+            ("sharedpref", "local_book_typography.xml")}
 def check(node, label):
     found = {(e.get("domain"), e.get("path")) for e in node.findall("exclude")} if node is not None else set()
     if not expected <= found:

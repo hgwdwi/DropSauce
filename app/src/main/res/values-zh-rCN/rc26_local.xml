@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc26_book_typography">本书排版</string>
+    <string name="rc26_save_for_book">仅保存到本书</string>
+    <string name="rc26_use_global">恢复全局设置</string>
+    <string name="rc26_profile_inherit">当前继承全局排版，保存后创建独立配置。</string>
+    <string name="rc26_profile_active">独立配置已启用，原版排版仍优先。</string>
+    <string name="rc26_profile_limit">已达到 128 本配置上限。</string>
+    <string name="rc26_font_scale">字号：%1$d%%</string>
+    <string name="rc26_line_height">行距：%1$d%%</string>
+    <string name="rc26_paragraph_spacing">段距：%1$d</string>
+    <string name="rc26_horizontal_padding">横向边距：%1$d</string>
+    <string name="rc26_letter_spacing">字间距：%1$d</string>
+    <string name="rc26_indent">首行缩进：%1$d</string>
+</resources>

@@ -1,0 +1,3 @@
+# RC26-A local book typography
+
+Adds an overflow-menu editor for local EPUB/TXT (native EPUB reader) using the local manga ID. Save creates or replaces an independent six-field numeric typography snapshot; Cancel makes no changes; Use global removes it. Bounded 128 profiles, no eviction. Uses existing effective renderer getters and locator-aware reflow; publisher styling wins and indent remains vertical-scroll only. Existing global settings, theme, font family, reading mode, TTS and online sources are unchanged. Platform backup excludes local profile preference file. Unit serialization tests declared; Android build, actual TXT/EPUB identification, rotation and locator behavior require validation. RC25 branch unchanged.

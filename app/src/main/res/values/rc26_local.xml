@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc26_book_typography">Book typography</string>
+    <string name="rc26_save_for_book">Save for this book</string>
+    <string name="rc26_use_global">Use global settings</string>
+    <string name="rc26_profile_inherit">Currently inherits global typography. Saving creates a separate profile.</string>
+    <string name="rc26_profile_active">Separate profile active. Publisher styling still takes precedence.</string>
+    <string name="rc26_profile_limit">Profile limit reached (128).</string>
+    <string name="rc26_font_scale">Font size: %1$d%%</string>
+    <string name="rc26_line_height">Line height: %1$d%%</string>
+    <string name="rc26_paragraph_spacing">Paragraph spacing: %1$d</string>
+    <string name="rc26_horizontal_padding">Horizontal padding: %1$d</string>
+    <string name="rc26_letter_spacing">Letter spacing: %1$d</string>
+    <string name="rc26_indent">Paragraph indent: %1$d</string>
+</resources>
