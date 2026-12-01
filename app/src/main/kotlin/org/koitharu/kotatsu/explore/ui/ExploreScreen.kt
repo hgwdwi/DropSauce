@@ -166,6 +166,7 @@ enum class DiscoveryRoute { MANGA, NOVEL, LEGADO }
 
 interface ExploreActions {
 	fun onDiscoverSearch(query: String, route: DiscoveryRoute)
+	fun onCategoryDiscovery() {}
 	fun onLocalClick()
 	fun onBookmarksClick()
 	fun onDownloadsClick()
@@ -217,6 +218,11 @@ fun ExploreScreen(
 	) {
 		QuickButtons(isWide = isWide, actions = actions)
 		DiscoverySearchEntry(enabled = selectedIds.isEmpty(), actions = actions)
+		Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
+			TextButton(enabled = selectedIds.isEmpty(), modifier = Modifier.fillMaxWidth(), onClick = actions::onCategoryDiscovery) {
+				Text(stringResource(R.string.rc32_discovery_title))
+			}
+		}
 		if (suggestions != null) {
 			Spacer(Modifier.height(14.dp))
 			SuggestionsHeader(

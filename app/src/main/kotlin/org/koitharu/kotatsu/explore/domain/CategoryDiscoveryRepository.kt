@@ -30,12 +30,15 @@ internal class CategoryDiscoveryRepository @Inject constructor(
     data class Section(val source: MangaSource, val status: Status, val order: SortOrder? = null,
         val books: List<Manga> = emptyList())
 
+    fun availableSources(novel: Boolean): List<MangaSource> =
+        sources.getEnabledSources().forSuggestions(settings.isSuggestionsExcludeNsfw || settings.isNsfwContentDisabled)
+            .filter { it.isNovelSource == novel }.distinct()
+
     suspend fun discover(category: DiscoveryCategory, novel: Boolean, selected: Set<MangaSource>, genre: DiscoveryGenre? = null): List<Section> = coroutineScope {
         require(selected.size <= MAX_SOURCES)
         val excludeNsfw = settings.isSuggestionsExcludeNsfw || settings.isNsfwContentDisabled
         val blacklist = TagsBlacklist(settings.suggestionsTagsBlacklist, 0.4f)
-        val allowed = sources.getEnabledSources().forSuggestions(excludeNsfw)
-            .filter { it in selected && it.isNovelSource == novel }.distinct()
+        val allowed = availableSources(novel).filter { it in selected }
         val permits = Semaphore(3)
         allowed.map { source ->
             async {

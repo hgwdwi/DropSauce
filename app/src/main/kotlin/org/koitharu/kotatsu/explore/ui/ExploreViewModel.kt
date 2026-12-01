@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.plus
 import org.koitharu.kotatsu.R
+import org.koitharu.kotatsu.explore.domain.CategoryDiscoveryRepository
 import android.content.Context
 import dagger.hilt.android.qualifiers.ApplicationContext
 import org.koitharu.kotatsu.history.data.HistoryRepository
@@ -55,6 +56,7 @@ class ExploreViewModel @Inject constructor(
 	private val sourcesRepository: MangaSourcesRepository,
 	private val shortcutManager: AppShortcutManager,
 	private val extensionStoreManager: ExtensionStoreManager,
+	internal val categoryDiscovery: CategoryDiscoveryRepository,
 	private val historyRepository: HistoryRepository,
 	@ApplicationContext private val context: Context,
 ) : BaseViewModel() {

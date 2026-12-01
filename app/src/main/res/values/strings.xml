@@ -1450,4 +1450,27 @@
     <string name="rc32_updates_original">Default order</string>
     <string name="rc32_updates_most_new">Most new chapters</string>
     <string name="rc32_recommendation_match">Matches your reading interests: %1$s</string>
+    <string name="rc32_discovery_title">Browse categories</string>
+    <string name="rc32_category_popular">Popular</string>
+    <string name="rc32_category_latest">Latest</string>
+    <string name="rc32_category_rating">Top rated</string>
+    <string name="rc32_genre_all">All genres</string>
+    <string name="rc32_genre_romance">Romance</string>
+    <string name="rc32_genre_school">School</string>
+    <string name="rc32_genre_fantasy">Fantasy</string>
+    <string name="rc32_genre_adventure">Adventure</string>
+    <string name="rc32_genre_daily">Slice of life</string>
+    <string name="rc32_genre_mystery">Mystery</string>
+    <string name="rc32_genre_scifi">Science fiction</string>
+    <string name="rc32_genre_comedy">Comedy</string>
+    <string name="rc32_genre_action">Action</string>
+    <string name="rc32_genre_horror">Horror</string>
+    <string name="rc32_discovery_sources">Choose sources (%1$d/%2$d)</string>
+    <string name="rc32_discovery_run">Browse</string>
+    <string name="rc32_discovery_notice">Results follow each source ordering, not a global ranking.</string>
+    <string name="rc32_discovery_results">Results</string>
+    <string name="rc32_discovery_empty">No results</string>
+    <string name="rc32_discovery_unsupported">Unsupported category or genre</string>
+    <string name="rc32_discovery_failed">Source failed</string>
+    <string name="rc32_discovery_timeout">Source timed out</string>
 </resources>

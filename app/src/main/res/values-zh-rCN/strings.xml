@@ -1398,4 +1398,27 @@
     <string name="rc32_updates_original">默认排序</string>
     <string name="rc32_updates_most_new">新增章节最多</string>
     <string name="rc32_recommendation_match">与你的阅读兴趣相符：%1$s</string>
+    <string name="rc32_discovery_title">分类发现</string>
+    <string name="rc32_category_popular">热门</string>
+    <string name="rc32_category_latest">最新</string>
+    <string name="rc32_category_rating">高分</string>
+    <string name="rc32_genre_all">全部题材</string>
+    <string name="rc32_genre_romance">恋爱</string>
+    <string name="rc32_genre_school">校园</string>
+    <string name="rc32_genre_fantasy">奇幻</string>
+    <string name="rc32_genre_adventure">冒险</string>
+    <string name="rc32_genre_daily">日常</string>
+    <string name="rc32_genre_mystery">悬疑</string>
+    <string name="rc32_genre_scifi">科幻</string>
+    <string name="rc32_genre_comedy">喜剧</string>
+    <string name="rc32_genre_action">动作</string>
+    <string name="rc32_genre_horror">恐怖</string>
+    <string name="rc32_discovery_sources">选择书源（%1$d/%2$d）</string>
+    <string name="rc32_discovery_run">开始浏览</string>
+    <string name="rc32_discovery_notice">结果按各书源自身排序，不代表全网排名。</string>
+    <string name="rc32_discovery_results">已获取结果</string>
+    <string name="rc32_discovery_empty">暂无结果</string>
+    <string name="rc32_discovery_unsupported">不支持所选分类或题材</string>
+    <string name="rc32_discovery_failed">书源请求失败</string>
+    <string name="rc32_discovery_timeout">书源请求超时</string>
 </resources>

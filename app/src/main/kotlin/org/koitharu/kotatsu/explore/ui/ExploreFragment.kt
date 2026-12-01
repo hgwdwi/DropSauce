@@ -155,6 +155,18 @@ class ExploreFragment :
 		}
 	}
 
+	override fun onCategoryDiscovery() {
+		if (!isResumed || childFragmentManager.isStateSaved || selectedIds.value.isNotEmpty()) return
+		showComposeDialog(requireContext()) { dismiss ->
+			CategoryDiscoveryContent(
+				repository = viewModel.categoryDiscovery,
+				initialNovel = viewModel.isNovelTabFirst,
+				onDismiss = dismiss,
+				onBook = { book -> dismiss(); router.openDetails(book) },
+			)
+		}
+	}
+
 	override fun onLocalClick() {
 		router.openList(LocalMangaSource, null, null)
 	}
