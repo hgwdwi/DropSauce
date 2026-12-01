@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc20_fork_repository" translatable="false">https://github.com/hgwdwi/DropSauce</string>
+    <string name="rc20_fork_user_manual" translatable="false">https://github.com/hgwdwi/DropSauce/blob/feat/rc20-release-readiness/docs/USER_GUIDE_ZH.md</string>
+</resources>
