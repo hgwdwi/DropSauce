@@ -154,8 +154,7 @@ class PageViewModel(
 		try {
 			val task = loader.loadPageAsync(data, force)
 			val progressObserver = observeProgress(this, task.progressAsFlow())
-			val uri = task.await()
-			progressObserver.cancelAndJoin()
+			val uri = task.awaitAndStopProgress(progressObserver)
 			state.value = PageState.Loaded(prepareSource(uri), isConverted = false)
 		} catch (e: CancellationException) {
 			throw e
