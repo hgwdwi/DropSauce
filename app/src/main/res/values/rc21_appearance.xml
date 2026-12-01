@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc21_wallpaper_title">Reading wallpaper</string>
+    <string name="rc21_wallpaper_choose">Choose image</string>
+    <string name="rc21_wallpaper_clear">Remove wallpaper</string>
+    <string name="rc21_wallpaper_opacity">Wallpaper opacity: %1$d%%</string>
+    <string name="rc21_wallpaper_hint">Choose a local JPEG, PNG or WebP. The image is stored on this device only; low opacity protects readability.</string>
+    <string name="rc21_wallpaper_error">Unable to load or save the wallpaper. Try another image.</string>
+</resources>
