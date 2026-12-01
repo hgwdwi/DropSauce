@@ -204,6 +204,12 @@ internal fun OnlineNovelSettingsDialog(
                     Text(stringResource(R.string.tsubaki_online_justify), Modifier.weight(1f))
                     Switch(value.justify, onCheckedChange = { onChange(value.copy(justify = it)) })
                 }
+                LibrarySectionHeader(stringResource(R.string.rc23_auto_scroll))
+                ReaderSlider(stringResource(R.string.rc23_auto_speed, value.autoScrollSpeed), value.autoScrollSpeed,
+                    OnlineAutoScroll.MIN_SPEED..OnlineAutoScroll.MAX_SPEED) {
+                    onChange(value.copy(autoScrollSpeed = it))
+                }
+                Text(stringResource(R.string.rc23_auto_hint), style = MaterialTheme.typography.bodySmall)
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(R.string.tsubaki_online_immersive), Modifier.weight(1f))
                     Switch(value.immersive, onCheckedChange = { onChange(value.copy(immersive = it)) })
