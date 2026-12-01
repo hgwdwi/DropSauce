@@ -365,4 +365,5 @@
     <string name="tsubaki_labels_merge_notice">The new label already exists. Its memberships will be merged, without duplicates.</string>
     <string name="tsubaki_labels_rename_notice">Other labels, groups, books and reading records are unchanged.</string>
     <string name="tsubaki_labels_merge">Merge labels</string>
+    <string name="tsubaki_ui_shelf_tools">Shelf tools</string>
 </resources>
