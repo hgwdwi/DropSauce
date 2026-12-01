@@ -1,6 +1,9 @@
 package org.koitharu.kotatsu.legado
 
 import android.os.Bundle
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.FlowRow
@@ -32,6 +35,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -71,6 +75,8 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
         OnlineNovelShelfStore(File(requireContext().applicationContext.filesDir, "legado"))
     }
     private var sources by mutableStateOf<List<LegadoSourcePreflight.Inspection>>(emptyList())
+    private var sourcePackSummary by mutableStateOf<String?>(null)
+    private var showExternalSites by mutableStateOf(false)
     private var pending by mutableStateOf<List<LegadoSourcePreflight.Inspection>>(emptyList())
     private var pendingVisibleCount by mutableIntStateOf(100)
     private var savedVisibleCount by mutableIntStateOf(100)
@@ -241,6 +247,15 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
         }
     }
 
+    private fun openExternalSite(url: String) {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        } catch (_: Exception) {
+            Toast.makeText(requireContext(),
+                R.string.tsubaki_legado_external_open_failed, Toast.LENGTH_SHORT).show()
+        }
+    }
+
     private fun task(action: suspend () -> Unit) {
         if (busy || view == null) return
         busy = true
@@ -286,8 +301,23 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
     @Composable
     override fun Content() {
         var query by remember { mutableStateOf("") }
+        val appContext = requireContext().applicationContext
         LaunchedEffect(Unit) {
-            task { sources = withContext(Dispatchers.IO) { store.list() } }
+            task {
+                val loaded = withContext(Dispatchers.IO) {
+                    val pack = appContext.assets.open(SOURCE_PACK_ASSET)
+                        .bufferedReader(Charsets.UTF_8).use { it.readText() }
+                    val seeded = store.seedBundledOnce(pack)
+                    store.list() to seeded
+                }
+                sources = loaded.first
+                loaded.second?.let { seeded ->
+                    sourcePackSummary = getString(
+                        R.string.tsubaki_legado_seed_summary,
+                        seeded.added, seeded.alreadyPresent, seeded.disabled,
+                    )
+                }
+            }
         }
         ExpressiveDialogCard(
             icon = null,
@@ -615,6 +645,39 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                     else -> {
                         Text(stringResource(R.string.tsubaki_legado_notice),
                             style = MaterialTheme.typography.bodySmall)
+                        sourcePackSummary?.let {
+                            Text(it, style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        TextButton(enabled = !busy, onClick = {
+                            showExternalSites = !showExternalSites
+                        }) {
+                            Text(stringResource(
+                                if (showExternalSites) R.string.tsubaki_legado_external_hide
+                                else R.string.tsubaki_legado_external_show,
+                                ExternalNovelSourceCatalog.sites.size,
+                            ))
+                        }
+                        if (showExternalSites) {
+                            Text(stringResource(R.string.tsubaki_legado_external_notice),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            ExternalNovelSourceCatalog.sites.forEach { site ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(site.name)
+                                        Text(site.url, style = MaterialTheme.typography.bodySmall)
+                                    }
+                                    TextButton(enabled = !busy, onClick = { openExternalSite(site.url) }) {
+                                        Text(stringResource(R.string.tsubaki_legado_open_site))
+                                    }
+                                }
+                            }
+                        }
                         Button(onClick = { picker.launch(arrayOf("application/json", "text/plain", "*/*")) },
                             enabled = !busy) {
                             Text(stringResource(R.string.tsubaki_legado_import))
@@ -1132,6 +1195,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
         private const val MAX_TOTAL_IMPORT_BYTES = 8 * 1024 * 1024
         private const val MAX_IMPORT_FILES = 16
         private const val MAX_IMPORT_SOURCES = 2000
+        private const val SOURCE_PACK_ASSET = "legado/novel-source-pack.json"
         private const val ARG_INITIAL_BATCH_QUERY = "initial_batch_query"
 
         internal fun newInstance(query: String?) = LegadoSourcesDialog().apply {
