@@ -320,7 +320,7 @@
     <string name="tsubaki_stats_month">%1$d 年 %2$d 月</string>
     <string name="tsubaki_stats_load_failed">无法加载日历</string>
     <string name="tsubaki_stats_refresh">刷新</string>
-    <string name="tsubaki_stats_retention">在线时长最多保留 366 天、20 万条区间；原生历史沿用现有保留规则。记录时长为估计值。</string>
+    <string name="tsubaki_stats_retention">新增在线时长记录时清理至最近 366 天、最多 20 万条区间；原生历史沿用现有保留规则。记录时长为估计值。</string>
     <string name="tsubaki_stats_goal_hint">输入 0 关闭目标，或设置每天 1～600 分钟。</string>
     <string name="tsubaki_stats_minutes">分钟</string>
     <string name="tsubaki_stats_save">保存</string>
