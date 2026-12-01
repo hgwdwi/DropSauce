@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="rc37_opds_title">OPDS 遠端書庫</string>
-    <string name="rc37_opds_notice">瀏覽 HTTPS OPDS 1.x 目錄。書籍連結透過瀏覽器開啟，下載後手動匯入。</string>
+    <string name="rc37_opds_notice">瀏覽 HTTPS OPDS 1.x 目錄。同源 EPUB、CBZ、PDF 連結可確認後匯入；其他連結透過瀏覽器開啟。</string>
     <string name="rc37_opds_url">書庫 HTTPS 網址</string>
     <string name="rc37_opds_load">載入目錄</string>
     <string name="rc37_opds_empty">目錄暫無項目</string>
@@ -9,4 +9,9 @@
     <string name="rc37_opds_open">在瀏覽器中開啟（%1$s）</string>
     <string name="rc37_opds_more">顯示更多</string>
     <string name="rc37_opds_next">下一頁</string>
+    <string name="rc37b_save">儲存書庫</string>
+    <string name="rc37b_remove">移除</string>
+    <string name="rc37b_import">下載並匯入</string>
+    <string name="rc37b_confirm">下載並匯入《%1$s》？請僅取得有權存取的內容。</string>
+    <string name="rc37b_imported">已匯入 %1$d 本書。</string>
 </resources>
