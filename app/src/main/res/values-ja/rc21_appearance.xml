@@ -17,4 +17,13 @@
     <string name="rc21_theme_ink">藍墨</string>
     <string name="rc21_theme_preview">テーマプレビュー</string>
     <string name="rc21_theme_selected">選択中のテーマ</string>
+    <string name="rc21_presets_title">外観プリセット</string>
+    <string name="rc21_presets_hint">配色を選択し、読書と本棚の設定も任意で適用できます。</string>
+    <string name="rc21_preset_washi">温かみのある紙色とゆったりした組版。</string>
+    <string name="rc21_preset_matcha">柔らかな緑とバランスの取れた組版。</string>
+    <string name="rc21_preset_ink">落ち着いた藍色と控えめな外観。</string>
+    <string name="rc21_presets_include_reading">読書と本棚の設定も適用する</string>
+    <string name="rc21_presets_scope">オンライン文字：%1$d sp · EPUB 文字倍率：%2$d%% · 行間：%3$d%% · 背景：%4$d%% · オンラインカード：%5$d%%</string>
+    <string name="rc21_presets_preserve">画像、フォントファイル、読書データ、ライト・ダークモードは保持されます。読書設定を適用すると現在の組版と配色が変わります。</string>
+    <string name="rc21_presets_apply">適用</string>
 </resources>
