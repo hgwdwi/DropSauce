@@ -45,6 +45,7 @@ import org.koitharu.kotatsu.core.model.getTitle
 import org.koitharu.kotatsu.parsers.model.Manga
 import org.koitharu.kotatsu.search.domain.UnifiedSearchAggregation
 import org.koitharu.kotatsu.search.domain.UnifiedSearchSession
+import org.koitharu.kotatsu.search.domain.UnifiedCandidateGroups
 import org.koitharu.kotatsu.search.domain.SearchPayload
 import org.koitharu.kotatsu.search.domain.SearchEngine
 import org.koitharu.kotatsu.local.data.importer.SingleMangaImporter
@@ -198,6 +199,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
     private var nativeSnapshotQuery: String = ""
     private var unifiedResults by mutableStateOf(true)
     private var unifiedVisible by mutableIntStateOf(50)
+    private var unifiedGrouped by mutableStateOf(true)
     private var taskJob: Job? = null
     private var book by mutableStateOf<LegadoCssReader.Book?>(null)
     private var onlineSeed: LegadoCssReader.Book? = null
@@ -1276,35 +1278,63 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                     combinedReport?.probes?.sumOf { it.books.size } ?: 0),
                     style = MaterialTheme.typography.titleMedium)
                 Text(stringResource(R.string.rc38a_snapshot_notice), style = MaterialTheme.typography.bodySmall)
-                combined.take(unifiedVisible).forEach { entry ->
-                    val payload = entry.payload
-                    val sourceLabel = when (payload) {
-                        is SearchPayload.Native -> payload.manga.source.getTitle(requireContext())
-                        is SearchPayload.Legado -> payload.source.name
-                    }
-                    val engineLabel = when (entry.hit.identity.source.engine) {
-                        SearchEngine.MIHON -> "APK"
-                        SearchEngine.LNREADER -> "LNReader"
-                        SearchEngine.LEGADO -> "Legado"
-                        SearchEngine.OTHER -> stringResource(R.string.rc38a_other_engine)
-                    }
-                    Surface(onClick = {
-                        when (payload) {
-                            is SearchPayload.Native -> AppRouter(this).openDetails(payload.manga)
-                            is SearchPayload.Legado -> openBatchEntry(payload.source, payload.book)
-                        }
-                    }, enabled = !busy, modifier = Modifier.fillMaxWidth(),
-                        shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surface) {
+                TextButton(onClick = { unifiedGrouped = !unifiedGrouped; unifiedVisible = 50 }) {
+                    Text(stringResource(if (unifiedGrouped) R.string.rc38b_show_flat else R.string.rc38b_show_groups))
+                }
+                val groups = remember(combined, unifiedGrouped) {
+                    if (unifiedGrouped) UnifiedCandidateGroups.groupEntries(combined)
+                    else combined.map { UnifiedCandidateGroups.Group(listOf(it), UnifiedCandidateGroups.Confidence.SINGLE, 1) }
+                }
+                Text(stringResource(R.string.rc38b_group_count, groups.size), style = MaterialTheme.typography.bodySmall)
+                groups.take(unifiedVisible).forEach { group ->
+                    val first = group.entries.first()
+                    Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surface,
+                        modifier = Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(12.dp)) {
-                            Text(entry.hit.title, style = MaterialTheme.typography.titleMedium)
-                            entry.hit.author?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-                            Text("$engineLabel · $sourceLabel", style = MaterialTheme.typography.labelMedium)
+                            Text(first.hit.title, style = MaterialTheme.typography.titleMedium)
+                            first.hit.author?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                            if (group.confidence != UnifiedCandidateGroups.Confidence.SINGLE) {
+                                Text(stringResource(R.string.rc38b_sources, group.sourceCount, group.entries.size))
+                                Text(stringResource(if (group.confidence == UnifiedCandidateGroups.Confidence.LANGUAGE_UNVERIFIED)
+                                    R.string.rc38b_language_unverified else R.string.rc38b_metadata_match),
+                                    style = MaterialTheme.typography.bodySmall)
+                            }
+                            group.entries.forEachIndexed { index, entry ->
+                                val payload = entry.payload
+                                val sourceLabel = when (payload) {
+                                    is SearchPayload.Native -> payload.manga.source.getTitle(requireContext())
+                                    is SearchPayload.Legado -> payload.source.name
+                                }
+                                val engineLabel = when (entry.hit.identity.source.engine) {
+                                    SearchEngine.MIHON -> "APK"
+                                    SearchEngine.LNREADER -> "LNReader"
+                                    SearchEngine.LEGADO -> "Legado"
+                                    SearchEngine.OTHER -> stringResource(R.string.rc38a_other_engine)
+                                }
+                                val language = UnifiedCandidateGroups.language(entry.hit)
+                                    ?: stringResource(R.string.rc38b_unknown_language)
+                                TextButton(onClick = {
+                                    when (payload) {
+                                        is SearchPayload.Native -> AppRouter(this@LegadoSourcesDialog).openDetails(payload.manga)
+                                        is SearchPayload.Legado -> openBatchEntry(payload.source, payload.book)
+                                    }
+                                }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+                                    Column(Modifier.fillMaxWidth()) {
+                                        Text("$engineLabel · $sourceLabel · $language")
+                                        Text(stringResource(R.string.tsubaki_online_results_entry_number, index + 1),
+                                            style = MaterialTheme.typography.labelSmall)
+                                        (payload as? SearchPayload.Legado)?.book?.lastChapter?.take(120)?.let {
+                                            Text(it, style = MaterialTheme.typography.bodySmall)
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
-                if (combined.size > unifiedVisible) {
+                if (groups.size > unifiedVisible) {
                     TextButton(onClick = { unifiedVisible += 50 }) {
-                        Text(stringResource(R.string.tsubaki_legado_show_more, combined.size - unifiedVisible))
+                        Text(stringResource(R.string.tsubaki_legado_show_more, groups.size - unifiedVisible))
                     }
                 }
                 combinedReport?.probes?.forEach { probe ->
