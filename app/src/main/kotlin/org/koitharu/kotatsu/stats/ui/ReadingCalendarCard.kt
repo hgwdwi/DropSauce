@@ -28,6 +28,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.dimensionResource
+import org.koitharu.kotatsu.core.ui.dialog.LibrarySectionHeader
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.core.os.ConfigurationCompat
 import androidx.compose.ui.semantics.contentDescription
@@ -55,8 +57,10 @@ internal fun ReadingCalendarCard(
 ) {
     var edit by remember { mutableStateOf(false) }
     StatsCard {
-        Text(stringResource(R.string.tsubaki_stats_unified), style = MaterialTheme.typography.titleLarge)
-        Text(stringResource(R.string.tsubaki_stats_coverage), style = MaterialTheme.typography.bodySmall)
+        LibrarySectionHeader(
+            title = stringResource(R.string.tsubaki_stats_unified),
+            supportingText = stringResource(R.string.tsubaki_stats_coverage),
+        )
         Spacer(Modifier.height(12.dp))
         if (!calendar.loading && !calendar.failed) {
             Text(stringResource(R.string.tsubaki_stats_today, durationLabel(calendar.todayMillis)),
@@ -88,8 +92,8 @@ internal fun ReadingCalendarCard(
             }
         }
         if (goal.failed) Text(stringResource(R.string.tsubaki_stats_save_failed), color = MaterialTheme.colorScheme.error)
-        Spacer(Modifier.height(18.dp))
-        Text(stringResource(R.string.tsubaki_stats_calendar), style = MaterialTheme.typography.titleMedium)
+        Spacer(Modifier.height(dimensionResource(R.dimen.library_space_section)))
+        LibrarySectionHeader(stringResource(R.string.tsubaki_stats_calendar))
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween,
             modifier = Modifier.fillMaxWidth()) {
             TextButton(onClick = { onMonth(-1L) }, enabled = calendar.month > YearMonth.of(1970, 1)) {
