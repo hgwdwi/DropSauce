@@ -14,6 +14,13 @@ internal object OnlineNovelShelfQuery {
         val updatedAt: Long?,
     )
 
+    private data class Ranked<T>(
+        val item: T,
+        val metadata: Metadata,
+        val titleKey: String,
+        val authorKey: String,
+    )
+
     /** group == null: all groups; group == "": ungrouped. */
     fun <T> select(
         items: List<T>,
@@ -25,29 +32,38 @@ internal object OnlineNovelShelfQuery {
         metadata: (T) -> Metadata,
     ): List<T> {
         val term = query.trim()
-        val matching = items.map { it to metadata(it) }.filter { (_, m) ->
-            (term.isEmpty() || listOf(m.entry.title, m.entry.author, m.sourceName, m.entry.group)
-                .any { it?.contains(term, ignoreCase = true) == true } ||
-                m.entry.labels.any { it.contains(term, ignoreCase = true) }) &&
-                (label == null || if (label.isEmpty()) m.entry.labels.isEmpty() else label in m.entry.labels) &&
-                (group == null || m.entry.group.orEmpty() == group) &&
-                when (status) {
-                    Status.ALL -> true
-                    Status.HAS_POSITION -> m.hasPosition
-                    Status.NO_POSITION -> !m.hasPosition
-                    Status.UNAVAILABLE -> m.sourceName == null
-                }
+        val matching = ArrayList<Ranked<T>>()
+        for (item in items) {
+            val m = metadata(item)
+            val e = m.entry
+            if (label != null && (if (label.isEmpty()) e.labels.isNotEmpty() else label !in e.labels)) continue
+            if (group != null && e.group.orEmpty() != group) continue
+            if (!when (status) {
+                Status.ALL -> true
+                Status.HAS_POSITION -> m.hasPosition
+                Status.NO_POSITION -> !m.hasPosition
+                Status.UNAVAILABLE -> m.sourceName == null
+            }) continue
+            // Preserve Kotlin's Unicode ignoreCase behavior; lowercasing the search text would not be equivalent.
+            if (term.isNotEmpty() && !e.title.contains(term, ignoreCase = true) &&
+                e.author?.contains(term, ignoreCase = true) != true &&
+                m.sourceName?.contains(term, ignoreCase = true) != true &&
+                e.group?.contains(term, ignoreCase = true) != true &&
+                e.labels.none { it.contains(term, ignoreCase = true) }) continue
+            matching.add(Ranked(item, m, e.title.lowercase(Locale.ROOT),
+                if (sort == Sort.AUTHOR) e.author.orEmpty().lowercase(Locale.ROOT) else ""))
         }
-        val order: Comparator<Pair<T, Metadata>> = when (sort) {
-            Sort.RECENT -> compareByDescending { it.second.updatedAt ?: 0L }
-            Sort.ADDED -> compareByDescending { it.second.entry.addedAt }
-            Sort.TITLE -> compareBy { it.second.entry.title.lowercase(Locale.ROOT) }
-            Sort.AUTHOR -> compareBy<Pair<T, Metadata>> { it.second.entry.author.isNullOrBlank() }
-                .thenBy { it.second.entry.author.orEmpty().lowercase(Locale.ROOT) }
+        val order: Comparator<Ranked<T>> = when (sort) {
+            Sort.RECENT -> compareByDescending { it.metadata.updatedAt ?: 0L }
+            Sort.ADDED -> compareByDescending { it.metadata.entry.addedAt }
+            Sort.TITLE -> compareBy { it.titleKey }
+            Sort.AUTHOR -> compareBy<Ranked<T>> { it.metadata.entry.author.isNullOrBlank() }
+                .thenBy { it.authorKey }
         }
-        return matching.sortedWith(order.thenByDescending { it.second.entry.addedAt }
-            .thenBy { it.second.entry.title.lowercase(Locale.ROOT) }
-            .thenBy { it.second.entry.sourceUrl }
-            .thenBy { it.second.entry.bookUrl }).map { it.first }
+        matching.sortWith(order.thenByDescending { it.metadata.entry.addedAt }
+            .thenBy { it.titleKey }
+            .thenBy { it.metadata.entry.sourceUrl }
+            .thenBy { it.metadata.entry.bookUrl })
+        return matching.map { it.item }
     }
 }
