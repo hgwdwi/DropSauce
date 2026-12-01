@@ -19,6 +19,15 @@ internal object OnlineShelfLabels {
         require(labels.all { normalize(it) == it })
     }
 
+    /** Rename or merge without increasing label count; other labels are untouched. */
+    fun rename(existing: List<String>, from: String, to: String): List<String> {
+        validate(existing)
+        val old = normalize(from)
+        val target = normalize(to)
+        if (old == target || old !in existing) return existing
+        return (existing.filterNot { it == old } + target).distinct().sorted().also(::validate)
+    }
+
     fun edit(existing: List<String>, raw: String, add: Boolean): List<String> {
         validate(existing)
         val label = normalize(raw)
