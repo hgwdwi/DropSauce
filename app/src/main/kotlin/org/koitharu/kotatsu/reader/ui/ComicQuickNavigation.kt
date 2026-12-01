@@ -43,7 +43,7 @@ internal object ComicQuickNavigation {
         onPage: (Int) -> Unit,
         onMode: (ReaderMode) -> Unit,
     ) = showComposeDialog(context) { dismiss ->
-        var page by remember { mutableStateOf((currentPage.coerceIn(0, total - 1) + 1).toString()) }
+        var page by remember { mutableStateOf(initialPageText(currentPage, total)) }
         val index = pageIndex(page, total)
         ExpressiveDialogCard(
             icon = null,
