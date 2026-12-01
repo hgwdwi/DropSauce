@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import org.koitharu.kotatsu.R
 
 /** Wrap controls instead of squeezing their labels on narrow or large-font screens. */
@@ -33,6 +34,7 @@ internal fun ReaderPositionHeader(title: String, position: String? = null) {
         verticalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.library_space_compact)),
     ) {
         Text(title, style = MaterialTheme.typography.titleMedium,
+            maxLines = 2, overflow = TextOverflow.Ellipsis,
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.semantics { heading() })
         if (position != null) Text(position, style = MaterialTheme.typography.labelMedium)
