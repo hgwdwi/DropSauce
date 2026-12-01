@@ -24,6 +24,15 @@ internal class MangaWorkshopRegistry(private val directory: File) {
     private data class Registry(val version: Int = 1, val sources: List<Entry> = emptyList(),
         val books: List<Book> = emptyList())
 
+    data class ShelfRow(val source: Entry, val book: Book)
+
+    /** One consistent local snapshot; disabled sources remain visible but cannot be opened. */
+    fun shelf(): List<ShelfRow> = synchronized(guard) {
+        val data = read()
+        val byId = data.sources.associateBy { it.id }
+        data.books.map { ShelfRow(requireNotNull(byId[it.sourceId]), it) }
+    }
+
     fun list(): List<Entry> = synchronized(guard) { read().sources }
     fun books(entry: Entry): List<Book> = synchronized(guard) {
         val data = read()
