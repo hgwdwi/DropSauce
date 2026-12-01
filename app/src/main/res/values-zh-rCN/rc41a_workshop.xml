@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc41a_title">书源工坊</string>
+    <string name="rc41a_notice">使用受限 HTTPS GET 和 CSS 模板新建小说书源。修改网站地址、搜索 URL 与选择器。校验和粘贴 HTML 测试均离线执行。</string>
+    <string name="rc41a_rules">书源 JSON</string>
+    <string name="rc41a_reset">恢复模板</string>
+    <string name="rc41a_validate">校验规则</string>
+    <string name="rc41a_valid">规则校验通过：%1$s</string>
+    <string name="rc41a_replace_host">保存前请替换示例网站地址。</string>
+    <string name="rc41a_failed">规则校验或样例测试失败，请检查模板字段、CSS 规则和 HTML 样例。</string>
+    <string name="rc41a_samples">可选离线 HTML 样例</string>
+    <string name="rc41a_search_sample">搜索结果 HTML</string>
+    <string name="rc41a_toc_sample">作品详情／目录 HTML</string>
+    <string name="rc41a_chapter_sample">章节正文 HTML</string>
+    <string name="rc41a_test">测试样例链路</string>
+    <string name="rc41a_test_result">找到 %1$d 本书、%2$d 个章节，首本：%3$s</string>
+    <string name="rc41a_save">保存并启用新书源</string>
+    <string name="rc41a_confirm">确认保存新书源？静态校验不代表真实网站兼容。以后搜索将访问配置的网站。此处不会覆盖已有书源。</string>
+    <string name="rc41a_saved">新书源已保存</string>
+</resources>
