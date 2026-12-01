@@ -13,6 +13,10 @@ class WebtoonGeometryTest {
         assertEquals(0, WebtoonGeometry.scrollBy(5, Int.MIN_VALUE, 100))
         assertEquals(100, WebtoonGeometry.scrollBy(90, 20, 100))
     }
+    @Test fun emptyScrollRangeAlwaysResetsOffsetToZero() {
+        assertEquals(0, WebtoonGeometry.scrollBy(1234, 50, 0))
+    }
+
     @Test fun ordinaryAndUnmeasuredImagesRemainSafe() {
         assertEquals(1500, WebtoonGeometry.fitHeight(800, 1200, 1000))
         assertEquals(0, WebtoonGeometry.scrollRange(800, 500, 1000, 1000))

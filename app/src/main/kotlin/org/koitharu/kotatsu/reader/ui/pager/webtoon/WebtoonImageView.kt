@@ -30,6 +30,8 @@ class WebtoonImageView @JvmOverloads constructor(
 	fun scrollBy(delta: Int) {
 		val maxScroll = getScrollRange()
 		if (maxScroll == 0) {
+			scrollPos = 0
+			scrollToInternal(0)
 			return
 		}
 		scrollToInternal(WebtoonGeometry.scrollBy(scrollPos, delta, maxScroll))
@@ -38,6 +40,7 @@ class WebtoonImageView @JvmOverloads constructor(
 	fun scrollTo(y: Int) {
 		val maxScroll = getScrollRange()
 		if (maxScroll == 0) {
+			scrollPos = 0
 			scrollToInternal(0)
 			return
 		}
