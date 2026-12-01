@@ -72,4 +72,25 @@ class LegadoCookieJarTest {
         first.clear()
         directory.deleteRecursively()
     }
+
+    @Test fun clearingOneSourceAndItsPersistenceDoesNotClearAnother() {
+        val dir = Files.createTempDirectory("rc19-cookie-clear").toFile()
+        try {
+            val a = LegadoCookieJar.forSource(dir, "https://example.com/source-a")
+            val b = LegadoCookieJar.forSource(dir, "https://example.com/source-b")
+            fun cookie(value: String) = Cookie.Builder().name("sid").value(value)
+                .hostOnlyDomain("example.com").path("/")
+                .expiresAt(System.currentTimeMillis() + 60_000).secure().build()
+            a.saveFromResponse(url, listOf(cookie("a")))
+            b.saveFromResponse(url, listOf(cookie("b")))
+            assertEquals(2, dir.listFiles().orEmpty().count { it.extension == "json" })
+            a.clear()
+            assertTrue(a.loadForRequest(url).isEmpty())
+            assertEquals("b", b.loadForRequest(url).single().value)
+            assertEquals(1, dir.listFiles().orEmpty().count { it.extension == "json" })
+            b.clear()
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
 }

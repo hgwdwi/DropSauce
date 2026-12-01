@@ -18,6 +18,7 @@ internal object LegadoUrl {
 
     fun parse(value: String): HttpUrl {
         require(value.length in 1..8192) { "Invalid URL length" }
+        require(value.none { it.isISOControl() || it == '\\' }) { "Ambiguous URL characters" }
         val input = value.trim()
         val schemeEnd = input.indexOf("://")
         require(schemeEnd > 0) { "Absolute HTTP(S) URL required" }
@@ -63,6 +64,7 @@ internal object LegadoUrl {
 
     /** Resolve relative links normally and parse absolute/authority URLs through IDN normalization. */
     fun resolve(base: HttpUrl, link: String): HttpUrl? {
+        if (link.length !in 1..8192 || link.any { it.isISOControl() || it == '\\' }) return null
         val value = link.trim()
         if (value.isEmpty()) return null
         return when {

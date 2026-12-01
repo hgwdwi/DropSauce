@@ -2,6 +2,7 @@ package org.koitharu.kotatsu.legado
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.launch
 import org.junit.Assert.*
 import org.junit.Test
 import java.io.IOException
@@ -97,5 +98,25 @@ class OnlineNovelSessionTest {
         assertThrows(IllegalArgumentException::class.java) {
             OnlineNovelSession(listOf(chapters[0], chapters[0]), { "text" })
         }
+    }
+
+    @Test fun cancelledNonCooperativeLoaderCannotPublishOrCacheChapter() = runBlocking {
+        var attempts = 0
+        val session = OnlineNovelSession(chapters, { chapter ->
+            if (chapter == chapters[1]) {
+                attempts++
+                if (attempts == 1) kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job]?.cancel()
+            }
+            chapter.title
+        })
+        val first = session.open()
+        val child = kotlinx.coroutines.CoroutineScope(coroutineContext).launch {
+            session.open(1)
+        }
+        child.join()
+        assertTrue(child.isCancelled)
+        assertEquals(first, session.snapshot())
+        assertEquals(1, session.open(1).index)
+        assertEquals(2, attempts)
     }
 }

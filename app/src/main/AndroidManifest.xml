@@ -58,6 +58,8 @@
 	<application
 		android:name="org.koitharu.kotatsu.KotatsuApp"
 		android:allowBackup="true"
+		android:fullBackupContent="@xml/rc19_full_backup_rules"
+		android:dataExtractionRules="@xml/rc19_data_extraction_rules"
 		android:banner="@drawable/tv_banner"
 		android:enableOnBackInvokedCallback="@bool/is_predictive_back_enabled"
 		android:hasFragileUserData="true"

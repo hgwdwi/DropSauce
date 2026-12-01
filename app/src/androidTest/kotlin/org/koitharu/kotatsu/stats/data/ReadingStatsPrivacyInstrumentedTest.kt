@@ -68,4 +68,26 @@ class ReadingStatsPrivacyInstrumentedTest {
             assertEquals(0, goal.loadMinutes())
         }
     }
+
+    @Test fun privacyChangeDuringTransactionRollsBackAndClearRejectsOldGeneration() = fixture { context ->
+        val prefs = PreferenceManager.getDefaultSharedPreferences(context)
+        prefs.edit().putBoolean(AppSettings.KEY_STATS_ENABLED, true)
+            .putBoolean(AppSettings.KEY_INCOGNITO_MODE, false).commit()
+        val store = OnlineReadingStore(context)
+        val now = System.currentTimeMillis()
+        val row = ReadingInterval(now - 5_000L, 2_000L)
+        val token = store.generation()
+        var checks = 0
+        store.append(row, token) {
+            checks++
+            checks == 1
+        }
+        assertEquals(2, checks)
+        assertTrue(store.intervals(now - 10_000L, now).isEmpty())
+        store.clear()
+        store.append(row, token)
+        assertTrue(store.intervals(now - 10_000L, now).isEmpty())
+        store.append(row, store.generation())
+        assertEquals(listOf(row), store.intervals(now - 10_000L, now))
+    }
 }

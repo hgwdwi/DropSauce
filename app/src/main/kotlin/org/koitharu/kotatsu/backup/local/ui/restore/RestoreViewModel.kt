@@ -44,10 +44,9 @@ class RestoreViewModel @Inject constructor(
 			val source = uri ?: throw FileNotFoundException()
 			val stage = BackupStaging.create(cacheDir, "review")
 			try {
-				val digest = (contentResolver.openInputStream(source) ?: throw FileNotFoundException()).use {
-					BackupPreflight.stage(it, stage)
+				(contentResolver.openInputStream(source) ?: throw FileNotFoundException()).use {
+					BackupPreflight.stageReviewed(it, stage, expectedDigest = null)
 				}
-				BackupPreflight.inspect(stage, digest)
 			} finally {
 				BackupStaging.release(stage)
 			}

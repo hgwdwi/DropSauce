@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<full-backup-content>
+    <!-- Online library data may contain private URLs, source headers and cookies.
+         Portable online backup remains an explicit, separately reviewed operation. -->
+    <exclude domain="file" path="legado/" />
+    <exclude domain="sharedpref" path="legado_online_novel_progress_v1.xml" />
+</full-backup-content>
