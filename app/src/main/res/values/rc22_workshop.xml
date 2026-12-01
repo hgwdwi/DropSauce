@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="rc22_workshop">Theme workshop</string>
-    <string name="rc22_snapshot_hint">Save up to 20 named snapshots of colors, basic reading layout and opacity. Images, font files and light/dark mode are not included.</string>
+    <string name="rc22_snapshot_hint">Save up to 20 named snapshots of colors, basic reading layout, wallpaper placement, effects and opacity. Images, font files and light/dark mode are not included.</string>
     <string name="rc22_snapshot_name">Theme name</string>
     <string name="rc22_snapshot_save">Save current appearance</string>
     <string name="rc22_snapshot_count">%1$d / %2$d saved</string>
@@ -25,4 +25,10 @@
     <string name="rc22_effect_actual">Effective wallpaper opacity: %1$d%%</string>
     <string name="rc22_effect_hint" formatted="false">Enhanced strength is available on shelves only (up to 30%). Readers remain limited to 15%. Adjust if text is difficult to read.</string>
     <string name="rc22_effect_reset">Reset effects</string>
+    <string name="rc22_import_theme">Import theme</string>
+    <string name="rc22_export_theme">Export</string>
+    <string name="rc22_export_done">Theme file saved</string>
+    <string name="rc22_import_hint">Import saves a copy only. Check the name and choose Restore later to apply. Images and font files are not included.</string>
+    <string name="rc22_import_duplicate">This name already exists. Choose another name.</string>
+    <string name="rc22_import_save">Save imported theme</string>
 </resources>
