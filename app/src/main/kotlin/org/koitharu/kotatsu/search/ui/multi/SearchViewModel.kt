@@ -50,6 +50,8 @@ import org.koitharu.kotatsu.search.domain.SourceHealthSnapshot
 import org.koitharu.kotatsu.search.domain.SearchSourceHealth
 import org.koitharu.kotatsu.search.domain.SearchSourceIdentity
 import org.koitharu.kotatsu.search.domain.UnifiedSearchAggregation
+import org.koitharu.kotatsu.search.domain.MangaGroupFilter
+import org.koitharu.kotatsu.search.domain.AggregatedSearchEntry
 import org.koitharu.kotatsu.search.domain.SearchPayload
 import org.koitharu.kotatsu.search.domain.UnifiedWorkMatcher
 import org.koitharu.kotatsu.search.domain.SearchKind
@@ -195,6 +197,24 @@ class SearchViewModel @Inject constructor(
 				if (generation == searchGeneration) isSearching.value = false
 			}
 		}
+	}
+
+	internal val canOpenMangaGroups: Boolean
+		get() = !isNovelScope && !localOnly.value && !isSearching.value
+
+	internal data class MangaGroupSnapshot(val entries: List<AggregatedSearchEntry>, val truncated: Boolean)
+
+	/** Only completed successful remote manga sections; keep text genre fallback separate. */
+	internal fun mangaGroupSnapshot(): MangaGroupSnapshot? {
+		if (!canOpenMangaGroups) return null
+		val entries = results.value.asSequence()
+			.filter { it.titleResId == 0 && it.error == null && !it.isGenreFallback &&
+				!it.source.isNovelSource && it.source != LocalMangaSource && it.source != UnknownMangaSource }
+			.flatMap { it.list.asSequence().map { item -> item.manga } }
+			.distinctBy { SearchSourceIdentity.from(it.source.unwrap()) to it.id }
+			.take(MangaGroupFilter.MAX_HITS + 1).toList()
+		return MangaGroupSnapshot(entries.take(MangaGroupFilter.MAX_HITS).map(UnifiedSearchAggregation::native),
+			entries.size > MangaGroupFilter.MAX_HITS)
 	}
 
 	/** Completed remote novel hits only; no re-query or synthetic Manga identities. */
