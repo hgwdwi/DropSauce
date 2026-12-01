@@ -12,4 +12,9 @@
     <string name="rc21_online_shelf_hint">Customize the online shelf independently of the local library. Card opacity affects only the surface, not text or controls.</string>
     <string name="rc21_online_shelf_preview">Online book card preview</string>
     <string name="rc21_card_opacity">Card opacity: %1$d%%</string>
+    <string name="rc21_theme_washi">Washi</string>
+    <string name="rc21_theme_matcha">Matcha</string>
+    <string name="rc21_theme_ink">Ink blue</string>
+    <string name="rc21_theme_preview">Theme preview</string>
+    <string name="rc21_theme_selected">Selected theme</string>
 </resources>
