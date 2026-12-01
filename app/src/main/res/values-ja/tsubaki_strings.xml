@@ -365,4 +365,5 @@
     <string name="tsubaki_labels_merge_notice">変更先のラベルが存在します。重複なく統合します。</string>
     <string name="tsubaki_labels_rename_notice">他のラベル、グループ、作品、読書記録は変更されません。</string>
     <string name="tsubaki_labels_merge">ラベルを統合</string>
+    <string name="tsubaki_ui_shelf_tools">本棚ツール</string>
 </resources>
