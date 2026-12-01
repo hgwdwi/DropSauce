@@ -170,7 +170,7 @@ class WallpaperCenterDialog : ComposeAlertDialogFragment() {
                 Text(stringResource(label(selected)), style = MaterialTheme.typography.titleMedium)
                 Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surface) {
                     Box(Modifier.fillMaxWidth().height(112.dp), contentAlignment = Alignment.Center) {
-                        OnlineReaderWallpaper(image, opacity, Modifier.matchParentSize())
+                        OnlineReaderWallpaper(image, opacity, Modifier.matchParentSize(), selected)
                         if (selected == Scope.ONLINE_SHELF) {
                             Surface(shape = MaterialTheme.shapes.medium,
                                 color = MaterialTheme.colorScheme.surfaceContainerLow.copy(
