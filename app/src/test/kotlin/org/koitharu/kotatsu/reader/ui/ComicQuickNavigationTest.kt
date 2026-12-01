@@ -19,4 +19,12 @@ class ComicQuickNavigationTest {
             assertNull(ComicQuickNavigation.pageIndex(input, 50))
         }
     }
+
+    @Test fun emptyOrChangingPageCountHasSafeInitialValue() {
+        assertEquals("", ComicQuickNavigation.initialPageText(0, 0))
+        assertEquals("", ComicQuickNavigation.initialPageText(9, -1))
+        assertEquals("1", ComicQuickNavigation.initialPageText(-1, 10))
+        assertEquals("10", ComicQuickNavigation.initialPageText(20, 10))
+        assertEquals("5", ComicQuickNavigation.initialPageText(4, 10))
+    }
 }
