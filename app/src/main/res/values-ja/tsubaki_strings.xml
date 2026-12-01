@@ -366,4 +366,5 @@
     <string name="tsubaki_labels_rename_notice">他のラベル、グループ、作品、読書記録は変更されません。</string>
     <string name="tsubaki_labels_merge">ラベルを統合</string>
     <string name="tsubaki_ui_shelf_tools">本棚ツール</string>
+    <string name="tsubaki_ui_preview_paragraph">ここから次の段落です。段落の間隔と行間を調整し、読みやすいレイアウトを選べます。</string>
 </resources>
