@@ -1,0 +1,7 @@
+# RC38-A: combined search results
+
+The existing global search runs enabled native sources (including Mihon-compatible novel APK extensions and LNReader) through SearchV2Helper and uses the existing manga/novel scopes. RC38-A attaches a bounded completed native novel snapshot (maximum 500 hits) to the existing explicit Legado batch-search entry point in the search menu. The user still selects up to 10 eligible Legado sources and starts that search manually. No new automatic third-party requests are introduced.
+
+Combined results retain original native Manga or Legado source/book payloads. Exact identity deduplication, source and engine labels, title relevance with interleaving, and a toggle to the existing Legado-specific results view are provided. Results are scoped to matching query and selected Legado sources; stale reports are not included in combined results. Legado navigation continues to revalidate source fingerprints. The snapshot is memory-only and is lost on dialog recreation; reopen from completed search to obtain it. If the global search is still in progress or has no native results, the existing Legado-only flow remains available.
+
+Limits: no simultaneous manga-and-novel scope, OPDS/WebDAV search, global cross-engine edition merging, automatic Legado selection, persistent combined index, or new content classification. Source labels are not content-safety guarantees. Existing native filter behavior remains intact. Three additional offline unit test methods; compile, CI, and device acceptance are pending.
