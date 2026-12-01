@@ -49,6 +49,7 @@ class ScrollTimerControlView @JvmOverloads constructor(
 	private var isApplyingSliderMode = false
 	private var isEpub = false
 	private var epubMode = EPUB_MODE_SCROLL
+	private val isNovelScroll get() = isEpub && epubMode == EPUB_MODE_SCROLL
 
 	// Novels have their own mode setting; a paged book is timed like a paged manga.
 	private val isScrollingMode: Boolean
@@ -65,6 +66,7 @@ class ScrollTimerControlView @JvmOverloads constructor(
 
 	fun attach(timer: ScrollTimer, lifecycleOwner: LifecycleOwner) {
 		scrollTimer = timer
+		epubMode = settings.epubReadingMode
 		timer.isActive.observe(lifecycleOwner) {
 			binding.switchScrollTimer.setOnCheckedChangeListener(null)
 			binding.switchScrollTimer.isChecked = it
@@ -114,8 +116,14 @@ class ScrollTimerControlView @JvmOverloads constructor(
 		// sits outside them makes Slider throw.
 		slider.stepSize = 0f
 		slider.valueFrom = SPEED_MIN
-		slider.valueTo = PAGE_DELAY_MAX
-		if (isScrollingMode) {
+		slider.valueTo = 100f
+		scrollTimer?.setNovelScroll(isNovelScroll)
+		if (isNovelScroll) {
+			slider.value = settings.epubAutoScrollSpeed.toFloat().coerceIn(10f, 100f)
+			slider.valueFrom = 10f
+			slider.stepSize = 1f
+			binding.labelTimer.setText(R.string.rc23_auto_scroll)
+		} else if (isScrollingMode) {
 			slider.value = settings.readerAutoscrollSpeed.coerceIn(SPEED_MIN, SPEED_MAX)
 			slider.valueTo = SPEED_MAX
 			binding.labelTimer.setText(R.string.speed)
@@ -123,6 +131,7 @@ class ScrollTimerControlView @JvmOverloads constructor(
 			slider.value = settings.readerAutoscrollPageDelay.toFloat()
 				.coerceIn(PAGE_DELAY_MIN, PAGE_DELAY_MAX)
 			slider.valueFrom = PAGE_DELAY_MIN
+			slider.valueTo = PAGE_DELAY_MAX
 			slider.stepSize = PAGE_DELAY_STEP
 			binding.labelTimer.setText(R.string.interval)
 		}
@@ -137,7 +146,9 @@ class ScrollTimerControlView @JvmOverloads constructor(
 		}
 	}
 
-	override fun getFormattedValue(value: Float): String = if (isScrollingMode) {
+	override fun getFormattedValue(value: Float): String = if (isNovelScroll) {
+		context.getString(R.string.rc23_auto_speed, value.roundToInt())
+	} else if (isScrollingMode) {
 		percentFormat.format(((value - SPEED_MIN) / (SPEED_MAX - SPEED_MIN)).coerceIn(0f, 1f))
 	} else {
 		context.getString(R.string.seconds_short, value.roundToInt())
@@ -152,7 +163,9 @@ class ScrollTimerControlView @JvmOverloads constructor(
 			return
 		}
 		if (fromUser) {
-			if (isScrollingMode) {
+			if (isNovelScroll) {
+				settings.epubAutoScrollSpeed = value.roundToInt()
+			} else if (isScrollingMode) {
 				settings.readerAutoscrollSpeed = value
 			} else {
 				settings.readerAutoscrollPageDelay = value.roundToInt()
@@ -196,7 +209,10 @@ class ScrollTimerControlView @JvmOverloads constructor(
 
 	private fun updateDescription() {
 		binding.textViewValue.text = getFormattedValue(binding.sliderTimer.value)
-		if (isScrollingMode) {
+		if (isNovelScroll) {
+			binding.textViewDescription.setText(R.string.rc23_native_auto_hint)
+			binding.textViewDescription.isVisible = true
+		} else if (isScrollingMode) {
 			binding.textViewDescription.isVisible = false
 		} else {
 			binding.textViewDescription.text = context.getString(
