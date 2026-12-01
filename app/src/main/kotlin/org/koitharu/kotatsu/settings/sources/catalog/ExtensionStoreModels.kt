@@ -78,15 +78,15 @@ data class ExtensionStoreRegistryState(
 ) {
 
 	fun containsStoreUrl(indexUrl: String): Boolean {
-		val normalizedUrl = normalizeExtensionStoreUrl(indexUrl)
-		return stores.any { normalizeExtensionStoreUrl(it.indexUrl).equals(normalizedUrl, ignoreCase = true) }
+		val normalizedUrl = canonicalKnownSourceIndex(normalizeExtensionStoreUrl(indexUrl))
+		return stores.any { canonicalKnownSourceIndex(normalizeExtensionStoreUrl(it.indexUrl)).equals(normalizedUrl, ignoreCase = true) }
 	}
 
 	fun add(store: ExtensionStoreRecord): Result<ExtensionStoreRegistryState> {
 		val normalizedUrl = normalizeExtensionStoreUrl(store.indexUrl)
 		val fingerprint = store.fingerprint?.takeIf(String::isNotBlank)
 		val duplicate = stores.any {
-			normalizeExtensionStoreUrl(it.indexUrl).equals(normalizedUrl, ignoreCase = true) ||
+			canonicalKnownSourceIndex(normalizeExtensionStoreUrl(it.indexUrl)).equals(canonicalKnownSourceIndex(normalizedUrl), ignoreCase = true) ||
 				(fingerprint != null && it.fingerprint.equals(fingerprint, ignoreCase = true))
 		}
 		return if (duplicate) {
@@ -106,7 +106,7 @@ data class ExtensionStoreRegistryState(
 		val fingerprint = replacement.fingerprint?.takeIf(String::isNotBlank)
 		val duplicate = stores.any {
 			it.id != storeId && (
-				normalizeExtensionStoreUrl(it.indexUrl).equals(normalizedUrl, ignoreCase = true) ||
+				canonicalKnownSourceIndex(normalizeExtensionStoreUrl(it.indexUrl)).equals(canonicalKnownSourceIndex(normalizedUrl), ignoreCase = true) ||
 					(fingerprint != null && it.fingerprint.equals(fingerprint, ignoreCase = true))
 				)
 		}
@@ -173,6 +173,17 @@ data class ExtensionStoreRegistryState(
 			}
 		},
 	).cleanupDisabledStores()
+}
+
+internal const val KEIYOUSHI_INDEX_URL = "https://raw.githubusercontent.com/keiyoushi/extensions/repo/index.pb"
+internal const val LNREADER_INDEX_URL = "https://raw.githubusercontent.com/LNReader/lnreader-plugins/plugins/v3.0.0/.dist/plugins.min.json"
+
+/** Exact known aliases only; never rewrite a similarly named third-party repository. */
+internal fun canonicalKnownSourceIndex(indexUrl: String): String = when (indexUrl) {
+	"https://raw.githubusercontent.com/keiyoushi/extensions/repo/index.min.json",
+	"https://github.com/keiyoushi/extensions/raw/repo/index.min.json",
+	"https://github.com/keiyoushi/extensions/raw/repo/index.pb" -> KEIYOUSHI_INDEX_URL
+	else -> indexUrl
 }
 
 fun normalizeExtensionStoreUrl(value: String): String {
