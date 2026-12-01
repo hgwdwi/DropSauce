@@ -12,7 +12,7 @@ class WebtoonCurrentPagePositionTest {
 
 	@Test
 	fun emptySpaceAfterShortPageFallsBackToLastVisiblePage() {
-		assertEquals(-1 + 7, WebtoonCurrentPagePosition.resolve(-1, 3, 6))
+		assertEquals(6, WebtoonCurrentPagePosition.resolve(-1, 3, 6))
 	}
 
 	@Test
