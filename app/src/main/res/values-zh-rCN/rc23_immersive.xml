@@ -12,4 +12,8 @@
     <string name="rc23_texture_grain_strong">细纹 · 浓</string>
     <string name="rc23_texture_fiber_soft">纤维 · 淡</string>
     <string name="rc23_texture_fiber_strong">纤维 · 浓</string>
+    <string name="rc23_indent_value">首行缩进：%1$d em</string>
+    <string name="rc23_indent_native">首行缩进（滚动模式）</string>
+    <string name="rc23_column_width">正文栏宽度</string>
+    <string name="rc23_width_full">全宽</string>
 </resources>
