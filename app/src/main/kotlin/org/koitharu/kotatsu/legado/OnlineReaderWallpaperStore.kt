@@ -9,15 +9,24 @@ import java.io.File
 import java.io.IOException
 
 /** Private, bounded, single local wallpaper. No remote requests or retained provider permission. */
-internal class OnlineReaderWallpaperStore(context: Context, private val scope: Scope = Scope.ONLINE) {
+internal class OnlineReaderWallpaperStore(context: Context, private val scope: Scope = Scope.ONLINE,
+    bookKey: String? = null) {
     enum class Scope(val fileName: String) { ONLINE("online_wallpaper.png"), EPUB("epub_wallpaper.png"), SHELF("shelf_wallpaper.png"), ONLINE_SHELF("online_shelf_wallpaper.png") }
-    private companion object { val storageLock = Any() }
+    private companion object {
+        val storageLock = Any()
+        const val MAX_BOOK_WALLPAPERS = 32
+    }
+    init { require(bookKey == null || (scope == Scope.ONLINE && BookWallpaperKey.valid(bookKey))) }
     private val app = context.applicationContext
-    private val dir = File(app.noBackupFilesDir, "reader_appearance")
-    private val target = AtomicFile(File(dir, scope.fileName))
+    private val bookScoped = bookKey != null
+    private val dir = File(app.noBackupFilesDir, if (bookScoped) "reader_appearance/books" else "reader_appearance")
+    private val fileName = if (bookKey == null) scope.fileName else "$bookKey.png"
+    private val target = AtomicFile(File(dir, fileName))
+
+    private fun exists() = target.baseFile.exists() || File(dir, "$fileName.bak").exists() || File(dir, "$fileName.new").exists()
 
     fun load(): Bitmap? = synchronized(storageLock) {
-        if (!target.baseFile.exists() && !File(dir, scope.fileName + ".bak").exists()) return@synchronized null
+        if (!exists()) return@synchronized null
         return@synchronized target.openRead().use { input ->
             BitmapFactory.decodeStream(input) ?: throw IOException("Invalid wallpaper")
         }
@@ -26,6 +35,11 @@ internal class OnlineReaderWallpaperStore(context: Context, private val scope: S
     fun importImage(uri: Uri): Bitmap = synchronized(storageLock) {
         require(uri.scheme == "content")
         if (!dir.isDirectory && !dir.mkdirs()) throw IOException("Cannot create wallpaper directory")
+        if (bookScoped && !exists()) {
+            val count = dir.list().orEmpty().map { it.substringBefore(".png") }
+                .filter(BookWallpaperKey::valid).distinct().size
+            require(count < MAX_BOOK_WALLPAPERS) { "Book wallpaper limit reached" }
+        }
         val stage = File.createTempFile("wallpaper-", ".stage", app.cacheDir)
         try {
             app.contentResolver.openInputStream(uri)?.use { input ->
@@ -72,7 +86,7 @@ internal class OnlineReaderWallpaperStore(context: Context, private val scope: S
 
     fun clear() = synchronized(storageLock) {
         target.delete()
-        if (target.baseFile.exists() || File(dir, scope.fileName + ".bak").exists()) {
+        if (exists()) {
             throw IOException("Cannot clear wallpaper")
         }
     }

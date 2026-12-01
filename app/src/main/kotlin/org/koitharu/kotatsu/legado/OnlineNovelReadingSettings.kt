@@ -97,11 +97,18 @@ internal fun OnlineNovelSettingsDialog(
     value: OnlineNovelReaderPreferences,
     onChange: (OnlineNovelReaderPreferences) -> Unit,
     appScheme: ColorScheme,
+    themeHour: Int,
     wallpaper: Bitmap?,
     wallpaperBusy: Boolean,
     wallpaperFailed: Boolean,
     onChooseWallpaper: () -> Unit,
     onClearWallpaper: () -> Unit,
+    bookWallpaperActive: Boolean,
+    onChooseBookWallpaper: () -> Unit,
+    onClearBookWallpaper: () -> Unit,
+    bookProfileActive: Boolean,
+    bookProfileFailed: Boolean,
+    onBookProfileChange: (Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val fontLabels = listOf(R.string.tsubaki_online_font_default, R.string.tsubaki_online_font_serif,
@@ -110,12 +117,20 @@ internal fun OnlineNovelSettingsDialog(
         R.string.tsubaki_online_theme_dark, R.string.tsubaki_online_theme_oled, R.string.tsubaki_online_theme_green)
     val presetLabels = listOf(R.string.tsubaki_online_preset_compact, R.string.tsubaki_online_preset_balanced,
         R.string.tsubaki_online_preset_large)
-    val palette = readerColorScheme(value.theme, appScheme)
+    val palette = readerColorScheme(value.effectiveTheme(themeHour), appScheme)
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.tsubaki_online_settings)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                LibrarySectionHeader(stringResource(R.string.rc25_profile_title))
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.rc25_profile_switch), Modifier.weight(1f))
+                    Switch(bookProfileActive, onCheckedChange = onBookProfileChange)
+                }
+                Text(stringResource(if (bookProfileActive) R.string.rc25_profile_local else R.string.rc25_profile_global),
+                    style = MaterialTheme.typography.bodySmall)
+                if (bookProfileFailed) Text(stringResource(R.string.rc25_profile_limit), color = MaterialTheme.colorScheme.error)
                 LibrarySectionHeader(stringResource(R.string.tsubaki_online_preview_title))
                 Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium,
                     color = palette.background, contentColor = palette.onBackground) {
@@ -144,10 +159,20 @@ internal fun OnlineNovelSettingsDialog(
                 }
                 LibrarySectionHeader(stringResource(R.string.rc21_wallpaper_title))
                 Text(stringResource(R.string.rc21_wallpaper_hint), style = MaterialTheme.typography.bodySmall)
+                Text(stringResource(if (bookWallpaperActive) R.string.rc25_book_wallpaper_active
+                    else R.string.rc25_book_wallpaper_inherit), style = MaterialTheme.typography.bodySmall)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    TextButton(enabled = !wallpaperBusy, onClick = onChooseWallpaper) { Text(stringResource(R.string.rc21_wallpaper_choose)) }
-                    TextButton(enabled = !wallpaperBusy && (wallpaper != null || wallpaperFailed), onClick = onClearWallpaper) { Text(stringResource(R.string.rc21_wallpaper_clear)) }
+                    TextButton(enabled = !wallpaperBusy, onClick = onChooseBookWallpaper) { Text(stringResource(R.string.rc25_book_wallpaper_choose)) }
+                    TextButton(enabled = !wallpaperBusy && (bookWallpaperActive || wallpaperFailed), onClick = onClearBookWallpaper) {
+                        Text(stringResource(R.string.rc25_book_wallpaper_clear))
+                    }
                 }
+                Text(stringResource(R.string.rc25_global_wallpaper), style = MaterialTheme.typography.labelMedium)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    TextButton(enabled = !wallpaperBusy && !bookWallpaperActive, onClick = onChooseWallpaper) { Text(stringResource(R.string.rc21_wallpaper_choose)) }
+                    TextButton(enabled = !wallpaperBusy && !bookWallpaperActive && (wallpaper != null || wallpaperFailed), onClick = onClearWallpaper) { Text(stringResource(R.string.rc21_wallpaper_clear)) }
+                }
+                Text(stringResource(R.string.rc25_book_wallpaper_hint), style = MaterialTheme.typography.bodySmall)
                 if (wallpaperBusy) Text(stringResource(R.string.tsubaki_legado_loading))
                 if (wallpaperFailed) Text(stringResource(R.string.rc21_wallpaper_error), color = MaterialTheme.colorScheme.error)
                 if (wallpaper != null) ReaderSlider(stringResource(R.string.rc21_wallpaper_opacity, value.wallpaperPercent), value.wallpaperPercent, 0..15) {
@@ -156,10 +181,15 @@ internal fun OnlineNovelSettingsDialog(
                 LibrarySectionHeader(stringResource(R.string.rc23_texture_title))
                 PaperTextureChoices(value.paperTexture) { onChange(value.copy(paperTexture = it)) }
                 LibrarySectionHeader(stringResource(R.string.tsubaki_online_theme))
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.rc25_auto_theme), Modifier.weight(1f))
+                    Switch(value.automaticTheme, onCheckedChange = { onChange(value.copy(automaticTheme = it)) })
+                }
+                Text(stringResource(R.string.rc25_auto_theme_hint), style = MaterialTheme.typography.bodySmall)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     OnlineNovelReaderPreferences.Theme.entries.forEachIndexed { index, theme ->
                         val swatch = readerColorScheme(theme, appScheme)
-                        FilterChip(selected = value.theme == theme, onClick = { onChange(value.copy(theme = theme)) },
+                        FilterChip(selected = !value.automaticTheme && value.theme == theme, onClick = { onChange(value.copy(theme = theme, automaticTheme = false)) },
                             label = { Text(stringResource(themeLabels[index])) },
                             leadingIcon = {
                                 Surface(
@@ -221,6 +251,16 @@ internal fun OnlineNovelSettingsDialog(
                     Text(stringResource(R.string.tsubaki_online_justify), Modifier.weight(1f))
                     Switch(value.justify, onCheckedChange = { onChange(value.copy(justify = it)) })
                 }
+                LibrarySectionHeader(stringResource(R.string.rc25_break_title))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    ReadingBreakTimer.choices.forEach { minutes ->
+                        FilterChip(selected = value.breakMinutes == minutes,
+                            onClick = { onChange(value.copy(breakMinutes = minutes)) },
+                            label = { Text(if (minutes == 0) stringResource(R.string.rc25_break_off)
+                                else stringResource(R.string.rc25_break_minutes, minutes)) })
+                    }
+                }
+                Text(stringResource(R.string.rc25_break_hint), style = MaterialTheme.typography.bodySmall)
                 LibrarySectionHeader(stringResource(R.string.rc23_auto_scroll))
                 ReaderSlider(stringResource(R.string.rc23_auto_speed, value.autoScrollSpeed), value.autoScrollSpeed,
                     OnlineAutoScroll.MIN_SPEED..OnlineAutoScroll.MAX_SPEED) {
@@ -273,4 +313,41 @@ internal fun OnlineReaderWallpaper(
                 alpha = alpha, colorFilter = filter)
         }
     }
+}
+
+/** Short live-edit panel; the same bounded preferences drive the actual reader. */
+@Composable
+internal fun OnlineQuickLayoutDialog(
+    value: OnlineNovelReaderPreferences,
+    onChange: (OnlineNovelReaderPreferences) -> Unit,
+    wallpaperAvailable: Boolean,
+    bookProfileActive: Boolean,
+    onDismiss: () -> Unit,
+    onFullSettings: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.rc25_quick_layout)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(if (bookProfileActive) R.string.rc25_profile_local else R.string.rc25_profile_global),
+                    style = MaterialTheme.typography.bodySmall)
+                ReaderSlider(stringResource(R.string.tsubaki_online_font_size, value.fontSize), value.fontSize, 12..36) {
+                    onChange(value.copy(fontSize = it))
+                }
+                ReaderSlider(stringResource(R.string.tsubaki_online_line_height, value.linePercent), value.linePercent, 120..220) {
+                    onChange(value.copy(linePercent = it))
+                }
+                if (wallpaperAvailable) {
+                    ReaderSlider(stringResource(R.string.rc21_wallpaper_opacity, value.wallpaperPercent), value.wallpaperPercent, 0..15) {
+                        onChange(value.copy(wallpaperPercent = it))
+                    }
+                }
+                Text(stringResource(R.string.rc25_quick_layout_hint), style = MaterialTheme.typography.bodySmall)
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(android.R.string.ok)) } },
+        dismissButton = { TextButton(onClick = onFullSettings) { Text(stringResource(R.string.tsubaki_online_settings)) } },
+    )
 }

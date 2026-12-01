@@ -571,18 +571,48 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
                             } ?: stringResource(R.string.tsubaki_labels_none))
                         }
                     }
-                    val recent = remember(all) {
-                        OnlineLibraryOverview.summarize(all.orEmpty().map {
+                    val recentEntries = remember(all) {
+                        OnlineLibraryOverview.recentEntries(all.orEmpty().map {
                             OnlineLibraryOverview.Item(it.entry, it.sourceName != null,
                                 it.record != null, it.record?.updatedAt)
-                        }).recent
+                        })
                     }
-                    if (unfiltered && !selecting && !filtersExpanded && recent != null) {
-                        androidx.compose.material3.FilledTonalButton(
-                            enabled = !busy, onClick = { openEntry(recent) },
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text(stringResource(R.string.tsubaki_library_online_resume, recent.title))
+                    if (unfiltered && !selecting && !filtersExpanded && recentEntries.isNotEmpty()) {
+                        var expanded by remember { mutableStateOf(false) }
+                        val recent = recentEntries.first()
+                        Surface(shape = MaterialTheme.shapes.medium,
+                            color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = appearance.effectiveCardAlpha(wallpaper != null)),
+                            modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(stringResource(R.string.rc25_recent_title), style = MaterialTheme.typography.titleMedium,
+                                    modifier = Modifier.semantics { heading() })
+                                androidx.compose.material3.FilledTonalButton(
+                                    enabled = !busy, onClick = { openEntry(recent) },
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Text(stringResource(R.string.tsubaki_library_online_resume, recent.title))
+                                }
+                                if (recentEntries.size > 1) {
+                                    TextButton(enabled = !busy, onClick = { expanded = !expanded }) {
+                                        Text(stringResource(if (expanded) R.string.rc25_recent_collapse else R.string.rc25_recent_expand))
+                                    }
+                                    if (expanded) recentEntries.drop(1).forEach { entry ->
+                                        key(entry.sourceUrl, entry.bookUrl) {
+                                            val item = all.orEmpty().firstOrNull { it.entry == entry }
+                                            OutlinedButton(enabled = !busy, onClick = { openEntry(entry) },
+                                                modifier = Modifier.fillMaxWidth()) {
+                                                Column(Modifier.fillMaxWidth()) {
+                                                    Text(entry.title)
+                                                    item?.chapter?.let { chapter ->
+                                                        Text(stringResource(R.string.tsubaki_online_shelf_chapter, chapter.number, chapter.total),
+                                                            style = MaterialTheme.typography.bodySmall)
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                     val items = remember(smartItems, metadata, query, status, sort, groupFilter, labelFilter) {

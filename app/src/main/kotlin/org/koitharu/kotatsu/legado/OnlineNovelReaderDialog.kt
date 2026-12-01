@@ -107,25 +107,49 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
     private val settings by lazy {
         requireContext().applicationContext.getSharedPreferences("legado_online_reader_settings", android.content.Context.MODE_PRIVATE)
     }
+    private val profileKey by lazy { BookWallpaperKey.of(sourceUrl, bookUrl) }
+    private val bookProfiles by lazy {
+        BookReadingProfiles(requireContext().getSharedPreferences("online_book_reading_profiles", android.content.Context.MODE_PRIVATE))
+    }
+    private var bookProfileActive by mutableStateOf(false)
+    private var bookProfileFailed by mutableStateOf(false)
     private var preferences by mutableStateOf(OnlineNovelReaderPreferences())
     private var settingsVisible by mutableStateOf(false)
+    private var quickLayoutVisible by mutableStateOf(false)
+    private var breakReminderVisible by mutableStateOf(false)
+    private var breakElapsedMs = 0L
     private var autoScrolling by mutableStateOf(false)
     private var readerResumed by mutableStateOf(false)
     private val wallpaperStore by lazy { OnlineReaderWallpaperStore(requireContext()) }
+    private val bookWallpaperStore by lazy {
+        OnlineReaderWallpaperStore(requireContext(), bookKey = BookWallpaperKey.of(sourceUrl, bookUrl))
+    }
+    private data class WallpaperSelection(val bitmap: Bitmap?, val bookOverride: Boolean)
+    private fun loadWallpaper(): WallpaperSelection {
+        val local = bookWallpaperStore.load()
+        return if (local != null) WallpaperSelection(local, true)
+        else WallpaperSelection(wallpaperStore.load(), false)
+    }
+    private var bookWallpaperActive by mutableStateOf(false)
     private var wallpaper by mutableStateOf<Bitmap?>(null)
     private var wallpaperBusy by mutableStateOf(true)
     private var wallpaperFailed by mutableStateOf(false)
     private val wallpaperPicker = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) wallpaperTask { wallpaperStore.importImage(uri) }
+        if (uri != null) wallpaperTask { wallpaperStore.importImage(uri); loadWallpaper() }
+    }
+    private val bookWallpaperPicker = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) wallpaperTask { WallpaperSelection(bookWallpaperStore.importImage(uri), true) }
     }
 
-    private fun wallpaperTask(action: () -> Bitmap?) {
+    private fun wallpaperTask(action: () -> WallpaperSelection) {
         if (wallpaperBusy || view == null) return
         wallpaperBusy = true
         wallpaperFailed = false
         viewLifecycleOwner.lifecycleScope.launch {
             try {
-                wallpaper = withContext(Dispatchers.IO) { action() }
+                val selection = withContext(Dispatchers.IO) { action() }
+                wallpaper = selection.bitmap
+                bookWallpaperActive = selection.bookOverride
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -171,7 +195,9 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        preferences = OnlineNovelReaderPreferences.load(settings)
+        val localProfile = bookProfiles.load(profileKey)
+        bookProfileActive = localProfile != null
+        preferences = localProfile ?: OnlineNovelReaderPreferences.load(settings)
         prefetchEnabled = settings.getBoolean("prefetch_next", false)
         directoryQuery = savedInstanceState?.getString("directory_query").orEmpty().take(100)
         controlsRevealed = savedInstanceState?.getBoolean("controls_revealed") ?: false
@@ -436,7 +462,7 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
     }
 
     private fun checkpoint(url: String, offset: Int, index: Int) {
-        if (busy || settingsVisible || page?.position?.chapterUrl != url || directoryVisible) return
+        if (busy || settingsVisible || quickLayoutVisible || page?.position?.chapterUrl != url || directoryVisible) return
         visibleBlock = index
         val position = OnlineNovelSession.Position(url, offset, index)
         if (position == latest) return
@@ -469,9 +495,40 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
     private fun restoredBlock(blocks: List<OnlineNovelMixedContent.Block>, anchor: OnlineNovelSession.Position): Int =
         OnlineNovelChapterLocation.restore(blocks, anchor)
 
+    private fun setEffectivePreferences(value: OnlineNovelReaderPreferences) {
+        if (preferences.breakMinutes != value.breakMinutes) {
+            breakElapsedMs = 0L
+            breakReminderVisible = false
+        }
+        preferences = value
+    }
+
     private fun updatePreferences(value: OnlineNovelReaderPreferences) {
-        preferences = value.normalized()
-        preferences.save(settings)
+        val normalized = value.normalized()
+        if (bookProfileActive) {
+            if (!bookProfiles.save(profileKey, normalized)) {
+                bookProfileFailed = true
+                return
+            }
+        } else normalized.save(settings)
+        bookProfileFailed = false
+        setEffectivePreferences(normalized)
+    }
+
+    private fun changeBookProfile(enabled: Boolean) {
+        bookProfileFailed = false
+        if (enabled == bookProfileActive) return
+        if (enabled) {
+            if (!bookProfiles.save(profileKey, preferences)) {
+                bookProfileFailed = true
+                return
+            }
+            bookProfileActive = true
+        } else {
+            bookProfiles.clear(profileKey)
+            bookProfileActive = false
+            setEffectivePreferences(OnlineNovelReaderPreferences.load(settings))
+        }
     }
 
     @OptIn(ExperimentalLayoutApi::class)
@@ -481,7 +538,9 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
             wallpaperBusy = true
             wallpaperFailed = false
             try {
-                wallpaper = withContext(Dispatchers.IO) { wallpaperStore.load() }
+                val selection = withContext(Dispatchers.IO) { loadWallpaper() }
+                wallpaper = selection.bitmap
+                bookWallpaperActive = selection.bookOverride
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -498,12 +557,21 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 trackOnlineReading(context, snapshotFlow {
                     page != null && !busy && !failed && !missing &&
-                        !directoryVisible && !settingsVisible && !bookmarksVisible && !bookmarkBusy
+                        !directoryVisible && !settingsVisible && !quickLayoutVisible && !breakReminderVisible && !bookmarksVisible && !bookmarkBusy
                 })
             }
         }
+        var themeHour by remember { mutableIntStateOf(java.time.LocalTime.now().hour) }
+        LaunchedEffect(preferences.automaticTheme, readerResumed) {
+            if (preferences.automaticTheme && readerResumed) {
+                while (true) {
+                    themeHour = java.time.LocalTime.now().hour
+                    delay(30_000L)
+                }
+            }
+        }
         val appScheme = MaterialTheme.colorScheme
-        val scheme = readerColorScheme(preferences.theme, appScheme)
+        val scheme = readerColorScheme(preferences.effectiveTheme(themeHour), appScheme)
         MaterialTheme(colorScheme = scheme) {
         Surface(modifier = Modifier.fillMaxSize(), color = scheme.background, contentColor = scheme.onBackground) {
             BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
@@ -677,8 +745,27 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
                         var target by remember { mutableIntStateOf(initial) }
                         var seeking by remember { mutableStateOf(false) }
                         val density = LocalDensity.current.density
-                        val scrollBlocked = busy || failed || missing || settingsVisible || bookmarksVisible ||
+                        val scrollBlocked = busy || failed || missing || settingsVisible || quickLayoutVisible || breakReminderVisible || bookmarksVisible ||
                             bookmarkBusy || directoryVisible || locate || seeking
+                        LaunchedEffect(scrollBlocked, readerResumed, preferences.breakMinutes) {
+                            val minutes = preferences.breakMinutes
+                            if (minutes > 0 && readerResumed && !scrollBlocked) {
+                                var previous = android.os.SystemClock.elapsedRealtime()
+                                while (readerResumed && !breakReminderVisible && preferences.breakMinutes == minutes) {
+                                    delay(1_000L)
+                                    if (!readerResumed) break
+                                    val now = android.os.SystemClock.elapsedRealtime()
+                                    breakElapsedMs = ReadingBreakTimer.advance(breakElapsedMs, now - previous, minutes)
+                                    previous = now
+                                    if (ReadingBreakTimer.due(breakElapsedMs, minutes)) {
+                                        breakElapsedMs = 0L
+                                        autoScrolling = false
+                                        breakReminderVisible = true
+                                        break
+                                    }
+                                }
+                            }
+                        }
                         LaunchedEffect(scrollBlocked, readerResumed) {
                             if (scrollBlocked || !readerResumed) autoScrolling = false
                         }
@@ -711,6 +798,10 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
                                     if (autoScrolling) R.string.rc23_auto_pause else R.string.rc23_auto_start,
                                 )
                             }
+                            TextButton(enabled = !busy && !failed && !missing && !seeking, onClick = {
+                                autoScrolling = false
+                                quickLayoutVisible = true
+                            }) { Text(stringResource(R.string.rc25_quick_layout)) }
                             if (displayed.size > 1) {
                                 TextButton(enabled = !busy && !seeking, onClick = {
                                     target = list.firstVisibleItemIndex.coerceIn(0, displayed.lastIndex)
@@ -721,7 +812,7 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
                         }
                         // Recheck after busy transitions as well as scrolling. Persist only an actual visible block.
                         LaunchedEffect(list, current.position.chapterUrl) {
-                            snapshotFlow { Triple(list.firstVisibleItemIndex, busy || settingsVisible, seeking) }.collect { (index, loading, moving) ->
+                            snapshotFlow { Triple(list.firstVisibleItemIndex, busy || settingsVisible || quickLayoutVisible, seeking) }.collect { (index, loading, moving) ->
                                 if (!loading && !moving) OnlineNovelChapterLocation.anchor(
                                     current.position.chapterUrl, displayed, index,
                                 )?.let { checkpoint(it.chapterUrl, it.characterOffset, index) }
@@ -811,11 +902,32 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
             }
             }
         }
-        if (settingsVisible) OnlineNovelSettingsDialog(preferences, ::updatePreferences, appScheme,
+        if (settingsVisible) OnlineNovelSettingsDialog(preferences, ::updatePreferences, appScheme, themeHour,
             wallpaper = wallpaper, wallpaperBusy = wallpaperBusy, wallpaperFailed = wallpaperFailed,
             onChooseWallpaper = { wallpaperPicker.launch("image/*") },
-            onClearWallpaper = { wallpaperTask { wallpaperStore.clear(); null } },
+            onClearWallpaper = { wallpaperTask { wallpaperStore.clear(); loadWallpaper() } },
+            bookWallpaperActive = bookWallpaperActive,
+            onChooseBookWallpaper = { bookWallpaperPicker.launch("image/*") },
+            onClearBookWallpaper = { wallpaperTask { bookWallpaperStore.clear(); loadWallpaper() } },
+            bookProfileActive = bookProfileActive, bookProfileFailed = bookProfileFailed,
+            onBookProfileChange = ::changeBookProfile,
             onDismiss = { settingsVisible = false })
+        if (quickLayoutVisible) OnlineQuickLayoutDialog(preferences, ::updatePreferences,
+            wallpaperAvailable = wallpaper != null, bookProfileActive = bookProfileActive,
+            onDismiss = { quickLayoutVisible = false },
+            onFullSettings = { quickLayoutVisible = false; settingsVisible = true })
+        if (breakReminderVisible) AlertDialog(
+            onDismissRequest = { breakReminderVisible = false },
+            title = { Text(stringResource(R.string.rc25_break_reminder)) },
+            text = { Text(stringResource(R.string.rc25_break_message, preferences.breakMinutes)) },
+            confirmButton = { TextButton(onClick = { breakReminderVisible = false }) {
+                Text(stringResource(R.string.rc25_break_continue))
+            } },
+            dismissButton = { TextButton(onClick = {
+                breakReminderVisible = false
+                task { flushCheckpoint(); dismiss() }
+            }) { Text(stringResource(R.string.rc25_break_leave)) } },
+        )
         if (bookmarksVisible) BookmarkDialog()
         }
     }

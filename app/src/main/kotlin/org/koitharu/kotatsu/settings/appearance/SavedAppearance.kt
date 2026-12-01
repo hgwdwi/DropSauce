@@ -102,6 +102,7 @@ internal data class SavedAppearance(
             fontSize = onlineFontSize, linePercent = onlineLine, spacing = onlineSpacing,
             margin = onlineMargin, theme = OnlineNovelReaderPreferences.Theme.valueOf(onlineTheme),
             wallpaperPercent = onlineWallpaper,
+            automaticTheme = false,
             paperTexture = readingLayout?.onlinePaperTexture ?: online.paperTexture,
             paragraphIndent = readingLayout?.onlineParagraphIndent ?: online.paragraphIndent,
             columnWidth = readingLayout?.onlineColumnWidth ?: online.columnWidth,

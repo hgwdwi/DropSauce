@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc25_auto_theme">Automatic day/night reading theme</string>
+    <string name="rc25_auto_theme_hint">Uses paper from 07:00 to 19:00 (exclusive) and dark at night, by the device clock. Selecting a theme manually turns this off.</string>
+    <string name="rc25_quick_layout">Quick typography</string>
+    <string name="rc25_quick_layout_hint">Changes are saved immediately. Automatic scrolling stays paused.</string>
+    <string name="rc25_book_wallpaper_active">This book has its own wallpaper</string>
+    <string name="rc25_book_wallpaper_inherit">Using the global wallpaper (if set)</string>
+    <string name="rc25_book_wallpaper_choose">Choose for this book</string>
+    <string name="rc25_book_wallpaper_clear">Use global wallpaper</string>
+    <string name="rc25_global_wallpaper">Global wallpaper</string>
+    <string name="rc25_book_wallpaper_hint">Up to 32 book wallpapers. Clear a book override before editing the global wallpaper here. Opacity and placement remain shared.</string>
+    <string name="rc25_break_title">Reading break reminders</string>
+    <string name="rc25_break_off">Off</string>
+    <string name="rc25_break_minutes">%1$d min</string>
+    <string name="rc25_break_hint">Counts time while the chapter is visible in the foreground. No background alerts.</string>
+    <string name="rc25_break_reminder">Time for a break</string>
+    <string name="rc25_break_message">You have spent about %1$d minutes in the reader. Consider looking away from the screen or taking a short break. Auto-scroll is paused.</string>
+    <string name="rc25_break_continue">Continue reading</string>
+    <string name="rc25_break_leave">Leave reader</string>
+    <string name="rc25_profile_title">Reading preferences</string>
+    <string name="rc25_profile_switch">Separate settings for this book</string>
+    <string name="rc25_profile_local">Changes affect this book only. Turning off removes its profile.</string>
+    <string name="rc25_profile_global">Changes affect all books without a separate profile.</string>
+    <string name="rc25_profile_limit">Profile limit reached (128). Remove another book profile first.</string>
+    <string name="rc25_recent_title">Recently read on this shelf</string>
+    <string name="rc25_recent_expand">More recent books</string>
+    <string name="rc25_recent_collapse">Show fewer</string>
+</resources>

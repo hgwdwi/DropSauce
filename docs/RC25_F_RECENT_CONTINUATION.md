@@ -1,0 +1,3 @@
+# RC25-F recent shelf continuation
+
+Unfiltered online novel shelf displays a recent-reading card with the latest resumable book and an expandable list of up to four additional recent books. Existing local progress timestamps, source availability and deterministic legacy ordering are reused. Only saved shelf entries with checkpoints are included; no new history database, network request, or cross-media history integration. Source/entry revalidation uses existing openEntry. Filtering and batch selection suppress the card. Added bounded ordering and duplicate regression test, not yet executed. RC23/RC24 branches untouched.

@@ -17,13 +17,14 @@ class OnlineNovelReaderPreferencesInstrumentedTest {
         try {
             assertEquals(OnlineNovelReaderPreferences(), OnlineNovelReaderPreferences.load(prefs))
             val selected = OnlineNovelReaderPreferences(24, 180, 12, 32,
-                OnlineNovelReaderPreferences.Font.SERIF, OnlineNovelReaderPreferences.Theme.OLED, true, 7, true)
+                OnlineNovelReaderPreferences.Font.SERIF, OnlineNovelReaderPreferences.Theme.OLED, true, 7, true, automaticTheme = true)
             selected.save(prefs)
             assertEquals(selected, OnlineNovelReaderPreferences.load(prefs))
             prefs.edit().putInt("font_size", 999).putInt("line_percent", 0)
                 .putInt("paragraph_spacing", -10).putInt("page_margin", 100)
                 .putString("font_family", "invalid").putString("reading_theme", "invalid")
-                .putInt("letter_spacing_tenths", 99).putString("justify_text", "invalid").commit()
+                .putInt("letter_spacing_tenths", 99).putString("justify_text", "invalid")
+                .putString("automatic_theme", "invalid").commit()
             val normalized = OnlineNovelReaderPreferences.load(prefs)
             assertEquals(36, normalized.fontSize)
             assertEquals(120, normalized.linePercent)
@@ -34,6 +35,7 @@ class OnlineNovelReaderPreferencesInstrumentedTest {
             assertTrue(normalized.immersive)
             assertEquals(10, normalized.letterSpacingTenths)
             assertFalse(normalized.justify)
+            assertFalse(normalized.automaticTheme)
         } finally {
             context.deleteSharedPreferences(name)
         }

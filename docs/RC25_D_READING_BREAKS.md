@@ -1,0 +1,3 @@
+# RC25-D reading break reminders
+
+Opt-in foreground chapter-display timer, 0/off, 20, 30, 45 or 60 minutes. Monotonic elapsed time sampled at one second with two-second cap; blocked or background reader pauses accumulation. The elapsed session value persists across chapter navigation in the same fragment, not process recreation. Changing the configured interval resets the counter. Reminder pauses auto-scroll and reading-statistics eligibility; continue/dismiss does not restart auto-scroll. Exit uses existing checkpoint flush. No system brightness, background notification, alarms, forced rest or health claims. Unit tests added for interval and bounded accumulation; lifecycle, accessibility and actual device testing pending. Native and manga readers unchanged.

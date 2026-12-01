@@ -1,0 +1,3 @@
+# RC25-A automatic online reading theme
+
+Opt-in local device-clock paper mode from 07:00 inclusive until 19:00 exclusive; dark otherwise. Manual theme is retained as fallback; selecting a fixed theme disables automation. Reader and its settings preview share the effective theme. Poll only during resumed reader composition (30-second interval), refresh on resume, no alarms, network or background services. Presets preserve automation; reset and restoring a portable appearance explicitly disable it. Schedule is device-local, excluded from exported themes. Fixed hours are an initial design choice; custom schedules and native EPUB/TXT integration are deferred. JVM all-hours and instrumentation persistence tests declared, not executed. RC23/24 unchanged.

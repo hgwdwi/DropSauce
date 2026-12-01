@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc25_auto_theme">自动日夜阅读主题</string>
+    <string name="rc25_auto_theme_hint">按设备本地时间，07:00 至 19:00 前使用纸张主题，其余时间使用深色主题。手动选择主题即关闭自动切换。</string>
+    <string name="rc25_quick_layout">快捷排版</string>
+    <string name="rc25_quick_layout_hint">修改即时保存，自动滚动保持暂停。</string>
+    <string name="rc25_book_wallpaper_active">本书使用独立壁纸</string>
+    <string name="rc25_book_wallpaper_inherit">继承全局壁纸（如已设置）</string>
+    <string name="rc25_book_wallpaper_choose">为本书选择壁纸</string>
+    <string name="rc25_book_wallpaper_clear">恢复全局壁纸</string>
+    <string name="rc25_global_wallpaper">全局壁纸</string>
+    <string name="rc25_book_wallpaper_hint">最多保存 32 本书的独立壁纸。在此编辑全局壁纸前请先清除本书独立壁纸。透明度和位置仍使用共享设置。</string>
+    <string name="rc25_break_title">阅读休息提醒</string>
+    <string name="rc25_break_off">关闭</string>
+    <string name="rc25_break_minutes">%1$d 分钟</string>
+    <string name="rc25_break_hint">仅在前台显示正文时累计，不发送后台通知。</string>
+    <string name="rc25_break_reminder">休息一下</string>
+    <string name="rc25_break_message">已在阅读器中停留约 %1$d 分钟。可以看看远处或短暂休息，自动滚动已暂停。</string>
+    <string name="rc25_break_continue">继续阅读</string>
+    <string name="rc25_break_leave">退出阅读</string>
+    <string name="rc25_profile_title">阅读配置</string>
+    <string name="rc25_profile_switch">本书独立配置</string>
+    <string name="rc25_profile_local">修改仅影响本书，关闭将删除独立配置。</string>
+    <string name="rc25_profile_global">修改影响所有未设置独立配置的书籍。</string>
+    <string name="rc25_profile_limit">已达到 128 本配置上限，请先清除其他书籍的独立配置。</string>
+    <string name="rc25_recent_title">书架最近阅读</string>
+    <string name="rc25_recent_expand">更多最近阅读</string>
+    <string name="rc25_recent_collapse">收起</string>
+</resources>
