@@ -3,6 +3,11 @@ package org.koitharu.kotatsu.alternatives.ui
 import android.os.Bundle
 import android.view.View
 import android.widget.Toast
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import org.koitharu.kotatsu.alternatives.domain.ChapterSwitchUseCase
+import org.koitharu.kotatsu.alternatives.domain.ChapterSwitchMatcher
+import org.koitharu.kotatsu.core.nav.ReaderIntent
+import org.koitharu.kotatsu.reader.ui.ReaderState
 import androidx.activity.viewModels
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.updatePadding
@@ -66,6 +71,7 @@ class AlternativesActivity : BaseActivity<ActivityAlternativesBinding>(),
 
 		viewModel.onError.observeEvent(this, SnackbarErrorObserver(viewBinding.recyclerView, null))
 		viewModel.list.observe(this, listAdapter)
+		viewModel.onSwitchPreview.observeEvent(this, ::showSwitchPreview)
 		viewModel.onMigrated.observeEvent(this) {
 			Toast.makeText(this, R.string.migration_completed, Toast.LENGTH_SHORT).show()
 			router.openDetails(it)
@@ -94,7 +100,7 @@ class AlternativesActivity : BaseActivity<ActivityAlternativesBinding>(),
 	override fun onItemClick(item: MangaAlternativeModel, view: View) {
 		when (view.id) {
 			R.id.chip_source -> router.openSearch(item.manga.source, viewModel.manga.title)
-			R.id.button_migrate -> confirmMigration(item.manga)
+			R.id.button_migrate -> chooseSwitch(item.manga)
 			else -> router.openDetails(item.manga)
 		}
 	}
@@ -104,6 +110,51 @@ class AlternativesActivity : BaseActivity<ActivityAlternativesBinding>(),
 	override fun onEmptyActionClick() = Unit
 
 	override fun onFooterButtonClick() = Unit
+
+	private fun chooseSwitch(target: Manga) {
+		MaterialAlertDialogBuilder(this)
+			.setTitle(R.string.rc38c_switch_title)
+			.setItems(arrayOf(getString(R.string.rc38c_preview), getString(R.string.manga_migration))) { _, index ->
+				if (index == 0) viewModel.previewSwitch(target) else confirmMigration(target)
+			}
+			.show()
+	}
+
+	private fun showSwitchPreview(result: ChapterSwitchUseCase.Preview) {
+		val dialog = MaterialAlertDialogBuilder(this).setTitle(R.string.rc38c_switch_title)
+		if (result is ChapterSwitchUseCase.Preview.Ready) {
+			val confidence = getString(when (result.confidence) {
+				ChapterSwitchMatcher.Confidence.TITLE_AND_NUMBER -> R.string.rc38c_title_number
+				ChapterSwitchMatcher.Confidence.TITLE -> R.string.rc38c_title_only
+				ChapterSwitchMatcher.Confidence.VOLUME_AND_NUMBER -> R.string.rc38c_volume_number
+			})
+			val oldLabel = result.original.title?.takeIf { it.isNotBlank() }
+				?: result.original.numberString() ?: "—"
+			val newLabel = result.chapter.title?.takeIf { it.isNotBlank() }
+				?: result.chapter.numberString() ?: "—"
+			val message = getString(R.string.rc38c_match_preview, oldLabel, newLabel, confidence) +
+				if (result.targetHasHistory) "\n\n" + getString(R.string.rc38c_target_history) else ""
+			dialog.setMessage(message)
+				.setPositiveButton(R.string.rc38c_preview) { _, _ ->
+					router.openReader(ReaderIntent.Builder(this)
+						.manga(result.target).branch(result.chapter.branch)
+						.state(ReaderState(result.chapter.id, 0, 0)).peek().incognito().build())
+				}
+				.setNeutralButton(R.string.rc38c_details) { _, _ -> router.openDetails(result.target) }
+				.setNegativeButton(android.R.string.cancel, null)
+		} else {
+			val message = when (result) {
+				ChapterSwitchUseCase.Preview.NoHistory -> R.string.rc38c_no_history
+				ChapterSwitchUseCase.Preview.OriginalUnavailable -> R.string.rc38c_original_missing
+				ChapterSwitchUseCase.Preview.DifferentWork -> R.string.rc38c_work_mismatch
+				ChapterSwitchUseCase.Preview.NoMatch -> R.string.rc38c_no_match
+				ChapterSwitchUseCase.Preview.Ambiguous -> R.string.rc38c_ambiguous
+				is ChapterSwitchUseCase.Preview.Ready -> error("Handled above")
+			}
+			dialog.setMessage(message).setPositiveButton(android.R.string.ok, null)
+		}
+		dialog.show()
+	}
 
 	private fun confirmMigration(target: Manga) {
 		showConfirmDialog(
