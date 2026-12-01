@@ -23,6 +23,27 @@ class ThemeExchangeTest {
     }
 
     @Test
+    fun readingLayoutRoundTripAndLegacyMissingField() {
+        val updated = full.copy(readingLayout = SavedReadingLayout(3, 2, 600, 4, 1))
+        assertEquals(updated, ThemeExchange.decode(ThemeExchange.encode(updated)))
+        val legacy = ThemeExchange.encode(base).decodeToString()
+            .replace(Regex(",\\s*\"readingLayout\"\\s*:\\s*null"), "")
+        assertEquals(base, ThemeExchange.decode(legacy.encodeToByteArray()))
+    }
+
+    @Test
+    fun rejectsInvalidReadingLayout() {
+        val layout = SavedReadingLayout(3, 2, 600, 4, 1)
+        assertTrue(layout.validated())
+        listOf(layout.copy(onlinePaperTexture = 5), layout.copy(epubPaperTexture = -1),
+            layout.copy(onlineParagraphIndent = 3), layout.copy(epubParagraphIndent = -1),
+            layout.copy(onlineColumnWidth = 601)).forEach {
+            assertFalse(full.copy(readingLayout = it).validated())
+            assertTrue(runCatching { ThemeExchange.encode(full.copy(readingLayout = it)) }.isFailure)
+        }
+    }
+
+    @Test
     fun rejectsUnsupportedVersionAndFormat() {
         val encoded = ThemeExchange.encode(full).decodeToString()
         assertTrue(runCatching {

@@ -6,6 +6,8 @@ import kotlinx.serialization.json.Json
 import org.koitharu.kotatsu.core.prefs.AppSettings
 import org.koitharu.kotatsu.core.prefs.ColorScheme
 import org.koitharu.kotatsu.legado.OnlineNovelReaderPreferences
+import org.koitharu.kotatsu.legado.PaperTexture
+import org.koitharu.kotatsu.legado.ReadingParagraphs
 import org.koitharu.kotatsu.legado.OnlineShelfAppearance
 import org.koitharu.kotatsu.legado.OnlineReaderWallpaperStore.Scope
 import org.koitharu.kotatsu.legado.WallpaperEffect
@@ -38,6 +40,22 @@ internal data class SavedWallpaperPlacement(
     }
 }
 
+/** Optional RC23 visual settings; absent in legacy snapshots and never controls playback. */
+@Serializable
+internal data class SavedReadingLayout(
+    val onlinePaperTexture: Int,
+    val onlineParagraphIndent: Int,
+    val onlineColumnWidth: Int,
+    val epubPaperTexture: Int,
+    val epubParagraphIndent: Int,
+) {
+    fun validated(): Boolean =
+        onlinePaperTexture in 0..PaperTexture.MAX_MODE &&
+            epubPaperTexture in 0..PaperTexture.MAX_MODE &&
+            onlineParagraphIndent in 0..2 && epubParagraphIndent in 0..2 &&
+            onlineColumnWidth in ReadingParagraphs.columnWidths
+}
+
 /** A local snapshot of supported appearance settings, not image or font file contents. */
 @Serializable
 internal data class SavedAppearance(
@@ -59,6 +77,7 @@ internal data class SavedAppearance(
     val onlineShelfWallpaper: Int,
     val cardOpacity: Int,
     val placements: Map<String, SavedWallpaperPlacement>? = null,
+    val readingLayout: SavedReadingLayout? = null,
 ) {
     fun validated(): Boolean =
         name.isNotBlank() && name.length <= 40 && name == name.trim() &&
@@ -69,7 +88,7 @@ internal data class SavedAppearance(
             epubFontSize in 50..200 && epubLine in 100..240 && epubSpacing in -32..48 && epubMargin in 0..64 &&
             epubTheme in setOf("system", "white", "gray", "black", "custom") &&
             listOf(onlineWallpaper, epubWallpaper, shelfWallpaper, onlineShelfWallpaper).all { it in 0..15 } &&
-            cardOpacity in 85..100 && (placements == null ||
+            cardOpacity in 85..100 && (readingLayout == null || readingLayout.validated()) && (placements == null ||
                 (placements.keys == Scope.entries.map { it.name }.toSet() &&
                     Scope.entries.all { placements[it.name]?.validated(it) == true }))
 
@@ -78,11 +97,19 @@ internal data class SavedAppearance(
         val color = ColorScheme.getAvailableList().firstOrNull { it.name == scheme }
             ?: throw IllegalArgumentException("Unavailable color scheme")
         val prefs = onlinePrefs(context)
-        OnlineNovelReaderPreferences.load(prefs).copy(
+        val online = OnlineNovelReaderPreferences.load(prefs)
+        online.copy(
             fontSize = onlineFontSize, linePercent = onlineLine, spacing = onlineSpacing,
             margin = onlineMargin, theme = OnlineNovelReaderPreferences.Theme.valueOf(onlineTheme),
             wallpaperPercent = onlineWallpaper,
+            paperTexture = readingLayout?.onlinePaperTexture ?: online.paperTexture,
+            paragraphIndent = readingLayout?.onlineParagraphIndent ?: online.paragraphIndent,
+            columnWidth = readingLayout?.onlineColumnWidth ?: online.columnWidth,
         ).save(prefs)
+        readingLayout?.let {
+            settings.epubPaperTexture = it.epubPaperTexture
+            settings.epubParagraphIndent = it.epubParagraphIndent
+        }
         settings.applyEpubTypography(epubFontSize, epubLine, epubSpacing, epubMargin, settings.epubLetterSpacing)
         settings.epubTheme = epubTheme
         settings.epubWallpaperOpacity = epubWallpaper
@@ -110,7 +137,9 @@ internal data class SavedAppearance(
                 settings.epubHorizontalPadding.coerceIn(0, 64), settings.epubTheme,
                 settings.epubWallpaperOpacity, ShelfWallpaperPreferences.opacity(context),
                 shelf.wallpaperOpacity, shelf.cardOpacity,
-                Scope.entries.associate { it.name to SavedWallpaperPlacement.capture(context, it) })
+                Scope.entries.associate { it.name to SavedWallpaperPlacement.capture(context, it) },
+                SavedReadingLayout(online.paperTexture, online.paragraphIndent, online.columnWidth,
+                    settings.epubPaperTexture, settings.epubParagraphIndent))
         }
     }
 }
