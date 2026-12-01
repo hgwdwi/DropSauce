@@ -1,0 +1,5 @@
+# RC41-B structured source workshop
+
+Adds four form steps: basic source information, search result selectors, chapter directory selectors, and chapter content selector. Users enter CSS selectors without extraction suffixes. JSON is generated on edits with fixed extraction types and JSON escaping. Optional author is omitted when blank. The existing JSON editor remains available; converting JSON back to the form requires static validation and structural equality after serialization. Unsupported or unrepresentable input stays intact in JSON mode. No data is silently dropped. Changing source rules invalidates validation and sample test results.
+
+The existing offline HTML fixture runner, explicit confirmation, atomic duplicate protection and source registry are reused. Draft and samples remain transient; no live web fetching, CSS point-and-click selection, authentication, AI generation, manga authoring, or automatic repair. Five unit test methods added. Build, lint, and device acceptance pending.
