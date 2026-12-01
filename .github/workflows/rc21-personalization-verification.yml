@@ -89,6 +89,8 @@ jobs:
           python3 scripts/verify_rc20_upgrade.py --self-test
           python3 scripts/collect_rc20_build_metadata.py --self-test
 
+      - name: Audit RC21 day and night palette contrast
+        run: python3 scripts/audit_rc21_palettes.py
       - name: Upload localization audit
         if: always()
         uses: actions/upload-artifact@v4
@@ -96,6 +98,7 @@ jobs:
           name: zh-localization-audit-${{ env.CANDIDATE_SHA }}
           path: |
             build/zh-audit.json
+            build/rc21-palette-audit.json
             build/rc5-reader-audit.json
             build/rc8-library-audit.json
             build/rc13-reader-import-audit.json
