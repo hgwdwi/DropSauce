@@ -22,6 +22,11 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
+import kotlin.math.roundToInt
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -66,7 +71,7 @@ fun ColorSchemePickerRow(
 ) {
 	val context = LocalContext.current
 	val haptic = rememberHapticEffect()
-	val schemes = remember { ColorScheme.getAvailableList() }
+	val schemes = remember(selectedValue) { ColorScheme.getAvailableList().filter { it.customHue == null || it.name == selectedValue } }
 	val configuration = LocalConfiguration.current
 	val previews = remember(context, configuration, schemes) {
 		schemes.map { it to resolveSchemeColors(context, it.styleResId) }
@@ -130,6 +135,49 @@ fun ColorSchemePickerRow(
 			}
 		}
 	}
+}
+
+/** Choose a resource-backed hue instead of injecting arbitrary runtime theme attributes. */
+@Composable
+fun CustomHuePicker(selectedValue: String, onApply: (String) -> Unit) {
+    val context = LocalContext.current
+    val configuration = LocalConfiguration.current
+    val activeHue = ColorScheme.entries.firstOrNull { it.name == selectedValue }?.customHue
+    var hue by remember(selectedValue) { mutableIntStateOf(activeHue ?: 210) }
+    val scheme = ColorScheme.forCustomHue(hue)
+    val colors = remember(context, configuration, scheme) { resolveSchemeColors(context, scheme.styleResId) }
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(R.string.rc22_custom_hue_title), style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.rc22_custom_hue_hint), style = MaterialTheme.typography.bodySmall)
+            Text(stringResource(R.string.rc22_custom_hue_value, hue))
+            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                for (index in 0 until 24) {
+                    val swatch = Color.hsl(index * 15f, 0.55f, 0.5f)
+                    Box(Modifier.weight(1f).height(10.dp).background(swatch, RoundedCornerShape(2.dp)))
+                }
+            }
+            Slider(value = hue.toFloat(), onValueChange = { hue = (it / 15f).roundToInt().coerceIn(0, 23) * 15 },
+                valueRange = 0f..345f, steps = 22)
+            Surface(shape = RoundedCornerShape(12.dp), color = colors.surface, contentColor = colors.onSurface) {
+                Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(stringResource(scheme.titleResId), style = MaterialTheme.typography.titleSmall)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(colors.primary, colors.secondary, colors.tertiary, colors.surfaceHigh).forEach {
+                            Box(Modifier.weight(1f).height(20.dp).background(it, RoundedCornerShape(6.dp)))
+                        }
+                    }
+                }
+            }
+            TextButton(enabled = selectedValue != scheme.name, onClick = { onApply(scheme.name) }) {
+                Text(stringResource(R.string.rc22_custom_hue_apply))
+            }
+        }
+    }
 }
 
 @Composable
