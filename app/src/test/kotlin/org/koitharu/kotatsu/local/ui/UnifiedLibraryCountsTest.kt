@@ -12,9 +12,22 @@ class UnifiedLibraryCountsTest {
     }
 
     @Test fun favouriteMembershipDuplicatesAreCountedOnce() {
-        val counts = UnifiedLibraryCounts.favourites(listOf(1L to false, 1L to false, 2L to true))
-        assertEquals(UnifiedLibraryCounts.Favourites(1, 1), counts)
-        assertEquals(2, counts.total)
+        val counts = UnifiedLibraryCounts.favourites(listOf(
+            1L to LocalShelf.COMICS,
+            1L to LocalShelf.COMICS,
+            2L to LocalShelf.NOVELS,
+            3L to LocalShelf.ALL,
+        ))
+        assertEquals(UnifiedLibraryCounts.Favourites(1, 1, 1), counts)
+        assertEquals(3, counts.total)
+    }
+
+    @Test fun unknownLocalFavouritesAreNotMisclassifiedAsComics() {
+        val counts = UnifiedLibraryCounts.favourites(listOf(
+            10L to LocalShelf.NOVELS,
+            11L to LocalShelf.ALL,
+        ))
+        assertEquals(UnifiedLibraryCounts.Favourites(0, 1, 1), counts)
     }
 
     @Test fun emptyCollectionsHaveZeroCounts() {
