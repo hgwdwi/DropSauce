@@ -89,6 +89,8 @@ import androidx.compose.material3.TextButton
 import org.koitharu.kotatsu.reader.ui.epub.EpubTypography
 import org.koitharu.kotatsu.legado.OnlineReaderWallpaperStore
 import org.koitharu.kotatsu.legado.OnlineReaderWallpaper
+import org.koitharu.kotatsu.legado.PaperTextureChoices
+import org.koitharu.kotatsu.legado.PaperTextureLayer
 import kotlinx.coroutines.CancellationException
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -1082,6 +1084,7 @@ class ReaderConfigSheet : BaseAdaptiveSheet<SheetReaderConfigBinding>() {
             }
         }
         var wallpaperOpacity by remember { mutableIntStateOf(settings.epubWallpaperOpacity) }
+        var paperTexture by remember { mutableIntStateOf(settings.epubPaperTexture) }
         LaunchedEffect(Unit) { changeEpubWallpaper({ it.load() }, changed = false) }
         var theme by remember { mutableStateOf(canonicalEpubTheme(settings.epubTheme)) }
         var background by remember { mutableIntStateOf(settings.epubCustomBackgroundColor) }
@@ -1159,6 +1162,7 @@ class ReaderConfigSheet : BaseAdaptiveSheet<SheetReaderConfigBinding>() {
                         modifier = Modifier.fillMaxWidth()) {
                         Box {
                             OnlineReaderWallpaper(epubWallpaper, wallpaperOpacity, Modifier.matchParentSize(), OnlineReaderWallpaperStore.Scope.EPUB)
+                            PaperTextureLayer(paperTexture, MaterialTheme.colorScheme.surface, Modifier.matchParentSize())
                             Text(stringResource(R.string.epub_theme_preview_text),
                                 style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(18.dp))
                         }
@@ -1180,6 +1184,11 @@ class ReaderConfigSheet : BaseAdaptiveSheet<SheetReaderConfigBinding>() {
                             wallpaperOpacity = it.roundToInt().coerceIn(0, 15)
                             settings.epubWallpaperOpacity = wallpaperOpacity
                         }, valueRange = 0f..15f)
+                    }
+                    Text(stringResource(R.string.rc23_texture_title), style = MaterialTheme.typography.titleMedium)
+                    PaperTextureChoices(paperTexture) {
+                        paperTexture = it
+                        settings.epubPaperTexture = it
                     }
                     listOf(
                         EPUB_THEME_SYSTEM to R.string.epub_theme_system,
