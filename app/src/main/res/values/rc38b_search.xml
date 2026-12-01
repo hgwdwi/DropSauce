@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc38b_show_flat">Show individual results</string>
+    <string name="rc38b_show_groups">Group candidate works</string>
+    <string name="rc38b_group_count">%1$d work cards</string>
+    <string name="rc38b_sources">%1$d candidate sources · %2$d versions</string>
+    <string name="rc38b_language_unverified">Language unverified; possible matches only.</string>
+    <string name="rc38b_metadata_match">Matching title, author and declared language; editions may differ.</string>
+    <string name="rc38b_unknown_language">Unknown language</string>
+</resources>
