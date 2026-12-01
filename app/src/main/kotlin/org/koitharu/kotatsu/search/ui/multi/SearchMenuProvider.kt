@@ -37,6 +37,11 @@ class SearchMenuProvider(
 			return true
 		}
 		when (menuItem.itemId) {
+			R.id.action_rc38d_manga_groups -> {
+				viewModel.mangaGroupSnapshot()?.let { MangaGroupsDialog(activity, it).show() }
+				return true
+			}
+
 			R.id.action_rc30_legado_search -> {
 				if (viewModel.canOpenLegadoSearch && !activity.supportFragmentManager.isStateSaved &&
 					activity.supportFragmentManager.findFragmentByTag("rc30_legado_search") == null) {
@@ -126,6 +131,7 @@ class SearchMenuProvider(
 		}
 		menu.findItem(R.id.action_filter_local_only)?.isChecked = viewModel.isLocalOnly
 		menu.findItem(R.id.action_rc30_legado_search)?.isVisible = viewModel.canOpenLegadoSearch
+		menu.findItem(R.id.action_rc38d_manga_groups)?.isVisible = viewModel.canOpenMangaGroups
 		popup.setOnMenuItemClickListener(::onMenuItemSelected)
 		popup.show()
 	}
