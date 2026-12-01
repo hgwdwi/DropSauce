@@ -43,4 +43,5 @@
 		app:showAsAction="never" />
 
     <item android:id="@+id/action_rc31_queue_filter" android:title="@string/rc31_queue_filter" />
+    <item android:id="@+id/action_rc31_offline_novels" android:title="@string/tsubaki_online_offline_library" />
 </menu>

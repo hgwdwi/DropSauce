@@ -23,6 +23,7 @@ import androidx.fragment.app.viewModels
 import com.google.android.material.snackbar.Snackbar
 import dagger.hilt.android.AndroidEntryPoint
 import org.koitharu.kotatsu.R
+import org.koitharu.kotatsu.legado.OnlineLibraryNavigation
 import org.koitharu.kotatsu.core.network.DoHProvider
 import org.koitharu.kotatsu.core.prefs.AppSettings
 import org.koitharu.kotatsu.core.util.FileSize
@@ -63,6 +64,7 @@ class StorageAndNetworkSettingsFragment : BaseComposeSettingsFragment(R.string.s
 				val usage by viewModel.storageUsage.collectAsState(null)
 				StorageNetworkScreen(
 					usage = usage,
+					onOfflineNovels = { OnlineLibraryNavigation.openOffline(parentFragmentManager) },
 					onDataRemoval = {
 						(activity as? SettingsActivity)?.openFragment(
 							DataCleanupSettingsFragment::class.java,
@@ -113,6 +115,7 @@ class StorageAndNetworkSettingsFragment : BaseComposeSettingsFragment(R.string.s
 @Composable
 private fun StorageNetworkScreen(
 	usage: StorageUsage?,
+	onOfflineNovels: () -> Unit,
 	onDataRemoval: () -> Unit,
 	onOpenProxy: () -> Unit,
 	proxySummary: String,
@@ -165,14 +168,18 @@ private fun StorageNetworkScreen(
 			SettingsGroup {
 				item { pos ->
 					NavigationSettingsItem(
+						title = stringResource(R.string.tsubaki_online_offline_library),
+						subtitle = usage?.let { FileSize.BYTES.format(ctx, it.onlineNovelCache.bytes) },
+						icon = R.drawable.ic_offline,
+						shape = pos.shape,
+						onClick = onOfflineNovels,
+					)
+				}
+				item { pos ->
+					NavigationSettingsItem(
 						title = stringResource(R.string.data_removal),
 						icon = R.drawable.ic_delete,
-						shape = androidx.compose.foundation.shape.RoundedCornerShape(
-							topStart = 4.dp,
-							topEnd = 4.dp,
-							bottomStart = 24.dp,
-							bottomEnd = 24.dp,
-						),
+						shape = pos.shape,
 						onClick = onDataRemoval,
 					)
 				}

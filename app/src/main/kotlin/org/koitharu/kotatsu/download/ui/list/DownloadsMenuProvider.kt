@@ -7,6 +7,7 @@ import android.view.MenuItem
 import androidx.core.view.MenuProvider
 import androidx.fragment.app.FragmentActivity
 import org.koitharu.kotatsu.R
+import org.koitharu.kotatsu.legado.OnlineLibraryNavigation
 import org.koitharu.kotatsu.core.nav.router
 import org.koitharu.kotatsu.core.ui.dialog.showConfirmDialog
 
@@ -22,6 +23,7 @@ class DownloadsMenuProvider(
 	override fun onMenuItemSelected(menuItem: MenuItem): Boolean {
 		when (menuItem.itemId) {
 			R.id.action_rc31_queue_filter -> showQueueFilter()
+			R.id.action_rc31_offline_novels -> OnlineLibraryNavigation.openOffline(activity.supportFragmentManager)
 			R.id.action_pause -> viewModel.pauseAll()
 			R.id.action_resume -> viewModel.resumeAll()
 			R.id.action_retry_failed -> viewModel.retryAllFailed()
