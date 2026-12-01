@@ -75,6 +75,10 @@ abstract class BasePageHolder<B : ViewBinding>(
 	/** The page is being reloaded under a still of its last frame (see [holdFrame]). */
 	private var isHoldingFrame = false
 
+	/** The decoded tiles were released under memory pressure; the source remains in PageViewModel. */
+	private var isTrimmedForMemory = false
+	private var memoryTrimmedViewState: ImageViewState? = null
+
 	init {
 		lifecycleScope.launch(Dispatchers.Main) {
 			ssiv.bindToLifecycle(this@BasePageHolder)
@@ -112,7 +116,10 @@ abstract class BasePageHolder<B : ViewBinding>(
 		val source = (viewModel.state.value as? PageState.Shown)?.source ?: return
 		settings.prepareBitmapConfig(ssiv)
 		ssiv.orientation = pageOrientation()
-		ssiv.setImage(source)
+		val initialState = if (isTrimmedForMemory) memoryTrimmedViewState else takeInitialViewState()
+		ssiv.setImage(source, null, initialState)
+		isTrimmedForMemory = false
+		memoryTrimmedViewState = null
 	}
 
 	/** Set before the image so the view lays it out rotated from the start. */
@@ -148,6 +155,9 @@ abstract class BasePageHolder<B : ViewBinding>(
 	override fun onResume() {
 		super.onResume()
 		ssiv.applyDownSampling(isForeground = true)
+		if (isTrimmedForMemory) {
+			reloadImage()
+		}
 		if (viewModel.state.value is PageState.Error && !viewModel.isLoading()) {
 			boundData?.let { viewModel.retry(it.toMangaPage(), isFromUser = false) }
 		}
@@ -175,13 +185,28 @@ abstract class BasePageHolder<B : ViewBinding>(
 		releaseFrame()
 		hideProgress()
 		clearUpscale()
+		isTrimmedForMemory = false
+		memoryTrimmedViewState = null
 		viewModel.onRecycle()
 		ssiv.recycle()
 	}
 
 	override fun onTrimMemory(level: Int) {
-		// TODO
+		if (!PageMemoryTrimPolicy.shouldRecycle(level, isResumed())) return
+		if (!ssiv.isReady || viewModel.state.value !is PageState.Shown) return
+
+		val center = ssiv.getCenter()
+		memoryTrimmedViewState = center?.let {
+			ImageViewState(ssiv.scale, it.x, it.y, ssiv.orientation)
+		}
+		onBeforeMemoryTrim()
+		clearUpscale()
+		ssiv.recycle()
+		isTrimmedForMemory = true
 	}
+
+	/** Lets specialized holders preserve their own scroll position before the image view is recycled. */
+	protected open fun onBeforeMemoryTrim() = Unit
 
 	override fun onConfigurationChanged(newConfig: Configuration) = Unit
 

@@ -66,4 +66,10 @@ class WebtoonHolder(
 			pendingScroll.take()?.let(binding.ssiv::scrollTo)
 		}
 	}
+
+	override fun onBeforeMemoryTrim() {
+		if (ssiv.isReady) {
+			pendingScroll.set(ssiv.getScroll())
+		}
+	}
 }
