@@ -31,6 +31,9 @@ internal object ComicQuickNavigation {
     fun pageIndex(input: String, total: Int): Int? =
         input.trim().toIntOrNull()?.takeIf { it in 1..total }?.minus(1)
 
+    fun initialPageText(currentPage: Int, total: Int): String =
+        if (total > 0) (currentPage.coerceIn(0, total - 1) + 1).toString() else ""
+
     fun show(
         context: Context,
         title: String,
@@ -52,7 +55,7 @@ internal object ComicQuickNavigation {
             ),
             content = {
                 Column {
-                    ReaderPositionHeader(title, stringResource(R.string.tsubaki_comic_page_current, currentPage + 1, total))
+                    ReaderPositionHeader(title, stringResource(R.string.tsubaki_comic_page_current, if (total > 0) currentPage.coerceIn(0, total - 1) + 1 else 0, total.coerceAtLeast(0)))
                     OutlinedTextField(
                         value = page,
                         onValueChange = { page = it.filter(Char::isDigit).take(10) },
@@ -64,10 +67,10 @@ internal object ComicQuickNavigation {
                         color = MaterialTheme.colorScheme.error,
                         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                     ReaderActionRow {
-                        TextButton(onClick = { page = "1" }) {
+                        TextButton(enabled = total > 0, onClick = { page = "1" }) {
                             Text(stringResource(R.string.tsubaki_comic_first_page))
                         }
-                        TextButton(onClick = { page = total.toString() }) {
+                        TextButton(enabled = total > 0, onClick = { page = total.toString() }) {
                             Text(stringResource(R.string.tsubaki_comic_last_page))
                         }
                         androidx.compose.material3.Button(enabled = index != null, onClick = {
