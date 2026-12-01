@@ -1,0 +1,7 @@
+# RC41-A source workshop
+
+The Legado source manager now exposes a local source workshop. The user edits a JSON template containing the source name, HTTPS base URL, same-origin GET search template using {{key}}, and explicit CSS search/list/URL/content extraction rules. Only text novels are supported. The workshop's narrow authoring subset intentionally excludes request options, custom headers, arbitrary JS, dynamic variables, XPath, JSONPath, authentication and pagination authoring. Existing import compatibility is unchanged.
+
+Validate rules offline; optionally paste three HTML fixtures (search results, detail with chapter list, and chapter content) to test the first valid book/chapter path using the actual Legado reader. No network requests are made by validation or fixture testing, and samples are transient UI state. The preview is sanitized plain text. Static acceptance is not proof of live-site compatibility. Saving is explicitly confirmed and enables the source in the existing registry. The example.invalid placeholder cannot be saved, and canonical duplicate endpoints are rejected atomically; existing sources are not overwritten.
+
+Five JVM test methods added. The source branch is based on RC39-B; RC39-C/D/E and RC40 are not silently marked complete. Compiler, tests, lint, and Android device acceptance remain pending. Subsequent work: structured field editor, website analysis with explicit consent, optional AI assistance, and separately designed manga source format.
