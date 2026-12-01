@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc41b_form">表單編輯</string>
+    <string name="rc41b_json">JSON 編輯</string>
+    <string name="rc41b_conversion_failed">此 JSON 無法無損轉換為表單，原始 JSON 已保留。</string>
+    <string name="rc41b_step">第 %1$d / %2$d 步</string>
+    <string name="rc41b_basic">基本資訊</string>
+    <string name="rc41b_search">搜尋結果</string>
+    <string name="rc41b_toc">章節目錄</string>
+    <string name="rc41b_body">章節正文</string>
+    <string name="rc41b_selector_hint">填寫一般 CSS 選擇器，系統自動產生對應擷取類型。</string>
+    <string name="rc41b_name">書源名稱</string>
+    <string name="rc41b_url">HTTPS 網站網址</string>
+    <string name="rc41b_search_url">搜尋 URL 範本</string>
+    <string name="rc41b_search_hint">使用 {{key}} 表示關鍵字，例如 /search?q={{key}}。</string>
+    <string name="rc41b_book_list">作品清單選擇器</string>
+    <string name="rc41b_book_name">書名選擇器</string>
+    <string name="rc41b_book_url">作品連結選擇器</string>
+    <string name="rc41b_author">作者選擇器（選填）</string>
+    <string name="rc41b_chapter_list">章節清單選擇器</string>
+    <string name="rc41b_chapter_name">章節標題選擇器</string>
+    <string name="rc41b_chapter_url">章節連結選擇器</string>
+    <string name="rc41b_content">正文選擇器</string>
+    <string name="rc41b_previous">上一步</string>
+</resources>
