@@ -18,6 +18,7 @@ class FavouritesContainerMenuProvider(
 	override fun onMenuItemSelected(menuItem: MenuItem): Boolean {
 		when (menuItem.itemId) {
 			R.id.action_unified_library -> router.showUnifiedLibrary()
+			R.id.action_rc41e6_manga_shelf -> router.showCustomMangaShelf()
 
 			R.id.action_manage -> {
 				router.openFavoriteCategories()
