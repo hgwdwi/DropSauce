@@ -9,14 +9,15 @@ import java.io.File
 import java.io.IOException
 
 /** Private, bounded, single local wallpaper. No remote requests or retained provider permission. */
-internal class OnlineReaderWallpaperStore(context: Context) {
+internal class OnlineReaderWallpaperStore(context: Context, private val scope: Scope = Scope.ONLINE) {
+    enum class Scope(val fileName: String) { ONLINE("online_wallpaper.png"), EPUB("epub_wallpaper.png") }
     private val app = context.applicationContext
     private val dir = File(app.noBackupFilesDir, "reader_appearance")
-    private val target = AtomicFile(File(dir, "online_wallpaper.png"))
+    private val target = AtomicFile(File(dir, scope.fileName))
 
     @Synchronized
     fun load(): Bitmap? {
-        if (!target.baseFile.exists() && !File(dir, "online_wallpaper.png.bak").exists()) return null
+        if (!target.baseFile.exists() && !File(dir, scope.fileName + ".bak").exists()) return null
         return target.openRead().use { input ->
             BitmapFactory.decodeStream(input) ?: throw IOException("Invalid wallpaper")
         }
@@ -73,7 +74,7 @@ internal class OnlineReaderWallpaperStore(context: Context) {
     @Synchronized
     fun clear() {
         target.delete()
-        if (target.baseFile.exists() || File(dir, "online_wallpaper.png.bak").exists()) {
+        if (target.baseFile.exists() || File(dir, scope.fileName + ".bak").exists()) {
             throw IOException("Cannot clear wallpaper")
         }
     }
