@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc23_auto_scroll">自动滚动</string>
+    <string name="rc23_auto_speed">速度：%1$d dp/秒</string>
+    <string name="rc23_auto_hint">仅在主动开启后滚动。触摸正文、打开设置或离开阅读器时暂停，章节末尾停止。</string>
+    <string name="rc23_auto_start">自动滚动</string>
+    <string name="rc23_auto_pause">暂停滚动</string>
+</resources>
