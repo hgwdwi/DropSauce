@@ -22,6 +22,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import org.koitharu.kotatsu.R
+import org.koitharu.kotatsu.reader.ui.ReaderActionRow
 import org.koitharu.kotatsu.bookmarks.domain.Bookmark
 import org.koitharu.kotatsu.bookmarks.domain.epubHighlight
 import org.koitharu.kotatsu.core.ui.dialog.DialogCornerAction
@@ -55,16 +56,16 @@ internal object EpubNavigationDialog {
                 onClick = dismiss,
             ),
             pinnedTopContent = {
-                Row {
-                    TextButton(onClick = { mode = 0; query = ""; limit = 40 }) {
-                        Text(stringResource(R.string.tsubaki_epub_directory))
-                    }
-                    TextButton(onClick = { mode = 1; query = ""; limit = 40 }) {
-                        Text(stringResource(R.string.tsubaki_epub_highlights))
-                    }
-                    TextButton(onClick = { mode = 2 }) {
-                        Text(stringResource(R.string.tsubaki_epub_position))
-                    }
+                ReaderActionRow {
+                    androidx.compose.material3.FilterChip(selected = mode == 0,
+                        onClick = { mode = 0; query = ""; limit = 40 },
+                        label = { Text(stringResource(R.string.tsubaki_epub_directory)) })
+                    androidx.compose.material3.FilterChip(selected = mode == 1,
+                        onClick = { mode = 1; query = ""; limit = 40 },
+                        label = { Text(stringResource(R.string.tsubaki_epub_highlights)) })
+                    androidx.compose.material3.FilterChip(selected = mode == 2,
+                        onClick = { mode = 2 },
+                        label = { Text(stringResource(R.string.tsubaki_epub_position)) })
                 }
                 if (mode != 2) OutlinedTextField(
                     value = query, onValueChange = { query = it.take(128); limit = 40 },
@@ -108,7 +109,7 @@ internal object EpubNavigationDialog {
                                     style = MaterialTheme.typography.labelMedium, maxLines = 1)
                                 Text(bookmark.epubHighlight?.text.orEmpty().take(240),
                                     maxLines = 3, overflow = TextOverflow.Ellipsis)
-                                Row {
+                                ReaderActionRow {
                                     TextButton(enabled = chapterTitles.containsKey(bookmark.chapterId),
                                         onClick = { dismiss(); onHighlight(bookmark) }) {
                                         Text(stringResource(R.string.tsubaki_epub_position_jump))
@@ -131,7 +132,7 @@ internal object EpubNavigationDialog {
                             Text(stringResource(R.string.tsubaki_epub_position_value, target / 10, target % 10))
                             Slider(value = target.toFloat(), onValueChange = { target = it.roundToInt() },
                                 valueRange = 0f..1000f, modifier = Modifier.fillMaxWidth())
-                            TextButton(onClick = { dismiss(); onPosition(target) }) {
+                            androidx.compose.material3.Button(onClick = { dismiss(); onPosition(target) }) {
                                 Text(stringResource(R.string.tsubaki_epub_position_jump))
                             }
                         }
