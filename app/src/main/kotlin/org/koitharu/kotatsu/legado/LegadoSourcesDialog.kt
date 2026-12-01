@@ -95,6 +95,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
     private var opdsAuthenticated by mutableStateOf(false)
     private var opdsDownloading by mutableStateOf(false)
     private val opdsProgress = MutableStateFlow(0L to -1L)
+    private val opdsDownloadCall = java.util.concurrent.atomic.AtomicReference<okhttp3.Call?>(null)
     private fun clearOpdsSession() {
         opdsSession = null
         opdsAuthenticated = false
@@ -102,6 +103,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
         opdsPassword = ""
     }
     override fun onDestroyView() {
+        opdsDownloadCall.get()?.cancel()
         clearOpdsSession()
         super.onDestroyView()
     }
@@ -119,7 +121,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
             val session = opdsSession
             try {
                 runInterruptible(Dispatchers.IO) {
-                    OpdsDownload.download(pageUrl, link, file, session) { received, length ->
+                    OpdsDownload.download(pageUrl, link, file, session, onCall = opdsDownloadCall::set) { received, length ->
                         opdsProgress.value = received to length
                     }
                 }
@@ -761,7 +763,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                                 } else {
                                     stringResource(R.string.rc37c_progress_bytes, progress.first / 1024)
                                 })
-                                TextButton(onClick = { taskJob?.cancel() }) {
+                                TextButton(onClick = { opdsDownloadCall.get()?.cancel(); taskJob?.cancel() }) {
                                     Text(stringResource(android.R.string.cancel))
                                 }
                             }
