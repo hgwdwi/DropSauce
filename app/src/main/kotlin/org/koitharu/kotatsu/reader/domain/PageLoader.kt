@@ -44,6 +44,7 @@ import org.koitharu.kotatsu.core.network.MangaHttpClient
 import org.koitharu.kotatsu.core.network.imageproxy.ImageProxyInterceptor
 import org.koitharu.kotatsu.core.parser.CachingMangaRepository
 import org.koitharu.kotatsu.core.parser.MangaRepository
+import org.koitharu.kotatsu.core.os.NetworkState
 import org.koitharu.kotatsu.core.prefs.AppSettings
 import org.koitharu.kotatsu.core.util.MimeTypes
 import org.koitharu.kotatsu.core.util.ext.MimeType
@@ -89,6 +90,7 @@ class PageLoader @Inject constructor(
 	private val mangaRepositoryFactory: MangaRepository.Factory,
 	private val imageProxyInterceptor: ImageProxyInterceptor,
 	private val downloadSourceThrottler: DownloadSourceThrottler,
+	private val networkState: NetworkState,
 ) {
 
 	val loaderScope = lifecycle.lifecycleScope + InternalErrorHandler() + Dispatchers.Default
@@ -100,6 +102,7 @@ class PageLoader @Inject constructor(
 	private var preloadPageId: Long? = null
 	private var preloadLoadAhead = false
 	private var preloadWebtoon = false
+	private var preloadBudget: ReaderPreloadBudget? = null
 	// The next chapter's online pages, looked up once per chapter id like Mihon does
 	private var nextChapterPages: Pair<Long, List<ReaderPage>?>? = null
 	private val convertLock = Mutex()
@@ -116,12 +119,20 @@ class PageLoader @Inject constructor(
 	 */
 	@AnyThread
 	fun preload(pages: List<ReaderPage>, current: ReaderPage, webtoon: Boolean = false, nextChapter: suspend () -> List<ReaderPage>?) {
-		val loadAhead = settings.isContentPrefetchEnabled
+		val network = when {
+			!networkState.value -> ReaderPreloadNetwork.OFFLINE
+			networkState.isRestricted() -> ReaderPreloadNetwork.RESTRICTED
+			networkState.isMetered() -> ReaderPreloadNetwork.METERED
+			else -> ReaderPreloadNetwork.UNMETERED
+		}
+		val budget = ReaderPreloadBudget.forMode(webtoon, context.isLowRamDevice(), network)
+		val loadAhead = settings.isContentPrefetchEnabled && budget.allowFullChapterPrefetch
 		synchronized(tasks) {
-			if (current.id == preloadPageId && loadAhead == preloadLoadAhead && webtoon == preloadWebtoon) return
+			if (current.id == preloadPageId && loadAhead == preloadLoadAhead && webtoon == preloadWebtoon && budget == preloadBudget) return
 			preloadPageId = current.id
 			preloadLoadAhead = loadAhead
 			preloadWebtoon = webtoon
+			preloadBudget = budget
 			preloadJob?.cancel()
 			preloadJob = loaderScope.launch {
 				val chapter = pages.filter { it.chapterId == current.chapterId }
@@ -129,8 +140,7 @@ class PageLoader @Inject constructor(
 				val index = current.index
 				val nearEnd = index >= chapter.size - NEXT_CHAPTER_RANGE
 				val online = chapter.isOnline()
-				val budget = ReaderPreloadBudget.forMode(webtoon, context.isLowRamDevice())
-				val window = if (loadAhead) chapter.indices else (index - 1)..(index + budget.pagesAhead)
+				val window = if (loadAhead) chapter.indices else (index - budget.pagesBehind)..(index + budget.pagesAhead)
 				val forwardChunks = if (online) {
 					buildList {
 						chapter.getOrNull(index)?.let(::add)
@@ -156,7 +166,7 @@ class PageLoader @Inject constructor(
 						.take(2)
 						.flatten()
 						.mapToSet { it.id }
-					val nextKeep = if (loadAhead || nearEnd) {
+					val nextKeep = if (budget.allowNextChapterPrefetch && (loadAhead || nearEnd)) {
 						val next = nextChapterPages?.takeIf { it.first == current.chapterId }?.second.orEmpty()
 						(if (loadAhead) next else next.take(budget.pagesAhead + 1)).map { it.id }
 					} else {
@@ -181,7 +191,7 @@ class PageLoader @Inject constructor(
 					// The first chunk is what the reader shows now, so it never waits for a source's slowdown
 					chunk.mapNotNull { preloadOnce(it, pace = i > 0, checkDisk = i < 2) }.joinAll()
 				}
-				if (nearEnd) {
+				if (nearEnd && budget.allowNextChapterPrefetch) {
 					val next = getNextChapterPages(current.chapterId, nextChapter).orEmpty()
 					next.take(budget.pagesAhead + 1).forEach {
 						preloadOnce(it, pace = true, checkDisk = true)?.join()
