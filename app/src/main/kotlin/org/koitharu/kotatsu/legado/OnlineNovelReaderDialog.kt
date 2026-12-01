@@ -498,10 +498,20 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
         MaterialTheme(colorScheme = scheme) {
         Surface(modifier = Modifier.fillMaxSize(), color = scheme.background, contentColor = scheme.onBackground) {
             Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = preferences.margin.dp)) {
-                val controlsVisible = !preferences.immersive || controlsRevealed || page == null || directoryVisible || busy || failed
+                val controlsVisible = OnlineImmersiveControls.visible(
+                    preferences.immersive, controlsRevealed, page == null || directoryVisible || busy || failed || missing,
+                )
                 if (!controlsVisible) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        TextButton(onClick = { controlsRevealed = true }) {
+                        if (autoScrolling) {
+                            TextButton(onClick = { autoScrolling = false }) {
+                                Text(stringResource(R.string.rc23_auto_pause))
+                            }
+                        }
+                        TextButton(onClick = {
+                            autoScrolling = false
+                            controlsRevealed = true
+                        }) {
                             Text(stringResource(R.string.tsubaki_online_show_controls))
                         }
                     }
@@ -656,10 +666,18 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
                             }
                             autoScrolling = false
                         }
-                        // Keep pause accessible even in immersive mode. Do not auto-advance chapters.
-                        if (controlsVisible || autoScrolling) {
-                            TextButton(enabled = autoScrolling || (!scrollBlocked && readerResumed && list.canScrollForward),
-                                onClick = { autoScrolling = !autoScrolling }) {
+                        // In immersive mode the compact top row retains a pause action.
+                        if (controlsVisible) {
+                            TextButton(enabled = autoScrolling || OnlineAutoScroll.eligible(readerResumed, scrollBlocked, list.canScrollForward),
+                                onClick = {
+                                    val starting = !autoScrolling
+                                    if (!starting || OnlineAutoScroll.eligible(readerResumed, scrollBlocked, list.canScrollForward)) {
+                                        autoScrolling = starting
+                                        if (OnlineImmersiveControls.collapseOnStart(preferences.immersive, starting)) {
+                                            controlsRevealed = false
+                                        }
+                                    }
+                                }) {
                                 Text(stringResource(if (autoScrolling) R.string.rc23_auto_pause else R.string.rc23_auto_start))
                             }
                         }

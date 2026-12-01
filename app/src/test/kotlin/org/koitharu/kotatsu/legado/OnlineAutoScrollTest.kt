@@ -27,4 +27,19 @@ class OnlineAutoScrollTest {
         assertFalse(OnlineAutoScroll.eligible(true, true, true))
         assertFalse(OnlineAutoScroll.eligible(true, false, false))
     }
+    @Test
+    fun immersiveControlsRemainAvailableForRecovery() {
+        assertTrue(OnlineImmersiveControls.visible(false, false, false))
+        assertTrue(OnlineImmersiveControls.visible(true, true, false))
+        assertTrue(OnlineImmersiveControls.visible(true, false, true))
+        assertFalse(OnlineImmersiveControls.visible(true, false, false))
+    }
+
+    @Test
+    fun collapseOnlyOnExplicitImmersiveStart() {
+        assertTrue(OnlineImmersiveControls.collapseOnStart(true, true))
+        assertFalse(OnlineImmersiveControls.collapseOnStart(true, false))
+        assertFalse(OnlineImmersiveControls.collapseOnStart(false, true))
+        assertFalse(OnlineImmersiveControls.collapseOnStart(false, false))
+    }
 }

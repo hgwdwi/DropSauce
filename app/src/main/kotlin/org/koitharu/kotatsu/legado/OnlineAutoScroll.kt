@@ -31,3 +31,11 @@ internal class NativeScrollAccumulator {
         return step
     }
 }
+
+/** Never hide recovery controls; only collapse the toolbar on an explicit immersive scroll start. */
+internal object OnlineImmersiveControls {
+    fun visible(immersive: Boolean, revealed: Boolean, recoveryRequired: Boolean): Boolean =
+        !immersive || revealed || recoveryRequired
+
+    fun collapseOnStart(immersive: Boolean, starting: Boolean): Boolean = immersive && starting
+}
