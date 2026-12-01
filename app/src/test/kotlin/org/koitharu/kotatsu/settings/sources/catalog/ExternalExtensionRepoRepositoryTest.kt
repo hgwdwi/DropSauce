@@ -387,6 +387,43 @@ class ExternalExtensionRepoRepositoryTest {
 		assertTrue(result.catalog.single().isLnPlugin)
 	}
 
+	@Test
+	fun `NovelSourcery legacy links resolve to the current index and deduplicate`() {
+		val legacy = "https://raw.githubusercontent.com/novelsourcery/extensions/repo/index.min.json"
+		assertEquals(NOVELSOURCERY_INDEX_URL, canonicalKnownSourceIndex(legacy))
+		val state = ExtensionStoreRegistryState(
+			stores = listOf(ExtensionStoreRecord("old", legacy, "NovelSourcery")),
+		)
+		assertTrue(state.containsStoreUrl(NOVELSOURCERY_INDEX_URL))
+		assertTrue(state.add(ExtensionStoreRecord("new", NOVELSOURCERY_INDEX_URL, "NovelSourcery")).isFailure)
+	}
+
+	@Test
+	fun `NovelSourcery index preserves novel APK classification`() {
+		val bytes = ProtoBuf.encodeToByteArray(
+			NetworkExtensionStore(
+				name = "NovelSourcery",
+				signingKey = "fixture",
+				extensionList = NetworkExtensionStore.ExtensionList(
+					listOf(NetworkExtensionStore.Extension(
+						name = "Example Novel",
+						packageName = "example.novel",
+						resources = NetworkExtensionStore.Resources(apkUrl = "https://example.com/novel.apk"),
+						isNovel = true,
+						sources = listOf(NetworkExtensionStore.Source(id = 1, name = "Example", language = "ja")),
+					)),
+				),
+			),
+		)
+		val result = kotlinx.coroutines.runBlocking {
+			ExternalExtensionRepoRepository(clientReturningBytes { path ->
+				if (path.endsWith("/index.pb")) bytes else null
+			}).validateStore(NOVELSOURCERY_INDEX_URL)
+		}
+		assertEquals(ExtensionStoreKind.NOVEL, result.catalog.extensionStoreKind())
+		assertFalse(result.catalog.single().isLnPlugin)
+	}
+
 	private fun clientReturning(body: (String) -> String?): OkHttpClient =
 		clientReturningBytes { path -> body(path)?.toByteArray() }
 
