@@ -353,16 +353,34 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
                         TextButton(enabled = !busy, onClick = { task { refresh() } }) {
                             Text(stringResource(R.string.tsubaki_online_shelf_reload))
                         }
-                        TextButton(enabled = !busy && !selecting, onClick = {
-                            OnlineLibraryNavigation.openOffline(parentFragmentManager)
-                        }) { Text(stringResource(R.string.tsubaki_online_offline_library)) }
-                        TextButton(enabled = !busy && !selecting, onClick = {
-                            val manager = parentFragmentManager
-                            if (OnlineLibraryNavigation.canOpenReader(manager)) {
-                                if (manager.fragments.any { it is LegadoSourcesDialog }) dismiss()
-                                else OnlineLibraryNavigation.openSources(manager)
+                        var managementExpanded by remember { mutableStateOf(false) }
+                        Box {
+                            TextButton(enabled = !busy && !selecting, onClick = { managementExpanded = true }) {
+                                Text(stringResource(R.string.tsubaki_ui_shelf_tools))
                             }
-                        }) { Text(stringResource(R.string.tsubaki_legado_sources)) }
+                            DropdownMenu(expanded = managementExpanded, onDismissRequest = { managementExpanded = false }) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.tsubaki_online_offline_library)) },
+                                    enabled = !busy && !selecting,
+                                    onClick = {
+                                        managementExpanded = false
+                                        OnlineLibraryNavigation.openOffline(parentFragmentManager)
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.tsubaki_legado_sources)) },
+                                    enabled = !busy && !selecting,
+                                    onClick = {
+                                        managementExpanded = false
+                                        val manager = parentFragmentManager
+                                        if (OnlineLibraryNavigation.canOpenReader(manager)) {
+                                            if (manager.fragments.any { it is LegadoSourcesDialog }) dismiss()
+                                            else OnlineLibraryNavigation.openSources(manager)
+                                        }
+                                    },
+                                )
+                            }
+                        }
                     }
                     val all = entries
                     val (snapshotNow, snapshotZone) = smartClock
