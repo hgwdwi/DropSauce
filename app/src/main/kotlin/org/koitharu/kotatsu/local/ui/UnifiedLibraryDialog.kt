@@ -22,6 +22,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.koitharu.kotatsu.R
 import org.koitharu.kotatsu.core.model.LocalMangaSource
+import org.koitharu.kotatsu.core.model.isBroken
 import org.koitharu.kotatsu.core.model.isNovelSource
 import org.koitharu.kotatsu.core.model.isNsfw
 import org.koitharu.kotatsu.core.model.isLocal
@@ -71,9 +72,11 @@ class UnifiedLibraryDialog : ComposeAlertDialogFragment() {
             online = null
             local = snapshot {
                 withContext(Dispatchers.IO) {
-                    UnifiedLibraryCounts.local(localRepository.getList(0, null, null).map { item ->
-                        item.url.toUriOrNull()?.toFileOrNull()?.let(LocalShelfClassifier::classify) ?: LocalShelf.ALL
-                    })
+                    UnifiedLibraryCounts.local(localRepository.getList(0, null, null).asSequence()
+                        .filter { !safeOnly || !it.isNsfw() }
+                        .map { item ->
+                            item.url.toUriOrNull()?.toFileOrNull()?.let(LocalShelfClassifier::classify) ?: LocalShelf.ALL
+                        }.asIterable())
                 }
             }
             favourite = snapshot {
@@ -85,6 +88,7 @@ class UnifiedLibraryDialog : ComposeAlertDialogFragment() {
                                 manga.source.isNovelSource -> LocalShelf.NOVELS
                                 manga.isLocal -> manga.url.toUriOrNull()?.toFileOrNull()
                                     ?.let(LocalShelfClassifier::classify) ?: LocalShelf.ALL
+                                manga.source.isBroken -> LocalShelf.ALL
                                 else -> LocalShelf.COMICS
                             }
                             manga.id to shelf

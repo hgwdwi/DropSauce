@@ -88,6 +88,8 @@ def audit_resources(out: Path) -> None:
             "CancellationException", "Dispatchers.IO", "OnlineLibraryOverviewLoader",
             "isNsfwContentDisabled",
         )),
+        "safe_only_local_inventory": "filter { !safeOnly || !it.isNsfw() }" in dialog,
+        "unknown_favourite_source_classification": "manga.source.isBroken -> LocalShelf.ALL" in dialog,
         "cache_evidence_filter": all(token in query for token in (
             "CacheFilter", "resumeCache", "CacheEvidence.PRESENT",
             "CacheEvidence.ABSENT", "CacheEvidence.UNKNOWN",

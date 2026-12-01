@@ -4,7 +4,8 @@
 
 - Add a read-only overview for local files, native favourites and the Legado online shelf.
 - Keep collection counts independent. Collections may overlap; do not claim a deduplicated grand total.
-- Preserve unknown local formats as a separate count rather than classifying them as comics or novels.
+- Preserve unknown local formats and broken/missing favourite sources as a separate count rather than classifying them as comics or novels.
+- Apply the safe-content setting consistently to local files and favourites; omit the online-shelf summary when source ratings cannot be established.
 - Apply the existing safe-content setting. When source ratings are unavailable, omit the online-shelf summary in safe-only mode.
 - Add a resume-cache evidence filter to the saved online-novel shelf. It reports file presence only; it does not claim that text or images are complete or available offline.
 - Show other saved entries with the same normalized title, ranked by title/author evidence. This is metadata-only comparison; each edition retains its own source identity and reading position.
