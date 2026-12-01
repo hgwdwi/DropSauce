@@ -27,6 +27,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import org.koitharu.kotatsu.R
+import org.koitharu.kotatsu.core.ui.dialog.LibrarySectionHeader
 import kotlin.math.roundToInt
 
 internal data class OnlineNovelPalette(val background: Color, val foreground: Color)
@@ -66,7 +67,7 @@ internal fun OnlineNovelSettingsDialog(
         title = { Text(stringResource(R.string.tsubaki_online_settings)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(stringResource(R.string.tsubaki_online_preview_title), style = MaterialTheme.typography.titleSmall)
+                LibrarySectionHeader(stringResource(R.string.tsubaki_online_preview_title))
                 Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium,
                     color = palette.background, contentColor = palette.foreground) {
                     Text(stringResource(R.string.tsubaki_online_preview_text),
@@ -77,7 +78,7 @@ internal fun OnlineNovelSettingsDialog(
                         textAlign = if (value.justify) TextAlign.Justify else TextAlign.Start,
                         modifier = Modifier.fillMaxWidth().padding(horizontal = value.margin.dp, vertical = 12.dp))
                 }
-                Text(stringResource(R.string.tsubaki_online_presets), style = MaterialTheme.typography.titleSmall)
+                LibrarySectionHeader(stringResource(R.string.tsubaki_online_presets))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     OnlineNovelReaderPreferences.Preset.entries.forEachIndexed { index, preset ->
                         TextButton(onClick = { onChange(value.applyPreset(preset)) }) {
@@ -97,14 +98,14 @@ internal fun OnlineNovelSettingsDialog(
                 ReaderSlider(stringResource(R.string.tsubaki_online_margin, value.margin), value.margin, 8..40) {
                     onChange(value.copy(margin = it))
                 }
-                Text(stringResource(R.string.tsubaki_online_font_family), style = MaterialTheme.typography.titleSmall)
+                LibrarySectionHeader(stringResource(R.string.tsubaki_online_font_family))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     OnlineNovelReaderPreferences.Font.entries.forEachIndexed { index, font ->
                         FilterChip(selected = value.font == font, onClick = { onChange(value.copy(font = font)) },
                             label = { Text(stringResource(fontLabels[index])) })
                     }
                 }
-                Text(stringResource(R.string.tsubaki_online_theme), style = MaterialTheme.typography.titleSmall)
+                LibrarySectionHeader(stringResource(R.string.tsubaki_online_theme))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     OnlineNovelReaderPreferences.Theme.entries.forEachIndexed { index, theme ->
                         FilterChip(selected = value.theme == theme, onClick = { onChange(value.copy(theme = theme)) },
