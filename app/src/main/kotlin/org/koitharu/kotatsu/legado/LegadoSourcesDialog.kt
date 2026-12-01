@@ -93,11 +93,12 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
     private fun importOpds(title: String, link: OpdsLink) = task {
         val pageUrl = opdsUrl
         val ext = requireNotNull(OpdsDownload.extension(pageUrl, link))
-        val file = withContext(Dispatchers.IO) { File.createTempFile("opds_", ".$ext", requireContext().cacheDir) }
+        val cache = requireContext().cacheDir
+        val file = File.createTempFile("opds_", ".$ext", cache)
         try {
             runInterruptible(Dispatchers.IO) { OpdsDownload.download(pageUrl, link, file) }
             val books = importer.importDownloadedArchive(file, OpdsDownload.fileName(title, ext))
-            message = getString(R.string.rc37b_imported, books.size)
+            Toast.makeText(requireContext(), getString(R.string.rc37b_imported, books.size), Toast.LENGTH_SHORT).show()
         } finally {
             file.delete()
         }
