@@ -87,25 +87,74 @@ class SearchMenuProvider(
 		return true
 	}
 
-	private fun showDiagnostics() {
+	private fun showDiagnostics(offset: Int = 0) {
+		if (activity.isFinishing || activity.isDestroyed) return
 		val percent = NumberFormat.getPercentInstance()
-		val rows = viewModel.sourceDiagnostics().map { (source, snapshot) ->
+		val date = java.text.DateFormat.getDateTimeInstance()
+		val details = viewModel.healthDetails().sortedWith(
+			compareByDescending<Pair<org.koitharu.kotatsu.parsers.model.MangaSource, org.koitharu.kotatsu.search.domain.SearchHealthLedger.Summary>> {
+				when (it.second.health.state) {
+					SourceHealthState.UNRELIABLE -> 3
+					SourceHealthState.DEGRADED -> 2
+					SourceHealthState.HEALTHY -> 1
+					SourceHealthState.UNKNOWN -> 0
+				}
+			}.thenByDescending { it.second.health.consecutiveFailures }.thenBy { it.first.getTitle(activity) }
+		)
+		val safeOffset = if (offset in details.indices) offset else 0
+		val page = details.drop(safeOffset).take(40)
+		val unknown = activity.getString(R.string.rc30_health_unknown)
+		val rows = page.map { (source, detail) ->
+			val snapshot = detail.health
 			val state = activity.getString(when (snapshot.state) {
 				SourceHealthState.UNKNOWN -> R.string.rc30_health_unknown
 				SourceHealthState.HEALTHY -> R.string.rc30_health_healthy
 				SourceHealthState.DEGRADED -> R.string.rc30_health_degraded
 				SourceHealthState.UNRELIABLE -> R.string.rc30_health_unreliable
 			})
-			val unknown = activity.getString(R.string.rc30_health_unknown)
 			activity.getString(R.string.rc30_health_row, source.getTitle(activity), state,
 				snapshot.requests, snapshot.successRate?.let { percent.format(it) } ?: unknown,
-				snapshot.meanLatencyMs?.toString() ?: "—", snapshot.timeouts, snapshot.consecutiveFailures)
+				snapshot.meanLatencyMs?.toString() ?: "—", snapshot.timeouts, snapshot.consecutiveFailures) +
+				"\n" + activity.getString(R.string.rc39a_metrics, detail.empty, detail.failed,
+					detail.medianMs?.toString() ?: "—", detail.p95Ms?.toString() ?: "—",
+					snapshot.lastSuccessEpochMs?.let { date.format(java.util.Date(it)) } ?: unknown)
 		}
-		MaterialAlertDialogBuilder(activity)
+		val header = listOf(activity.getString(R.string.rc39a_note),
+			activity.getString(if (viewModel.healthPersistent) R.string.rc39a_persistent else R.string.rc39a_memory),
+			if (viewModel.healthStorageFailed) activity.getString(R.string.rc39a_storage_error) else "",
+			activity.getString(R.string.rc39a_page, if (page.isEmpty()) 0 else safeOffset + 1, safeOffset + page.size, details.size))
+			.filter { it.isNotBlank() }.joinToString("\n\n")
+		val dialog = MaterialAlertDialogBuilder(activity)
 			.setTitle(R.string.rc30_diagnostics)
-			.setMessage(listOf(activity.getString(R.string.rc30_health_note),
-				rows.joinToString("\n\n").ifEmpty { activity.getString(R.string.rc30_health_empty) }).joinToString("\n\n"))
-			.setPositiveButton(android.R.string.ok, null)
+			.setMessage(header + "\n\n" + rows.joinToString("\n\n").ifEmpty { activity.getString(R.string.rc30_health_empty) })
+			.setNegativeButton(android.R.string.cancel, null)
+			.setNeutralButton(R.string.rc39a_manage) { _, _ -> manageHealth() }
+		if (safeOffset + page.size < details.size) {
+			dialog.setPositiveButton(R.string.rc38d_next) { _, _ -> showDiagnostics(safeOffset + page.size) }
+		} else if (safeOffset > 0) {
+			dialog.setPositiveButton(R.string.rc38d_first) { _, _ -> showDiagnostics() }
+		} else {
+			dialog.setPositiveButton(android.R.string.ok, null)
+		}
+		dialog.show()
+	}
+
+	private fun manageHealth() {
+		val enabled = viewModel.healthPersistent
+		MaterialAlertDialogBuilder(activity)
+			.setTitle(R.string.rc39a_manage)
+			.setMessage(R.string.rc39a_privacy)
+			.setPositiveButton(if (enabled) R.string.rc39a_disable else R.string.rc39a_enable) { _, _ ->
+				viewModel.setHealthPersistence(!enabled)
+			}
+			.setNeutralButton(R.string.rc39a_clear) { _, _ ->
+				MaterialAlertDialogBuilder(activity)
+					.setTitle(R.string.rc39a_clear)
+					.setMessage(R.string.rc39a_confirm_clear)
+					.setPositiveButton(android.R.string.ok) { _, _ -> viewModel.clearHealth() }
+					.setNegativeButton(android.R.string.cancel, null).show()
+			}
+			.setNegativeButton(android.R.string.cancel) { _, _ -> showDiagnostics() }
 			.show()
 	}
 
