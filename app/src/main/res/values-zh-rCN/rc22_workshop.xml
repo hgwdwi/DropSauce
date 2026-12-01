@@ -11,4 +11,9 @@
     <string name="rc22_snapshot_delete">删除</string>
     <string name="rc22_snapshot_confirm_restore">恢复此主题的外观设置？已有图片、字体与书籍数据不会被替换。</string>
     <string name="rc22_snapshot_confirm_delete">删除此主题？当前外观及图片不受影响。</string>
+    <string name="rc22_wallpaper_crop_hint">调整显示裁切，不修改原有图片。位置相对于超出边界的部分，实际页面宽高比可能不同。</string>
+    <string name="rc22_wallpaper_zoom">缩放：%1$d%%</string>
+    <string name="rc22_wallpaper_x">水平位置：%1$d%%</string>
+    <string name="rc22_wallpaper_y">垂直位置：%1$d%%</string>
+    <string name="rc22_wallpaper_crop_reset">重置裁切</string>
 </resources>
