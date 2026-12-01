@@ -8,11 +8,9 @@ import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
-import org.json.JSONArray
 import org.json.JSONObject
 import org.koitharu.kotatsu.core.cache.MemoryContentCache
 import org.koitharu.kotatsu.core.parser.CachingMangaRepository
-import org.koitharu.kotatsu.lnreader.js.JsException
 import org.koitharu.kotatsu.lnreader.js.JsHost
 import org.koitharu.kotatsu.lnreader.model.LnMangaSource
 import org.koitharu.kotatsu.lnreader.model.absoluteUrl
@@ -104,7 +102,7 @@ class LnMangaRepository(
 			}
 			call("popularNovels", listOf(page, options))
 		}
-		val novels = (result as? JSONArray).objects()
+		val novels = LnRuntimePayload.rows(result, if (query.isNotEmpty()) "searchNovels" else "popularNovels")
 		// LNReader plugins have no hasNextPage; an empty page is the only end-of-list signal.
 		state.hasMorePages = novels.isNotEmpty()
 		return novels.map { it.toManga(source) }
@@ -113,16 +111,15 @@ class LnMangaRepository(
 	override suspend fun getDetailsImpl(manga: Manga): Manga {
 		// Throwing rather than returning `manga` unchanged: the tracker treats a chapter list it did
 		// not fetch as "nothing new", so a broken plugin would silently look like an up-to-date novel.
-		val novel = call("parseNovel", listOf(manga.url)) as? JSONObject
-			?: throw JsException("${source.pluginId}.parseNovel returned no novel for ${manga.url}")
-		val chapters = novel.optJSONArray("chapters").objects().toMutableList()
+		val novel = LnRuntimePayload.details(call("parseNovel", listOf(manga.url)), "parseNovel")
+		val chapters = LnRuntimePayload.rows(novel.opt("chapters"), "parseNovel.chapters").toMutableList()
 		// parsePage exists only on plugins that paginate their chapter list. Sequential on purpose:
 		// plugins rate-limit, and this runs behind the details spinner.
 		if (source.plugin.hasParsePage) {
 			val totalPages = novel.optInt("totalPages", 1).coerceAtMost(MAX_CHAPTER_PAGES)
 			for (pageIndex in 2..totalPages) {
-				val page = call("parsePage", listOf(manga.url, pageIndex.toString())) as? JSONObject ?: break
-				val pageChapters = page.optJSONArray("chapters").objects()
+				val page = LnRuntimePayload.details(call("parsePage", listOf(manga.url, pageIndex.toString())), "parsePage")
+				val pageChapters = LnRuntimePayload.rows(page.opt("chapters"), "parsePage.chapters")
 				if (pageChapters.isEmpty()) break
 				chapters += pageChapters
 			}
@@ -146,14 +143,14 @@ class LnMangaRepository(
 	override suspend fun getPageUrl(page: MangaPage): String = page.url
 
 	override suspend fun getChapterHtml(chapter: MangaChapter): String? =
-		call("parseChapter", listOf(chapter.url)) as? String
+		LnRuntimePayload.chapter(call("parseChapter", listOf(chapter.url)))
 
 	/**
 	 * The download worker treats this as "the source fetches this itself", so handing it a synthetic
 	 * response carrying the chapter html lets a novel download with no changes to the worker at all.
 	 */
 	override suspend fun getImageStream(pageUrl: String, page: MangaPage): Response? {
-		val html = call("parseChapter", listOf(page.url)) as? String ?: return null
+		val html = LnRuntimePayload.chapter(call("parseChapter", listOf(page.url)))
 		return Response.Builder()
 			.request(Request.Builder().url(source.absoluteUrl(page.url)).build())
 			.protocol(Protocol.HTTP_1_1)
@@ -195,7 +192,3 @@ class LnMangaRepository(
 	}
 }
 
-private fun JSONArray?.objects(): List<JSONObject> {
-	if (this == null) return emptyList()
-	return (0 until length()).mapNotNull { optJSONObject(it) }
-}
