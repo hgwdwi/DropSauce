@@ -162,6 +162,8 @@ class PageLoader @Inject constructor(
 				} else {
 					emptyList()
 				}
+				val shouldPrefetchNextChapter = budget.allowNextChapterPrefetch &&
+					(loadAhead || nearEnd && direction != ReaderScrollDirection.BACKWARD)
 				val backwardChunks = if (online && loadAhead && index > 1) {
 					chapter.subList(0, index - 1).asReversed().rollingChunked(budget.backwardStart, budget.maxChunk)
 				} else {
@@ -177,7 +179,7 @@ class PageLoader @Inject constructor(
 						.take(2)
 						.flatten()
 						.mapToSet { it.id }
-					val nextKeep = if (budget.allowNextChapterPrefetch && (loadAhead || nearEnd)) {
+					val nextKeep = if (shouldPrefetchNextChapter) {
 						val next = nextChapterPages?.takeIf { it.first == current.chapterId }?.second.orEmpty()
 						(if (loadAhead) next else next.take(baseBudget.pagesAhead + 1)).map { it.id }
 					} else {
@@ -202,7 +204,7 @@ class PageLoader @Inject constructor(
 					// The first chunk is what the reader shows now, so it never waits for a source's slowdown
 					chunk.mapNotNull { preloadOnce(it, pace = i > 0, checkDisk = i < 2) }.joinAll()
 				}
-				if (nearEnd && budget.allowNextChapterPrefetch) {
+				if (nearEnd && shouldPrefetchNextChapter) {
 					val next = getNextChapterPages(current.chapterId, nextChapter).orEmpty()
 					next.take(baseBudget.pagesAhead + 1).forEach {
 						preloadOnce(it, pace = true, checkDisk = true)?.join()
