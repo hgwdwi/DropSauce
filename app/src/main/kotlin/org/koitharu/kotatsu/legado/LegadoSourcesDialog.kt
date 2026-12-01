@@ -627,6 +627,12 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                                     Column(Modifier.padding(12.dp)) {
                                         Text(candidate.name.ifBlank { candidate.url })
                                         Text(candidate.url, style = MaterialTheme.typography.bodySmall)
+                                        if (candidate.inactiveFeatures.isNotEmpty()) {
+                                            Text(stringResource(R.string.rc27_inactive_source_features,
+                                                candidate.inactiveFeatures.joinToString(", ")),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
                                         if (candidate.supportedSubset) {
                                             TextButton(enabled = !busy, onClick = {
                                                 task {
@@ -710,6 +716,12 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                                         !source.enabled -> R.string.tsubaki_online_source_disabled
                                         else -> R.string.tsubaki_online_source_ready
                                     }), style = MaterialTheme.typography.labelSmall)
+                                    if (source.inactiveFeatures.isNotEmpty()) {
+                                        Text(stringResource(R.string.rc27_inactive_source_features,
+                                            source.inactiveFeatures.joinToString(", ")),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
                                     FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                         TextButton(enabled = !busy && source.enabled && source.supportedSubset,
                                             onClick = { active = source; resetSearch(); cachedBooks = null }) {

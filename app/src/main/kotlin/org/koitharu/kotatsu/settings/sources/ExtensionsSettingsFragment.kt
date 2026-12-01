@@ -25,6 +25,13 @@ import androidx.lifecycle.lifecycleScope
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.CancellationException
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import org.koitharu.kotatsu.legado.LegadoSourceStore
+import org.koitharu.kotatsu.legado.OnlineLibraryNavigation
+import org.koitharu.kotatsu.lnreader.LnPluginManager
+import java.io.File
 import org.koitharu.kotatsu.R
 import org.koitharu.kotatsu.core.nav.router
 import org.koitharu.kotatsu.core.prefs.AppSettings
@@ -65,6 +72,9 @@ class ExtensionsSettingsFragment : BaseComposeSettingsFragment(R.string.extensio
 	@Inject
 	lateinit var sourcesRepository: MangaSourcesRepository
 
+	private var sourceCenterBusy = false
+	private var sourceCenterDialog: androidx.appcompat.app.AlertDialog? = null
+
 	private val shizukuPermissionListener = object : Shizuku.OnRequestPermissionResultListener {
 		override fun onRequestPermissionResult(requestCode: Int, grantResult: Int) {
 			if (requestCode != SHIZUKU_PERMISSION_REQUEST_CODE) return
@@ -87,6 +97,7 @@ class ExtensionsSettingsFragment : BaseComposeSettingsFragment(R.string.extensio
 		setContent {
 			DropSauceTheme {
 				ExtensionsScreen(
+					onOpenSourceCenter = ::openSourceCenter,
 					onOpenCatalog = { router.openSourcesCatalog() },
 					onOpenStores = router::openExtensionStores,
 					onOpenBrokenSourcesMigration = {
@@ -104,6 +115,58 @@ class ExtensionsSettingsFragment : BaseComposeSettingsFragment(R.string.extensio
 				)
 			}
 		}
+	}
+
+	private fun openSourceCenter() {
+		if (sourceCenterBusy || sourceCenterDialog?.isShowing == true || view == null) return
+		val app = requireContext().applicationContext
+		sourceCenterBusy = true
+		viewLifecycleOwner.lifecycleScope.launch {
+			try {
+				val counts = withContext(Dispatchers.IO) {
+					val legado = runCatching { LegadoSourceStore(File(app.filesDir, "legado")).list() }
+						.getOrNull()?.let { list -> list.count { it.enabled && it.supportedSubset } to list.size }
+					val plugins = runCatching { LnPluginManager.countInstalledMetadata(app) }.getOrNull()
+					val stores = runCatching { settings.extensionStoreRegistryState.stores.size }.getOrNull()
+					Triple(legado, plugins, stores)
+				}
+				if (!isResumed || parentFragmentManager.isStateSaved) return@launch
+				val unknown = getString(R.string.rc27_center_unknown)
+				val labels = arrayOf(
+					getString(R.string.rc27_center_legado) + "\n" +
+						(counts.first?.let { getString(R.string.rc27_center_legado_count, it.first, it.second) } ?: unknown),
+					getString(R.string.rc27_center_ln) + "\n" +
+						(counts.second?.let { getString(R.string.rc27_center_ln_count, it) } ?: unknown),
+					getString(R.string.rc27_center_mihon),
+					getString(R.string.extension_stores) + "\n" +
+						(counts.third?.let { getString(R.string.rc27_center_store_count, it) } ?: unknown),
+				)
+				sourceCenterDialog = MaterialAlertDialogBuilder(requireContext())
+					.setTitle(R.string.rc27_source_center)
+					.setItems(labels) { _, position ->
+						if (isResumed && !parentFragmentManager.isStateSaved) {
+							when (position) {
+								0 -> OnlineLibraryNavigation.openSources(parentFragmentManager)
+								1, 2 -> router.openSourcesCatalog()
+								3 -> router.openExtensionStores()
+							}
+						}
+					}
+					.setNegativeButton(android.R.string.cancel, null)
+					.show()
+			} catch (e: CancellationException) {
+				throw e
+			} finally {
+				sourceCenterBusy = false
+			}
+		}
+	}
+
+	override fun onDestroyView() {
+		sourceCenterDialog?.dismiss()
+		sourceCenterDialog = null
+		sourceCenterBusy = false
+		super.onDestroyView()
 	}
 
 	override fun onDestroy() {
@@ -174,6 +237,7 @@ class ExtensionsSettingsFragment : BaseComposeSettingsFragment(R.string.extensio
 
 @Composable
 private fun ExtensionsScreen(
+	onOpenSourceCenter: () -> Unit,
 	onOpenCatalog: () -> Unit,
 	onOpenStores: () -> Unit,
 	onOpenBrokenSourcesMigration: () -> Unit,
@@ -214,6 +278,15 @@ private fun ExtensionsScreen(
 	SettingsScaffold {
 		item {
 			SettingsGroup(title = stringResource(R.string.extension_catalog_group)) {
+				item { pos ->
+					ActionSettingsItem(
+						title = stringResource(R.string.rc27_source_center),
+						subtitle = stringResource(R.string.rc27_center_summary),
+						icon = R.drawable.ic_manga_source,
+						shape = pos.shape,
+						onClick = onOpenSourceCenter,
+					)
+				}
 				item { pos ->
 					ActionSettingsItem(
 						title = stringResource(R.string.manage_extensions),

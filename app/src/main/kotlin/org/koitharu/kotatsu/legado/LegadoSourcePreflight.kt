@@ -23,6 +23,7 @@ internal object LegadoSourcePreflight {
         val enabled: Boolean,
         val issues: List<String>,
         val original: JsonObject,
+        val inactiveFeatures: List<String> = emptyList(),
     ) {
         val supportedSubset: Boolean get() = issues.isEmpty()
     }
@@ -35,14 +36,20 @@ internal object LegadoSourcePreflight {
     private val optional = mapOf(
         "ruleSearch" to setOf("author", "intro", "lastChapter", "kind", "wordCount", "coverUrl"),
         "ruleBookInfo" to setOf("name", "author", "intro", "lastChapter", "kind", "wordCount", "coverUrl", "tocUrl"),
-        "ruleToc" to setOf("nextTocUrl"),
+        "ruleToc" to setOf("nextTocUrl", "isVolume"),
         "ruleContent" to setOf("nextContentUrl", "replaceRegex"),
     )
     private val scriptFields = setOf(
         "jsLib", "loginUrl", "loginUi", "loginCheckJs", "coverDecodeJs",
-        "bookUrlPattern", "exploreUrl", "exploreScreen", "ruleReview",
-        "ruleExplore", "concurrentRate",
+        "bookUrlPattern", "concurrentRate",
     )
+
+    // These fields are never consulted by the current search/TOC/content path.
+    // Preserve them verbatim for export; do not evaluate or enable their features.
+    private val inactiveFeatureFields = setOf("exploreUrl", "exploreScreen", "ruleExplore", "ruleReview")
+
+    private fun present(item: JsonObject, field: String): Boolean =
+        item[field]?.toString()?.let { it !in listOf("null", "\"\"", "{}", "[]") } == true
 
     fun inspect(input: String): List<Inspection> {
         require(input.length <= MAX_JSON_CHARS) { "Source JSON exceeds size limit" }
@@ -68,10 +75,9 @@ internal object LegadoSourcePreflight {
                 issues += "Unsupported searchUrl or request headers"
             }
             for (field in scriptFields) {
-                if (item[field]?.toString()?.let { it !in listOf("null", "\"\"", "{}", "[]") } == true) {
-                    issues += "Unsupported $field"
-                }
+                if (present(item, field)) issues += "Unsupported $field"
             }
+            val inactiveFeatures = inactiveFeatureFields.filter { present(item, it) }
             for ((group, fields) in required) {
                 val rules = item[group] as? JsonObject
                 for (field in fields) {
@@ -89,6 +95,12 @@ internal object LegadoSourcePreflight {
                     if (field in required[group].orEmpty()) continue
                     if (value.toString() in listOf("null", "\"\"")) continue
                     if (field in optional[group].orEmpty()) {
+                        if (group == "ruleToc" && field == "isVolume") {
+                            if (runCatching { LegadoVolumeRule.parse(rules.string(field)) }.isFailure) {
+                                issues += "Unsupported $group.$field"
+                            }
+                            continue
+                        }
                         if (field == "replaceRegex") {
                             if (runCatching { LegadoReplacement.parse(rules.string(field)) }.isFailure) issues += "Unsupported $group.$field"
                             continue
@@ -103,7 +115,7 @@ internal object LegadoSourcePreflight {
                     } else issues += "Optional rule not implemented: $group.$field"
                 }
             }
-            Inspection(name, url, item.string("enabled") != "false", issues, item)
+            Inspection(name, url, item.string("enabled") != "false", issues, item, inactiveFeatures)
         }
     }
 

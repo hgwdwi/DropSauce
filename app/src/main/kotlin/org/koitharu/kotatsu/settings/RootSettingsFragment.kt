@@ -134,7 +134,7 @@ private enum class SettingsSection(
 	),
 	EXTENSIONS(
 		R.string.extensions, R.drawable.ic_manga_source, "extensions",
-		intArrayOf(R.string.manage_extensions, R.string.nsfw_filter, R.string.sort_order),
+		intArrayOf(R.string.rc27_source_center, R.string.manage_extensions, R.string.nsfw_filter, R.string.sort_order),
 		ExtensionsSettingsFragment::class.java,
 	),
 	READER(

@@ -76,7 +76,7 @@ class LnPluginManager @Inject constructor(
 
 	/** Loads [pluginId]'s code into the JS realm if it is not there yet. Safe to call repeatedly. */
 	suspend fun ensureLoaded(pluginId: String) {
-		if (pluginId in loaded) return
+		require(LnPluginIdentity.valid(pluginId)) { "Invalid LNReader plugin ID" }
 		loadMutex.withLock {
 			if (pluginId in loaded) return
 			val code = codeFile(pluginId).takeIf { it.isFile }?.readText()
@@ -101,7 +101,9 @@ class LnPluginManager @Inject constructor(
 		lang: String = "",
 		storeId: String? = null,
 	): LnPlugin {
+		require(LnPluginIdentity.valid(pluginId)) { "Invalid LNReader plugin ID" }
 		val reported = LnPlugin.fromJson(jsHost.install(pluginId, rawCode))
+		require(reported.id == pluginId) { "LNReader plugin ID mismatch" }
 		val metadata = reported.copy(
 			iconUrl = reported.iconUrl.ifEmpty { iconUrl },
 			lang = reported.lang.ifEmpty { lang },
@@ -126,6 +128,7 @@ class LnPluginManager @Inject constructor(
 	}
 
 	suspend fun uninstall(pluginId: String) {
+		require(LnPluginIdentity.valid(pluginId)) { "Invalid LNReader plugin ID" }
 		loadMutex.withLock {
 			loaded.remove(pluginId)
 			File(root, pluginId).deleteRecursively()
@@ -134,14 +137,22 @@ class LnPluginManager @Inject constructor(
 		scan()
 	}
 
-	fun isInstalled(pluginId: String): Boolean = codeFile(pluginId).isFile
+	fun isInstalled(pluginId: String): Boolean = LnPluginIdentity.valid(pluginId) && codeFile(pluginId).isFile
 
-	private fun codeFile(pluginId: String) = File(File(root, pluginId), FILE_CODE)
+	private fun codeFile(pluginId: String): File {
+		require(LnPluginIdentity.valid(pluginId)) { "Invalid LNReader plugin ID" }
+		return File(File(root, pluginId), FILE_CODE)
+	}
 
 	private fun readPlugin(dir: File): LnPlugin? {
+		if (!LnPluginIdentity.valid(dir.name)) return null
 		val manifest = File(dir, FILE_MANIFEST)
 		if (!manifest.isFile || !File(dir, FILE_CODE).isFile) return null
-		return runCatching { LnPlugin.fromJson(JSONObject(manifest.readText())) }
+		return runCatching {
+			LnPlugin.fromJson(JSONObject(manifest.readText())).also {
+				require(it.id == dir.name) { "LNReader manifest ID mismatch" }
+			}
+		}
 			.onFailure { Log.w(TAG, "Bad manifest in ${dir.name}", it) }
 			.getOrNull()
 	}
@@ -161,6 +172,15 @@ class LnPluginManager @Inject constructor(
 		 * manager into a main-thread caller (e.g. WorkScheduleManager during app startup) would build
 		 * JsHost and its OkHttp client there, which the network module asserts against.
 		 */
+		/** Read-only manifest inventory; does not initialize the JS runtime. */
+		internal fun countInstalledMetadata(context: Context): Int =
+			File(context.filesDir, DIR_PLUGINS).listFiles()?.count { dir ->
+				val manifest = File(dir, FILE_MANIFEST)
+				dir.isDirectory && LnPluginIdentity.valid(dir.name) && File(dir, FILE_CODE).isFile &&
+					manifest.isFile && manifest.length() in 1L..(1024L * 1024L) &&
+					runCatching { JSONObject(manifest.readText()).getString("id") == dir.name }.getOrDefault(false)
+			} ?: 0
+
 		fun hasInstalledPlugins(context: Context): Boolean =
 			File(context.filesDir, DIR_PLUGINS).listFiles { file: File -> file.isDirectory }
 				?.any { File(it, FILE_CODE).isFile } == true

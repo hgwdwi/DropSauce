@@ -72,6 +72,27 @@ class LegadoCssReaderTest {
         assertEquals("https://example.com/book/1.html", reader().chapters(html, "https://example.com/book/").first().url)
     }
 
+    @Test fun staticVolumeMarkersAreNotReadableChapters() {
+        val source = """
+            {"bookSourceName":"Fixture","bookSourceUrl":"https://example.com",
+             "searchUrl":"/search?q={{key}}",
+             "ruleSearch":{"bookList":"@css:.book","name":"@css:h2@text","bookUrl":"@css:a@href"},
+             "ruleToc":{"chapterList":"@css:.row","chapterName":"@css:a@text","chapterUrl":"@css:a@href","isVolume":"@css:.volume@text"},
+             "ruleContent":{"content":"@css:#content@html"}}
+        """.trimIndent()
+        val inspected = LegadoSourcePreflight.inspect(source).single()
+        assertTrue(inspected.issues.toString(), inspected.supportedSubset)
+        val engine = LegadoCssReader(inspected)
+        val html = """
+            <div class="row"><span class="volume">Volume 1</span><a href="/volume">Heading</a></div>
+            <div class="row"><a href="/chapter/1">First</a></div>
+            <div class="row"><span class="volume">false</span><a href="/chapter/2">Second</a></div>
+            <div class="row"><span class="volume">0</span><a href="/chapter/3">Third</a></div>
+        """.trimIndent()
+        assertEquals(listOf("First", "Second", "Third"),
+            engine.chapters(html, "https://example.com/toc").map { it.title })
+    }
+
     @Test fun cleansActiveContentAndKeepsParagraphs() {
         val html = """<div id="content"><p onclick="bad()">第一段</p>
             <script>bad()</script><p>第二段<br>下一行</p><iframe src="https://outside.example"></iframe></div>"""

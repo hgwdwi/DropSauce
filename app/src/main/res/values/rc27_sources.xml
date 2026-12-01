@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc27_inactive_source_features">Inactive features (preserved, not executed): %1$s</string>
+    <string name="rc27_source_center">Source management center</string>
+    <string name="rc27_center_summary">Manage novel sources, plugins and extension stores</string>
+    <string name="rc27_center_legado">Legado novel sources</string>
+    <string name="rc27_center_legado_count">%1$d enabled and compatible / %2$d saved</string>
+    <string name="rc27_center_ln">LNReader novel plugins</string>
+    <string name="rc27_center_ln_count">%1$d installed manifests · open shared extension catalog</string>
+    <string name="rc27_center_mihon">Mihon / Tsundoku extensions · open shared extension catalog</string>
+    <string name="rc27_center_store_count">%1$d registered stores</string>
+    <string name="rc27_center_unknown">Local inventory unavailable</string>
+</resources>

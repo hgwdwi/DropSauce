@@ -303,6 +303,7 @@
         function (url, init) { return nativeFetch(url, init, pluginId); }
       );
       if (!plugin) throw new Error('plugin did not export a default');
+      if (plugin.id && plugin.id !== pluginId) throw new Error('LNReader plugin ID mismatch');
       plugins[pluginId] = plugin;
       return JSON.stringify({
         ok: {

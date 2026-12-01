@@ -298,6 +298,48 @@ class ExternalExtensionRepoRepositoryTest {
 		assertEquals("eu.kanade.tachiyomi.extension.en.toonily", result.catalog.single().packageName)
 	}
 
+	@Test
+	fun `migration refuses insecure or credential bearing pointers`() {
+		listOf("http://example.com/index.pb", "https://user:password@example.com/index.pb").forEach { pointer ->
+			val client = clientReturning { path ->
+				if (path.endsWith("/repo.json")) """{"meta":{"name":"Fixture"},"index_v2":"$pointer"}"""
+				else error("Unexpected request after rejecting pointer")
+			}
+			val result = runCatching {
+				kotlinx.coroutines.runBlocking {
+					ExternalExtensionRepoRepository(client).validateStore("https://example.com/index.min.json")
+				}
+			}
+			assertTrue(result.exceptionOrNull() is IllegalArgumentException)
+		}
+	}
+
+	@Test
+	fun `separate extension list refuses insecure pointer`() {
+		val client = clientReturning { path ->
+			if (path.endsWith("/index.pb")) """{"name":"Fixture","extensionListUrl":"http://example.com/list.pb"}"""
+			else error("Unexpected request after rejecting pointer")
+		}
+		val result = runCatching {
+			kotlinx.coroutines.runBlocking {
+				ExternalExtensionRepoRepository(client).getExtensions("https://example.com/index.pb")
+			}
+		}
+		assertTrue(result.exceptionOrNull() is IllegalArgumentException)
+	}
+
+	@Test
+	fun `index byte limits apply before and after decompression`() {
+		assertEquals(128, ExtensionIndexBytes.read(ByteArray(128).inputStream(), 128).size)
+		assertTrue(runCatching { ExtensionIndexBytes.read(ByteArray(129).inputStream(), 128) }.isFailure)
+		val compressed = ByteArrayOutputStream().also { out ->
+			GZIPOutputStream(out).use { it.write(ByteArray(4096)) }
+		}.toByteArray()
+		assertTrue(compressed.size < 128)
+		assertTrue(runCatching { ExtensionIndexBytes.read(compressed.inputStream(), 128) }.isFailure)
+		assertEquals(4096, ExtensionIndexBytes.read(compressed.inputStream(), 4096).size)
+	}
+
 	private fun clientReturning(body: (String) -> String?): OkHttpClient =
 		clientReturningBytes { path -> body(path)?.toByteArray() }
 

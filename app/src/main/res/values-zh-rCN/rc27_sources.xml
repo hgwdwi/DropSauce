@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc27_inactive_source_features">未启用的功能（保留原规则，不执行）：%1$s</string>
+    <string name="rc27_source_center">统一书源管理中心</string>
+    <string name="rc27_center_summary">集中管理小说书源、插件和扩展仓库</string>
+    <string name="rc27_center_legado">Legado 小说书源</string>
+    <string name="rc27_center_legado_count">已启用且规则兼容 %1$d / 已保存 %2$d</string>
+    <string name="rc27_center_ln">LNReader 小说插件</string>
+    <string name="rc27_center_ln_count">%1$d 个已安装清单 · 打开共用扩展目录</string>
+    <string name="rc27_center_mihon">Mihon / Tsundoku 扩展 · 打开共用扩展目录</string>
+    <string name="rc27_center_store_count">已登记 %1$d 个仓库</string>
+    <string name="rc27_center_unknown">本地统计不可用</string>
+</resources>
