@@ -92,6 +92,12 @@ internal object BundledBitmapCachePolicy {
 
 	fun shouldClear(level: Int): Boolean =
 		level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW
+
+	/** Pause reuse only for foreground pressure; background/UI-hidden callbacks must not latch it. */
+	fun shouldPauseCaching(level: Int): Boolean =
+		level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW ||
+			level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL ||
+			level == ComponentCallbacks2.TRIM_MEMORY_COMPLETE
 }
 
 private object BundledBitmapStash {
@@ -137,7 +143,7 @@ private object BundledBitmapStash {
 
 	@Synchronized
 	fun trimMemory(level: Int) {
-		isMemoryConstrained = BundledBitmapCachePolicy.shouldClear(level)
+		isMemoryConstrained = BundledBitmapCachePolicy.shouldPauseCaching(level)
 		if (isMemoryConstrained) {
 			entries.values.forEach { if (!it.isRecycled) it.recycle() }
 			entries.clear()
