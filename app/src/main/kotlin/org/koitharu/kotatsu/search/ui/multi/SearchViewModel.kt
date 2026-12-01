@@ -147,6 +147,29 @@ class SearchViewModel @Inject constructor(
 		doSearch()
 	}
 
+	/** Retry one failed remote source without discarding successful sections. */
+	fun retrySource(item: SearchResultsListModel) {
+		if (isSearching.value || item.error == null || item.titleResId != 0 || item.source == LocalMangaSource || item.source == UnknownMangaSource) return
+		val source = item.source
+		if (localOnly.value || source.isNovelSource != isNovelScope) return
+		val allowed = if (pinnedOnly.value) sourcesRepository.getPinnedSources() else sourcesRepository.getEnabledSources()
+		if (allowed.none { it == source } || item !in results.value) return
+		val generation = ++searchGeneration
+		isSearching.value = true
+		searchJob = launchLoadingJob(Dispatchers.Default) {
+			try {
+				val replacement = searchSource(source)
+				results.update { current ->
+					if (generation != searchGeneration) current else current.flatMap {
+						if (it === item) listOfNotNull(replacement) else listOf(it)
+					}
+				}
+			} finally {
+				if (generation == searchGeneration) isSearching.value = false
+			}
+		}
+	}
+
 	val isPinnedOnly: Boolean
 		get() = pinnedOnly.value
 

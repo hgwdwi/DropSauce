@@ -44,6 +44,7 @@ fun searchResultsAD(
 	bind {
 		binding.textViewTitle.text = item.getTitle(context)
 		binding.buttonMore.isVisible = item.source !== UnknownMangaSource
+		binding.buttonMore.setText(if (item.error != null) R.string.retry else R.string.show_all)
 		adapter.items = item.list
 		adapter.notifyDataSetChanged()
 		binding.recyclerView.isGone = item.list.isEmpty()
