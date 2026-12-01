@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc23_auto_scroll">Auto-scroll</string>
+    <string name="rc23_auto_speed">Speed: %1$d dp/s</string>
+    <string name="rc23_auto_hint">Starts only when you choose Auto-scroll. Touching the reading area, opening settings or leaving the reader stops it. Stops at the end of the chapter.</string>
+    <string name="rc23_auto_start">Auto-scroll</string>
+    <string name="rc23_auto_pause">Pause scrolling</string>
+</resources>
