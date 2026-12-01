@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc21_wallpaper_title">阅读背景图</string>
+    <string name="rc21_wallpaper_choose">选择图片</string>
+    <string name="rc21_wallpaper_clear">移除背景图</string>
+    <string name="rc21_wallpaper_opacity">背景图不透明度：%1$d%%</string>
+    <string name="rc21_wallpaper_hint">选择本地 JPEG、PNG 或 WebP 图片。仅在本机保存，低不透明度有助于保持正文清晰。</string>
+    <string name="rc21_wallpaper_error">无法读取或保存背景图，请尝试其他图片。</string>
+</resources>
