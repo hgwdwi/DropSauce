@@ -11,12 +11,21 @@ internal object OnlineLibraryOverview {
     data class Summary(val total: Int, val unavailable: Int, val recent: OnlineNovelShelfStore.Entry?)
 
     fun summarize(items: List<Item>): Summary {
-        val recent = items.asSequence().filter { it.available && it.hasPosition }
-            .sortedWith(compareByDescending<Item> { it.updatedAt ?: 0L }
-                .thenByDescending { it.entry.addedAt }
-                .thenBy { it.entry.sourceUrl }
-                .thenBy { it.entry.bookUrl })
-            .firstOrNull()?.entry
-        return Summary(items.size, items.count { !it.available }, recent)
+        val order = compareByDescending<Item> { it.updatedAt ?: 0L }
+            .thenByDescending { it.entry.addedAt }
+            .thenBy { it.entry.sourceUrl }
+            .thenBy { it.entry.bookUrl }
+        var recent: Item? = null
+        var unavailable = 0
+        for (item in items) {
+            if (!item.available) {
+                unavailable++
+                continue
+            }
+            if (!item.hasPosition) continue
+            val previous = recent
+            if (previous == null || order.compare(item, previous) < 0) recent = item
+        }
+        return Summary(items.size, unavailable, recent?.entry)
     }
 }
