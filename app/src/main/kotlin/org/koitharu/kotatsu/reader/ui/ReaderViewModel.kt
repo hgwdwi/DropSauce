@@ -287,7 +287,8 @@ class ReaderViewModel @Inject constructor(
 
     fun onPause() {
         getMangaOrNull()?.let {
-            statsCollector.onPause(it.id)
+            if (isIncognitoMode.value == false) statsCollector.onPause(it.id)
+            else statsCollector.discard(it.id)
         }
     }
 
@@ -841,6 +842,8 @@ class ReaderViewModel @Inject constructor(
             // image can't be reached by Discord's servers, so fall back to the source cover.
             val discordCover = m.toManga().coverUrl?.takeIf { it.isHttpUrl() } ?: m.sourceManga.coverUrl
             discordRpc.updateRpc(m.toManga(), newState, discordCover)
+        } else {
+            statsCollector.discard(m.id)
         }
     }
 
