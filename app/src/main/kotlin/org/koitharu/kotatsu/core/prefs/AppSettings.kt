@@ -396,6 +396,10 @@ class AppSettings @Inject constructor(@ApplicationContext context: Context) {
 		get() = prefs.getBoolean(KEY_EPUB_RTL, rawEpubReadingMode == "paged_rtl")
 		set(value) = prefs.edit { putBoolean(KEY_EPUB_RTL, value) }
 
+	var epubAutoScrollSpeed: Int
+		get() = prefs.getInt(KEY_EPUB_AUTO_SCROLL_SPEED, 35).coerceIn(10, 100)
+		set(value) = prefs.edit { putInt(KEY_EPUB_AUTO_SCROLL_SPEED, value.coerceIn(10, 100)) }
+
 	private val rawEpubReadingMode: String
 		get() = prefs.getString(KEY_EPUB_READING_MODE, "scroll") ?: "scroll"
 
@@ -1486,6 +1490,7 @@ class AppSettings @Inject constructor(@ApplicationContext context: Context) {
 		const val KEY_EPUB_VERTICAL_PADDING = "epub_vertical_padding"
 		const val KEY_EPUB_TEXT_ALIGN = "epub_text_align"
 		const val KEY_EPUB_READING_MODE = "epub_reading_mode"
+		const val KEY_EPUB_AUTO_SCROLL_SPEED = "rc23_epub_auto_scroll_speed"
 		const val KEY_EPUB_RTL = "epub_rtl"
 		const val KEY_EPUB_PAGED_TAP_GESTURES = "epub_paged_tap_gestures"
 		const val KEY_EPUB_TTS_SPEED = "epub_tts_speed"
