@@ -366,4 +366,5 @@
     <string name="tsubaki_labels_rename_notice">Other labels, groups, books and reading records are unchanged.</string>
     <string name="tsubaki_labels_merge">Merge labels</string>
     <string name="tsubaki_ui_shelf_tools">Shelf tools</string>
+    <string name="tsubaki_ui_preview_paragraph">The next paragraph starts here. Adjust paragraph spacing and line height to find a comfortable layout.</string>
 </resources>
