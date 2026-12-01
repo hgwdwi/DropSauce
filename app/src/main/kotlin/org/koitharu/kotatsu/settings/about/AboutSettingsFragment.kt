@@ -140,7 +140,7 @@ class AboutSettingsFragment : BaseComposeSettingsFragment(R.string.about) {
 		viewModel.onUpdateAvailable.observeEvent(viewLifecycleOwner, ::onUpdateAvailable)
 		viewModel.onExportLog.observeEvent(viewLifecycleOwner) { content ->
 			pendingLogContent = content
-			saveLogLauncher.launch("dropsauce_log_${System.currentTimeMillis()}.txt")
+			saveLogLauncher.launch("tsubaki_log_${System.currentTimeMillis()}.txt")
 		}
 	}
 
@@ -227,19 +227,19 @@ private fun AboutScreen(
 				item { pos ->
 					ActionSettingsItem(
 						title = stringResource(R.string.user_manual),
-						subtitle = stringResource(R.string.url_user_manual),
+						subtitle = stringResource(R.string.rc20_fork_user_manual),
 						icon = R.drawable.ic_book_page,
 						shape = pos.shape,
-						onClick = { onOpenLink(R.string.url_user_manual, R.string.user_manual) },
+						onClick = { onOpenLink(R.string.rc20_fork_user_manual, R.string.user_manual) },
 					)
 				}
 				item { pos ->
 					ActionSettingsItem(
 						title = stringResource(R.string.source_code),
-						subtitle = stringResource(R.string.url_github),
+						subtitle = stringResource(R.string.rc20_fork_repository),
 						icon = R.drawable.ic_open_external,
 						shape = pos.shape,
-						onClick = { onOpenLink(R.string.url_github, R.string.source_code) },
+						onClick = { onOpenLink(R.string.rc20_fork_repository, R.string.source_code) },
 					)
 				}
 				item { pos ->
@@ -400,7 +400,7 @@ private fun AboutHero(appVersion: String) {
 				)
 				AboutMetaPill(
 					icon = R.drawable.ic_github,
-					text = "HuzaifaKhalid1311",
+					text = "hgwdwi",
 				)
 			}
 		}
