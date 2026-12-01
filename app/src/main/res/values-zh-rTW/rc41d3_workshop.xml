@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc41d3_title">授權網頁樣例取得</string>
+    <string name="rc41d3_notice">輸入測試關鍵字，以及同一 HTTPS 網站下公開可存取的作品詳情／目錄與章節網址。僅發起三次 GET 請求，不登入、不跟隨重新導向、不執行指令碼、不自動遍歷連結。</string>
+    <string name="rc41d3_query">測試關鍵字</string>
+    <string name="rc41d3_toc">作品詳情／目錄 URL</string>
+    <string name="rc41d3_chapter">章節 URL</string>
+    <string name="rc41d3_fetch">取得並分析三個頁面</string>
+    <string name="rc41d3_confirm">確認取得以下頁面？請僅處理有權存取的內容。\n\n搜尋：%1$s\n目錄：%2$s\n章節：%3$s</string>
+    <string name="rc41d3_invalid">樣例設定無效，請檢查 HTTPS 同源、搜尋範本及三個不同網址。</string>
+    <string name="rc41d3_ready">已取得三個頁面，並驗證候選規則與指定 URL 流程一致。</string>
+    <string name="rc41d3_no_match">已取得樣例，但沒有通過驗證的自動方案，請人工核對候選。</string>
+    <string name="rc41d3_error">樣例取得或分析失敗，請檢查網址、回應類型、大小及正常存取權限。</string>
+</resources>
