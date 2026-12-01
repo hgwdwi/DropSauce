@@ -320,7 +320,7 @@
     <string name="tsubaki_stats_month">%1$d 年 %2$d 月</string>
     <string name="tsubaki_stats_load_failed">カレンダーを読み込めませんでした</string>
     <string name="tsubaki_stats_refresh">更新</string>
-    <string name="tsubaki_stats_retention">オンラインの時間は最大 366 日・20 万区間を保持します。通常の履歴は既存の保持設定に従います。記録時間は推定値です。</string>
+    <string name="tsubaki_stats_retention">オンライン時間は新規記録時に直近 366 日・最大 20 万区間に整理します。通常の履歴は既存の保持設定に従います。記録時間は推定値です。</string>
     <string name="tsubaki_stats_goal_hint">0 で無効、または 1 日 1～600 分を入力してください。</string>
     <string name="tsubaki_stats_minutes">分</string>
     <string name="tsubaki_stats_save">保存</string>
