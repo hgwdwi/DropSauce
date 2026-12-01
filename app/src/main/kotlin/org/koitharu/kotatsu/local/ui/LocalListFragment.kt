@@ -19,6 +19,11 @@ import androidx.core.view.ViewCompat
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.koitharu.kotatsu.legado.OnlineReaderWallpaperStore
+import org.koitharu.kotatsu.reader.ui.epub.EpubWallpaperDrawable
+import org.koitharu.kotatsu.core.util.ext.getThemeColor
 import kotlinx.coroutines.launch
 import com.google.android.material.snackbar.Snackbar
 import org.koitharu.kotatsu.R
@@ -77,7 +82,8 @@ class LocalListFragment : MangaListFragment(), FilterCoordinator.Owner {
 
 	override fun onViewBindingCreated(binding: FragmentListBinding, savedInstanceState: Bundle?) {
 		super.onViewBindingCreated(binding, savedInstanceState)
-		addMenuProvider(LocalListMenuProvider(this, this::onEmptyActionClick, this::openLibrarySearch))
+		addMenuProvider(LocalListMenuProvider(this, this::onEmptyActionClick, this::openLibrarySearch, this::openShelfAppearance))
+		bindShelfWallpaper(binding)
 		parentFragmentManager.setFragmentResultListener(LibrarySearchDialog.RESULT, viewLifecycleOwner) { _, result ->
 			val query = result.getString(LibrarySearchDialog.ARG_QUERY).orEmpty().take(LibrarySearchDialog.MAX_QUERY)
 			when (result.getString(LibrarySearchDialog.ARG_SCOPE)) {
@@ -126,6 +132,53 @@ class LocalListFragment : MangaListFragment(), FilterCoordinator.Owner {
 		ViewCompat.setAccessibilityHeading(shelfBinding.localCollectionHeading, true)
 		bindOnlineOverview(shelfBinding)
 		viewModel.onMangaRemoved.observeEvent(viewLifecycleOwner) { onItemRemoved() }
+	}
+
+	private fun openShelfAppearance() {
+		val manager = parentFragmentManager
+		if (!manager.isStateSaved && manager.findFragmentByTag(ShelfWallpaperSettingsDialog.TAG) == null) {
+			ShelfWallpaperSettingsDialog().showNow(manager, ShelfWallpaperSettingsDialog.TAG)
+		}
+	}
+
+	private fun bindShelfWallpaper(binding: FragmentListBinding) {
+		val owner = viewLifecycleOwner
+		val app = requireContext().applicationContext
+		val original = binding.recyclerView.background
+		val paper = binding.root.context.getThemeColor(com.google.android.material.R.attr.colorSurface)
+		val store = OnlineReaderWallpaperStore(app, OnlineReaderWallpaperStore.Scope.SHELF)
+		val drawable = EpubWallpaperDrawable()
+		var loadJob: Job? = null
+		fun reload() {
+			loadJob?.cancel()
+			loadJob = owner.lifecycleScope.launch {
+				val image = try {
+					withContext(Dispatchers.IO) { store.load() }
+				} catch (e: CancellationException) {
+					throw e
+				} catch (_: Exception) {
+					null
+				}
+				val opacity = ShelfWallpaperPreferences.opacity(app)
+				if (image == null || opacity == 0) {
+					drawable.update(paper, null, 0)
+					binding.recyclerView.background = original
+				} else {
+					drawable.update(paper, image, opacity)
+					binding.recyclerView.background = drawable
+				}
+			}
+		}
+		parentFragmentManager.setFragmentResultListener(ShelfWallpaperSettingsDialog.RESULT, owner) { _, _ -> reload() }
+		owner.lifecycle.addObserver(object : DefaultLifecycleObserver {
+			override fun onResume(owner: LifecycleOwner) { reload() }
+			override fun onDestroy(owner: LifecycleOwner) {
+				loadJob?.cancel()
+				drawable.update(paper, null, 0)
+				binding.recyclerView.background = original
+			}
+		})
+		reload()
 	}
 
 	private fun openLibrarySearch() {

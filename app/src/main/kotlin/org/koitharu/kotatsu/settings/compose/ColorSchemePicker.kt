@@ -6,7 +6,8 @@ import androidx.appcompat.R as appcompatR
 import androidx.appcompat.view.ContextThemeWrapper
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,12 +26,16 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.semantics.Role
+import org.koitharu.kotatsu.R
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -62,10 +67,16 @@ fun ColorSchemePickerRow(
 	val context = LocalContext.current
 	val haptic = rememberHapticEffect()
 	val schemes = remember { ColorScheme.getAvailableList() }
-	val previews = remember(schemes) {
+	val configuration = LocalConfiguration.current
+	val previews = remember(context, configuration, schemes) {
 		schemes.map { it to resolveSchemeColors(context, it.styleResId) }
 	}
 	val listState = rememberLazyListState()
+	val active = previews.firstOrNull { it.first.name == selectedValue }
+	LaunchedEffect(selectedValue, previews) {
+		val index = previews.indexOfFirst { it.first.name == selectedValue }
+		if (index >= 0) listState.scrollToItem(index)
+	}
 
 	Surface(
 		modifier = Modifier.fillMaxWidth(),
@@ -81,6 +92,24 @@ fun ColorSchemePickerRow(
 				style = MaterialTheme.typography.titleMedium,
 				modifier = Modifier.padding(horizontal = 16.dp),
 			)
+			active?.let { (scheme, colors) ->
+				Surface(
+					modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+					shape = RoundedCornerShape(16.dp),
+					color = colors.surface,
+					contentColor = colors.onSurface,
+				) {
+					Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+						Text(stringResource(R.string.rc21_theme_selected), style = MaterialTheme.typography.labelSmall)
+						Text(stringResource(scheme.titleResId), style = MaterialTheme.typography.titleMedium)
+						Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+							listOf(colors.primary, colors.secondary, colors.tertiary, colors.surfaceHigh).forEach { swatch ->
+								Box(Modifier.weight(1f).height(16.dp).background(swatch, RoundedCornerShape(6.dp)))
+							}
+						}
+					}
+				}
+			}
 			LazyRow(
 				state = listState,
 				contentPadding = PaddingValues(horizontal = 12.dp),
@@ -121,7 +150,7 @@ private fun ColorSchemeCard(
 	Column(
 		modifier = Modifier
 			.width(96.dp)
-			.clickable(interactionSource = null, indication = null, enabled = enabled, onClick = onClick),
+			.selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onClick),
 		horizontalAlignment = Alignment.CenterHorizontally,
 	) {
 		Surface(
@@ -132,7 +161,7 @@ private fun ColorSchemeCard(
 		) {
 			Box(modifier = Modifier.padding(8.dp)) {
 				Text(
-					text = "Abc",
+					text = stringResource(R.string.rc21_theme_preview),
 					color = colors.onSurface,
 					style = MaterialTheme.typography.titleSmall,
 					modifier = Modifier.align(Alignment.TopStart),
@@ -180,6 +209,8 @@ private data class SchemePreviewColors(
 	val secondary: Color,
 	val surface: Color,
 	val onSurface: Color,
+	val tertiary: Color,
+	val surfaceHigh: Color,
 )
 
 /** Resolve a ColorScheme's primary/secondary/surface colors by inflating its theme overlay. */
@@ -191,6 +222,8 @@ private fun resolveSchemeColors(context: Context, styleResId: Int): SchemePrevie
 		materialR.attr.colorSecondary,
 		materialR.attr.colorSurfaceContainer,
 		materialR.attr.colorOnSurface,
+		materialR.attr.colorTertiary,
+		materialR.attr.colorSurfaceContainerHigh,
 	)
 	val ta: TypedArray = themed.obtainStyledAttributes(attrs)
 	try {
@@ -203,6 +236,8 @@ private fun resolveSchemeColors(context: Context, styleResId: Int): SchemePrevie
 			secondary = Color(secondary),
 			surface = Color(surface),
 			onSurface = Color(onSurface),
+			tertiary = Color(ta.getColor(4, secondary)),
+			surfaceHigh = Color(ta.getColor(5, surface)),
 		)
 	} finally {
 		ta.recycle()

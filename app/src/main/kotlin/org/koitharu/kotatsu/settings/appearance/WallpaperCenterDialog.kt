@@ -1,0 +1,218 @@
+package org.koitharu.kotatsu.settings.appearance
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.os.Bundle
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.lifecycleScope
+import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.koitharu.kotatsu.R
+import org.koitharu.kotatsu.core.prefs.AppSettings
+import org.koitharu.kotatsu.core.ui.ComposeAlertDialogFragment
+import org.koitharu.kotatsu.core.ui.dialog.DialogCornerAction
+import org.koitharu.kotatsu.core.ui.dialog.ExpressiveDialogCard
+import org.koitharu.kotatsu.legado.OnlineReaderWallpaper
+import org.koitharu.kotatsu.legado.OnlineReaderWallpaperStore
+import org.koitharu.kotatsu.legado.OnlineReaderWallpaperStore.Scope
+import org.koitharu.kotatsu.legado.OnlineShelfAppearance
+import org.koitharu.kotatsu.local.ui.ShelfWallpaperPreferences
+import javax.inject.Inject
+import kotlin.math.roundToInt
+
+/** Edits the existing four wallpaper slots, never creates a second settings store. */
+@AndroidEntryPoint
+class WallpaperCenterDialog : ComposeAlertDialogFragment() {
+    @Inject lateinit var settings: AppSettings
+
+    private var selected by mutableStateOf(Scope.ONLINE)
+    private var pendingPick by mutableStateOf<Scope?>(null)
+    private var image by mutableStateOf<Bitmap?>(null)
+    private var opacity by mutableIntStateOf(8)
+    private var cardOpacity by mutableIntStateOf(90)
+    private var busy by mutableStateOf(false)
+    private var failed by mutableStateOf(false)
+
+    private val picker = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        val target = pendingPick
+        pendingPick = null
+        if (target != null && view != null) {
+            selected = target
+            readOpacity()
+            if (uri != null) change(target, true) { it.importImage(uri) }
+            else change(target, false) { it.load() }
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        selected = Scope.entries.firstOrNull { it.name == savedInstanceState?.getString("slot") } ?: Scope.ONLINE
+        pendingPick = Scope.entries.firstOrNull { it.name == savedInstanceState?.getString("pending") }
+        readOpacity()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString("slot", selected.name)
+        outState.putString("pending", pendingPick?.name)
+        super.onSaveInstanceState(outState)
+    }
+
+    private fun onlinePrefs() = requireContext().applicationContext.getSharedPreferences(
+        "legado_online_reader_settings", Context.MODE_PRIVATE)
+
+    private fun readOpacity() {
+        val context = requireContext()
+        val shelf = OnlineShelfAppearance.load(context)
+        cardOpacity = shelf.cardOpacity
+        opacity = when (selected) {
+            Scope.ONLINE -> runCatching { onlinePrefs().getInt("wallpaper_percent", 8) }.getOrDefault(8)
+            Scope.EPUB -> settings.epubWallpaperOpacity
+            Scope.SHELF -> ShelfWallpaperPreferences.opacity(context)
+            Scope.ONLINE_SHELF -> shelf.wallpaperOpacity
+        }.coerceIn(0, 15)
+    }
+
+    private fun saveOpacity(value: Int) {
+        opacity = value.coerceIn(0, 15)
+        val context = requireContext()
+        when (selected) {
+            Scope.ONLINE -> onlinePrefs().edit().putInt("wallpaper_percent", opacity).apply()
+            Scope.EPUB -> settings.epubWallpaperOpacity = opacity
+            Scope.SHELF -> ShelfWallpaperPreferences.save(context, opacity)
+            Scope.ONLINE_SHELF -> OnlineShelfAppearance.load(context).copy(wallpaperOpacity = opacity).save(context)
+        }
+    }
+
+    private fun change(scope: Scope, modified: Boolean, action: (OnlineReaderWallpaperStore) -> Bitmap?) {
+        if (busy || view == null || selected != scope) return
+        val store = OnlineReaderWallpaperStore(requireContext(), scope)
+        busy = true
+        failed = false
+        viewLifecycleOwner.lifecycleScope.launch {
+            try {
+                val result = withContext(Dispatchers.IO) { action(store) }
+                if (modified && scope == Scope.EPUB) settings.epubWallpaperRevision++
+                if (selected == scope) image = result
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                failed = true
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    private fun select(scope: Scope) {
+        if (busy || pendingPick != null || selected == scope) return
+        selected = scope
+        image = null
+        readOpacity()
+        change(scope, false) { it.load() }
+    }
+
+    private fun label(scope: Scope): Int = when (scope) {
+        Scope.ONLINE -> R.string.rc21_slot_online
+        Scope.EPUB -> R.string.rc21_slot_epub
+        Scope.SHELF -> R.string.rc21_slot_local_shelf
+        Scope.ONLINE_SHELF -> R.string.rc21_slot_online_shelf
+    }
+
+    @Composable
+    override fun Content() {
+        LaunchedEffect(Unit) { if (pendingPick == null) change(selected, false) { it.load() } }
+        val unlocked = !busy && pendingPick == null
+        ExpressiveDialogCard(
+            icon = null,
+            title = stringResource(R.string.rc21_wallpaper_center),
+            cornerAction = DialogCornerAction(
+                icon = painterResource(R.drawable.ic_close),
+                label = stringResource(android.R.string.cancel),
+                onClick = { if (unlocked) dismiss() },
+            ),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(R.string.rc21_wallpaper_center_hint), style = MaterialTheme.typography.bodySmall)
+                Scope.entries.forEach { scope ->
+                    OutlinedButton(
+                        enabled = unlocked && selected != scope,
+                        onClick = { select(scope) },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(stringResource(label(scope)))
+                    }
+                }
+                Text(stringResource(label(selected)), style = MaterialTheme.typography.titleMedium)
+                Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surface) {
+                    Box(Modifier.fillMaxWidth().height(112.dp), contentAlignment = Alignment.Center) {
+                        OnlineReaderWallpaper(image, opacity, Modifier.matchParentSize())
+                        if (selected == Scope.ONLINE_SHELF) {
+                            Surface(shape = MaterialTheme.shapes.medium,
+                                color = MaterialTheme.colorScheme.surfaceContainerLow.copy(
+                                    alpha = OnlineShelfAppearance(opacity, cardOpacity).effectiveCardAlpha(image != null)),
+                                contentColor = MaterialTheme.colorScheme.onSurface) {
+                                Text(stringResource(R.string.rc21_online_shelf_preview))
+                            }
+                        } else Text(stringResource(R.string.rc21_theme_preview))
+                    }
+                }
+                if (!busy && !failed && pendingPick == null) {
+                    Text(stringResource(if (image == null) R.string.rc21_wallpaper_none else R.string.rc21_wallpaper_set))
+                }
+                TextButton(enabled = unlocked, onClick = {
+                    pendingPick = selected
+                    try {
+                        picker.launch("image/*")
+                    } catch (_: Exception) {
+                        pendingPick = null
+                        failed = true
+                    }
+                }) { Text(stringResource(R.string.rc21_wallpaper_choose)) }
+                TextButton(enabled = unlocked && (image != null || failed), onClick = {
+                    change(selected, true) { it.clear(); null }
+                }) { Text(stringResource(R.string.rc21_wallpaper_clear)) }
+                if (busy) Text(stringResource(R.string.tsubaki_legado_loading))
+                if (failed) Text(stringResource(R.string.rc21_wallpaper_error), color = MaterialTheme.colorScheme.error)
+                Text(stringResource(R.string.rc21_wallpaper_opacity, opacity))
+                Slider(value = opacity.toFloat(), valueRange = 0f..15f, enabled = unlocked,
+                    onValueChange = { saveOpacity(it.roundToInt()) })
+                if (selected == Scope.ONLINE_SHELF) {
+                    Text(stringResource(R.string.rc21_card_opacity, cardOpacity))
+                    Slider(value = cardOpacity.toFloat(), valueRange = 85f..100f, enabled = unlocked,
+                        onValueChange = {
+                            cardOpacity = it.roundToInt().coerceIn(85, 100)
+                            OnlineShelfAppearance.load(requireContext()).copy(cardOpacity = cardOpacity).save(requireContext())
+                        })
+                }
+                TextButton(enabled = unlocked, onClick = ::dismiss) { Text(stringResource(android.R.string.ok)) }
+            }
+        }
+    }
+
+    companion object { const val TAG = "rc21_wallpaper_center" }
+}

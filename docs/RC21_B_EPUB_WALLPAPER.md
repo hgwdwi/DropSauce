@@ -1,0 +1,7 @@
+# RC21-B — native EPUB and TXT reading wallpaper
+
+RC21-A online reader wallpaper remains. This stage adds an independent EPUB wallpaper slot in the same private no-backup directory, reuses bounded local JPEG/PNG/WebP import and atomic replacement, and serializes access across settings/reader instances. TXT converted to EPUB uses the existing native EPUB reader.
+
+ReaderConfigSheet theme panel offers image selection, removal, low-opacity slider and image preview. Native EPUB reader observes wallpaper revision and opacity and draws one center-cropped backdrop on its EpubZoomFrame container. Scroll and paged text backgrounds are transparent over the backdrop, errors keep a solid background; existing text-color animation, typography and position logic remain. Wallpaper zoom is independent of text zoom. No network access or broad storage permissions. Image is not included in backup; the opacity setting may follow existing preferences backup rules. Existing EPUB and online wallpaper choices are separate. Preview sample uses application surface, not exact custom EPUB colors; device appearance and contrast are not certified.
+
+RC21-A CI 46584828835 was cancelled as the draft PR advanced; the final B head requires a full new run. Existing RC20 artifact is unchanged. No production release. Remaining device checks: initial/replace/remove, restart, picker rotation, scroll/paged mode, zoom, image failures, alpha zero, theme transitions, highlighted text, publisher styling and memory. Scope excludes bookcase/global wallpaper and other format readers.

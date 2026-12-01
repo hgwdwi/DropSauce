@@ -1,6 +1,14 @@
 package org.koitharu.kotatsu.legado
 
 import android.os.Bundle
+import android.graphics.Bitmap
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.height
+import androidx.compose.material3.Slider
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import kotlin.math.roundToInt
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Box
@@ -57,6 +65,82 @@ import java.time.ZoneId
 
 /** Independent shelf entry point, reusable from the main library. */
 class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
+    private val wallpaperStore by lazy { OnlineReaderWallpaperStore(requireContext(), OnlineReaderWallpaperStore.Scope.ONLINE_SHELF) }
+    private var wallpaper by mutableStateOf<Bitmap?>(null)
+    private var appearance by mutableStateOf(OnlineShelfAppearance())
+    private var appearanceOpen by mutableStateOf(false)
+    private var wallpaperBusy by mutableStateOf(false)
+    private var wallpaperFailed by mutableStateOf(false)
+    private val wallpaperPicker = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) wallpaperTask { wallpaperStore.importImage(uri) }
+    }
+
+    private fun wallpaperTask(action: () -> Bitmap?) {
+        if (wallpaperBusy || view == null) return
+        wallpaperBusy = true
+        wallpaperFailed = false
+        viewLifecycleOwner.lifecycleScope.launch {
+            try {
+                wallpaper = withContext(Dispatchers.IO) { action() }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                wallpaperFailed = true
+            } finally {
+                wallpaperBusy = false
+            }
+        }
+    }
+
+    private fun changeAppearance(value: OnlineShelfAppearance) {
+        appearance = value.normalized()
+        appearance.save(requireContext())
+    }
+
+    @Composable
+    private fun AppearanceDialog() {
+        AlertDialog(
+            onDismissRequest = { appearanceOpen = false },
+            title = { Text(stringResource(R.string.rc21_shelf_appearance)) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(stringResource(R.string.rc21_online_shelf_hint), style = MaterialTheme.typography.bodySmall)
+                    Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surface) {
+                        Box(Modifier.fillMaxWidth().height(128.dp), contentAlignment = Alignment.Center) {
+                            OnlineReaderWallpaper(wallpaper, appearance.wallpaperOpacity, Modifier.matchParentSize())
+                            Surface(shape = MaterialTheme.shapes.medium,
+                                color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = appearance.effectiveCardAlpha(wallpaper != null)),
+                                contentColor = MaterialTheme.colorScheme.onSurface) {
+                                Text(stringResource(R.string.rc21_online_shelf_preview), Modifier.padding(16.dp))
+                            }
+                        }
+                    }
+                    Row {
+                        TextButton(enabled = !wallpaperBusy, onClick = { wallpaperPicker.launch("image/*") }) {
+                            Text(stringResource(R.string.rc21_wallpaper_choose))
+                        }
+                        TextButton(enabled = !wallpaperBusy && (wallpaper != null || wallpaperFailed),
+                            onClick = { wallpaperTask { wallpaperStore.clear(); null } }) {
+                            Text(stringResource(R.string.rc21_wallpaper_clear))
+                        }
+                    }
+                    if (wallpaperBusy) Text(stringResource(R.string.tsubaki_legado_loading))
+                    if (wallpaperFailed) Text(stringResource(R.string.rc21_wallpaper_error), color = MaterialTheme.colorScheme.error)
+                    if (wallpaper != null) {
+                        Text(stringResource(R.string.rc21_wallpaper_opacity, appearance.wallpaperOpacity))
+                        Slider(value = appearance.wallpaperOpacity.toFloat(), valueRange = 0f..15f,
+                            onValueChange = { changeAppearance(appearance.copy(wallpaperOpacity = it.roundToInt())) })
+                        Text(stringResource(R.string.rc21_card_opacity, appearance.cardOpacity))
+                        Slider(value = appearance.cardOpacity.toFloat(), valueRange = 85f..100f,
+                            enabled = appearance.wallpaperOpacity != 0,
+                            onValueChange = { changeAppearance(appearance.copy(cardOpacity = it.roundToInt())) })
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { appearanceOpen = false }) { Text(stringResource(android.R.string.ok)) } },
+        )
+    }
+
     private val root by lazy { File(requireContext().applicationContext.filesDir, "legado") }
     private val shelf by lazy { OnlineNovelShelfStore(root) }
     private val sources by lazy { LegadoSourceStore(root) }
@@ -196,6 +280,7 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        appearance = OnlineShelfAppearance.load(requireContext())
         query = arguments?.getString(ARG_INITIAL_QUERY).orEmpty().take(128)
         savedInstanceState?.let { saved ->
             filtersExpanded = saved.getBoolean("shelf_filters_expanded")
@@ -328,6 +413,7 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
     @Composable
     override fun Content() {
         LaunchedEffect(Unit) { task { refresh() } }
+        LaunchedEffect(Unit) { wallpaperTask { wallpaperStore.load() } }
         ExpressiveDialogCard(
             icon = null,
             title = stringResource(R.string.tsubaki_online_shelf),
@@ -337,6 +423,8 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
                 onClick = ::dismiss,
             ),
         ) {
+            Box(Modifier.fillMaxWidth()) {
+            if (replacing == null) OnlineReaderWallpaper(wallpaper, appearance.wallpaperOpacity, Modifier.matchParentSize())
             Column(verticalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.library_space_related))) {
                 if (busy) Text(stringResource(R.string.tsubaki_legado_loading),
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
@@ -360,6 +448,11 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
                                 Text(stringResource(R.string.tsubaki_ui_shelf_tools))
                             }
                             DropdownMenu(expanded = managementExpanded, onDismissRequest = { managementExpanded = false }) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.rc21_shelf_appearance)) },
+                                    enabled = !busy && !selecting,
+                                    onClick = { managementExpanded = false; appearanceOpen = true },
+                                )
                                 DropdownMenuItem(
                                     text = { Text(stringResource(R.string.tsubaki_online_offline_library)) },
                                     enabled = !busy && !selecting,
@@ -541,7 +634,8 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
                         val entry = item.entry
                         key(entry.sourceUrl, entry.bookUrl) {
                             Surface(shape = MaterialTheme.shapes.medium,
-                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = appearance.effectiveCardAlpha(wallpaper != null)),
+                                contentColor = MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier.fillMaxWidth()) {
                                 Column(Modifier.padding(dimensionResource(R.dimen.library_space_card))) {
                                     Row {
@@ -650,7 +744,9 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
                     }
                 }
             }
+            }
         }
+        if (appearanceOpen) AppearanceDialog()
         renameRequest?.let { request ->
             LabelRenameDialog(
                 from = request.from, count = request.affected.size, labels = request.labels,

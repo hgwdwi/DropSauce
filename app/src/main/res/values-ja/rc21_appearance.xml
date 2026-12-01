@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc21_wallpaper_title">読書背景画像</string>
+    <string name="rc21_wallpaper_choose">画像を選択</string>
+    <string name="rc21_wallpaper_clear">背景画像を削除</string>
+    <string name="rc21_wallpaper_opacity">背景画像の不透明度：%1$d%%</string>
+    <string name="rc21_wallpaper_hint">端末内の JPEG、PNG、WebP を選択できます。端末内のみに保存し、薄い背景で本文の読みやすさを保ちます。</string>
+    <string name="rc21_wallpaper_error">背景画像を読み込み、保存できませんでした。別の画像をお試しください。</string>
+    <string name="rc21_shelf_appearance">本棚の外観</string>
+    <string name="rc21_shelf_wallpaper_hint">端末内の本棚背景を変更します。画像は端末内のみに保存され、表紙は変更されません。</string>
+    <string name="rc21_shelf_preview">本棚のプレビュー</string>
+    <string name="rc21_online_shelf_hint">オンライン本棚の背景は端末内の本棚と別に設定できます。カードの不透明度は背景色のみに適用されます。</string>
+    <string name="rc21_online_shelf_preview">オンライン本棚のカードプレビュー</string>
+    <string name="rc21_card_opacity">カードの不透明度：%1$d%%</string>
+    <string name="rc21_theme_washi">和紙</string>
+    <string name="rc21_theme_matcha">抹茶</string>
+    <string name="rc21_theme_ink">藍墨</string>
+    <string name="rc21_theme_preview">テーマプレビュー</string>
+    <string name="rc21_theme_selected">選択中のテーマ</string>
+    <string name="rc21_presets_title">外観プリセット</string>
+    <string name="rc21_presets_hint">配色を選択し、読書と本棚の設定も任意で適用できます。</string>
+    <string name="rc21_preset_washi">温かみのある紙色とゆったりした組版。</string>
+    <string name="rc21_preset_matcha">柔らかな緑とバランスの取れた組版。</string>
+    <string name="rc21_preset_ink">落ち着いた藍色と控えめな外観。</string>
+    <string name="rc21_presets_include_reading">読書と本棚の設定も適用する</string>
+    <string name="rc21_presets_scope">オンライン文字：%1$d sp · EPUB 文字倍率：%2$d%% · 行間：%3$d%% · 背景：%4$d%% · オンラインカード：%5$d%%</string>
+    <string name="rc21_presets_preserve">画像、フォントファイル、読書データ、ライト・ダークモードは保持されます。読書設定を適用すると現在の組版と配色が変わります。</string>
+    <string name="rc21_presets_apply">適用</string>
+    <string name="rc21_wallpaper_center">背景画像管理</string>
+    <string name="rc21_wallpaper_center_hint">各画面の背景画像を個別に管理します。変更は既存の設定にすぐ保存され、書籍ファイルや表紙には影響しません。</string>
+    <string name="rc21_slot_online">オンライン小説リーダー</string>
+    <string name="rc21_slot_epub">端末内 EPUB / TXT リーダー</string>
+    <string name="rc21_slot_local_shelf">端末内の本棚</string>
+    <string name="rc21_slot_online_shelf">オンライン小説の本棚</string>
+    <string name="rc21_wallpaper_none">カスタム背景なし</string>
+    <string name="rc21_wallpaper_set">カスタム背景を設定済み</string>
+</resources>

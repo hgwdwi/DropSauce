@@ -1,6 +1,7 @@
 package org.koitharu.kotatsu.reader.ui.config
 
 import android.content.res.Configuration
+import android.graphics.Bitmap
 import android.graphics.Typeface
 import android.net.Uri
 import android.os.Bundle
@@ -86,6 +87,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.material3.TextButton
 import org.koitharu.kotatsu.reader.ui.epub.EpubTypography
+import org.koitharu.kotatsu.legado.OnlineReaderWallpaperStore
+import org.koitharu.kotatsu.legado.OnlineReaderWallpaper
+import kotlinx.coroutines.CancellationException
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -141,6 +145,31 @@ class ReaderConfigSheet : BaseAdaptiveSheet<SheetReaderConfigBinding>() {
 	lateinit var settings: AppSettings
 
 	private var customFontUiRevision by mutableIntStateOf(0)
+	private var epubWallpaper by mutableStateOf<Bitmap?>(null)
+	private var epubWallpaperBusy by mutableStateOf(false)
+	private var epubWallpaperFailed by mutableStateOf(false)
+	private val epubWallpaperPicker = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+		if (uri != null) changeEpubWallpaper({ it.importImage(uri) })
+	}
+
+	private fun changeEpubWallpaper(action: (OnlineReaderWallpaperStore) -> Bitmap?, changed: Boolean = true) {
+		if (epubWallpaperBusy || !isAdded) return
+		val store = OnlineReaderWallpaperStore(requireContext(), OnlineReaderWallpaperStore.Scope.EPUB)
+		epubWallpaperBusy = true
+		epubWallpaperFailed = false
+		lifecycleScope.launch {
+			try {
+				epubWallpaper = withContext(Dispatchers.IO) { action(store) }
+				if (changed) settings.epubWallpaperRevision++
+			} catch (e: CancellationException) {
+				throw e
+			} catch (_: Exception) {
+				epubWallpaperFailed = true
+			} finally {
+				epubWallpaperBusy = false
+			}
+		}
+	}
 	private val epubFontPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
 		if (uri != null) importEpubFont(uri)
 	}
@@ -1052,6 +1081,8 @@ class ReaderConfigSheet : BaseAdaptiveSheet<SheetReaderConfigBinding>() {
                 onDismiss()
             }
         }
+        var wallpaperOpacity by remember { mutableIntStateOf(settings.epubWallpaperOpacity) }
+        LaunchedEffect(Unit) { changeEpubWallpaper({ it.load() }, changed = false) }
         var theme by remember { mutableStateOf(canonicalEpubTheme(settings.epubTheme)) }
         var background by remember { mutableIntStateOf(settings.epubCustomBackgroundColor) }
         var foreground by remember { mutableIntStateOf(settings.epubCustomTextColor) }
@@ -1121,6 +1152,34 @@ class ReaderConfigSheet : BaseAdaptiveSheet<SheetReaderConfigBinding>() {
                                 contentDescription = stringResource(R.string.close),
                             )
                         }
+                    }
+                    Text(stringResource(R.string.rc21_wallpaper_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(R.string.rc21_wallpaper_hint), style = MaterialTheme.typography.bodySmall)
+                    Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surface,
+                        modifier = Modifier.fillMaxWidth()) {
+                        Box {
+                            OnlineReaderWallpaper(epubWallpaper, wallpaperOpacity, Modifier.matchParentSize())
+                            Text(stringResource(R.string.epub_theme_preview_text),
+                                style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(18.dp))
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        TextButton(enabled = !epubWallpaperBusy, onClick = { epubWallpaperPicker.launch("image/*") }) {
+                            Text(stringResource(R.string.rc21_wallpaper_choose))
+                        }
+                        TextButton(enabled = !epubWallpaperBusy && (epubWallpaper != null || epubWallpaperFailed),
+                            onClick = { changeEpubWallpaper({ it.clear(); null }) }) {
+                            Text(stringResource(R.string.rc21_wallpaper_clear))
+                        }
+                    }
+                    if (epubWallpaperBusy) Text(stringResource(R.string.tsubaki_legado_loading))
+                    if (epubWallpaperFailed) Text(stringResource(R.string.rc21_wallpaper_error), color = MaterialTheme.colorScheme.error)
+                    if (epubWallpaper != null) {
+                        Text(stringResource(R.string.rc21_wallpaper_opacity, wallpaperOpacity))
+                        Slider(value = wallpaperOpacity.toFloat(), onValueChange = {
+                            wallpaperOpacity = it.roundToInt().coerceIn(0, 15)
+                            settings.epubWallpaperOpacity = wallpaperOpacity
+                        }, valueRange = 0f..15f)
                     }
                     listOf(
                         EPUB_THEME_SYSTEM to R.string.epub_theme_system,

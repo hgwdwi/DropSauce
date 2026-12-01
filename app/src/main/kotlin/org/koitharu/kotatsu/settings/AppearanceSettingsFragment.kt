@@ -72,7 +72,10 @@ import org.koitharu.kotatsu.core.util.ext.toList
 import org.koitharu.kotatsu.parsers.util.names
 import org.koitharu.kotatsu.parsers.util.toTitleCase
 import org.koitharu.kotatsu.settings.appearance.PreviewSettingsFragment
+import org.koitharu.kotatsu.settings.appearance.WallpaperCenterDialog
 import org.koitharu.kotatsu.settings.compose.BaseComposeSettingsFragment
+import org.koitharu.kotatsu.settings.compose.AppearancePreset
+import org.koitharu.kotatsu.settings.compose.AppearancePresetPicker
 import org.koitharu.kotatsu.settings.compose.ColorSchemePickerRow
 import org.koitharu.kotatsu.settings.compose.DropSauceTheme
 import org.koitharu.kotatsu.settings.compose.ListSettingsItem
@@ -174,6 +177,13 @@ class AppearanceSettingsFragment : BaseComposeSettingsFragment(R.string.appearan
 						)
 					},
 					onProtectToggle = ::onProtectToggle,
+					onApplyPreset = { preset, includeReading -> preset.apply(requireContext(), settings, includeReading) },
+					onOpenWallpaperCenter = {
+						val manager = parentFragmentManager
+						if (!manager.isStateSaved && manager.findFragmentByTag(WallpaperCenterDialog.TAG) == null) {
+							WallpaperCenterDialog().showNow(manager, WallpaperCenterDialog.TAG)
+						}
+					},
 				)
 			}
 		}
@@ -267,6 +277,8 @@ private fun AppearanceScreen(
 	onOpenDetailsAppearance: () -> Unit,
 	onOpenNavConfig: () -> Unit,
 	onProtectToggle: (Boolean) -> Unit,
+	onApplyPreset: (AppearancePreset, Boolean) -> Unit,
+	onOpenWallpaperCenter: () -> Unit,
 ) {
 	val ctx = LocalContext.current
 	val resources = LocalResources.current
@@ -360,6 +372,13 @@ private fun AppearanceScreen(
 				onValueChange = { colorScheme = it },
 				shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp),
 			)
+		}
+		item { Spacer(Modifier.height(8.dp).fillMaxWidth()) }
+		item { AppearancePresetPicker(onApply = onApplyPreset) }
+		item {
+			androidx.compose.material3.OutlinedButton(onClick = onOpenWallpaperCenter, modifier = Modifier.fillMaxWidth()) {
+				Text(stringResource(R.string.rc21_wallpaper_center))
+			}
 		}
 		item { Spacer(Modifier.height(8.dp).fillMaxWidth()) }
 		item {

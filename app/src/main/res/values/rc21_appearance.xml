@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc21_wallpaper_title">Reading wallpaper</string>
+    <string name="rc21_wallpaper_choose">Choose image</string>
+    <string name="rc21_wallpaper_clear">Remove wallpaper</string>
+    <string name="rc21_wallpaper_opacity">Wallpaper opacity: %1$d%%</string>
+    <string name="rc21_wallpaper_hint">Choose a local JPEG, PNG or WebP. The image is stored on this device only; low opacity protects readability.</string>
+    <string name="rc21_wallpaper_error">Unable to load or save the wallpaper. Try another image.</string>
+    <string name="rc21_shelf_appearance">Shelf appearance</string>
+    <string name="rc21_shelf_wallpaper_hint">Customize the local library background. The wallpaper is saved only on this device and does not change book covers.</string>
+    <string name="rc21_shelf_preview">Local shelf preview</string>
+    <string name="rc21_online_shelf_hint">Customize the online shelf independently of the local library. Card opacity affects only the surface, not text or controls.</string>
+    <string name="rc21_online_shelf_preview">Online book card preview</string>
+    <string name="rc21_card_opacity">Card opacity: %1$d%%</string>
+    <string name="rc21_theme_washi">Washi</string>
+    <string name="rc21_theme_matcha">Matcha</string>
+    <string name="rc21_theme_ink">Ink blue</string>
+    <string name="rc21_theme_preview">Theme preview</string>
+    <string name="rc21_theme_selected">Selected theme</string>
+    <string name="rc21_presets_title">Appearance presets</string>
+    <string name="rc21_presets_hint">Choose a coordinated look. Reading and shelf settings are optional.</string>
+    <string name="rc21_preset_washi">Warm paper tones, generous reading spacing.</string>
+    <string name="rc21_preset_matcha">Soft green tones, balanced typography.</string>
+    <string name="rc21_preset_ink">Cool blue tones, restrained visual styling.</string>
+    <string name="rc21_presets_include_reading">Also apply reading and shelf settings</string>
+    <string name="rc21_presets_scope">Online text: %1$d sp · EPUB scale: %2$d%% · Line height: %3$d%% · Wallpaper: %4$d%% · Online cards: %5$d%%</string>
+    <string name="rc21_presets_preserve">Existing images and font files, reading data, and light/dark mode are preserved. Applying reading settings changes current layout and reader color choices.</string>
+    <string name="rc21_presets_apply">Apply preset</string>
+    <string name="rc21_wallpaper_center">Wallpaper center</string>
+    <string name="rc21_wallpaper_center_hint">Manage each wallpaper independently. Changes are saved immediately to its existing settings; book files and covers are unchanged.</string>
+    <string name="rc21_slot_online">Online novel reader</string>
+    <string name="rc21_slot_epub">Local EPUB / TXT reader</string>
+    <string name="rc21_slot_local_shelf">Local bookshelf</string>
+    <string name="rc21_slot_online_shelf">Online novel bookshelf</string>
+    <string name="rc21_wallpaper_none">No custom wallpaper</string>
+    <string name="rc21_wallpaper_set">Custom wallpaper selected</string>
+</resources>

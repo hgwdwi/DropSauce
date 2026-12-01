@@ -3,6 +3,7 @@ package org.koitharu.kotatsu.reader.ui.epub
 import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
@@ -81,6 +82,7 @@ import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import org.jsoup.Jsoup
 import org.koitharu.kotatsu.R
+import org.koitharu.kotatsu.legado.OnlineReaderWallpaperStore
 import org.koitharu.kotatsu.bookmarks.domain.Bookmark
 import org.koitharu.kotatsu.bookmarks.domain.BookmarksRepository
 import org.koitharu.kotatsu.bookmarks.domain.epubHighlight
@@ -184,6 +186,33 @@ class EpubReaderFragment : BaseReaderFragment<FragmentReaderEpubBinding>() {
 	private var renderGeneration = 0
 	private var reflowLocator: Locator? = null
 	private var colorAnimator: ValueAnimator? = null
+	private var wallpaperBitmap: Bitmap? = null
+	private var wallpaperJob: Job? = null
+	private var wallpaperDrawable: EpubWallpaperDrawable? = null
+
+	private fun updateWallpaperBackground(color: Int = backgroundColor) {
+		val container = viewBinding?.readerContainer ?: return
+		val drawable = wallpaperDrawable ?: EpubWallpaperDrawable().also {
+			wallpaperDrawable = it
+			container.background = it
+		}
+		drawable.update(color, wallpaperBitmap, settings.epubWallpaperOpacity)
+	}
+
+	private fun reloadWallpaper() {
+		wallpaperJob?.cancel()
+		val store = OnlineReaderWallpaperStore(requireContext(), OnlineReaderWallpaperStore.Scope.EPUB)
+		wallpaperJob = viewLifecycleOwner.lifecycleScope.launch {
+			wallpaperBitmap = try {
+				withContext(Dispatchers.IO) { store.load() }
+			} catch (e: CancellationException) {
+				throw e
+			} catch (_: Exception) {
+				null
+			}
+			updateWallpaperBackground()
+		}
+	}
 	private var scrollTopClipPx = 0
 	private var pagedTopBarClearancePx = 0
 	private var highlights: List<Bookmark> = emptyList()
@@ -207,6 +236,11 @@ class EpubReaderFragment : BaseReaderFragment<FragmentReaderEpubBinding>() {
 	override fun onViewBindingCreated(binding: FragmentReaderEpubBinding, savedInstanceState: Bundle?) {
 		super.onViewBindingCreated(binding, savedInstanceState)
 		binding.root.post(::updateTopClearances)
+		updateWallpaperBackground()
+		settings.observeAsFlow(AppSettings.KEY_EPUB_WALLPAPER_REVISION) { epubWallpaperRevision }
+			.observe(viewLifecycleOwner) { reloadWallpaper() }
+		settings.observeAsFlow(AppSettings.KEY_EPUB_WALLPAPER_OPACITY) { epubWallpaperOpacity }
+			.observe(viewLifecycleOwner) { updateWallpaperBackground() }
 		settings.observeAsFlow(AppSettings.KEY_EPUB_THEME) { epubTheme }
 			.observe(viewLifecycleOwner) {
 				animateColors()
@@ -403,6 +437,10 @@ class EpubReaderFragment : BaseReaderFragment<FragmentReaderEpubBinding>() {
 		highlightMangaId = 0L
 		colorAnimator?.cancel()
 		colorAnimator = null
+		wallpaperJob?.cancel()
+		wallpaperJob = null
+		wallpaperBitmap = null
+		wallpaperDrawable = null
 		cachedCustomTypeface = null
 		cachedCustomTypefaceStamp = Long.MIN_VALUE
 		verticalView = null
@@ -676,9 +714,9 @@ class EpubReaderFragment : BaseReaderFragment<FragmentReaderEpubBinding>() {
 	}
 
 	private fun refreshVisibleStyles() {
-		viewBinding?.readerContainer?.setBackgroundColor(backgroundColor)
+		updateWallpaperBackground()
 		verticalView?.apply {
-			setBackgroundColor(backgroundColor)
+			setBackgroundColor(Color.TRANSPARENT)
 			adapter?.notifyDataSetChanged()
 		}
 		pagerView?.adapter?.notifyDataSetChanged()
@@ -688,7 +726,7 @@ class EpubReaderFragment : BaseReaderFragment<FragmentReaderEpubBinding>() {
 		val container = viewBinding?.readerContainer ?: return
 		val targetBackground = backgroundColor
 		val targetForeground = foregroundColor
-		val startBackground = (container.background as? ColorDrawable)?.color ?: targetBackground
+		val startBackground = wallpaperDrawable?.paperColor ?: (container.background as? ColorDrawable)?.color ?: targetBackground
 		val startForeground = firstVisibleTextView()?.currentTextColor ?: targetForeground
 		colorAnimator?.cancel()
 		colorAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
@@ -707,12 +745,12 @@ class EpubReaderFragment : BaseReaderFragment<FragmentReaderEpubBinding>() {
 	private fun applyVisibleColors(background: Int, foreground: Int) {
 		chapterDividerPaint.color = foreground
 		viewBinding?.root?.setBackgroundColor(background)
-		viewBinding?.readerContainer?.setBackgroundColor(background)
+		updateWallpaperBackground(background)
 		fun recolor(recycler: RecyclerView?) {
-			recycler?.setBackgroundColor(background)
+			recycler?.setBackgroundColor(Color.TRANSPARENT)
 			if (recycler != null) for (index in 0 until recycler.childCount) {
 				val child = recycler.getChildAt(index)
-				child.setBackgroundColor(background)
+				child.setBackgroundColor(if (child is TextView) Color.TRANSPARENT else background)
 				(child as? TextView ?: child.findViewById<TextView>(R.id.textView_error))?.setTextColor(foreground)
 			}
 		}
@@ -762,7 +800,7 @@ class EpubReaderFragment : BaseReaderFragment<FragmentReaderEpubBinding>() {
 			paginationKey = null
 			renderPaged(viewBinding?.readerContainer ?: return, locator)
 		} else if (verticalView != null) {
-			verticalView?.setBackgroundColor(backgroundColor)
+			verticalView?.setBackgroundColor(Color.TRANSPARENT)
 			verticalView?.adapter?.notifyDataSetChanged()
 			goTo(locator)
 		} else {
@@ -835,7 +873,7 @@ class EpubReaderFragment : BaseReaderFragment<FragmentReaderEpubBinding>() {
 			isClickable = false
 			isFocusable = false
 			descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
-			setBackgroundColor(backgroundColor)
+			setBackgroundColor(Color.TRANSPARENT)
 			clipToPadding = true
 			setPadding(0, scrollTopClipPx, 0, 0)
 			addItemDecoration(chapterDividerDecoration)
@@ -855,7 +893,7 @@ class EpubReaderFragment : BaseReaderFragment<FragmentReaderEpubBinding>() {
 			"$effectiveLineHeight:$effectiveParagraphSpacing:$effectiveHorizontalPadding:$effectiveVerticalPadding:$effectiveLetterSpacing:" +
 			"$effectiveTextAlign:${settings.epubReadingMode}:${settings.isEpubRtl}:${settings.isEpubPublisherStyleEnabled}:" +
 			"${settings.isEpubBionicReadingEnabled}"
-		container.setBackgroundColor(backgroundColor)
+		updateWallpaperBackground()
 		if (pages.isNotEmpty() && paginationKey == key && pageRange?.contains(locator.chapter) == true) {
 			renderPagedReady(container, locator, pageInChapter)
 			return
@@ -1085,7 +1123,7 @@ class EpubReaderFragment : BaseReaderFragment<FragmentReaderEpubBinding>() {
 
 	private fun applyTextStyle(textView: TextView, paged: Boolean) = with(textView) {
 		setTextColor(foregroundColor)
-		setBackgroundColor(backgroundColor)
+		setBackgroundColor(Color.TRANSPARENT)
 		textSize = 16f * effectiveFontSize / 100f
 		typeface = readerTypeface
 		letterSpacing = effectiveLetterSpacing

@@ -2,6 +2,7 @@ package org.koitharu.kotatsu.legado
 
 import android.os.Bundle
 import android.graphics.Bitmap
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.heightIn
@@ -93,6 +94,30 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
     }
     private var preferences by mutableStateOf(OnlineNovelReaderPreferences())
     private var settingsVisible by mutableStateOf(false)
+    private val wallpaperStore by lazy { OnlineReaderWallpaperStore(requireContext()) }
+    private var wallpaper by mutableStateOf<Bitmap?>(null)
+    private var wallpaperBusy by mutableStateOf(true)
+    private var wallpaperFailed by mutableStateOf(false)
+    private val wallpaperPicker = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) wallpaperTask { wallpaperStore.importImage(uri) }
+    }
+
+    private fun wallpaperTask(action: () -> Bitmap?) {
+        if (wallpaperBusy || view == null) return
+        wallpaperBusy = true
+        wallpaperFailed = false
+        viewLifecycleOwner.lifecycleScope.launch {
+            try {
+                wallpaper = withContext(Dispatchers.IO) { action() }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                wallpaperFailed = true
+            } finally {
+                wallpaperBusy = false
+            }
+        }
+    }
     private val bookmarkStore by lazy {
         OnlineNovelBookmarkStore(File(requireContext().applicationContext.filesDir, "legado"))
     }
@@ -432,6 +457,19 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
     @Composable
     override fun Content() {
         LaunchedEffect(Unit) {
+            wallpaperBusy = true
+            wallpaperFailed = false
+            try {
+                wallpaper = withContext(Dispatchers.IO) { wallpaperStore.load() }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                wallpaperFailed = true
+            } finally {
+                wallpaperBusy = false
+            }
+        }
+        LaunchedEffect(Unit) {
             if (session == null && !busy) task { initialize() }
         }
         LaunchedEffect(Unit) {
@@ -644,7 +682,9 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
                                 },
                             )
                         }
-                        LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list,
+                        Box(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
+                        OnlineReaderWallpaper(wallpaper, preferences.wallpaperPercent, Modifier.matchParentSize())
+                        LazyColumn(Modifier.fillMaxSize(), state = list,
                             verticalArrangement = Arrangement.spacedBy(preferences.spacing.dp)) {
                             itemsIndexed(displayed, key = { index, _ -> index }) { _, block ->
                                 when (block) {
@@ -660,6 +700,7 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
                                 }
                             }
                         }
+                        }
                     }
                     if (controlsVisible) ReaderActionRow {
                         androidx.compose.material3.OutlinedButton(enabled = !busy && current.hasPrevious && (!cachedOnly || chapters.getOrNull(current.index - 1)?.url in offlineAvailable), onClick = { jump(current.index - 1) }) {
@@ -674,7 +715,11 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
                 }
             }
         }
-        if (settingsVisible) OnlineNovelSettingsDialog(preferences, ::updatePreferences, appScheme) { settingsVisible = false }
+        if (settingsVisible) OnlineNovelSettingsDialog(preferences, ::updatePreferences, appScheme,
+            wallpaper = wallpaper, wallpaperBusy = wallpaperBusy, wallpaperFailed = wallpaperFailed,
+            onChooseWallpaper = { wallpaperPicker.launch("image/*") },
+            onClearWallpaper = { wallpaperTask { wallpaperStore.clear(); null } },
+            onDismiss = { settingsVisible = false })
         if (bookmarksVisible) BookmarkDialog()
         }
     }
