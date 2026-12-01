@@ -371,4 +371,8 @@
     <string name="tsubaki_ui_previous_day">前一天</string>
     <string name="tsubaki_ui_choose_day">选择日期</string>
     <string name="tsubaki_ui_next_day">后一天</string>
+    <string name="tsubaki_legado_batch_summary">当前兼容：%1$d 个；待适配：%2$d 个。待适配项会保留原规则并以禁用状态保存，不会执行。</string>
+    <string name="tsubaki_legado_save_all">全部保存 %1$d 个书源</string>
+    <string name="tsubaki_legado_save_disabled">保存为禁用待适配</string>
+    <string name="tsubaki_legado_batch_result">已保存 %1$d 个书源；%2$d 个不兼容项已禁用；跳过 %3$d 个重复网址。</string>
 </resources>
