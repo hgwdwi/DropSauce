@@ -61,6 +61,20 @@
 
 	</com.google.android.material.button.MaterialButtonToggleGroup>
 
+	<com.google.android.material.button.MaterialButton
+		android:id="@+id/onlineRecent"
+		style="@style/Widget.Material3.Button.TonalButton"
+		android:layout_width="match_parent"
+		android:layout_height="wrap_content"
+		android:layout_marginHorizontal="@dimen/library_space_section"
+		android:layout_marginBottom="@dimen/library_space_compact"
+		android:minHeight="@dimen/library_touch_min"
+		android:maxLines="2"
+		android:ellipsize="end"
+		android:textAllCaps="false"
+		app:icon="@drawable/ic_bookmark"
+		android:visibility="gone" />
+
 	<LinearLayout
 		android:layout_width="match_parent"
 		android:layout_height="wrap_content"
@@ -79,7 +93,7 @@
 
 		<com.google.android.material.button.MaterialButton
 			android:id="@+id/openOnlineSources"
-			style="@style/Widget.Material3.Button.TonalButton"
+			style="@style/Widget.Material3.Button.OutlinedButton"
 			android:layout_width="0dp"
 			android:layout_height="wrap_content"
 			android:layout_marginStart="@dimen/library_space_related"
@@ -99,18 +113,5 @@
 		android:accessibilityLiveRegion="polite"
 		android:textAppearance="?attr/textAppearanceBodySmall"
 		android:textColor="?attr/colorOnSurfaceVariant" />
-
-	<com.google.android.material.button.MaterialButton
-		android:id="@+id/onlineRecent"
-		style="@style/Widget.Material3.Button.TextButton"
-		android:layout_width="match_parent"
-		android:layout_height="wrap_content"
-		android:layout_marginHorizontal="@dimen/library_space_section"
-		android:layout_marginBottom="@dimen/library_space_compact"
-		android:minHeight="@dimen/library_touch_min"
-		android:maxLines="2"
-		android:ellipsize="end"
-		android:textAllCaps="false"
-		android:visibility="gone" />
 
 </LinearLayout>
