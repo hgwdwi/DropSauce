@@ -1370,4 +1370,12 @@
     <string name="tracker_settings_group">进度追踪</string>
     <string name="rc30_candidate_versions">候选书源版本</string>
     <string name="rc30_version_label">%1$s · %2$s</string>
+    <string name="rc30_diagnostics">书源诊断</string>
+    <string name="rc30_health_unknown">未知</string>
+    <string name="rc30_health_healthy">健康</string>
+    <string name="rc30_health_degraded">性能下降</string>
+    <string name="rc30_health_unreliable">不稳定</string>
+    <string name="rc30_health_note">仅统计当前会话；评级为初步判断，至少需要三次有效请求。</string>
+    <string name="rc30_health_empty">当前范围内没有书源。</string>
+    <string name="rc30_health_row">%1$s · %2$s\n请求：%3$d · 成功率：%4$s\n平均耗时（毫秒）：%5$s · 超时：%6$d · 连续失败：%7$d</string>
 </resources>

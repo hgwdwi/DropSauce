@@ -1,6 +1,10 @@
 package org.koitharu.kotatsu.search.ui.multi
 
 import android.app.Activity
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import org.koitharu.kotatsu.core.model.getTitle
+import org.koitharu.kotatsu.search.domain.SourceHealthState
+import java.text.NumberFormat
 import android.os.Build
 import android.view.Menu
 import android.view.MenuInflater
@@ -32,6 +36,11 @@ class SearchMenuProvider(
 			return true
 		}
 		when (menuItem.itemId) {
+			R.id.action_rc30_diagnostics -> {
+				showDiagnostics()
+				return true
+			}
+
 			R.id.action_filter_pinned_only -> {
 				menuItem.isChecked = !menuItem.isChecked
 				viewModel.setPinnedOnly(menuItem.isChecked)
@@ -61,6 +70,28 @@ class SearchMenuProvider(
 			activity.finishAfterTransition()
 		}
 		return true
+	}
+
+	private fun showDiagnostics() {
+		val percent = NumberFormat.getPercentInstance()
+		val rows = viewModel.sourceDiagnostics().map { (source, snapshot) ->
+			val state = activity.getString(when (snapshot.state) {
+				SourceHealthState.UNKNOWN -> R.string.rc30_health_unknown
+				SourceHealthState.HEALTHY -> R.string.rc30_health_healthy
+				SourceHealthState.DEGRADED -> R.string.rc30_health_degraded
+				SourceHealthState.UNRELIABLE -> R.string.rc30_health_unreliable
+			})
+			val unknown = activity.getString(R.string.rc30_health_unknown)
+			activity.getString(R.string.rc30_health_row, source.getTitle(activity), state,
+				snapshot.requests, snapshot.successRate?.let { percent.format(it) } ?: unknown,
+				snapshot.meanLatencyMs?.toString() ?: "—", snapshot.timeouts, snapshot.consecutiveFailures)
+		}
+		MaterialAlertDialogBuilder(activity)
+			.setTitle(R.string.rc30_diagnostics)
+			.setMessage(listOf(activity.getString(R.string.rc30_health_note),
+				rows.joinToString("\n\n").ifEmpty { activity.getString(R.string.rc30_health_empty) }).joinToString("\n\n"))
+			.setPositiveButton(android.R.string.ok, null)
+			.show()
 	}
 
 	private fun showFilterPopup(anchor: View) {

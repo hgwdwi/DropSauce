@@ -46,6 +46,7 @@ import org.koitharu.kotatsu.parsers.model.Manga
 import org.koitharu.kotatsu.parsers.model.MangaSource
 import org.koitharu.kotatsu.parsers.util.runCatchingCancellable
 import org.koitharu.kotatsu.search.domain.SearchOutcome
+import org.koitharu.kotatsu.search.domain.SourceHealthSnapshot
 import org.koitharu.kotatsu.search.domain.SearchSourceHealth
 import org.koitharu.kotatsu.search.domain.SearchSourceIdentity
 import org.koitharu.kotatsu.search.domain.UnifiedSearchAggregation
@@ -159,6 +160,14 @@ class SearchViewModel @Inject constructor(
 			.map { (it.payload as SearchPayload.Native).manga }
 			.takeIf { versions -> versions.map { SearchSourceIdentity.from(it.source.unwrap()) }.distinct().size > 1 }
 			.orEmpty()
+	}
+
+	internal fun sourceDiagnostics(): List<Pair<MangaSource, SourceHealthSnapshot>> {
+		if (localOnly.value) return emptyList()
+		val sources = if (pinnedOnly.value) sourcesRepository.getPinnedSources().toList() else sourcesRepository.getEnabledSources()
+		return sources.filter { it.isNovelSource == isNovelScope }
+			.distinctBy { SearchSourceIdentity.from(it.unwrap()) }
+			.map { it to sourceHealth.snapshot(SearchSourceIdentity.from(it.unwrap())) }
 	}
 
 	fun retry() {

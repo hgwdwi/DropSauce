@@ -1422,4 +1422,12 @@
     <string name="tracker_settings_group">Tracker</string>
     <string name="rc30_candidate_versions">Candidate editions</string>
     <string name="rc30_version_label">%1$s · %2$s</string>
+    <string name="rc30_diagnostics">Source diagnostics</string>
+    <string name="rc30_health_unknown">Unknown</string>
+    <string name="rc30_health_healthy">Healthy</string>
+    <string name="rc30_health_degraded">Degraded</string>
+    <string name="rc30_health_unreliable">Unreliable</string>
+    <string name="rc30_health_note">Session only; ratings are provisional and require at least three samples.</string>
+    <string name="rc30_health_empty">No sources in the current scope.</string>
+    <string name="rc30_health_row">%1$s · %2$s\nRequests: %3$d · Success: %4$s\nMean latency (ms): %5$s · Timeouts: %6$d · Consecutive failures: %7$d</string>
 </resources>
