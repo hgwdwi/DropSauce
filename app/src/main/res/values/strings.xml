@@ -1449,4 +1449,5 @@
     <string name="rc32_updates_order">Update order</string>
     <string name="rc32_updates_original">Default order</string>
     <string name="rc32_updates_most_new">Most new chapters</string>
+    <string name="rc32_recommendation_match">Matches your reading interests: %1$s</string>
 </resources>

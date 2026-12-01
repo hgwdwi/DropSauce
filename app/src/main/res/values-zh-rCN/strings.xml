@@ -1397,4 +1397,5 @@
     <string name="rc32_updates_order">更新排序</string>
     <string name="rc32_updates_original">默认排序</string>
     <string name="rc32_updates_most_new">新增章节最多</string>
+    <string name="rc32_recommendation_match">与你的阅读兴趣相符：%1$s</string>
 </resources>

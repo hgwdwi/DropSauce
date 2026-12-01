@@ -16,6 +16,11 @@ import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.plus
 import org.koitharu.kotatsu.R
+import android.content.Context
+import dagger.hilt.android.qualifiers.ApplicationContext
+import org.koitharu.kotatsu.history.data.HistoryRepository
+import org.koitharu.kotatsu.suggestions.domain.RecommendationExplanation
+import org.koitharu.kotatsu.parsers.util.runCatchingCancellable
 import org.koitharu.kotatsu.core.model.MangaSourceInfo
 import org.koitharu.kotatsu.core.model.isNovelSource
 import org.koitharu.kotatsu.core.os.AppShortcutManager
@@ -50,6 +55,8 @@ class ExploreViewModel @Inject constructor(
 	private val sourcesRepository: MangaSourcesRepository,
 	private val shortcutManager: AppShortcutManager,
 	private val extensionStoreManager: ExtensionStoreManager,
+	private val historyRepository: HistoryRepository,
+	@ApplicationContext private val context: Context,
 ) : BaseViewModel() {
 
 	val layout = settings.observeAsStateFlow(
@@ -278,13 +285,20 @@ class ExploreViewModel @Inject constructor(
 		}
 	}
 
-	private fun List<Manga>.toRecommendationList() = map { manga ->
-		MangaCompactListModel(
-			manga = manga,
-			override = null,
-			subtitle = manga.authors.joinToString(", "),
-			counter = 0,
-		)
+	private suspend fun List<Manga>.toRecommendationList(): List<MangaCompactListModel> {
+		val preferences = runCatchingCancellable {
+			historyRepository.getPopularTags(10).map { it.title }
+		}.getOrDefault(emptyList())
+		return map { manga ->
+			val matches = RecommendationExplanation.matchingTags(manga.tags.map { it.title }, preferences)
+			MangaCompactListModel(
+				manga = manga,
+				override = null,
+				subtitle = if (matches.isEmpty()) manga.authors.joinToString(", ")
+				else context.getString(R.string.rc32_recommendation_match, matches.joinToString(", ")),
+				counter = 0,
+			)
+		}
 	}
 
 	companion object {
