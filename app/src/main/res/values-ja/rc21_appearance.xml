@@ -12,4 +12,9 @@
     <string name="rc21_online_shelf_hint">オンライン本棚の背景は端末内の本棚と別に設定できます。カードの不透明度は背景色のみに適用されます。</string>
     <string name="rc21_online_shelf_preview">オンライン本棚のカードプレビュー</string>
     <string name="rc21_card_opacity">カードの不透明度：%1$d%%</string>
+    <string name="rc21_theme_washi">和紙</string>
+    <string name="rc21_theme_matcha">抹茶</string>
+    <string name="rc21_theme_ink">藍墨</string>
+    <string name="rc21_theme_preview">テーマプレビュー</string>
+    <string name="rc21_theme_selected">選択中のテーマ</string>
 </resources>
