@@ -248,9 +248,10 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
 
     private suspend fun refresh() {
         entries = withContext(Dispatchers.IO) {
-            val registered = sources.list()
-            shelf.list().map { entry ->
-                val source = shelf.resolve(entry, registered)
+            val saved = shelf.list()
+            val resolved = shelf.resolveSnapshot(saved, sources.list())
+            saved.mapIndexed { index, entry ->
+                val source = resolved[index]
                 val record = progress.loadRecord(entry.sourceUrl, entry.bookUrl)
                 val directory = if (source != null && record != null) {
                     OnlineNovelDiskCache(cacheRoot, source.url, source.original.toString())
