@@ -70,18 +70,27 @@ internal object WorkshopAiTransport {
         return data.any { (it as? JsonObject)?.get("id") == JsonPrimitive(config.model) }
     }
 
-    internal fun payload(model: String, candidates: WorkshopAiProtocol.Candidates): String = buildJsonObject {
+    internal fun payload(model: String, candidates: WorkshopAiProtocol.Candidates): String =
+        payload(model, WorkshopAiProtocol.SYSTEM_PROMPT, WorkshopAiProtocol.request(candidates))
+
+    internal fun payload(model: String, prompt: String, candidateData: String): String = buildJsonObject {
         put("model", model)
         put("stream", false)
         put("max_tokens", 256)
         put("messages", buildJsonArray {
-            add(buildJsonObject { put("role", "system"); put("content", WorkshopAiProtocol.SYSTEM_PROMPT) })
-            add(buildJsonObject { put("role", "user"); put("content", WorkshopAiProtocol.request(candidates)) })
+            add(buildJsonObject { put("role", "system"); put("content", prompt) })
+            add(buildJsonObject { put("role", "user"); put("content", candidateData) })
         })
     }.toString()
 
     suspend fun generate(config: Config, candidates: WorkshopAiProtocol.Candidates): String {
         val body = payload(config.model, candidates).toRequestBody("application/json; charset=utf-8".toMediaType())
+        return extract(execute(config, config.request("chat/completions").post(body).build()))
+    }
+
+    suspend fun generateManga(config: Config, candidates: MangaWorkshopAi.Candidates): String {
+        val body = payload(config.model, MangaWorkshopAi.PROMPT, MangaWorkshopAi.request(candidates))
+            .toRequestBody("application/json; charset=utf-8".toMediaType())
         return extract(execute(config, config.request("chat/completions").post(body).build()))
     }
 
