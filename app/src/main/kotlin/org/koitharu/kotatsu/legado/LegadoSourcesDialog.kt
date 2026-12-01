@@ -122,9 +122,10 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
             opdsDownloading = true
             opdsProgress.value = 0L to -1L
             val session = opdsSession
+            val isDav = webDavMode
             try {
                 runInterruptible(Dispatchers.IO) {
-                    OpdsDownload.download(pageUrl, link, file, session, onCall = opdsDownloadCall::set) { received, length ->
+                    OpdsDownload.download(pageUrl, link, file, session, allowGenericZip = isDav, onCall = opdsDownloadCall::set) { received, length ->
                         opdsProgress.value = received to length
                     }
                 }
@@ -138,7 +139,8 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
         }
     }
     private fun loadOpds(url: String, login: Boolean = false, child: Boolean = false, back: Boolean = false) = task {
-        val endpoint = if (webDavMode) WebDavCatalog.directory(url).toString() else url
+        val isDav = webDavMode
+        val endpoint = if (isDav) WebDavCatalog.directory(url).toString() else url
         if (login && (opdsUsername.isNotBlank() || opdsPassword.isNotEmpty())) {
             val candidate = OpdsSession.create(endpoint, opdsUsername, opdsPassword)
             opdsSession = candidate
@@ -149,7 +151,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
         val session = opdsSession
         val page = try {
             runInterruptible(Dispatchers.IO) {
-                if (webDavMode) WebDavCatalog.fetch(endpoint, session) else OpdsCatalog.fetch(endpoint, session)
+                if (isDav) WebDavCatalog.fetch(endpoint, session) else OpdsCatalog.fetch(endpoint, session)
             }
         } catch (e: Exception) {
             clearOpdsSession()
