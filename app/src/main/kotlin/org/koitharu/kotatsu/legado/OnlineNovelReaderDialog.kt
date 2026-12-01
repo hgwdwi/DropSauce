@@ -8,8 +8,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.repeatOnLifecycle
 import android.view.ViewGroup
 import androidx.compose.foundation.layout.Arrangement
@@ -68,17 +66,14 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Slider
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.withFrameNanos
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.graphics.graphicsLayer
 import java.io.IOException
 import org.jsoup.Jsoup
 import kotlinx.coroutines.CancellationException
@@ -534,6 +529,8 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
     @OptIn(ExperimentalLayoutApi::class)
     @Composable
     override fun Content() {
+        var viewedIllustration by remember { mutableStateOf<Bitmap?>(null) }
+        LaunchedEffect(page?.position?.chapterUrl) { viewedIllustration = null }
         LaunchedEffect(Unit) {
             wallpaperBusy = true
             wallpaperFailed = false
@@ -557,7 +554,7 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 trackOnlineReading(context, snapshotFlow {
                     page != null && !busy && !failed && !missing &&
-                        !directoryVisible && !settingsVisible && !quickLayoutVisible && !breakReminderVisible && !bookmarksVisible && !bookmarkBusy
+                        !directoryVisible && !settingsVisible && !quickLayoutVisible && !breakReminderVisible && !bookmarksVisible && !bookmarkBusy && viewedIllustration == null
                 })
             }
         }
@@ -780,7 +777,7 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
                         var seeking by remember { mutableStateOf(false) }
                         val density = LocalDensity.current.density
                         val scrollBlocked = busy || failed || missing || settingsVisible || quickLayoutVisible || breakReminderVisible || bookmarksVisible ||
-                            bookmarkBusy || directoryVisible || locate || seeking
+                            bookmarkBusy || directoryVisible || locate || seeking || viewedIllustration != null
                         LaunchedEffect(scrollBlocked, readerResumed, preferences.breakMinutes) {
                             val minutes = preferences.breakMinutes
                             if (minutes > 0 && readerResumed && !scrollBlocked) {
@@ -846,7 +843,7 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
                         }
                         // Recheck after busy transitions as well as scrolling. Persist only an actual visible block.
                         LaunchedEffect(list, current.position.chapterUrl) {
-                            snapshotFlow { Triple(list.firstVisibleItemIndex, busy || settingsVisible || quickLayoutVisible, seeking) }.collect { (index, loading, moving) ->
+                            snapshotFlow { Triple(list.firstVisibleItemIndex, busy || settingsVisible || quickLayoutVisible || viewedIllustration != null, seeking) }.collect { (index, loading, moving) ->
                                 if (!loading && !moving) OnlineNovelChapterLocation.anchor(
                                     current.position.chapterUrl, displayed, index,
                                 )?.let { checkpoint(it.chapterUrl, it.characterOffset, index) }
@@ -917,7 +914,10 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
                                             textAlign = if (preferences.justify) TextAlign.Justify else TextAlign.Start,
                                             modifier = Modifier.fillMaxWidth())
                                     is OnlineNovelMixedContent.Block.Image ->
-                                        illustrations?.let { loader -> IllustrationBlock(loader, block.url) }
+                                        illustrations?.let { loader -> IllustrationBlock(loader, block.url) { image ->
+                                            autoScrolling = false
+                                            viewedIllustration = image
+                                        } }
                                 }
                             }
                         }
@@ -963,6 +963,7 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
             }) { Text(stringResource(R.string.rc25_break_leave)) } },
         )
         if (bookmarksVisible) BookmarkDialog()
+        viewedIllustration?.let { image -> OnlineIllustrationViewer(image) { viewedIllustration = null } }
         }
     }
 
@@ -1036,11 +1037,10 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
     }
 
     @Composable
-    private fun IllustrationBlock(loader: OnlineNovelIllustrations, url: String) {
+    private fun IllustrationBlock(loader: OnlineNovelIllustrations, url: String, onView: (Bitmap) -> Unit) {
         var bitmap by remember(loader, url) { mutableStateOf<Bitmap?>(null) }
         var error by remember(loader, url) { mutableStateOf(false) }
         var attempt by remember(loader, url) { mutableIntStateOf(0) }
-        var expanded by remember(loader, url) { mutableStateOf(false) }
         val owner = viewLifecycleOwner
         LaunchedEffect(loader, url, attempt, owner) {
             owner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
@@ -1060,41 +1060,8 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
             val description = stringResource(R.string.tsubaki_online_illustration)
             val rendered = remember(image) { image.asImageBitmap() }
             Image(rendered, contentDescription = description,
-                modifier = Modifier.fillMaxWidth().heightIn(max = 600.dp).clickable { expanded = true },
+                modifier = Modifier.fillMaxWidth().heightIn(max = 600.dp).clickable { onView(image) },
                 contentScale = ContentScale.Fit)
-            if (expanded) Dialog(onDismissRequest = { expanded = false },
-                properties = DialogProperties(usePlatformDefaultWidth = false)) {
-                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                    Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-                        TextButton(onClick = { expanded = false }) {
-                            Text(stringResource(R.string.tsubaki_legado_back))
-                        }
-                        var scale by remember { mutableStateOf(1f) }
-                        var translation by remember { mutableStateOf(Offset.Zero) }
-                        TextButton(onClick = { scale = 1f; translation = Offset.Zero }) {
-                            Text(stringResource(R.string.tsubaki_online_reset_zoom))
-                        }
-                        Box(Modifier.weight(1f).fillMaxWidth().clipToBounds().pointerInput(image) {
-                            detectTransformGestures { _, pan, zoom, _ ->
-                                val next = (scale * zoom).coerceIn(1f, 4f)
-                                val maxX = size.width * (next - 1f) / 2f
-                                val maxY = size.height * (next - 1f) / 2f
-                                translation = Offset(
-                                    (translation.x + pan.x).coerceIn(-maxX, maxX),
-                                    (translation.y + pan.y).coerceIn(-maxY, maxY),
-                                )
-                                scale = next
-                            }
-                        }) {
-                            Image(rendered, contentDescription = description, contentScale = ContentScale.Fit,
-                                modifier = Modifier.fillMaxSize().graphicsLayer {
-                                    scaleX = scale; scaleY = scale
-                                    translationX = translation.x; translationY = translation.y
-                                })
-                        }
-                    }
-                }
-            }
         } else if (error) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.tsubaki_online_image_failed), Modifier.weight(1f),
