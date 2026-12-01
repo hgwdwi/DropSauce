@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc22_workshop">主题工坊</string>
+    <string name="rc22_snapshot_hint">最多保存 20 套配色、基础阅读排版及透明度设置。不包含图片、字体文件和深浅色模式。</string>
+    <string name="rc22_snapshot_name">主题名称</string>
+    <string name="rc22_snapshot_save">保存当前外观</string>
+    <string name="rc22_snapshot_count">已保存 %1$d / %2$d 套</string>
+    <string name="rc22_snapshot_error">无法读取或修改已保存主题，未主动清空原有记录。</string>
+    <string name="rc22_snapshot_summary">在线字号 %1$d sp · EPUB %2$d%% · 在线壁纸 %3$d%% · 卡片 %4$d%%</string>
+    <string name="rc22_snapshot_restore">恢复</string>
+    <string name="rc22_snapshot_delete">删除</string>
+    <string name="rc22_snapshot_confirm_restore">恢复此主题的外观设置？已有图片、字体与书籍数据不会被替换。</string>
+    <string name="rc22_snapshot_confirm_delete">删除此主题？当前外观及图片不受影响。</string>
+</resources>
