@@ -82,6 +82,7 @@ import java.nio.charset.CodingErrorAction
 class LegadoSourcesDialog : ComposeAlertDialogFragment() {
 
     @Inject lateinit var importer: SingleMangaImporter
+    @Inject lateinit var settings: org.koitharu.kotatsu.core.prefs.AppSettings
 
     private val cookieDirectory by lazy { File(requireContext().applicationContext.filesDir, "legado/cookies") }
     private fun httpReader(source: LegadoSourcePreflight.Inspection) = LegadoHttpReader(source, cookieDirectory)
@@ -410,6 +411,10 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
     @OptIn(ExperimentalLayoutApi::class)
     @Composable
     override fun Content() {
+        if (arguments?.getString(ARG_MANGA_MODE) != null) {
+            MangaIntegratedContent()
+            return
+        }
         var query by remember { mutableStateOf("") }
         val appContext = requireContext().applicationContext
         LaunchedEffect(Unit) {
@@ -1215,6 +1220,111 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
             modifier = Modifier.fillMaxWidth())
     }
 
+    private fun integratedMangaAllowed(): Boolean =
+        !settings.isNsfwContentDisabled && !settings.isIncognitoModeEnabled(false)
+
+    @Composable
+    private fun MangaIntegratedContent() {
+        val searchMode = arguments?.getString(ARG_MANGA_MODE) == "search"
+        var query by remember { mutableStateOf(arguments?.getString(ARG_MANGA_QUERY).orEmpty()) }
+        var entries by remember { mutableStateOf<List<MangaWorkshopRegistry.Entry>>(emptyList()) }
+        var shelf by remember { mutableStateOf<List<MangaWorkshopRegistry.ShelfRow>>(emptyList()) }
+        var selected by remember { mutableStateOf<Set<String>>(emptySet()) }
+        var sections by remember { mutableStateOf<List<MangaWorkshopBatch.Section>>(emptyList()) }
+        var target by remember { mutableStateOf<MangaWorkshopBatch.Hit?>(null) }
+        var confirm by remember { mutableStateOf(false) }
+        var reload by remember { mutableIntStateOf(0) }
+        var error by remember { mutableStateOf(false) }
+        val allowed = integratedMangaAllowed()
+        LaunchedEffect(reload, allowed) {
+            entries = emptyList(); shelf = emptyList(); sections = emptyList(); selected = emptySet()
+            if (allowed) try {
+                val data = withContext(Dispatchers.IO) { mangaRegistry.list() to mangaRegistry.shelf() }
+                entries = data.first; shelf = data.second; error = false
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) { error = true }
+        }
+        ExpressiveDialogCard(icon = null,
+            title = stringResource(if (searchMode) R.string.rc41e6_search else R.string.rc41e6_shelf),
+            cornerAction = DialogCornerAction(icon = painterResource(R.drawable.ic_close),
+                label = stringResource(android.R.string.cancel), onClick = ::dismiss)) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (!allowed) {
+                    Text(stringResource(R.string.rc41e6_restricted))
+                } else {
+                    if (busy) Text(stringResource(R.string.tsubaki_legado_loading))
+                    if (error) Text(stringResource(R.string.rc41e3_storage_error), color = MaterialTheme.colorScheme.error)
+                    message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                    val opened = target
+                    if (opened != null) {
+                        TextButton(enabled = !busy, onClick = { target = null; reload++ }) {
+                            Text(stringResource(R.string.tsubaki_legado_back))
+                        }
+                        androidx.compose.runtime.key(opened.entry.id, opened.item.url) {
+                            MangaWorkshopContent(opened.entry, query, opened.item)
+                        }
+                    } else {
+                        TextButton(enabled = !busy, onClick = { reload++ }) { Text(stringResource(R.string.rc41e3_refresh)) }
+                        if (searchMode) {
+                            Text(stringResource(R.string.rc41e6_notice), style = MaterialTheme.typography.bodySmall)
+                            WorkshopField(query, R.string.rc41d3_query, 256) { query = it; sections = emptyList() }
+                            val eligible = entries.filter { it.enabled }
+                            if (eligible.isEmpty()) Text(stringResource(R.string.rc41e6_no_enabled))
+                            eligible.forEach { entry ->
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Checkbox(checked = entry.id in selected,
+                                        enabled = !busy && (entry.id in selected || selected.size < MangaWorkshopBatch.MAX_SOURCES),
+                                        onCheckedChange = {
+                                            selected = if (it) selected + entry.id else selected - entry.id
+                                            sections = emptyList()
+                                        })
+                                    Text(entry.source().name)
+                                }
+                            }
+                            val chosen = eligible.filter { it.id in selected }
+                            Button(enabled = !busy && chosen.isNotEmpty() && query.isNotBlank(),
+                                onClick = { confirm = true }) { Text(stringResource(R.string.rc41e2_search)) }
+                            if (confirm) {
+                                val urls = runCatching { MangaWorkshopBatch.plan(chosen, query.trim()) }.getOrNull()
+                                AlertDialog(onDismissRequest = { confirm = false },
+                                    title = { Text(stringResource(R.string.rc41e6_search)) },
+                                    text = { Text(if (urls == null) stringResource(R.string.rc41e2_error)
+                                        else stringResource(R.string.rc41e6_confirm, urls.joinToString("\n"))) },
+                                    confirmButton = { TextButton(enabled = urls != null, onClick = {
+                                        confirm = false
+                                        task {
+                                            sections = emptyList()
+                                            sections = MangaWorkshopBatch.search(chosen, query.trim(), mangaRegistry, ::integratedMangaAllowed)
+                                        }
+                                    }) { Text(stringResource(android.R.string.ok)) } },
+                                    dismissButton = { TextButton(onClick = { confirm = false }) { Text(stringResource(android.R.string.cancel)) } })
+                            }
+                            sections.forEach { section ->
+                                Text(section.entry.source().name, style = MaterialTheme.typography.titleSmall)
+                                Text(stringResource(if (section.failed) R.string.rc41e6_failed else R.string.rc41e6_count,
+                                    section.total))
+                                section.hits.forEach { hit ->
+                                    TextButton(enabled = !busy, onClick = { target = hit }) { Text(hit.item.title) }
+                                }
+                            }
+                        } else {
+                            Text(stringResource(R.string.rc41e6_shelf_notice), style = MaterialTheme.typography.bodySmall)
+                            if (shelf.isEmpty()) Text(stringResource(R.string.rc41e6_empty))
+                            shelf.forEach { row ->
+                                Text(row.book.title, style = MaterialTheme.typography.titleSmall)
+                                Text(row.source.source().name, style = MaterialTheme.typography.bodySmall)
+                                if (row.book.pageUrl != null) Text(stringResource(R.string.rc41e3_checkpoint_exists))
+                                TextButton(enabled = !busy && row.source.enabled, onClick = {
+                                    target = MangaWorkshopBatch.Hit(row.source, MangaWorkshopSource.Item(row.book.title, row.book.url))
+                                }) { Text(stringResource(if (row.source.enabled) R.string.rc41e3_open else R.string.rc41e6_disabled)) }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     @Composable
     private fun MangaRegistryContent() {
         var entries by remember { mutableStateOf<List<MangaWorkshopRegistry.Entry>>(emptyList()) }
@@ -1265,7 +1375,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
     }
 
     @Composable
-    private fun MangaWorkshopContent(registered: MangaWorkshopRegistry.Entry? = null) {
+    private fun MangaWorkshopContent(registered: MangaWorkshopRegistry.Entry? = null, initialQuery: String = "", initialBook: MangaWorkshopSource.Item? = null) {
         var raw by remember { mutableStateOf(registered?.raw ?: MangaWorkshopSource.template) }
         var draft by remember { mutableStateOf(MangaWorkshopForm()) }
         var formMode by remember { mutableStateOf(true) }
@@ -1288,9 +1398,9 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
         var validated by remember { mutableStateOf(registered != null) }
         var failed by remember { mutableStateOf(false) }
         var preview by remember { mutableStateOf<MangaWorkshopSource.Preview?>(null) }
-        var liveQuery by remember { mutableStateOf("") }
+        var liveQuery by remember { mutableStateOf(initialQuery.take(256)) }
         var liveCdn by remember { mutableStateOf(registered?.cdn.orEmpty()) }
-        var liveWorks by remember { mutableStateOf<List<MangaWorkshopSource.Item>>(emptyList()) }
+        var liveWorks by remember { mutableStateOf(listOfNotNull(initialBook)) }
         var liveChapters by remember { mutableStateOf<List<MangaWorkshopSource.Item>>(emptyList()) }
         var liveChapter by remember { mutableStateOf<MangaWorkshopOnline.Chapter?>(null) }
         var liveImage by remember { mutableStateOf<MangaWorkshopOnline.ImagePreview?>(null) }
@@ -1590,6 +1700,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                             confirmButton = { TextButton(onClick = {
                                 readerConfirm = false
                                 task {
+                                    if (arguments?.getString(ARG_MANGA_MODE) != null) check(integratedMangaAllowed())
                                     withContext(Dispatchers.IO) { mangaRegistry.requireEnabled(registered) }
                                     liveImage = null
                                     readerOpen = true
@@ -1648,6 +1759,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                             task {
                                 liveError = false
                                 try {
+                                    if (arguments?.getString(ARG_MANGA_MODE) != null) check(integratedMangaAllowed())
                                     if (registered != null) withContext(Dispatchers.IO) { mangaRegistry.requireEnabled(registered) }
                                     val source = MangaWorkshopSource.parse(raw)
                                     when (pending.first) {
@@ -2469,6 +2581,15 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
         private const val MAX_IMPORT_SOURCES = 2000
         private const val SOURCE_PACK_ASSET = "legado/novel-source-pack.json"
         private const val ARG_INITIAL_BATCH_QUERY = "initial_batch_query"
+        private const val ARG_MANGA_MODE = "manga_mode"
+        private const val ARG_MANGA_QUERY = "manga_query"
+
+        internal fun newMangaInstance(query: String? = null) = LegadoSourcesDialog().apply {
+            arguments = Bundle().apply {
+                putString(ARG_MANGA_MODE, if (query == null) "shelf" else "search")
+                putString(ARG_MANGA_QUERY, query.orEmpty().trim().take(256))
+            }
+        }
 
         internal fun newInstance(query: String?, native: List<Manga> = emptyList()) = LegadoSourcesDialog().apply {
             nativeSnapshotQuery = query.orEmpty().trim().take(256)
