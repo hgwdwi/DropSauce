@@ -420,6 +420,7 @@ class ReaderConfigSheet : BaseAdaptiveSheet<SheetReaderConfigBinding>() {
 		var lineHeight by remember { mutableIntStateOf(settings.epubLineHeight.coerceIn(100, 240)) }
 		var letterSpacing by remember { mutableIntStateOf(settings.epubLetterSpacing) }
 		var paragraphSpacing by remember { mutableIntStateOf(settings.epubParagraphSpacing.coerceIn(-32, 48)) }
+		var paragraphIndent by remember { mutableIntStateOf(settings.epubParagraphIndent) }
 		var horizontalMargin by remember { mutableIntStateOf(settings.epubHorizontalPadding.coerceIn(0, 64)) }
 		var verticalMargin by remember { mutableIntStateOf(settings.epubVerticalPadding.coerceIn(0, 112)) }
 		var isThemeSheetShown by remember { mutableStateOf(false) }
@@ -520,6 +521,20 @@ class ReaderConfigSheet : BaseAdaptiveSheet<SheetReaderConfigBinding>() {
 								) {
 									paragraphSpacing = it
 									settings.epubParagraphSpacing = it
+								}
+							}
+							item { pos ->
+								EpubSliderRow(
+									title = stringResource(R.string.rc23_indent_native),
+									value = paragraphIndent,
+									range = 0..2,
+									defaultValue = 0,
+									shape = pos.shape,
+									enabled = editable && readingMode == "scroll",
+									valueLabel = { "$it em" },
+								) {
+									paragraphIndent = it
+									settings.epubParagraphIndent = it
 								}
 							}
 						}
