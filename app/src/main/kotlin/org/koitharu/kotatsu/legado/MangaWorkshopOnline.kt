@@ -65,7 +65,8 @@ internal object MangaWorkshopOnline {
     }
 
     /** One explicitly selected page per request. URLs cannot be substituted by the UI. */
-    suspend fun image(chapter: Chapter, index: Int): ImagePreview {
+    suspend fun image(chapter: Chapter, index: Int, maxSide: Int = 1024): ImagePreview {
+        require(maxSide in setOf(1024, 2048))
         val url = MangaWorkshopSource.imageTarget(chapter.source, LegadoUrl.parse(chapter.url),
             chapter.pages[index], chapter.cdn)
         val response = get(LegadoUrl.parse(url), "image/jpeg,image/png", NovelIllustration.MAX_BYTES)
@@ -75,7 +76,7 @@ internal object MangaWorkshopOnline {
             require(bounds.mime == response.mime)
             val asset = NovelIllustration(response.mime, response.bytes, bounds.width, bounds.height)
             var sample = 1
-            while (maxOf(asset.width, asset.height) / sample > 1024) sample *= 2
+            while (maxOf(asset.width, asset.height) / sample > maxSide) sample *= 2
             val options = BitmapFactory.Options().apply {
                 inSampleSize = sample
                 inPreferredConfig = Bitmap.Config.ARGB_8888
@@ -83,7 +84,7 @@ internal object MangaWorkshopOnline {
             }
             val bitmap = BitmapFactory.decodeByteArray(asset.bytes, 0, asset.bytes.size, options)
                 ?: error("Image decode failed")
-            if (maxOf(bitmap.width, bitmap.height) > 1024 || bitmap.allocationByteCount > 4 * 1024 * 1024) {
+            if (maxOf(bitmap.width, bitmap.height) > maxSide || bitmap.allocationByteCount > maxSide * maxSide * 4) {
                 bitmap.recycle()
                 error("Preview decode limit")
             }
