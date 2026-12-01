@@ -486,6 +486,10 @@ class AppSettings @Inject constructor(@ApplicationContext context: Context) {
 		get() = prefs.getInt(KEY_EPUB_WALLPAPER_OPACITY, 8).coerceIn(0, 15)
 		set(value) = prefs.edit { putInt(KEY_EPUB_WALLPAPER_OPACITY, value.coerceIn(0, 15)) }
 
+	var epubPaperTexture: Int
+		get() = runCatching { prefs.getInt(KEY_EPUB_PAPER_TEXTURE, 0) }.getOrDefault(0).coerceIn(0, 4)
+		set(value) = prefs.edit { putInt(KEY_EPUB_PAPER_TEXTURE, value.coerceIn(0, 4)) }
+
 	var epubWallpaperRevision: Int
 		get() = prefs.getInt(KEY_EPUB_WALLPAPER_REVISION, 0)
 		set(value) = prefs.edit { putInt(KEY_EPUB_WALLPAPER_REVISION, value) }
@@ -1507,6 +1511,7 @@ class AppSettings @Inject constructor(@ApplicationContext context: Context) {
 		const val KEY_EPUB_CUSTOM_FONT_NAME = "epub_custom_font_name"
 		const val KEY_EPUB_CUSTOM_FONT_REVISION = "epub_custom_font_revision"
 		const val KEY_EPUB_WALLPAPER_OPACITY = "epub_wallpaper_opacity"
+		const val KEY_EPUB_PAPER_TEXTURE = "rc23_epub_paper_texture"
 		const val KEY_EPUB_WALLPAPER_REVISION = "epub_wallpaper_revision"
 		const val EPUB_CUSTOM_FONT_FILE = "epub_custom_font"
 		const val KEY_READER_MODE_DETECT = "reader_mode_detect"
