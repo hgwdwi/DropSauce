@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc41e3_registry">自訂漫畫書源</string>
+    <string name="rc41e3_registry_notice">儲存後預設停用，需要手動啟用。此獨立私人登錄檔不接入全域搜尋或原生閱讀器。</string>
+    <string name="rc41e3_storage_error">無法載入已儲存書源。</string>
+    <string name="rc41e3_refresh">重新整理清單</string>
+    <string name="rc41e3_empty">目前沒有已儲存漫畫書源。</string>
+    <string name="rc41e3_enable">啟用</string>
+    <string name="rc41e3_disable">停用</string>
+    <string name="rc41e3_open">開啟書源</string>
+    <string name="rc41e3_remove">移除</string>
+    <string name="rc41e3_remove_confirm">移除 %1$s 及其收藏與閱讀進度？</string>
+    <string name="rc41e3_read_notice">透過此書源閱讀有權存取的內容。每次連線請求皆須確認，可手動收藏作品及儲存目前已載入頁面。</string>
+    <string name="rc41e3_shelf">書源書架</string>
+    <string name="rc41e3_checkpoint_exists">已有閱讀進度</string>
+    <string name="rc41e3_save_book">加入書源書架</string>
+    <string name="rc41e3_book_remove_confirm">移除 %1$s 及其閱讀進度？</string>
+    <string name="rc41e3_save_progress">儲存目前頁面進度</string>
+    <string name="rc41e3_register">註冊新書源</string>
+    <string name="rc41e3_registered">已儲存為停用狀態，請於自訂漫畫書源中啟用。</string>
+    <string name="rc41e3_register_confirm">儲存已驗證設定及選用 CDN？書源將維持停用，直到手動啟用。</string>
+    <string name="rc41e3_chapter_missing">目前目錄沒有找到已儲存章節。</string>
+    <string name="rc41e3_resume">繼續已儲存章節：%1$s</string>
+    <string name="rc41e3_resume_ok">已精確比對儲存的圖片，請載入所選圖片繼續閱讀。</string>
+    <string name="rc41e3_page_missing">原圖片網址已不相符，目前顯示第一頁，尚未修改已儲存進度。</string>
+</resources>
