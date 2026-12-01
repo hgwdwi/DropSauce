@@ -340,4 +340,17 @@
     <string name="tsubaki_smart_unavailable">Source unavailable</string>
     <string name="tsubaki_smart_count">%1$s (%2$d)</string>
     <string name="tsubaki_smart_counts_hint">Counts cover the entire saved shelf; collections can overlap. Other filters narrow the results.</string>
+    <string name="tsubaki_labels_all">All labels</string>
+    <string name="tsubaki_labels_none">No labels</string>
+    <string name="tsubaki_labels_filter_value">Label: %1$s</string>
+    <string name="tsubaki_labels_edit">Edit labels</string>
+    <string name="tsubaki_labels_filter">Filter by label</string>
+    <string name="tsubaki_labels_selected">Selected books: %1$d</string>
+    <string name="tsubaki_labels_hint">Add or remove one label at a time. Up to 12 labels per book, 40 characters each.</string>
+    <string name="tsubaki_labels_name">Label name</string>
+    <string name="tsubaki_labels_existing">Existing labels on selected books</string>
+    <string name="tsubaki_labels_backup_notice">Labels are saved locally and are not included in portable library backups.</string>
+    <string name="tsubaki_labels_error">Could not change labels. Check the limit or refresh the shelf.</string>
+    <string name="tsubaki_labels_add">Add label</string>
+    <string name="tsubaki_labels_remove">Remove label</string>
 </resources>
