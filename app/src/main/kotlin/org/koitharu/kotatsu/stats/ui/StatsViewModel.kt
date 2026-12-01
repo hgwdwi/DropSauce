@@ -40,10 +40,10 @@ class StatsViewModel @Inject constructor(
 	internal val calendar = MutableStateFlow(ReadingCalendarUiState())
 	internal val goal = MutableStateFlow(ReadingGoalUiState(repository.getReadingGoalMinutes()))
 	private var calendarJob: Job? = null
-	private var clearing = false
+	private val clearing = MutableStateFlow(false)
 
 	internal fun refreshCalendar(requestedMonth: YearMonth = calendar.value.month) {
-		if (clearing) return
+		if (clearing.value) return
 		val now = System.currentTimeMillis()
 		val zone = ZoneId.systemDefault()
 		val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
@@ -94,9 +94,14 @@ class StatsViewModel @Inject constructor(
 	}
 
 	init {
-		launchJob(Dispatchers.Default) {
-			combine(period, selectedCategories, ::Pair).collectLatest { (p, categories) ->
-				stats.value = withLoading { repository.getStatsSnapshot(p, categories) }
+		launchJob {
+			combine(period, selectedCategories, clearing) { p, categories, isClearing ->
+				Triple(p, categories, isClearing)
+			}.collectLatest { (p, categories, isClearing) ->
+				if (!isClearing) {
+					val result = withLoading { withContext(Dispatchers.Default) { repository.getStatsSnapshot(p, categories) } }
+					if (!clearing.value) stats.value = result
+				}
 			}
 		}
 	}
@@ -115,8 +120,8 @@ class StatsViewModel @Inject constructor(
 	}
 
 	fun clearStats() {
-		if (clearing) return
-		clearing = true
+		if (clearing.value) return
+		clearing.value = true
 		launchLoadingJob {
 			try {
 				calendarJob?.cancelAndJoin()
@@ -125,7 +130,7 @@ class StatsViewModel @Inject constructor(
 				stats.value = ReadingStats(period = period.value)
 				onActionDone.call(ReversibleAction(R.string.stats_cleared, null))
 			} finally {
-				clearing = false
+				clearing.value = false
 				refreshCalendar()
 			}
 		}
