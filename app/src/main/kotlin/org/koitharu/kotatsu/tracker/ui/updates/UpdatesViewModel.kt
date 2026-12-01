@@ -3,6 +3,7 @@ package org.koitharu.kotatsu.tracker.ui.updates
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
@@ -11,6 +12,7 @@ import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.plus
 import org.koitharu.kotatsu.R
+import org.koitharu.kotatsu.core.model.isNovelSource
 import org.koitharu.kotatsu.core.parser.MangaDataRepository
 import org.koitharu.kotatsu.core.prefs.AppSettings
 import org.koitharu.kotatsu.core.prefs.ListMode
@@ -45,6 +47,9 @@ class UpdatesViewModel @Inject constructor(
 	@LocalStorageChanges localStorageChanges: SharedFlow<LocalManga?>,
 ) : MangaListViewModel(settings, mangaDataRepository, localStorageChanges), QuickFilterListener by quickFilter {
 
+	internal val displayFilter = MutableStateFlow(UpdatesDisplayFilter.ALL)
+	internal val displayOrder = MutableStateFlow(UpdatesDisplayOrder.ORIGINAL)
+
 	override val content = combine(
 		quickFilter.appliedOptions.flatMapLatest { filterOptions ->
 			repository.observeUpdatedManga(
@@ -54,7 +59,10 @@ class UpdatesViewModel @Inject constructor(
 		},
 		settings.observeAsFlow(AppSettings.KEY_UPDATED_GROUPING) { isUpdatedGroupingEnabled },
 		observeListModeWithTriggers(),
-	) { mangaList, grouping, mode ->
+		displayFilter,
+		displayOrder,
+	) { allManga, grouping, mode, filter, order ->
+		val mangaList = order.apply(allManga.filter { filter.accepts(it.manga.source.isNovelSource) }) { it.newChapters }
 		// Read here rather than combined in: the query above already re-runs on every filter change, and
 		// a second input would render the chips one frame ahead of their results.
 		val filters = quickFilter.appliedOptions.value
@@ -69,7 +77,7 @@ class UpdatesViewModel @Inject constructor(
 				),
 			)
 
-			else -> mangaList.toUi(mode, filters, grouping)
+			else -> mangaList.toUi(mode, filters, grouping && order == UpdatesDisplayOrder.ORIGINAL)
 		}
 	}.onStart {
 		loadingCounter.increment()

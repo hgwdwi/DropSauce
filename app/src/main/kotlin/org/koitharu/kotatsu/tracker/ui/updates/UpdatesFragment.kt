@@ -4,6 +4,11 @@ import android.view.Menu
 import android.view.MenuInflater
 import android.view.MenuItem
 import androidx.appcompat.view.ActionMode
+import android.os.Bundle
+import android.view.View
+import androidx.core.view.MenuProvider
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import org.koitharu.kotatsu.core.util.ext.addMenuProvider
 import androidx.fragment.app.viewModels
 import dagger.hilt.android.AndroidEntryPoint
 import org.koitharu.kotatsu.R
@@ -15,6 +20,43 @@ class UpdatesFragment : MangaListFragment() {
 
 	override val viewModel by viewModels<UpdatesViewModel>()
 	override val isSwipeRefreshEnabled = false
+
+	override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+		super.onViewCreated(view, savedInstanceState)
+		addMenuProvider(object : MenuProvider {
+			override fun onCreateMenu(menu: Menu, menuInflater: MenuInflater) {
+				menuInflater.inflate(R.menu.opt_rc32_updates, menu)
+			}
+
+			override fun onMenuItemSelected(menuItem: MenuItem): Boolean = when (menuItem.itemId) {
+				R.id.action_rc32_updates_filter -> {
+					val choices = UpdatesDisplayFilter.entries
+					MaterialAlertDialogBuilder(requireContext())
+						.setTitle(R.string.rc32_updates_filter)
+						.setSingleChoiceItems(choices.map { getString(it.label) }.toTypedArray(),
+							choices.indexOf(viewModel.displayFilter.value)) { dialog, index ->
+							viewModel.displayFilter.value = choices[index]
+							dialog.dismiss()
+						}
+						.setNegativeButton(android.R.string.cancel, null).show()
+					true
+				}
+				R.id.action_rc32_updates_order -> {
+					val choices = UpdatesDisplayOrder.entries
+					MaterialAlertDialogBuilder(requireContext())
+						.setTitle(R.string.rc32_updates_order)
+						.setSingleChoiceItems(choices.map { getString(it.label) }.toTypedArray(),
+							choices.indexOf(viewModel.displayOrder.value)) { dialog, index ->
+							viewModel.displayOrder.value = choices[index]
+							dialog.dismiss()
+						}
+						.setNegativeButton(android.R.string.cancel, null).show()
+					true
+				}
+				else -> false
+			}
+		})
+	}
 
 	override fun onScrolledToEnd() = Unit
 

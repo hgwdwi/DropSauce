@@ -1442,4 +1442,11 @@
     <string name="rc31_retry_missing">Retry missing chapters (%1$d)</string>
     <string name="rc31_chapter_incomplete">Chapter incomplete: one or more pages are missing.</string>
     <string name="rc31_online_novel_cache">Online novel cache</string>
+    <string name="rc32_updates_filter">Content type</string>
+    <string name="rc32_updates_all">All works</string>
+    <string name="rc32_updates_novels">Novels</string>
+    <string name="rc32_updates_manga">Manga</string>
+    <string name="rc32_updates_order">Update order</string>
+    <string name="rc32_updates_original">Default order</string>
+    <string name="rc32_updates_most_new">Most new chapters</string>
 </resources>

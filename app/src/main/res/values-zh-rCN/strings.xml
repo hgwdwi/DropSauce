@@ -1390,4 +1390,11 @@
     <string name="rc31_retry_missing">重试缺失章节（%1$d）</string>
     <string name="rc31_chapter_incomplete">章节不完整：存在缺失页面。</string>
     <string name="rc31_online_novel_cache">在线小说缓存</string>
+    <string name="rc32_updates_filter">内容类型</string>
+    <string name="rc32_updates_all">全部作品</string>
+    <string name="rc32_updates_novels">小说</string>
+    <string name="rc32_updates_manga">漫画</string>
+    <string name="rc32_updates_order">更新排序</string>
+    <string name="rc32_updates_original">默认排序</string>
+    <string name="rc32_updates_most_new">新增章节最多</string>
 </resources>
