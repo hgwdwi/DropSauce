@@ -6,4 +6,7 @@
     <string name="rc21_wallpaper_opacity">背景图不透明度：%1$d%%</string>
     <string name="rc21_wallpaper_hint">选择本地 JPEG、PNG 或 WebP 图片。仅在本机保存，低不透明度有助于保持正文清晰。</string>
     <string name="rc21_wallpaper_error">无法读取或保存背景图，请尝试其他图片。</string>
+    <string name="rc21_shelf_appearance">书架外观</string>
+    <string name="rc21_shelf_wallpaper_hint">自定义本地书架背景。背景图仅保存在本机，不会修改书籍封面。</string>
+    <string name="rc21_shelf_preview">本地书架预览</string>
 </resources>
