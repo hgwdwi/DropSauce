@@ -206,6 +206,7 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
     private var filtersExpanded by mutableStateOf(false)
     private var removing by mutableStateOf<OnlineNovelShelfStore.Entry?>(null)
     private var selecting by mutableStateOf(false)
+    private var editionAnchor by mutableStateOf<OnlineNovelShelfStore.Entry?>(null)
     private var selectedEntries by mutableStateOf<Set<OnlineNovelShelfStore.Entry>>(emptySet())
     private var batchAction by mutableStateOf<BatchAction?>(null)
     private var batchSnapshot by mutableStateOf<Set<OnlineNovelShelfStore.Entry>>(emptySet())
@@ -382,6 +383,70 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
             groupFilter = null
             visibleCount = 30
         }
+    }
+
+    @Composable
+    private fun SavedEditionsDialog(anchor: OnlineNovelShelfStore.Entry) {
+        val snapshot = entries.orEmpty()
+        val current = snapshot.firstOrNull { it.entry == anchor }
+        val candidates = remember(snapshot, anchor) {
+            if (current == null) emptyList() else OnlineNovelSavedEditions.match(anchor, snapshot.map { it.entry })
+        }
+        val byEntry = remember(snapshot) { snapshot.associateBy { it.entry } }
+        var limit by remember(anchor) { mutableIntStateOf(20) }
+        AlertDialog(
+            onDismissRequest = { editionAnchor = null },
+            title = { Text(stringResource(R.string.rc30_saved_editions)) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(anchor.title, style = MaterialTheme.typography.titleSmall)
+                    Text(stringResource(R.string.rc30_editions_notice), style = MaterialTheme.typography.bodySmall)
+                    if (current == null) {
+                        Text(stringResource(R.string.rc30_editions_stale))
+                    } else if (candidates.isEmpty()) {
+                        Text(stringResource(R.string.rc30_editions_empty))
+                    } else {
+                        Text(stringResource(R.string.rc30_editions_count, candidates.size))
+                        candidates.take(limit).forEach { candidate ->
+                            val item = byEntry[candidate.entry]
+                            if (item != null) {
+                                Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium,
+                                    color = MaterialTheme.colorScheme.surfaceVariant) {
+                                    Column(Modifier.padding(10.dp)) {
+                                        Text(candidate.entry.title, style = MaterialTheme.typography.titleSmall)
+                                        candidate.entry.author?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                                        Text(item.sourceName ?: stringResource(R.string.tsubaki_online_shelf_status_invalid),
+                                            style = MaterialTheme.typography.bodySmall)
+                                        Text(stringResource(when (candidate.evidence) {
+                                            OnlineNovelSavedEditions.Evidence.TITLE_AND_AUTHOR -> R.string.rc30_editions_title_author
+                                            OnlineNovelSavedEditions.Evidence.TITLE_ONLY -> R.string.rc30_editions_title_only
+                                            OnlineNovelSavedEditions.Evidence.AUTHOR_CONFLICT -> R.string.rc30_editions_author_conflict
+                                        }), color = if (candidate.evidence == OnlineNovelSavedEditions.Evidence.AUTHOR_CONFLICT)
+                                            MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+                                        item.chapter?.let { chapter ->
+                                            Text(stringResource(R.string.tsubaki_online_shelf_chapter, chapter.number, chapter.total))
+                                            Text(chapter.title, style = MaterialTheme.typography.bodySmall)
+                                        } ?: Text(stringResource(if (item.record == null)
+                                            R.string.tsubaki_online_shelf_unread else R.string.tsubaki_online_shelf_checkpoint))
+                                        TextButton(enabled = !busy && item.sourceName != null, onClick = {
+                                            editionAnchor = null
+                                            openEntry(candidate.entry)
+                                        }) {
+                                            Text(stringResource(if (item.record != null) R.string.tsubaki_online_shelf_continue
+                                                else R.string.tsubaki_online_read))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        if (candidates.size > limit) TextButton(onClick = {
+                            limit = (limit + 20).coerceAtMost(candidates.size)
+                        }) { Text(stringResource(R.string.tsubaki_legado_show_more, candidates.size - limit)) }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { editionAnchor = null }) { Text(stringResource(android.R.string.ok)) } },
+        )
     }
 
     private fun openEntry(entry: OnlineNovelShelfStore.Entry) {
@@ -781,6 +846,8 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
                                                 Text(stringResource(R.string.tsubaki_library_book_actions))
                                             }
                                             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                                                DropdownMenuItem(text = { Text(stringResource(R.string.rc30_saved_editions)) },
+                                                    onClick = { menu = false; editionAnchor = entry })
                                                 DropdownMenuItem(text = { Text(stringResource(R.string.tsubaki_online_replace_open)) },
                                                     onClick = {
                                                         menu = false
@@ -822,6 +889,7 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
             }
         }
         if (appearanceOpen) AppearanceDialog()
+        editionAnchor?.let { anchor -> SavedEditionsDialog(anchor) }
         renameRequest?.let { request ->
             LabelRenameDialog(
                 from = request.from, count = request.affected.size, labels = request.labels,
