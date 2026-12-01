@@ -1200,9 +1200,12 @@ class EpubReaderFragment : BaseReaderFragment<FragmentReaderEpubBinding>() {
 				.setTextDirection(if (isRtlPagedMode) TextDirectionHeuristics.RTL else TextDirectionHeuristics.FIRSTSTRONG_LTR)
 				.setIncludePad(true)
 				.setLineSpacing(0f, effectiveLineHeight / 100f)
-				.setBreakStrategy(android.graphics.text.LineBreaker.BREAK_STRATEGY_SIMPLE)
 				.setHyphenationFrequency(Layout.HYPHENATION_FREQUENCY_NONE)
 				.apply {
+					// The builder defaults to SIMPLE before API 29; the newer constant is guarded.
+					if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+						setBreakStrategy(android.graphics.text.LineBreaker.BREAK_STRATEGY_SIMPLE)
+					}
 					if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) setUseLineSpacingFromFallbacks(true)
 					if (effectiveTextAlign == "justify") {
 						enableInterWordJustificationCompat()

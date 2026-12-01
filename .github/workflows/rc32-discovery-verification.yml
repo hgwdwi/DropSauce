@@ -1,0 +1,325 @@
+name: RC32 discovery verification
+
+# Verify the exact RC32 candidate; preview is not a release.
+on:
+  workflow_dispatch:
+  push:
+    branches: [feat/rc32-discovery]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rc32-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: Localization, tests, strict lint and instrumentation compile
+    if: github.ref == 'refs/heads/feat/rc32-discovery'
+    runs-on: ubuntu-latest
+    timeout-minutes: 115
+    env:
+      CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.CANDIDATE_SHA }}
+          persist-credentials: false
+
+      - name: Verify exact candidate
+        run: test "$(git rev-parse HEAD)" = "$CANDIDATE_SHA"
+
+      - name: Audit Chinese localization resources
+        run: python3 scripts/audit_zh_localization.py --strict-resources --out build/zh-audit.json
+
+      - name: Audit online reader and shelf resources
+        run: python3 scripts/audit_rc5_reader.py
+
+      - name: Audit unified library resources
+        run: python3 scripts/audit_rc8_library.py
+
+      - name: Audit native reader and import resources
+        run: python3 scripts/audit_rc13_reader_import.py
+
+      - name: Audit RC15 statistics resources and test declarations
+        run: python3 scripts/audit_rc15_stats.py
+
+      - name: Audit RC16 library management resources and test declarations
+        run: python3 scripts/audit_rc16_library.py
+
+      - name: Audit RC17 UI resources and test declarations
+        run: python3 scripts/audit_rc17_ui.py
+
+      - name: Audit RC18 performance test declarations
+        run: python3 scripts/audit_rc18_performance.py
+
+      - name: Test device benchmark parsers without ADB
+        run: python3 scripts/benchmark_rc18_device.py --self-test
+
+      - name: Audit RC19 migration registration
+        run: python3 scripts/audit_rc19_migrations.py
+
+      - name: Audit RC19 privacy rules
+        run: python3 scripts/audit_rc19_privacy.py
+
+      - name: Audit RC19 acceptance plan (not release approval)
+        run: python3 scripts/audit_rc19_acceptance.py
+
+      - name: Audit RC19 regression declarations
+        run: python3 scripts/audit_rc19_regression.py
+
+      - name: Audit RC20 release scope and documentation
+        run: |
+          python3 scripts/audit_rc20_release_scope.py
+          python3 scripts/audit_rc20_documentation.py
+          python3 scripts/audit_rc20_final_preflight.py
+
+      - name: Verify RC20 metadata policy fixtures
+        run: |
+          python3 scripts/verify_rc20_upgrade.py --self-test
+          python3 scripts/collect_rc20_build_metadata.py --self-test
+
+      - name: Audit RC21 day and night palette contrast
+        run: python3 scripts/audit_rc21_palettes.py
+      - name: Audit RC22 hue palette contrast
+        run: python3 scripts/audit_rc22_hues.py
+      - name: Verify RC27 localization and offline source audit
+        run: python3 scripts/audit_rc27_integration.py
+
+      - name: Audit RC28 resources and test declarations
+        run: python3 scripts/audit_rc28_integration.py
+
+      - name: Run offline LNReader bridge fixture
+        run: node scripts/test_rc28_lnreader_bridge.cjs
+
+      - name: Audit RC29 reading experience resources and test declarations
+        run: python3 scripts/audit_rc29_integration.py
+
+      - name: Upload localization audit
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: zh-localization-audit-${{ env.CANDIDATE_SHA }}
+          path: |
+            build/zh-audit.json
+            build/rc21-palette-audit.json
+            build/rc22-hue-audit.json
+            build/rc27-integration-audit.json
+            build/rc28-integration-audit.json
+            build/rc29-integration-audit.json
+            build/rc5-reader-audit.json
+            build/rc8-library-audit.json
+            build/rc13-reader-import-audit.json
+            build/rc15-stats-audit.json
+            build/rc16-library-audit.json
+            build/rc17-ui-audit.json
+            build/rc18-performance-audit.json
+            build/rc19-migration-audit.json
+            build/rc19-privacy-audit.json
+            build/rc19-acceptance-audit.json
+            build/rc19-regression-audit.json
+            build/rc20-release-scope-audit.json
+            build/rc20-documentation-audit.json
+            build/rc20-final-preflight.json
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Fetch libjxl source
+        run: |
+          git submodule update --init --depth 1 app/src/main/cpp/libjxl
+          git -C app/src/main/cpp/libjxl submodule update --init --depth 1 \
+            third_party/highway third_party/brotli third_party/skcms
+
+      - name: Set up JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Install Android NDK and CMake
+        run: |
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMANAGER" --licenses >/dev/null
+          "$SDKMANAGER" --install "ndk;28.2.13676358" "cmake;3.31.6"
+
+      - name: Verify executable Gradle wrapper
+        run: test -x gradlew
+
+      - name: Run unit tests
+        timeout-minutes: 15
+        run: ./gradlew :app:testGithubDebugUnitTest --no-daemon --stacktrace --console=plain --info
+
+      - name: Verify executed RC27 source regressions
+        run: python3 scripts/audit_rc27_integration.py --results
+
+      - name: Verify executed RC28 source regressions
+        run: python3 scripts/audit_rc28_integration.py --results
+
+      - name: Verify executed RC29 reader regressions
+        run: python3 scripts/audit_rc29_integration.py --results
+
+      - name: Verify executed RC30 search regressions
+        run: python3 scripts/audit_rc30_results.py
+
+      - name: Verify executed RC31 download regressions
+        run: python3 scripts/audit_rc31_results.py
+
+      - name: Verify executed RC32 discovery regressions
+        run: python3 scripts/audit_rc32_results.py
+
+      - name: Verify RC18 executed tests and collect JVM baseline
+        run: python3 scripts/audit_rc18_performance.py --results
+
+      - name: Upload performance reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rc18-performance-reports-${{ env.CANDIDATE_SHA }}
+          path: |
+            build/rc18-performance-audit.json
+            build/rc18-performance-results.json
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Verify RC19 executed JVM regressions
+        run: python3 scripts/audit_rc19_regression.py --results
+
+      - name: Upload RC19 regression reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rc19-regression-reports-${{ env.CANDIDATE_SHA }}
+          path: |
+            build/rc19-*-audit.json
+            build/rc19-regression-results.json
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Upload RC27 verification results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rc28-inherited-source-audit-${{ env.CANDIDATE_SHA }}
+          path: build/rc27-integration-*.json
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Upload RC28 integration reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rc28-integration-${{ env.CANDIDATE_SHA }}
+          path: build/rc28-integration-*.json
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Upload RC29 integration reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rc29-integration-${{ env.CANDIDATE_SHA }}
+          path: build/rc29-integration-*.json
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Upload unit test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-reports-${{ env.CANDIDATE_SHA }}
+          path: |
+            app/build/reports/tests/testGithubDebugUnitTest/
+            app/build/test-results/testGithubDebugUnitTest/
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Run strict Android Lint
+        if: always() && !cancelled()
+        timeout-minutes: 20
+        run: ./gradlew :app:lintGithubPreview --no-daemon --stacktrace --console=plain
+
+      - name: Upload lint reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rc32-lint-reports-${{ env.CANDIDATE_SHA }}
+          path: app/build/reports/lint-results-*
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Compile Android instrumentation
+        timeout-minutes: 25
+        run: ./gradlew :app:assembleGithubDebugAndroidTest --no-daemon --stacktrace --console=plain
+
+
+      - name: Record resolved Preview runtime dependency graph
+        timeout-minutes: 10
+        run: |
+          mkdir -p build
+          ./gradlew :app:dependencies --configuration githubPreviewRuntimeClasspath --no-daemon --console=plain > build/rc20-runtime-dependencies.txt
+
+      - name: Build preview APK
+        timeout-minutes: 35
+        run: ./gradlew :app:assembleGithubPreview --no-daemon --stacktrace --console=plain
+
+      - name: Collect exact-commit preview artifact
+        run: |
+          set -euo pipefail
+          mapfile -t apks < <(find app/build/outputs/apk/github/preview -type f -name '*.apk' | sort)
+          if [ "${#apks[@]}" -ne 1 ]; then
+            echo "::error::Expected exactly one universal preview APK"
+            exit 1
+          fi
+          mkdir -p build/rc32-preview
+          dest="DropSauce-RC32-preview-${CANDIDATE_SHA:0:12}.apk"
+          cp "${apks[0]}" "build/rc32-preview/$dest"
+          (
+            cd build/rc32-preview
+            sha256sum "$dest" > SHA256SUMS.txt
+            printf '%s\n' "$CANDIDATE_SHA" > COMMIT.txt
+          )
+
+      - name: Verify actual APK metadata and collect provenance
+        run: |
+          set -euo pipefail
+          # Pick an installed build-tools directory with both required binaries.
+          tools=""
+          while IFS= read -r dir; do
+            if [ -x "$dir/aapt" ] && [ -x "$dir/apksigner" ]; then
+              tools="$dir"
+              break
+            fi
+          done < <(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -Vr)
+          test -n "$tools"
+          apk="build/rc32-preview/DropSauce-RC32-preview-${CANDIDATE_SHA:0:12}.apk"
+          python3 scripts/collect_rc20_build_metadata.py --commit "$CANDIDATE_SHA" --apk "$apk" \
+            --aapt "$tools/aapt" --apksigner "$tools/apksigner"
+          cp build/rc20-runtime-dependencies.txt build/rc32-preview/RUNTIME_DEPENDENCIES.txt
+          (
+            cd build/rc32-preview
+            sha256sum *.apk BUILD_METADATA.json COMMIT.txt RUNTIME_DEPENDENCIES.txt > SHA256SUMS.txt
+            sha256sum -c SHA256SUMS.txt
+          )
+
+      - name: Upload preview for device acceptance (not a release)
+        uses: actions/upload-artifact@v4
+        with:
+          name: rc32-preview-${{ env.CANDIDATE_SHA }}
+          path: build/rc32-preview/
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload build diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rc32-build-diagnostics-${{ env.CANDIDATE_SHA }}
+          path: |
+            app/build/reports/
+            app/build/test-results/
+            ~/.gradle/daemon/*/daemon-*.out.log
+          if-no-files-found: warn
+          retention-days: 14
