@@ -353,4 +353,11 @@
     <string name="tsubaki_labels_error">Could not change labels. Check the limit or refresh the shelf.</string>
     <string name="tsubaki_labels_add">Add label</string>
     <string name="tsubaki_labels_remove">Remove label</string>
+    <string name="tsubaki_native_batch_count">Selected titles: %1$d</string>
+    <string name="tsubaki_native_batch_notice">Changes affect only the chosen collection. Original files and reading history are kept.</string>
+    <string name="tsubaki_native_category_search">Search collections</string>
+    <string name="tsubaki_native_category_empty">No matching collections</string>
+    <string name="tsubaki_native_category_count">%1$d of %2$d selected titles</string>
+    <string name="tsubaki_native_category_remove">Remove</string>
+    <string name="tsubaki_native_batch_selection_changed">Selection changed. Select the titles again.</string>
 </resources>
