@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc37_opds_title">OPDS 远程书库</string>
+    <string name="rc37_opds_notice">浏览 HTTPS OPDS 1.x 目录。书籍链接通过浏览器打开，下载后手动导入。</string>
+    <string name="rc37_opds_url">书库 HTTPS 地址</string>
+    <string name="rc37_opds_load">加载目录</string>
+    <string name="rc37_opds_empty">目录暂无条目</string>
+    <string name="rc37_opds_browse">浏览子目录</string>
+    <string name="rc37_opds_open">在浏览器中打开（%1$s）</string>
+    <string name="rc37_opds_more">显示更多</string>
+    <string name="rc37_opds_next">下一页</string>
+</resources>
