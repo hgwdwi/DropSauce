@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc24_preview_app">オンライン読書見本・現在のアプリ配色・壁紙画像なし</string>
+    <string name="rc24_preview_fixed">オンライン読書見本・保存した読書配色・壁紙画像なし</string>
+</resources>

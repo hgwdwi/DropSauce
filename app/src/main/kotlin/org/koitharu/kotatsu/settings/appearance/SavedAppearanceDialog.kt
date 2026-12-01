@@ -10,9 +10,18 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedCard
+import androidx.compose.material3.Surface
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.sp
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -28,6 +37,12 @@ import androidx.compose.ui.unit.dp
 import dagger.hilt.android.AndroidEntryPoint
 import org.koitharu.kotatsu.R
 import org.koitharu.kotatsu.core.prefs.AppSettings
+import org.koitharu.kotatsu.core.prefs.ColorScheme
+import org.koitharu.kotatsu.legado.OnlineNovelReaderPreferences
+import org.koitharu.kotatsu.legado.readerColorScheme
+import org.koitharu.kotatsu.legado.PaperTextureLayer
+import org.koitharu.kotatsu.legado.visuallyIndented
+import androidx.compose.foundation.layout.Box
 import org.koitharu.kotatsu.core.ui.ComposeAlertDialogFragment
 import org.koitharu.kotatsu.core.ui.dialog.DialogCornerAction
 import org.koitharu.kotatsu.core.ui.dialog.ExpressiveDialogCard
@@ -142,6 +157,7 @@ class SavedAppearanceDialog : ComposeAlertDialogFragment() {
         }
     }
 
+    @OptIn(ExperimentalLayoutApi::class)
     @Composable
     override fun Content() {
         val unlocked = readable && !busy && !pickerActive
@@ -159,33 +175,30 @@ class SavedAppearanceDialog : ComposeAlertDialogFragment() {
                 OutlinedTextField(value = name, onValueChange = { name = it.take(40) },
                     label = { Text(stringResource(R.string.rc22_snapshot_name)) },
                     singleLine = true, modifier = Modifier.fillMaxWidth(), enabled = unlocked)
-                TextButton(enabled = unlocked && name.isNotBlank() && name.none { it.isISOControl() } &&
-                    items.size < SavedAppearanceStore.LIMIT && items.none { it.name == name.trim() },
-                    onClick = { perform { store.save(SavedAppearance.capture(name, requireContext(), settings)); name = "" } }) {
-                    Text(stringResource(R.string.rc22_snapshot_save))
-                }
-                TextButton(enabled = unlocked && items.size < SavedAppearanceStore.LIMIT, onClick = ::launchImport) {
-                    Text(stringResource(R.string.rc22_import_theme))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(enabled = unlocked && name.isNotBlank() && name.none { it.isISOControl() } &&
+                        items.size < SavedAppearanceStore.LIMIT && items.none { it.name == name.trim() },
+                        onClick = { perform { store.save(SavedAppearance.capture(name, requireContext(), settings)); name = "" } }) {
+                        Text(stringResource(R.string.rc22_snapshot_save))
+                    }
+                    OutlinedButton(enabled = unlocked && items.size < SavedAppearanceStore.LIMIT, onClick = ::launchImport) {
+                        Text(stringResource(R.string.rc22_import_theme))
+                    }
                 }
                 if (busy) Text(stringResource(R.string.tsubaki_legado_loading))
                 if (exported) Text(stringResource(R.string.rc22_export_done))
-                Text(stringResource(R.string.rc22_snapshot_count, items.size, SavedAppearanceStore.LIMIT))
+                Text(stringResource(R.string.rc22_snapshot_count, items.size, SavedAppearanceStore.LIMIT),
+                    style = MaterialTheme.typography.titleSmall)
+                LinearProgressIndicator(
+                    progress = { items.size.toFloat() / SavedAppearanceStore.LIMIT },
+                    modifier = Modifier.fillMaxWidth(),
+                )
                 if (failed) Text(stringResource(R.string.rc22_snapshot_error), color = MaterialTheme.colorScheme.error)
                 items.forEach { item ->
-                    Text(item.name, style = MaterialTheme.typography.titleMedium)
-                    Text(stringResource(R.string.rc22_snapshot_summary, item.onlineFontSize, item.epubFontSize,
-                        item.onlineWallpaper, item.cardOpacity), style = MaterialTheme.typography.bodySmall)
-                    Row {
-                        TextButton(enabled = unlocked, onClick = { pendingApply = item }) {
-                            Text(stringResource(R.string.rc22_snapshot_restore))
-                        }
-                        TextButton(enabled = unlocked, onClick = { pendingRemove = item }) {
-                            Text(stringResource(R.string.rc22_snapshot_delete))
-                        }
-                        TextButton(enabled = unlocked, onClick = { launchExport(item) }) {
-                            Text(stringResource(R.string.rc22_export_theme))
-                        }
-                    }
+                    SavedThemeCard(item, unlocked,
+                        onRestore = { pendingApply = item },
+                        onExport = { launchExport(item) },
+                        onRemove = { pendingRemove = item })
                 }
             }
         }
@@ -196,6 +209,7 @@ class SavedAppearanceDialog : ComposeAlertDialogFragment() {
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(stringResource(R.string.rc22_import_hint))
+                        SavedThemePreview(theme)
                         Text(stringResource(R.string.rc22_snapshot_summary, theme.onlineFontSize, theme.epubFontSize,
                             theme.onlineWallpaper, theme.cardOpacity))
                         OutlinedTextField(value = importName, onValueChange = { importName = it.take(40) },
@@ -246,4 +260,59 @@ class SavedAppearanceDialog : ComposeAlertDialogFragment() {
     }
 
     companion object { const val TAG = "rc22_theme_workshop" }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SavedThemeCard(
+    item: SavedAppearance,
+    enabled: Boolean,
+    onRestore: () -> Unit,
+    onExport: () -> Unit,
+    onRemove: () -> Unit,
+) {
+    OutlinedCard(modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(item.name, style = MaterialTheme.typography.titleMedium)
+            val scheme = ColorScheme.entries.firstOrNull { it.name == item.scheme }
+            if (scheme != null) Text(stringResource(scheme.titleResId),
+                style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            SavedThemePreview(item)
+            Text(stringResource(R.string.rc22_snapshot_summary, item.onlineFontSize, item.epubFontSize,
+                item.onlineWallpaper, item.cardOpacity), style = MaterialTheme.typography.bodySmall)
+            item.readingLayout?.let { layout ->
+                val width = if (layout.onlineColumnWidth == 0) stringResource(R.string.rc23_width_full)
+                    else "${layout.onlineColumnWidth} dp"
+                Text(stringResource(R.string.rc23_column_width) + ": " + width + " · " +
+                    stringResource(R.string.rc23_indent_value, layout.onlineParagraphIndent),
+                    style = MaterialTheme.typography.bodySmall)
+            }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Button(enabled = enabled, onClick = onRestore) { Text(stringResource(R.string.rc22_snapshot_restore)) }
+                TextButton(enabled = enabled, onClick = onExport) { Text(stringResource(R.string.rc22_export_theme)) }
+                TextButton(enabled = enabled, onClick = onRemove) { Text(stringResource(R.string.rc22_snapshot_delete)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SavedThemePreview(item: SavedAppearance) {
+    val mode = OnlineNovelReaderPreferences.Theme.valueOf(item.onlineTheme)
+    val colors = readerColorScheme(mode, MaterialTheme.colorScheme)
+    val layout = item.readingLayout
+    Surface(modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium,
+        color = colors.background, contentColor = colors.onBackground) {
+        Box {
+            PaperTextureLayer(layout?.onlinePaperTexture ?: 0, colors.background, Modifier.matchParentSize())
+            Text(visuallyIndented(stringResource(R.string.tsubaki_online_preview_text), layout?.onlineParagraphIndent ?: 0),
+                modifier = Modifier.fillMaxWidth().padding(12.dp),
+                fontSize = item.onlineFontSize.sp,
+                lineHeight = (item.onlineFontSize * item.onlineLine / 100f).sp,
+                maxLines = 3, overflow = TextOverflow.Ellipsis)
+        }
+    }
+    Text(stringResource(if (mode == OnlineNovelReaderPreferences.Theme.APP)
+        R.string.rc24_preview_app else R.string.rc24_preview_fixed),
+        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
