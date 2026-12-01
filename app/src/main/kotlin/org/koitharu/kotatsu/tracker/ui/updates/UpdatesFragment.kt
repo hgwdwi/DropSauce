@@ -5,7 +5,7 @@ import android.view.MenuInflater
 import android.view.MenuItem
 import androidx.appcompat.view.ActionMode
 import android.os.Bundle
-import org.koitharu.kotatsu.databinding.FragmentListBinding
+import android.view.View
 import androidx.core.view.MenuProvider
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import org.koitharu.kotatsu.core.util.ext.addMenuProvider
@@ -21,8 +21,8 @@ class UpdatesFragment : MangaListFragment() {
 	override val viewModel by viewModels<UpdatesViewModel>()
 	override val isSwipeRefreshEnabled = false
 
-	override fun onViewBindingCreated(binding: FragmentListBinding, savedInstanceState: Bundle?) {
-		super.onViewBindingCreated(binding, savedInstanceState)
+	override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+		super.onViewCreated(view, savedInstanceState)
 		addMenuProvider(object : MenuProvider {
 			override fun onCreateMenu(menu: Menu, menuInflater: MenuInflater) {
 				menuInflater.inflate(R.menu.opt_rc32_updates, menu)
@@ -35,7 +35,6 @@ class UpdatesFragment : MangaListFragment() {
 						.setTitle(R.string.rc32_updates_filter)
 						.setSingleChoiceItems(choices.map { getString(it.label) }.toTypedArray(),
 							choices.indexOf(viewModel.displayFilter.value)) { dialog, index ->
-							selectionController?.clear()
 							viewModel.displayFilter.value = choices[index]
 							dialog.dismiss()
 						}
@@ -48,7 +47,6 @@ class UpdatesFragment : MangaListFragment() {
 						.setTitle(R.string.rc32_updates_order)
 						.setSingleChoiceItems(choices.map { getString(it.label) }.toTypedArray(),
 							choices.indexOf(viewModel.displayOrder.value)) { dialog, index ->
-							selectionController?.clear()
 							viewModel.displayOrder.value = choices[index]
 							dialog.dismiss()
 						}
