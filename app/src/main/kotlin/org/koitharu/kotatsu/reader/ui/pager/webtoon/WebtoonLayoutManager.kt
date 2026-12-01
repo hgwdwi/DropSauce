@@ -1,8 +1,8 @@
 package org.koitharu.kotatsu.reader.ui.pager.webtoon
 
 import android.content.Context
-import org.koitharu.kotatsu.core.util.ext.isLowRamDevice
 import android.util.AttributeSet
+import org.koitharu.kotatsu.core.util.ext.isLowRamDevice
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 
