@@ -30,7 +30,7 @@ internal class CategoryDiscoveryRepository @Inject constructor(
     data class Section(val source: MangaSource, val status: Status, val order: SortOrder? = null,
         val books: List<Manga> = emptyList())
 
-    suspend fun discover(category: DiscoveryCategory, novel: Boolean, selected: Set<MangaSource>): List<Section> = coroutineScope {
+    suspend fun discover(category: DiscoveryCategory, novel: Boolean, selected: Set<MangaSource>, genre: DiscoveryGenre? = null): List<Section> = coroutineScope {
         require(selected.size <= MAX_SOURCES)
         val excludeNsfw = settings.isSuggestionsExcludeNsfw || settings.isNsfwContentDisabled
         val blacklist = TagsBlacklist(settings.suggestionsTagsBlacklist, 0.4f)
@@ -45,9 +45,16 @@ internal class CategoryDiscoveryRepository @Inject constructor(
                             val repo = factory.create(source)
                             val order = category.supportedOrder(repo.sortOrders)
                                 ?: return@withTimeoutOrNull Section(source, Status.UNSUPPORTED)
+                            val tag = if (genre == null) null else {
+                                repo.getFilterOptions().availableTags
+                                    .filter { genre.matches(it.title) && it !in blacklist }
+                                    .sortedBy { it.title }
+                                    .firstOrNull()
+                                    ?: return@withTimeoutOrNull Section(source, Status.UNSUPPORTED, order)
+                            }
                             val books = ArrayList<Manga>()
                             val seen = HashSet<Long>()
-                            for (book in repo.getList(0, order, MangaListFilter()).take(60)) {
+                            for (book in repo.getList(0, order, MangaListFilter(tags = setOfNotNull(tag))).take(60)) {
                                 if (books.size >= MAX_BOOKS) break
                                 if (!seen.add(book.id) || (excludeNsfw && book.isNsfw())) continue
                                 val checked = if (blacklist.isNotEmpty() && book.tags.isEmpty()) {
