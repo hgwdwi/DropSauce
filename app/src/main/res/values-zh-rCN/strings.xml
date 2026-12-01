@@ -1378,4 +1378,5 @@
     <string name="rc30_health_note">仅统计当前会话；评级为初步判断，至少需要三次有效请求。</string>
     <string name="rc30_health_empty">当前范围内没有书源。</string>
     <string name="rc30_health_row">%1$s · %2$s\n请求：%3$d · 成功率：%4$s\n平均耗时（毫秒）：%5$s · 超时：%6$d · 连续失败：%7$d</string>
+    <string name="rc30_legado_search">搜索 Legado 小说书源</string>
 </resources>

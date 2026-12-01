@@ -50,4 +50,5 @@
 
 	</group>
 	<item android:id="@+id/action_rc30_diagnostics" android:title="@string/rc30_diagnostics" />
+	<item android:id="@+id/action_rc30_legado_search" android:title="@string/rc30_legado_search" />
 </menu>

@@ -197,6 +197,10 @@ class SearchViewModel @Inject constructor(
 		}
 	}
 
+	internal val canOpenLegadoSearch: Boolean
+		get() = isNovelScope && !localOnly.value && !pinnedOnly.value &&
+			query.isNotBlank() && (kind == SearchKind.SIMPLE || kind == SearchKind.TITLE)
+
 	val isPinnedOnly: Boolean
 		get() = pinnedOnly.value
 

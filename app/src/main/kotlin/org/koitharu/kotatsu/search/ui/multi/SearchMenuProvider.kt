@@ -1,6 +1,7 @@
 package org.koitharu.kotatsu.search.ui.multi
 
 import android.app.Activity
+import org.koitharu.kotatsu.legado.LegadoSourcesDialog
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import org.koitharu.kotatsu.core.model.getTitle
 import org.koitharu.kotatsu.search.domain.SourceHealthState
@@ -36,6 +37,15 @@ class SearchMenuProvider(
 			return true
 		}
 		when (menuItem.itemId) {
+			R.id.action_rc30_legado_search -> {
+				if (viewModel.canOpenLegadoSearch && !activity.supportFragmentManager.isStateSaved &&
+					activity.supportFragmentManager.findFragmentByTag("rc30_legado_search") == null) {
+					LegadoSourcesDialog.newInstance(viewModel.query)
+						.show(activity.supportFragmentManager, "rc30_legado_search")
+				}
+				return true
+			}
+
 			R.id.action_rc30_diagnostics -> {
 				showDiagnostics()
 				return true
@@ -115,6 +125,7 @@ class SearchMenuProvider(
 			isEnabled = !viewModel.isLocalOnly
 		}
 		menu.findItem(R.id.action_filter_local_only)?.isChecked = viewModel.isLocalOnly
+		menu.findItem(R.id.action_rc30_legado_search)?.isVisible = viewModel.canOpenLegadoSearch
 		popup.setOnMenuItemClickListener(::onMenuItemSelected)
 		popup.show()
 	}

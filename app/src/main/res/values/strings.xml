@@ -1430,4 +1430,5 @@
     <string name="rc30_health_note">Session only; ratings are provisional and require at least three samples.</string>
     <string name="rc30_health_empty">No sources in the current scope.</string>
     <string name="rc30_health_row">%1$s · %2$s\nRequests: %3$d · Success: %4$s\nMean latency (ms): %5$s · Timeouts: %6$d · Consecutive failures: %7$d</string>
+    <string name="rc30_legado_search">Search Legado sources</string>
 </resources>
