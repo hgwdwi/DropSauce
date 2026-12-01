@@ -11,4 +11,9 @@
     <string name="rc22_snapshot_delete">Delete</string>
     <string name="rc22_snapshot_confirm_restore">Restore the saved appearance settings? Existing images, fonts and book data are not replaced.</string>
     <string name="rc22_snapshot_confirm_delete">Delete this saved theme? Current appearance and images are unchanged.</string>
+    <string name="rc22_wallpaper_crop_hint">Adjust the visible crop without changing the stored image. Position is relative to the overflow; actual aspect ratios may differ.</string>
+    <string name="rc22_wallpaper_zoom">Zoom: %1$d%%</string>
+    <string name="rc22_wallpaper_x">Horizontal position: %1$d%%</string>
+    <string name="rc22_wallpaper_y">Vertical position: %1$d%%</string>
+    <string name="rc22_wallpaper_crop_reset">Reset crop</string>
 </resources>
