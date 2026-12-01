@@ -48,6 +48,8 @@ import org.koitharu.kotatsu.parsers.model.Manga
 import org.koitharu.kotatsu.parsers.model.MangaSource
 import org.koitharu.kotatsu.parsers.util.runCatchingCancellable
 import org.koitharu.kotatsu.search.domain.SearchOutcome
+import org.koitharu.kotatsu.search.domain.SearchFailure
+import org.koitharu.kotatsu.search.domain.SourceHealthState
 import org.koitharu.kotatsu.search.domain.SourceHealthSnapshot
 import org.koitharu.kotatsu.search.domain.SearchHealthStore
 import org.koitharu.kotatsu.search.domain.SearchHealthLedger
@@ -189,6 +191,24 @@ class SearchViewModel @Inject constructor(
 		doSearch()
 	}
 
+	internal fun successfulAlternativeSections(failed: SearchResultsListModel): List<SearchResultsListModel> {
+		if (isSearching.value || localOnly.value || failed.error == null || failed.titleResId != 0 ||
+			failed !in results.value || failed.source.isNovelSource != isNovelScope) return emptyList()
+		val allowed = (if (pinnedOnly.value) sourcesRepository.getPinnedSources().toList()
+			else sourcesRepository.getEnabledSources().toList()).map { SearchSourceIdentity.from(it.unwrap()) }.toSet()
+		val failedIdentity = SearchSourceIdentity.from(failed.source.unwrap())
+		return results.value.filter { section ->
+			val identity = SearchSourceIdentity.from(section.source.unwrap())
+			section.titleResId == 0 && section.error == null && section.list.isNotEmpty() &&
+				!section.isGenreFallback && section.source != LocalMangaSource && section.source != UnknownMangaSource &&
+				section.source.isNovelSource == isNovelScope && identity != failedIdentity && identity in allowed
+		}.distinctBy { SearchSourceIdentity.from(it.source.unwrap()) }
+			.sortedWith(compareByDescending<SearchResultsListModel> {
+				val health = healthStore.summary(SearchSourceIdentity.from(it.source.unwrap()), System.currentTimeMillis()).health
+				health.state == SourceHealthState.HEALTHY
+			}.thenByDescending { it.list.size }).take(10)
+	}
+
 	/** Retry one failed remote source without discarding successful sections. */
 	fun retrySource(item: SearchResultsListModel) {
 		if (isSearching.value || item.error == null || item.titleResId != 0 || item.source == LocalMangaSource || item.source == UnknownMangaSource) return
@@ -325,11 +345,11 @@ class SearchViewModel @Inject constructor(
 		val identity = SearchSourceIdentity.from(source.unwrap())
 		val started = SystemClock.elapsedRealtime()
 		val privateAtStart = settings.isIncognitoModeEnabled(source.isNsfw())
-		suspend fun record(outcome: SearchOutcome) {
+		suspend fun record(outcome: SearchOutcome, failure: SearchFailure? = null) {
 			if (privateAtStart || settings.isIncognitoModeEnabled(source.isNsfw())) return
 			val duration = (SystemClock.elapsedRealtime() - started).coerceAtLeast(0L)
 			withContext(Dispatchers.IO) {
-				healthStore.record(identity, outcome, duration, System.currentTimeMillis().coerceAtLeast(0L))
+				healthStore.record(identity, outcome, duration, System.currentTimeMillis().coerceAtLeast(0L), failure)
 			}
 		}
 		return runCatchingCancellable {
@@ -363,7 +383,9 @@ class SearchViewModel @Inject constructor(
 			}
 		},
 		onFailure = { error ->
-			record(if (error is SocketTimeoutException) SearchOutcome.TIMEOUT else SearchOutcome.FAILED)
+			val failure = SearchFailure.classify(error)
+			if (failure == SearchFailure.CANCELLED) throw kotlinx.coroutines.CancellationException("Search cancelled", error)
+			record(if (failure == SearchFailure.TIMEOUT) SearchOutcome.TIMEOUT else SearchOutcome.FAILED, failure)
 			error.printStackTraceDebug()
 			SearchResultsListModel(0, source, null, null, emptyList(), error)
 		},
