@@ -17,10 +17,33 @@ def parse_badging(output):
     return {"package": match[1], "version_code": int(match[2]), "version_name": match[3]}
 
 def parse_signers(output):
-    values = re.findall(r"(?mi)^Signer #\d+ certificate SHA-256 digest:\s*([0-9a-f:]+)\s*$", output)
-    signers = sorted(set(v.replace(":", "").lower() for v in values))
-    if not signers or not all(re.fullmatch(r"[0-9a-f]{64}", v) for v in signers):
-        raise ValueError("APK signer certificate SHA-256 unavailable")
+    # Build Tools versions differ in signer labels. Never treat a source stamp
+    # or public-key digest as an APK signing certificate.
+    legacy = re.compile(r"Signer #[0-9]+", re.IGNORECASE)
+    scheme = re.compile(r"V[1234](?:\.[0-9]+)? Signer(?: #[0-9]+)?:?", re.IGNORECASE)
+    ranged = re.compile(r"Signer \(minSdkVersion=[0-9]+(?: \(dev release=true\))?, maxSdkVersion=[0-9]+\)", re.IGNORECASE)
+    values = []
+    modern = False
+    for line in output.splitlines():
+        match = re.fullmatch(r"\s*(.*?) certificate SHA-256 digest:\s*(\S+)\s*", line, re.IGNORECASE)
+        if not match:
+            continue
+        label, raw = match.groups()
+        if label.lower() == "source stamp signer":
+            continue
+        if not (legacy.fullmatch(label) or scheme.fullmatch(label) or ranged.fullmatch(label)):
+            raise ValueError("Unknown APK certificate label: " + label)
+        if not legacy.fullmatch(label):
+            modern = True
+        value = raw.replace(":", "").lower()
+        if not re.fullmatch("[0-9a-f]{64}", value):
+            raise ValueError("Malformed APK signing certificate SHA-256")
+        values.append(value)
+    signers = sorted(set(values))
+    if not signers:
+        raise ValueError("APK signer certificate SHA-256 unavailable; apksigner output: " + output[:4000])
+    if modern and len(signers) != 1:
+        raise ValueError("Multiple scheme or SDK-dependent signers require explicit lineage review")
     return signers
 
 def digest(path):
@@ -61,6 +84,18 @@ def self_test():
         "package": "x.y", "version_code": 84, "version_name": "1.2.0"}
     a, b = "a" * 64, "b" * 64
     assert parse_signers(f"Signer #1 certificate SHA-256 digest: {a}\nSigner #2 certificate SHA-256 digest: {b}") == [a,b]
+    assert parse_signers(f"V3.0 Signer: certificate SHA-256 digest: {a}\nV2 Signer: certificate SHA-256 digest: {a}\nSource Stamp Signer certificate SHA-256 digest: {b}") == [a]
+    assert parse_signers(f"Signer (minSdkVersion=26, maxSdkVersion=2147483647) certificate SHA-256 digest: {a}") == [a]
+    for invalid in (f"Source Stamp Signer certificate SHA-256 digest: {a}",
+                    f"V3.0 Signer: certificate SHA-256 digest: {a}\nV2 Signer: certificate SHA-256 digest: {b}",
+                    f"Unknown certificate SHA-256 digest: {a}",
+                    f"Signer #1 public key SHA-256 digest: {a}"):
+        try:
+            parse_signers(invalid)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("Ambiguous or non-signing certificate accepted")
     ref = {"package": PREVIEW, "version_code": 84, "signers": [a]}
     good = dict(ref, version_code=85)
     assert not compare(good, ref, PREVIEW, False)
