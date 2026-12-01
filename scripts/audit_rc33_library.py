@@ -38,6 +38,7 @@ EXPECTED_TESTS = {
     "local.ui.UnifiedLibraryCountsTest": [
         "localUnknownFilesAreNotMisclassified",
         "favouriteMembershipDuplicatesAreCountedOnce",
+        "unknownLocalFavouritesAreNotMisclassifiedAsComics",
         "emptyCollectionsHaveZeroCounts",
     ],
 }
