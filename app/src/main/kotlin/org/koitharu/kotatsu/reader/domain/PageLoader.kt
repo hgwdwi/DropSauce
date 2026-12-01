@@ -20,6 +20,8 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
@@ -95,7 +97,7 @@ class PageLoader @Inject constructor(
 	// How many page views show each page: the preloader never cancels a load one of them waits for
 	private val shownPages = MutableLongIntMap()
 	private var preloadJob: Job? = null
-	private var preloadPageId = 0L
+	private var preloadPageId: Long? = null
 	private var preloadLoadAhead = false
 	private var preloadWebtoon = false
 	// The next chapter's online pages, looked up once per chapter id like Mihon does
@@ -145,7 +147,9 @@ class PageLoader @Inject constructor(
 					emptyList()
 				}
 				val allChunks = forwardChunks + backwardChunks
+				val preloadContext = currentCoroutineContext()
 				synchronized(tasks) {
+					preloadContext.ensureActive()
 					// Free bandwidth held by loads the reader moved away from, keeping the next two unfinished chunks
 					val activeChunks = allChunks
 						.filter { chunk -> chunk.any { tasks[it.id]?.getCompletionResultOrNull()?.isSuccess != true } }
@@ -159,9 +163,19 @@ class PageLoader @Inject constructor(
 						emptyList()
 					}
 					val keep = activeChunks + nextKeep
+					// Keep completion markers for the current and prefetched next chapter:
+					// a large chapter must not repeatedly evict and refetch its own pages.
+					val retainedIds = chapter.mapToSet { it.id } + nextKeep
+					val staleIds = ArrayList<Long>()
 					tasks.forEach { id, task ->
-						if (task.isActive && id !in keep && !isShown(id)) task.cancel()
+						val shown = isShown(id)
+						if (task.isActive && id !in keep && !shown) task.cancel()
+						if (shouldForgetPageTask(task.isCompleted, shown, id in retainedIds)) {
+							staleIds.add(id)
+						}
 					}
+					// Do not mutate LongSparseArray while iterating it. Disk cache is untouched.
+					staleIds.forEach { tasks.remove(it) }
 				}
 				forwardChunks.forEachIndexed { i, chunk ->
 					// The first chunk is what the reader shows now, so it never waits for a source's slowdown
@@ -302,18 +316,22 @@ class PageLoader @Inject constructor(
 	 * [checkDisk] also reloads a page whose file left the cache; only for nearby pages, so a chapter bigger than
 	 * the cache can't keep evicting and refetching itself.
 	 */
-	private fun preloadOnce(page: ReaderPage, pace: Boolean, checkDisk: Boolean): Deferred<Uri>? = synchronized(tasks) {
-		val task = tasks[page.id]
-		val isLoaded = when {
-			task == null || task.isCancelled -> false
-			checkDisk -> task.isValid()
-			else -> task.getCompletionResultOrNull()?.isSuccess == true
-		}
-		when {
-			task != null && task.isActive -> task
-			isLoaded -> null
-			else -> loadPageAsyncImpl(page.toMangaPage(), skipCache = false, pace = pace).also {
-				tasks[page.id] = it
+	private suspend fun preloadOnce(page: ReaderPage, pace: Boolean, checkDisk: Boolean): Deferred<Uri>? {
+		val preloadContext = currentCoroutineContext()
+		return synchronized(tasks) {
+			preloadContext.ensureActive()
+			val task = tasks[page.id]
+			val isLoaded = when {
+				task == null || task.isCancelled -> false
+				checkDisk -> task.isValid()
+				else -> task.getCompletionResultOrNull()?.isSuccess == true
+			}
+			when {
+				task != null && task.isActive -> task
+				isLoaded -> null
+				else -> loadPageAsyncImpl(page.toMangaPage(), skipCache = false, pace = pace).also {
+					tasks[page.id] = it
+				}
 			}
 		}
 	}
@@ -330,7 +348,11 @@ class PageLoader @Inject constructor(
 		// A network error may pass, so it's asked again on the next page turn; anything else is the source's answer
 		val error = result.exceptionOrNull()
 		if (error !is IOException || error is CloudFlareException) {
-			synchronized(tasks) { nextChapterPages = chapterId to pages }
+			val preloadContext = currentCoroutineContext()
+			synchronized(tasks) {
+				preloadContext.ensureActive()
+				nextChapterPages = chapterId to pages
+			}
 		}
 		return pages
 	}
