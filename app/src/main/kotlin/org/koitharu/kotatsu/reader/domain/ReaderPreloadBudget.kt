@@ -1,7 +1,7 @@
 package org.koitharu.kotatsu.reader.domain
 
 /** Direction through the chapter's page indices, as reported by the Webtoon scroller. */
-internal enum class ReaderScrollDirection {
+enum class ReaderScrollDirection {
     BACKWARD,
     IDLE,
     FORWARD;
