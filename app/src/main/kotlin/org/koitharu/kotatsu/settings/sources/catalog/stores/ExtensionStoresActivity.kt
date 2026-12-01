@@ -14,6 +14,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -47,6 +48,8 @@ import org.koitharu.kotatsu.core.ui.dialog.showConfirmDialog
 import org.koitharu.kotatsu.core.util.ext.copyToClipboard
 import org.koitharu.kotatsu.databinding.ActivityExtensionStoresBinding
 import org.koitharu.kotatsu.settings.sources.catalog.ExtensionStoreState
+import org.koitharu.kotatsu.settings.sources.catalog.KEIYOUSHI_INDEX_URL
+import org.koitharu.kotatsu.settings.sources.catalog.LNREADER_INDEX_URL
 
 @AndroidEntryPoint
 class ExtensionStoresActivity : BaseActivity<ActivityExtensionStoresBinding>(),
@@ -175,6 +178,16 @@ class ExtensionStoresActivity : BaseActivity<ActivityExtensionStoresBinding>(),
 					onClick = submit,
 				),
 			) {
+				if (existing == null) {
+					TextButton(
+						onClick = { url = KEIYOUSHI_INDEX_URL; error = null },
+						enabled = !isBusy,
+					) { Text("Keiyoushi · Mihon") }
+					TextButton(
+						onClick = { url = LNREADER_INDEX_URL; error = null },
+						enabled = !isBusy,
+					) { Text("LNReader · JS") }
+				}
 				OutlinedTextField(
 					value = url,
 					onValueChange = {
