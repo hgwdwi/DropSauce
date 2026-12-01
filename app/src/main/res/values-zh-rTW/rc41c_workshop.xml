@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc41c_notice">離線結構分析僅根據貼上的 HTML 擷取候選選擇器，可能將無關清單或文字誤認為作品或正文。請人工確認並測試後再儲存。</string>
+    <string name="rc41c_analyze">分析樣例結構</string>
+    <string name="rc41c_counts">候選：搜尋 %1$d · 目錄 %2$d · 正文 %3$d</string>
+    <string name="rc41c_none">未找到候選，或樣例及網站網址不符合支援範圍。</string>
+    <string name="rc41c_list">清單：%1$s\n連結：%2$s · %3$d 項</string>
+    <string name="rc41c_prose">選擇器：%1$s · %2$d 字元 · %3$d 段落</string>
+    <string name="rc41c_apply_search">套用搜尋選擇器</string>
+    <string name="rc41c_apply_toc">套用目錄選擇器</string>
+    <string name="rc41c_apply_body">套用正文選擇器</string>
+</resources>
