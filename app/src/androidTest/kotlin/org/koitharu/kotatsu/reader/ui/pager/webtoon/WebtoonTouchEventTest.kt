@@ -1,6 +1,8 @@
 package org.koitharu.kotatsu.reader.ui.pager.webtoon
 
+import android.content.Context
 import android.view.MotionEvent
+import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -28,6 +30,21 @@ class WebtoonTouchEventTest {
 		} finally {
 			event.recycle()
 		}
+	}
+
+	@Test
+	fun nestedPreScrollClearsReusedWindowOffsetWhenNoPagesAreAttached() {
+		val context = ApplicationProvider.getApplicationContext<Context>()
+		val recyclerView = WebtoonRecyclerView(context)
+		val consumed = intArrayOf(9, 9)
+		val offsetInWindow = intArrayOf(17, 23)
+
+		recyclerView.dispatchNestedPreScroll(0, 0, consumed, offsetInWindow)
+
+		assertEquals(0, consumed[0])
+		assertEquals(0, consumed[1])
+		assertEquals(0, offsetInWindow[0])
+		assertEquals(0, offsetInWindow[1])
 	}
 
 	@Test

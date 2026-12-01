@@ -96,6 +96,12 @@ class WebtoonRecyclerView @JvmOverloads constructor(
 			consumed[0] = 0
 			consumed[1] = consumedY
 		}
+		// This view consumes scrolling internally and never moves in its window.
+		// Clear the output explicitly so a caller cannot reuse a stale offset.
+		if (offsetInWindow != null) {
+			offsetInWindow[0] = 0
+			offsetInWindow[1] = 0
+		}
 		notifyScrollChanged(dy)
 		return consumedY != 0 || dy == 0
 	}
