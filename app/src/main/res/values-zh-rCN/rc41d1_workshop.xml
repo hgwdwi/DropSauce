@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc41d1_title">AI 候选规则选择</string>
+    <string name="rc41d1_notice">生成可交给自选 AI 模型的请求。仅包含结构选择器及统计数量，但标识符仍可能包含站点特有信息，请在分享前检查。本步骤不会连接 AI 服务。</string>
+    <string name="rc41d1_prepare">生成 AI 请求</string>
+    <string name="rc41d1_request">待复制请求</string>
+    <string name="rc41d1_copy">复制请求</string>
+    <string name="rc41d1_response">粘贴模型 JSON 响应</string>
+    <string name="rc41d1_verify">使用样例验证方案</string>
+    <string name="rc41d1_rejected">方案未通过。请使用有效候选编号，且三个样例阶段均须通过。</string>
+    <string name="rc41d1_apply">应用已验证方案</string>
+</resources>
