@@ -107,7 +107,7 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
                     Text(stringResource(R.string.rc21_online_shelf_hint), style = MaterialTheme.typography.bodySmall)
                     Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surface) {
                         Box(Modifier.fillMaxWidth().height(128.dp), contentAlignment = Alignment.Center) {
-                            OnlineReaderWallpaper(wallpaper, appearance.wallpaperOpacity, Modifier.matchParentSize())
+                            OnlineReaderWallpaper(wallpaper, appearance.wallpaperOpacity, Modifier.matchParentSize(), OnlineReaderWallpaperStore.Scope.ONLINE_SHELF)
                             Surface(shape = MaterialTheme.shapes.medium,
                                 color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = appearance.effectiveCardAlpha(wallpaper != null)),
                                 contentColor = MaterialTheme.colorScheme.onSurface) {
@@ -424,7 +424,7 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
             ),
         ) {
             Box(Modifier.fillMaxWidth()) {
-            if (replacing == null) OnlineReaderWallpaper(wallpaper, appearance.wallpaperOpacity, Modifier.matchParentSize())
+            if (replacing == null) OnlineReaderWallpaper(wallpaper, appearance.wallpaperOpacity, Modifier.matchParentSize(), OnlineReaderWallpaperStore.Scope.ONLINE_SHELF)
             Column(verticalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.library_space_related))) {
                 if (busy) Text(stringResource(R.string.tsubaki_legado_loading),
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })

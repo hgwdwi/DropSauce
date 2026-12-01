@@ -103,7 +103,7 @@ class ShelfWallpaperSettingsDialog : ComposeAlertDialogFragment() {
                 Text(stringResource(R.string.rc21_shelf_wallpaper_hint), style = MaterialTheme.typography.bodySmall)
                 Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surface) {
                     Box(Modifier.fillMaxWidth().height(128.dp), contentAlignment = Alignment.Center) {
-                        OnlineReaderWallpaper(image, opacity, Modifier.matchParentSize())
+                        OnlineReaderWallpaper(image, opacity, Modifier.matchParentSize(), OnlineReaderWallpaperStore.Scope.SHELF)
                         Text(stringResource(R.string.rc21_shelf_preview), style = MaterialTheme.typography.titleMedium)
                     }
                 }

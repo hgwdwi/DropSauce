@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc22_workshop">テーマ工房</string>
+    <string name="rc22_snapshot_hint">配色、基本の組版、背景の位置、効果、不透明度を最大20件保存できます。画像、フォントファイル、ライト・ダークモードは含みません。</string>
+    <string name="rc22_snapshot_name">テーマ名</string>
+    <string name="rc22_snapshot_save">現在の外観を保存</string>
+    <string name="rc22_snapshot_count">保存済み %1$d / %2$d</string>
+    <string name="rc22_snapshot_error">保存したテーマを読み込めないか変更できません。既存の記録は意図的に消去していません。</string>
+    <string name="rc22_snapshot_summary">オンライン文字 %1$d sp · EPUB %2$d%% · 背景 %3$d%% · カード %4$d%%</string>
+    <string name="rc22_snapshot_restore">復元</string>
+    <string name="rc22_snapshot_delete">削除</string>
+    <string name="rc22_snapshot_confirm_restore">外観設定を復元しますか？既存の画像、フォント、書籍データは置き換えません。</string>
+    <string name="rc22_snapshot_confirm_delete">保存したテーマを削除しますか？現在の外観や画像は変更されません。</string>
+    <string name="rc22_wallpaper_crop_hint">保存画像を変更せず表示範囲を調整します。位置ははみ出す領域に対する割合です。実際の画面の縦横比は異なる場合があります。</string>
+    <string name="rc22_wallpaper_zoom">拡大：%1$d%%</string>
+    <string name="rc22_wallpaper_x">横位置：%1$d%%</string>
+    <string name="rc22_wallpaper_y">縦位置：%1$d%%</string>
+    <string name="rc22_wallpaper_crop_reset">切り抜きをリセット</string>
+    <string name="rc22_effect_title">背景効果</string>
+    <string name="rc22_effect_original">元の色</string>
+    <string name="rc22_effect_muted">落ち着いた色</string>
+    <string name="rc22_effect_mono">モノクロ</string>
+    <string name="rc22_effect_veil">下地のベール：%1$d%%</string>
+    <string name="rc22_effect_enhanced">本棚の背景を強調</string>
+    <string name="rc22_effect_actual">実効背景不透明度：%1$d%%</string>
+    <string name="rc22_effect_hint" formatted="false">強調は本棚のみ（最大30%）。読書画面は15%以下です。文字が読みにくい場合は濃度を下げてください。</string>
+    <string name="rc22_effect_reset">背景効果をリセット</string>
+    <string name="rc22_import_theme">テーマを読み込む</string>
+    <string name="rc22_export_theme">書き出す</string>
+    <string name="rc22_export_done">テーマファイルを保存しました</string>
+    <string name="rc22_import_hint">読み込みはテーマの保存のみです。名前を確認して保存し、適用するときに復元を選択してください。画像とフォントファイルは含みません。</string>
+    <string name="rc22_import_duplicate">同じ名前が存在します。別の名前を選んでください。</string>
+    <string name="rc22_import_save">読み込んだテーマを保存</string>
+</resources>
