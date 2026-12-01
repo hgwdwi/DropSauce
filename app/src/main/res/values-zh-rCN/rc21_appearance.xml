@@ -26,4 +26,12 @@
     <string name="rc21_presets_scope">在线字号：%1$d sp · EPUB 字号比例：%2$d%% · 行高：%3$d%% · 壁纸浓度：%4$d%% · 在线卡片：%5$d%%</string>
     <string name="rc21_presets_preserve">保留已有图片、字体文件、阅读数据与深浅色模式。同步阅读设置会改变当前排版及阅读器配色。</string>
     <string name="rc21_presets_apply">应用主题</string>
+    <string name="rc21_wallpaper_center">壁纸管理中心</string>
+    <string name="rc21_wallpaper_center_hint">四处壁纸独立管理，修改立即保存至原有设置，不改变书籍文件或封面。</string>
+    <string name="rc21_slot_online">在线小说阅读器</string>
+    <string name="rc21_slot_epub">本地 EPUB / TXT 阅读器</string>
+    <string name="rc21_slot_local_shelf">本地书架</string>
+    <string name="rc21_slot_online_shelf">在线小说书架</string>
+    <string name="rc21_wallpaper_none">未设置自定义壁纸</string>
+    <string name="rc21_wallpaper_set">已设置自定义壁纸</string>
 </resources>
