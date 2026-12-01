@@ -16,4 +16,13 @@
     <string name="rc22_wallpaper_x">水平位置：%1$d%%</string>
     <string name="rc22_wallpaper_y">垂直位置：%1$d%%</string>
     <string name="rc22_wallpaper_crop_reset">重置裁切</string>
+    <string name="rc22_effect_title">背景效果</string>
+    <string name="rc22_effect_original">原始色彩</string>
+    <string name="rc22_effect_muted">柔和色彩</string>
+    <string name="rc22_effect_mono">黑白</string>
+    <string name="rc22_effect_veil">底色遮罩：%1$d%%</string>
+    <string name="rc22_effect_enhanced">增强书架背景</string>
+    <string name="rc22_effect_actual">实际壁纸不透明度：%1$d%%</string>
+    <string name="rc22_effect_hint" formatted="false">增强模式仅适用于书架（最高30%），正文阅读器仍限制在15%以内。若文字不易辨认，请降低浓度。</string>
+    <string name="rc22_effect_reset">重置背景效果</string>
 </resources>
