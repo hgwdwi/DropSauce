@@ -320,13 +320,13 @@
     <string name="tsubaki_stats_month">%1$d / %2$d</string>
     <string name="tsubaki_stats_load_failed">Could not load calendar</string>
     <string name="tsubaki_stats_refresh">Refresh</string>
-    <string name="tsubaki_stats_retention">Online time is retained for up to 366 days and 200,000 intervals; native history follows existing retention. Recorded time is an estimate.</string>
+    <string name="tsubaki_stats_retention">Online time is trimmed to 366 days and 200,000 intervals on new writes; native history follows existing retention. Recorded time is an estimate.</string>
     <string name="tsubaki_stats_goal_hint">Enter 0 to disable, or 1–600 minutes per day.</string>
     <string name="tsubaki_stats_minutes">Minutes</string>
     <string name="tsubaki_stats_save">Save</string>
     <string name="tsubaki_stats_future_day">%1$s: future date</string>
     <string name="tsubaki_stats_day_detail">%1$s · %2$s</string>
-    <string name="tsubaki_stats_heatmap_hint">Darker intensity indicates longer reading; tap a day for details.</string>
+    <string name="tsubaki_stats_heatmap_hint">Color intensity indicates longer reading; tap a day for details.</string>
     <string name="tsubaki_stats_under_minute">Under 1 min</string>
     <string name="tsubaki_stats_duration">%1$d h %2$d min</string>
     <string name="tsubaki_stats_native_details">Native reading details</string>
