@@ -37,6 +37,16 @@ class SearchMenuProvider(
 			return true
 		}
 		when (menuItem.itemId) {
+			R.id.action_rc41e6_manga_search -> {
+				if (viewModel.canOpenCustomMangaSearch && !activity.supportFragmentManager.isStateSaved &&
+					!activity.supportFragmentManager.isDestroyed &&
+					activity.supportFragmentManager.fragments.none { it is LegadoSourcesDialog }) {
+					LegadoSourcesDialog.newMangaInstance(viewModel.query)
+						.show(activity.supportFragmentManager, "rc41e6-custom-manga-search")
+				}
+				return true
+			}
+
 			R.id.action_rc38d_manga_groups -> {
 				viewModel.mangaGroupSnapshot()?.let { MangaGroupsDialog(activity, it).show() }
 				return true
@@ -180,6 +190,7 @@ class SearchMenuProvider(
 			isEnabled = !viewModel.isLocalOnly
 		}
 		menu.findItem(R.id.action_filter_local_only)?.isChecked = viewModel.isLocalOnly
+		menu.findItem(R.id.action_rc41e6_manga_search)?.isVisible = viewModel.canOpenCustomMangaSearch
 		menu.findItem(R.id.action_rc30_legado_search)?.isVisible = viewModel.canOpenLegadoSearch
 		menu.findItem(R.id.action_rc38d_manga_groups)?.isVisible = viewModel.canOpenMangaGroups
 		popup.setOnMenuItemClickListener(::onMenuItemSelected)
