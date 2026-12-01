@@ -52,7 +52,7 @@ def main():
         parser.error("APK and explicit Android Build Tools paths required")
     if git("rev-parse","HEAD") != args.commit:
         raise ValueError("Candidate checkout mismatch")
-    if git("status","--porcelain","--untracked-files=no"):
+    if git("status","--porcelain","--untracked-files=no","--ignore-submodules=none"):
         raise ValueError("Tracked source changed during build")
     submodules = subprocess.check_output(["git","submodule","status","--recursive"],cwd=root,text=True).splitlines()
     if not submodules or any(line.startswith(("+","U")) for line in submodules):
