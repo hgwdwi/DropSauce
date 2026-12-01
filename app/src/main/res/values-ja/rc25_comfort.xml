@@ -10,4 +10,12 @@
     <string name="rc25_book_wallpaper_clear">共通壁紙に戻す</string>
     <string name="rc25_global_wallpaper">共通壁紙</string>
     <string name="rc25_book_wallpaper_hint">最大32冊の専用壁紙を保存できます。ここで共通壁紙を編集する前に専用壁紙を解除してください。不透明度と配置は共通設定です。</string>
+    <string name="rc25_break_title">読書休憩リマインダー</string>
+    <string name="rc25_break_off">オフ</string>
+    <string name="rc25_break_minutes">%1$d 分</string>
+    <string name="rc25_break_hint">前面で本文を表示している時間のみ計測します。バックグラウンド通知はありません。</string>
+    <string name="rc25_break_reminder">休憩しましょう</string>
+    <string name="rc25_break_message">リーダーを約 %1$d 分使用しました。画面から目を離すか、短い休憩を取りましょう。自動スクロールは停止しました。</string>
+    <string name="rc25_break_continue">読書を続ける</string>
+    <string name="rc25_break_leave">リーダーを閉じる</string>
 </resources>

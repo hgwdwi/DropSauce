@@ -10,4 +10,12 @@
     <string name="rc25_book_wallpaper_clear">Use global wallpaper</string>
     <string name="rc25_global_wallpaper">Global wallpaper</string>
     <string name="rc25_book_wallpaper_hint">Up to 32 book wallpapers. Clear a book override before editing the global wallpaper here. Opacity and placement remain shared.</string>
+    <string name="rc25_break_title">Reading break reminders</string>
+    <string name="rc25_break_off">Off</string>
+    <string name="rc25_break_minutes">%1$d min</string>
+    <string name="rc25_break_hint">Counts time while the chapter is visible in the foreground. No background alerts.</string>
+    <string name="rc25_break_reminder">Time for a break</string>
+    <string name="rc25_break_message">You have spent about %1$d minutes in the reader. Consider looking away from the screen or taking a short break. Auto-scroll is paused.</string>
+    <string name="rc25_break_continue">Continue reading</string>
+    <string name="rc25_break_leave">Leave reader</string>
 </resources>

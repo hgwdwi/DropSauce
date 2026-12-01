@@ -19,6 +19,7 @@ internal data class OnlineNovelReaderPreferences(
     val paragraphIndent: Int = 0,
     val columnWidth: Int = 0,
     val automaticTheme: Boolean = false,
+    val breakMinutes: Int = 0,
 ) {
     enum class Font { DEFAULT, SERIF, SANS, MONOSPACE }
     enum class Theme { APP, PAPER, DARK, OLED, GREEN }
@@ -49,6 +50,7 @@ internal data class OnlineNovelReaderPreferences(
         paperTexture = PaperTexture.normalize(paperTexture),
         paragraphIndent = ReadingParagraphs.normalizeIndent(paragraphIndent),
         columnWidth = ReadingParagraphs.normalizeWidth(columnWidth),
+        breakMinutes = ReadingBreakTimer.normalize(breakMinutes),
     )
 
     fun save(prefs: SharedPreferences) {
@@ -67,7 +69,8 @@ internal data class OnlineNovelReaderPreferences(
             .putInt("paper_texture", value.paperTexture)
             .putInt("paragraph_indent", value.paragraphIndent)
             .putInt("column_width", value.columnWidth)
-            .putBoolean("automatic_theme", value.automaticTheme).apply()
+            .putBoolean("automatic_theme", value.automaticTheme)
+            .putInt("reading_break_minutes", value.breakMinutes).apply()
     }
 
     companion object {
@@ -90,6 +93,7 @@ internal data class OnlineNovelReaderPreferences(
                 paragraphIndent = number("paragraph_indent", 0),
                 columnWidth = number("column_width", 0),
                 automaticTheme = runCatching { prefs.getBoolean("automatic_theme", false) }.getOrDefault(false),
+                breakMinutes = number("reading_break_minutes", 0),
             ).normalized()
         }
     }

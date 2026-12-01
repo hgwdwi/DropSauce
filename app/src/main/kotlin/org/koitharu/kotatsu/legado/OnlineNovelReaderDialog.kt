@@ -110,6 +110,8 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
     private var preferences by mutableStateOf(OnlineNovelReaderPreferences())
     private var settingsVisible by mutableStateOf(false)
     private var quickLayoutVisible by mutableStateOf(false)
+    private var breakReminderVisible by mutableStateOf(false)
+    private var breakElapsedMs = 0L
     private var autoScrolling by mutableStateOf(false)
     private var readerResumed by mutableStateOf(false)
     private val wallpaperStore by lazy { OnlineReaderWallpaperStore(requireContext()) }
@@ -486,7 +488,12 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
         OnlineNovelChapterLocation.restore(blocks, anchor)
 
     private fun updatePreferences(value: OnlineNovelReaderPreferences) {
-        preferences = value.normalized()
+        val normalized = value.normalized()
+        if (preferences.breakMinutes != normalized.breakMinutes) {
+            breakElapsedMs = 0L
+            breakReminderVisible = false
+        }
+        preferences = normalized
         preferences.save(settings)
     }
 
@@ -516,7 +523,7 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 trackOnlineReading(context, snapshotFlow {
                     page != null && !busy && !failed && !missing &&
-                        !directoryVisible && !settingsVisible && !quickLayoutVisible && !bookmarksVisible && !bookmarkBusy
+                        !directoryVisible && !settingsVisible && !quickLayoutVisible && !breakReminderVisible && !bookmarksVisible && !bookmarkBusy
                 })
             }
         }
@@ -704,8 +711,27 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
                         var target by remember { mutableIntStateOf(initial) }
                         var seeking by remember { mutableStateOf(false) }
                         val density = LocalDensity.current.density
-                        val scrollBlocked = busy || failed || missing || settingsVisible || quickLayoutVisible || bookmarksVisible ||
+                        val scrollBlocked = busy || failed || missing || settingsVisible || quickLayoutVisible || breakReminderVisible || bookmarksVisible ||
                             bookmarkBusy || directoryVisible || locate || seeking
+                        LaunchedEffect(scrollBlocked, readerResumed, preferences.breakMinutes) {
+                            val minutes = preferences.breakMinutes
+                            if (minutes > 0 && readerResumed && !scrollBlocked) {
+                                var previous = android.os.SystemClock.elapsedRealtime()
+                                while (readerResumed && !breakReminderVisible && preferences.breakMinutes == minutes) {
+                                    delay(1_000L)
+                                    if (!readerResumed) break
+                                    val now = android.os.SystemClock.elapsedRealtime()
+                                    breakElapsedMs = ReadingBreakTimer.advance(breakElapsedMs, now - previous, minutes)
+                                    previous = now
+                                    if (ReadingBreakTimer.due(breakElapsedMs, minutes)) {
+                                        breakElapsedMs = 0L
+                                        autoScrolling = false
+                                        breakReminderVisible = true
+                                        break
+                                    }
+                                }
+                            }
+                        }
                         LaunchedEffect(scrollBlocked, readerResumed) {
                             if (scrollBlocked || !readerResumed) autoScrolling = false
                         }
@@ -853,6 +879,18 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
         if (quickLayoutVisible) OnlineQuickLayoutDialog(preferences, ::updatePreferences,
             wallpaperAvailable = wallpaper != null, onDismiss = { quickLayoutVisible = false },
             onFullSettings = { quickLayoutVisible = false; settingsVisible = true })
+        if (breakReminderVisible) AlertDialog(
+            onDismissRequest = { breakReminderVisible = false },
+            title = { Text(stringResource(R.string.rc25_break_reminder)) },
+            text = { Text(stringResource(R.string.rc25_break_message, preferences.breakMinutes)) },
+            confirmButton = { TextButton(onClick = { breakReminderVisible = false }) {
+                Text(stringResource(R.string.rc25_break_continue))
+            } },
+            dismissButton = { TextButton(onClick = {
+                breakReminderVisible = false
+                task { flushCheckpoint(); dismiss() }
+            }) { Text(stringResource(R.string.rc25_break_leave)) } },
+        )
         if (bookmarksVisible) BookmarkDialog()
         }
     }

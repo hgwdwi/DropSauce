@@ -240,6 +240,16 @@ internal fun OnlineNovelSettingsDialog(
                     Text(stringResource(R.string.tsubaki_online_justify), Modifier.weight(1f))
                     Switch(value.justify, onCheckedChange = { onChange(value.copy(justify = it)) })
                 }
+                LibrarySectionHeader(stringResource(R.string.rc25_break_title))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    ReadingBreakTimer.choices.forEach { minutes ->
+                        FilterChip(selected = value.breakMinutes == minutes,
+                            onClick = { onChange(value.copy(breakMinutes = minutes)) },
+                            label = { Text(if (minutes == 0) stringResource(R.string.rc25_break_off)
+                                else stringResource(R.string.rc25_break_minutes, minutes)) })
+                    }
+                }
+                Text(stringResource(R.string.rc25_break_hint), style = MaterialTheme.typography.bodySmall)
                 LibrarySectionHeader(stringResource(R.string.rc23_auto_scroll))
                 ReaderSlider(stringResource(R.string.rc23_auto_speed, value.autoScrollSpeed), value.autoScrollSpeed,
                     OnlineAutoScroll.MIN_SPEED..OnlineAutoScroll.MAX_SPEED) {
