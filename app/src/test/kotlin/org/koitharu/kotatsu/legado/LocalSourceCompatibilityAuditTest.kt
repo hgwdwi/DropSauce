@@ -1,0 +1,99 @@
+package org.koitharu.kotatsu.legado
+
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
+import org.junit.Test
+import java.nio.ByteBuffer
+import java.nio.charset.CodingErrorAction
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.StandardOpenOption
+import java.security.MessageDigest
+
+/** Explicitly local diagnostic: no HTTP reader, source store, JS host, or credentials. */
+class LocalSourceCompatibilityAuditTest {
+    private val fixture = """
+        {"bookSourceName":"Fixture","bookSourceUrl":"https://example.com",
+         "searchUrl":"/search?q={{key}}",
+         "ruleSearch":{"bookList":"@css:.book","name":"@css:h2@text","bookUrl":"@css:a@href"},
+         "ruleToc":{"chapterList":"@css:.chapter","chapterName":"@css:a@text","chapterUrl":"@css:a@href"},
+         "ruleContent":{"content":"@css:#content@html"}}
+    """.trimIndent()
+
+    @Test fun fixtureReportsCompatibleAndBlockedEntriesSeparately() {
+        val other = fixture.replace("https://example.com", "https://other.example")
+            .replace("\"bookSourceName\"", "\"loginUrl\":\"/login\",\"bookSourceName\"")
+        val raw = "[$fixture,$other]".toByteArray(Charsets.UTF_8)
+        val report = report(raw)
+        assertEquals("2", report["total"]!!.jsonPrimitive.content)
+        assertEquals("1", report["staticCompatible"]!!.jsonPrimitive.content)
+        assertEquals("1", report["blocked"]!!.jsonPrimitive.content)
+        assertEquals("false", report["liveReadingVerified"]!!.jsonPrimitive.content)
+        assertFalse(report.toString().contains("https://example.com"))
+        assertFalse(report.toString().contains("/login"))
+    }
+
+    @Test fun auditUserSelectedLocalFile() {
+        val input = System.getenv("DROPSAUCE_SOURCE_AUDIT_INPUT")
+        val output = System.getenv("DROPSAUCE_SOURCE_AUDIT_OUTPUT")
+        assumeTrue("Explicit local file audit not requested", input != null || output != null)
+        require(!input.isNullOrBlank() && !output.isNullOrBlank()) { "Both audit paths are required" }
+        val inputPath = Path.of(input).toAbsolutePath().normalize()
+        val outputPath = Path.of(output).toAbsolutePath().normalize()
+        require(inputPath != outputPath && Files.isRegularFile(inputPath))
+        require(!Files.exists(outputPath)) { "Audit output must be a new file" }
+        val bytes = Files.newInputStream(inputPath).use { it.readNBytes(MAX_BYTES + 1) }
+        val result = report(bytes)
+        Files.writeString(outputPath, result.toString() + "\n", Charsets.UTF_8,
+            StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)
+        // Never log names, URLs, rules, credentials or input content to Gradle.
+        assertTrue(Files.size(outputPath) > 0)
+    }
+
+    private fun report(raw: ByteArray) = run {
+        require(raw.size in 1..MAX_BYTES) { "Source export exceeds size limit" }
+        val text = Charsets.UTF_8.newDecoder()
+            .onMalformedInput(CodingErrorAction.REPORT)
+            .onUnmappableCharacter(CodingErrorAction.REPORT)
+            .decode(ByteBuffer.wrap(raw)).toString()
+        val entries = LegadoSourcePreflight.inspect(text)
+        val issueCounts = entries.flatMap { it.issues.distinct() }.groupingBy { it }.eachCount()
+        val inactiveCounts = entries.flatMap { it.inactiveFeatures.distinct() }.groupingBy { it }.eachCount()
+        buildJsonObject {
+            put("schemaVersion", 1)
+            put("inputSha256", MessageDigest.getInstance("SHA-256").digest(raw).joinToString("") {
+                "%02x".format(it.toInt() and 0xff)
+            })
+            put("inputBytes", raw.size)
+            put("total", entries.size)
+            put("staticCompatible", entries.count { it.supportedSubset })
+            put("enabledStaticCompatible", entries.count { it.enabled && it.supportedSubset })
+            put("blocked", entries.count { !it.supportedSubset })
+            put("inactiveFeaturesPresent", entries.count { it.inactiveFeatures.isNotEmpty() })
+            put("liveReadingVerified", false)
+            put("networkRequests", 0)
+            put("issueCounts", buildJsonObject { issueCounts.toSortedMap().forEach { (k, v) -> put(k, v) } })
+            put("inactiveFeatureCounts", buildJsonObject { inactiveCounts.toSortedMap().forEach { (k, v) -> put(k, v) } })
+            put("entries", JsonArray(entries.mapIndexed { index, entry ->
+                buildJsonObject {
+                    // Entry order maps back to the original export without exposing names or URLs.
+                    put("index", index + 1)
+                    put("enabled", entry.enabled)
+                    put("staticCompatible", entry.supportedSubset)
+                    put("issues", JsonArray(entry.issues.map(::JsonPrimitive)))
+                    put("inactiveFeatures", JsonArray(entry.inactiveFeatures.map(::JsonPrimitive)))
+                }
+            }))
+        }
+    }
+
+    companion object { private const val MAX_BYTES = 4 * 1024 * 1024 }
+}
