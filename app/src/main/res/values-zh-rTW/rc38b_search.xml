@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc38b_show_flat">顯示獨立結果</string>
+    <string name="rc38b_show_groups">依候選作品聚合</string>
+    <string name="rc38b_group_count">%1$d 張作品卡片</string>
+    <string name="rc38b_sources">%1$d 個候選書源 · %2$d 個版本</string>
+    <string name="rc38b_language_unverified">語言未經確認，僅為可能相符。</string>
+    <string name="rc38b_metadata_match">書名、作者及宣告語言一致，版本仍可能不同。</string>
+    <string name="rc38b_unknown_language">未知語言</string>
+</resources>
