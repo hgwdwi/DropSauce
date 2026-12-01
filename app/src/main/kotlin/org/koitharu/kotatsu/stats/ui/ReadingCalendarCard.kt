@@ -28,6 +28,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.core.os.ConfigurationCompat
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
@@ -141,7 +143,7 @@ internal fun ReadingCalendarCard(
 
 @Composable
 private fun CalendarGrid(calendar: ReadingCalendarUiState) {
-    val locale = Locale.getDefault()
+    val locale = ConfigurationCompat.getLocales(LocalConfiguration.current)[0] ?: Locale.ROOT
     val formatter = DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL).withLocale(locale)
     var selectedDate by remember(calendar.month, calendar.today) { mutableStateOf(calendar.today.takeIf { YearMonth.from(it) == calendar.month } ?: calendar.month.atDay(1)) }
     val firstOffset = calendar.month.atDay(1).dayOfWeek.value - 1
