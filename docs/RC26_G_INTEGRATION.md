@@ -1,0 +1,3 @@
+# RC26-G integrated preview
+
+A–F integrated on RC25 candidate c9fa511. Static review: RC26 resource sets contain 42 unique matching keys and matching printf placeholders across default, Simplified Chinese and Japanese; no duplicate imports in sampled modified Kotlin files. Independent workflow verifies candidate SHA, inherited localization/privacy/regression audits, JVM tests, strict lint, instrumentation compilation, APK and provenance. Device checks pending: local profile reset/reflow, local wallpaper picker/reopen, comic zoom change, unified history filtering/resume, scoped cleanup with global data retained. RC25 CI remains independent. No merge, production release or new extension repository configuration in this candidate.
