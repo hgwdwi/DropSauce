@@ -39,6 +39,26 @@ class LegadoSourcePreflightTest {
         assertTrue(result[1].issues.contains("Duplicate bookSourceUrl"))
     }
 
+    @Test fun inactiveDiscoveryAndReviewRulesArePreservedButNotExecuted() {
+        val candidate = source.replace("\"bookSourceName\"",
+            "\"exploreUrl\":\"@js:eval('never run')\",\"ruleExplore\":{\"bookList\":\"@js:eval('never run')\"}," +
+                "\"ruleReview\":{\"content\":\"@js:eval('never run')\"},\"bookSourceName\"")
+        val inspection = LegadoSourcePreflight.inspect(candidate).single()
+        assertTrue(inspection.issues.toString(), inspection.supportedSubset)
+        assertEquals(setOf("exploreUrl", "ruleExplore", "ruleReview"), inspection.inactiveFeatures.toSet())
+        assertNotNull(inspection.original["exploreUrl"])
+        assertEquals(inspection, LegadoSourcePreflight.inspect(inspection.original.toString()).single())
+    }
+
+    @Test fun inactiveDiscoveryDoesNotWaiveRequestLoginOrContentRestrictions() {
+        val variants = listOf(
+            source.replace("\"bookSourceName\"", "\"loginUrl\":\"/login\",\"exploreUrl\":\"/discover\",\"bookSourceName\""),
+            source.replace("\"bookSourceName\"", "\"concurrentRate\":\"1000\",\"bookSourceName\""),
+            source.replace("@css:#content@html", "@js:eval('not supported')"),
+        )
+        variants.forEach { assertFalse(LegadoSourcePreflight.inspect(it).single().supportedSubset) }
+    }
+
     @Test fun extractsCssFromInertHtml() {
         val root = Jsoup.parse("<div class='book'><h2>中文书名</h2><a href='/book/1'>阅读</a></div>")
         val book = LegadoSourcePreflight.parseRule("@css:.book", true).elements(root).single()

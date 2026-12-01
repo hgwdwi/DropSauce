@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc27_inactive_source_features">未対応の機能（ルールは保持し、実行しません）：%1$s</string>
+</resources>

@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc27_inactive_source_features">未启用的功能（保留原规则，不执行）：%1$s</string>
+</resources>
