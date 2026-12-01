@@ -353,4 +353,11 @@
     <string name="tsubaki_labels_error">ラベルを変更できません。上限を確認するか、本棚を更新してください。</string>
     <string name="tsubaki_labels_add">ラベルを追加</string>
     <string name="tsubaki_labels_remove">ラベルを削除</string>
+    <string name="tsubaki_native_batch_count">選択した作品：%1$d 件</string>
+    <string name="tsubaki_native_batch_notice">選択したコレクションのみ変更します。元のファイルと読書履歴は保持します。</string>
+    <string name="tsubaki_native_category_search">コレクションを検索</string>
+    <string name="tsubaki_native_category_empty">一致するコレクションがありません</string>
+    <string name="tsubaki_native_category_count">選択作品の %1$d / %2$d 件</string>
+    <string name="tsubaki_native_category_remove">削除</string>
+    <string name="tsubaki_native_batch_selection_changed">選択内容が変わりました。作品を選び直してください。</string>
 </resources>
