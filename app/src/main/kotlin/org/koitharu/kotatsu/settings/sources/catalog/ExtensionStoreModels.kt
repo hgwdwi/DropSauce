@@ -176,6 +176,7 @@ data class ExtensionStoreRegistryState(
 }
 
 internal const val KEIYOUSHI_INDEX_URL = "https://raw.githubusercontent.com/keiyoushi/extensions/repo/index.pb"
+internal const val NOVELSOURCERY_INDEX_URL = "https://github.com/NovelSourcery/extensions/raw/repo/index.pb"
 internal const val LNREADER_INDEX_URL = "https://raw.githubusercontent.com/LNReader/lnreader-plugins/plugins/v3.0.0/.dist/plugins.min.json"
 
 /** Exact known aliases only; never rewrite a similarly named third-party repository. */
@@ -183,6 +184,11 @@ internal fun canonicalKnownSourceIndex(indexUrl: String): String = when (indexUr
 	"https://raw.githubusercontent.com/keiyoushi/extensions/repo/index.min.json",
 	"https://github.com/keiyoushi/extensions/raw/repo/index.min.json",
 	"https://github.com/keiyoushi/extensions/raw/repo/index.pb" -> KEIYOUSHI_INDEX_URL
+	"https://raw.githubusercontent.com/novelsourcery/extensions/repo/index.min.json",
+	"https://raw.githubusercontent.com/NovelSourcery/extensions/repo/index.min.json",
+	"https://raw.githubusercontent.com/novelsourcery/extensions/repo/index.pb",
+	"https://raw.githubusercontent.com/NovelSourcery/extensions/repo/index.pb",
+	"https://github.com/NovelSourcery/extensions/raw/repo/index.min.json" -> NOVELSOURCERY_INDEX_URL
 	else -> indexUrl
 }
 
