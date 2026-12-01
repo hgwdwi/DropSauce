@@ -97,14 +97,19 @@ internal object SourceWorkshop {
     data class FixtureResult(val books: Int, val chapters: Int, val title: String, val preview: String)
 
     /** Supplied HTML only, never fetches the extracted URLs. Tests the first valid result path. */
-    fun test(raw: String, searchHtml: String, tocHtml: String, chapterHtml: String): FixtureResult {
+    fun test(raw: String, searchHtml: String, tocHtml: String, chapterHtml: String, live: WorkshopLiveSamples.Path? = null): FixtureResult {
         require(listOf(searchHtml, tocHtml, chapterHtml).all { it.length in 1..MAX_SAMPLE_CHARS })
         val reader = LegadoCssReader(validate(raw))
-        val books = reader.searchResults(searchHtml, reader.searchUrl("test"), maxResults = 50)
-        val first = books.firstOrNull() ?: error("No search result")
+        val searchUrl = reader.searchUrl(live?.query ?: "test")
+        require(live == null || searchUrl == live.search) { "Search URL changed" }
+        val books = reader.searchResults(searchHtml, searchUrl, maxResults = 50)
+        val first = (if (live == null) books.firstOrNull() else books.singleOrNull { it.url == live.toc })
+            ?: error("Expected book not found")
         val details = reader.details(first, tocHtml, first.url)
+        require(live == null || details.tocUrl == live.toc) { "Directory URL mismatch" }
         val chapters = reader.chapters(tocHtml, details.tocUrl, details.book.variables)
-        val chapter = chapters.firstOrNull() ?: error("No chapter")
+        val chapter = (if (live == null) chapters.firstOrNull() else chapters.singleOrNull { it.url == live.chapter })
+            ?: error("Expected chapter not found")
         val preview = Jsoup.parseBodyFragment(reader.chapterHtml(chapterHtml, chapter.url, chapter.variables)).text()
         return FixtureResult(books.size, chapters.size, first.title.take(120), preview.take(500))
     }
