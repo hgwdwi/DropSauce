@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc41c_notice">离线结构分析仅根据粘贴的 HTML 提取候选选择器，可能将无关列表或文字误认成作品或正文。请人工确认并测试后再保存。</string>
+    <string name="rc41c_analyze">分析样例结构</string>
+    <string name="rc41c_counts">候选：搜索 %1$d · 目录 %2$d · 正文 %3$d</string>
+    <string name="rc41c_none">未找到候选，或样例及网站地址不符合支持范围。</string>
+    <string name="rc41c_list">列表：%1$s\n链接：%2$s · %3$d 项</string>
+    <string name="rc41c_prose">选择器：%1$s · %2$d 字符 · %3$d 段落</string>
+    <string name="rc41c_apply_search">应用搜索选择器</string>
+    <string name="rc41c_apply_toc">应用目录选择器</string>
+    <string name="rc41c_apply_body">应用正文选择器</string>
+</resources>
