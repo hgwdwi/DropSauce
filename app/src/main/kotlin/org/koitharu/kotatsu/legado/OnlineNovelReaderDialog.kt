@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -428,7 +427,7 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
     }
 
     private fun checkpoint(url: String, offset: Int, index: Int) {
-        if (busy || page?.position?.chapterUrl != url || directoryVisible) return
+        if (busy || settingsVisible || page?.position?.chapterUrl != url || directoryVisible) return
         visibleBlock = index
         val position = OnlineNovelSession.Position(url, offset, index)
         if (position == latest) return
@@ -666,7 +665,7 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
                         }
                         // Recheck after busy transitions as well as scrolling. Persist only an actual visible block.
                         LaunchedEffect(list, current.position.chapterUrl) {
-                            snapshotFlow { Triple(list.firstVisibleItemIndex, busy, seeking) }.collect { (index, loading, moving) ->
+                            snapshotFlow { Triple(list.firstVisibleItemIndex, busy || settingsVisible, seeking) }.collect { (index, loading, moving) ->
                                 if (!loading && !moving) OnlineNovelChapterLocation.anchor(
                                     current.position.chapterUrl, displayed, index,
                                 )?.let { checkpoint(it.chapterUrl, it.characterOffset, index) }
@@ -725,7 +724,7 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
                         OnlineReaderWallpaper(wallpaper, preferences.wallpaperPercent, Modifier.matchParentSize())
                         PaperTextureLayer(preferences.paperTexture, scheme.background, Modifier.matchParentSize())
                         LazyColumn(Modifier.align(Alignment.TopCenter)
-                            .then(if (preferences.columnWidth > 0) Modifier.widthIn(max = preferences.columnWidth.dp) else Modifier)
+                            .readingColumnWidth(preferences.columnWidth)
                             .fillMaxSize().pointerInput(list) {
                             awaitEachGesture {
                                 awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)

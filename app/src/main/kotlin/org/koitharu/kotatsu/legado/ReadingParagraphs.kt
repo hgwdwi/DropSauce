@@ -24,5 +24,7 @@ internal object ReadingParagraphs {
         return previous !is OnlineNovelMixedContent.Block.Text || previous.text.endsWith('\n')
     }
 
-    fun normalizeWidth(value: Int): Int = value.takeIf { it in listOf(480, 600, 720) } ?: 0
+    val columnWidths: List<Int> = listOf(0, 480, 600, 720)
+
+    fun normalizeWidth(value: Int): Int = value.takeIf { it in columnWidths } ?: 0
 }

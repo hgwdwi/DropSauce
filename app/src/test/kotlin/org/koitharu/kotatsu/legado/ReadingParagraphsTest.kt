@@ -33,6 +33,10 @@ class ReadingParagraphsTest {
         assertEquals(0, ReadingParagraphs.normalizeIndent(-1))
         assertEquals(2, ReadingParagraphs.normalizeIndent(9))
         assertEquals(0, ReadingParagraphs.normalizeWidth(1))
-        assertEquals(600, ReadingParagraphs.normalizeWidth(600))
+        assertEquals(listOf(0, 480, 600, 720), ReadingParagraphs.columnWidths)
+        ReadingParagraphs.columnWidths.forEach { assertEquals(it, ReadingParagraphs.normalizeWidth(it)) }
+        listOf(-480, 479, 481, 721, Int.MAX_VALUE).forEach {
+            assertEquals(0, ReadingParagraphs.normalizeWidth(it))
+        }
     }
 }

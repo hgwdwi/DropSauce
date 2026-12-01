@@ -17,7 +17,6 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -125,9 +124,10 @@ internal fun OnlineNovelSettingsDialog(
                     PaperTextureLayer(value.paperTexture, palette.background, Modifier.matchParentSize())
                     Column(
                         Modifier.align(Alignment.TopCenter)
-                            .then(if (value.columnWidth > 0) Modifier.widthIn(max = value.columnWidth.dp) else Modifier)
+                            .padding(horizontal = value.margin.dp)
+                            .readingColumnWidth(value.columnWidth)
                             .fillMaxWidth()
-                            .padding(horizontal = value.margin.dp, vertical = 12.dp),
+                            .padding(vertical = 12.dp),
                         verticalArrangement = Arrangement.spacedBy(value.spacing.dp),
                     ) {
                         listOf(R.string.tsubaki_online_preview_text, R.string.tsubaki_ui_preview_paragraph).forEach { sample ->
@@ -198,7 +198,7 @@ internal fun OnlineNovelSettingsDialog(
                 }
                 Text(stringResource(R.string.rc23_column_width))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf(0, 480, 600, 720).forEach { width ->
+                    ReadingParagraphs.columnWidths.forEach { width ->
                         FilterChip(selected = value.columnWidth == width, onClick = { onChange(value.copy(columnWidth = width)) },
                             label = { Text(if (width == 0) stringResource(R.string.rc23_width_full) else "$width dp") })
                     }
