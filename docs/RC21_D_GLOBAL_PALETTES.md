@@ -1,0 +1,7 @@
+# RC21-D global palette foundations
+
+Adds three actual theme overlays to the existing ColorScheme enum: Washi, Matcha, Ink. Each defines 28 Material color roles plus background/window/floating roles, with explicit day and night resources. No independent Compose-only theme system: existing activity overlay and Compose bridge remain. Existing theme choices, mode and AMOLED mechanisms remain; splash themes reuse existing Amber/Mion/Rikka splash styles, so the splash is not a precise preview of the new colors. Any enum consumers outside inspected paths must be checked by CI.
+
+Computed opaque contrast on the authored values before committing: 20 role pairs for each of six palettes (120), all >= 4.5:1; minimum 5.15548:1. Added independent XML audit to the workflow (not yet executed in CI). This does not prove accessibility of wallpaper-composited colors, disabled states, widgets, error roles or actual device screens. Picker now shows selected theme and swatches, uses selectable semantics, scrolls selected item into view, and resolves colors with active configuration.
+
+C2 CI was running JVM at inspection. Advancing PR may supersede C2; only final CI can establish compilation and APK output. No arbitrary custom RGB, wallpaper-based palette extraction, unified appearance center or theme bundle import/export yet. No version bump or release. Verify actual candidate CI and both Android View/Compose rendering before further palette changes.
