@@ -1,0 +1,150 @@
+package org.koitharu.kotatsu.legado
+
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import okhttp3.HttpUrl
+import org.jsoup.Jsoup
+import org.jsoup.nodes.Element
+
+/** Separate authoring format, not an installed native extension or a Legado novel. */
+internal object MangaWorkshopSource {
+    const val MAX_JSON = 16384
+    const val MAX_PAGES = 200
+    val template = """
+        {
+          "schemaVersion": 1,
+          "media": "manga",
+          "name": "My manga source",
+          "baseUrl": "https://example.invalid/",
+          "searchUrl": "/search?q={{key}}",
+          "search": {"rows": ".book", "title": "a", "link": "a"},
+          "chapters": {"rows": ".chapter", "title": "a", "link": "a"},
+          "pages": {"selector": ".reader img", "attribute": "src"}
+        }
+    """.trimIndent()
+
+    data class ListRules(val rows: String, val title: String, val link: String)
+    data class PageRules(val selector: String, val attribute: String)
+    data class Source(val name: String, val base: HttpUrl, val searchUrl: String,
+        val search: ListRules, val chapters: ListRules, val pages: PageRules)
+    data class Item(val title: String, val url: String)
+    data class Preview(val works: List<Item>, val chapters: List<Item>, val pages: List<String>)
+
+    // Deliberately simple CSS: tag, class, ID, attribute presence and child/descendant
+    // combinators. No regex, pseudo-classes, scripts or arbitrary extraction expressions.
+    private val atom = Regex("""(?:[A-Za-z][A-Za-z0-9_-]*)?(?:[.#][A-Za-z_][A-Za-z0-9_-]*|\[(?:href|src|data-src|data-original)\])*""")
+    private fun selector(raw: String): String {
+        require(raw.length in 1..240)
+        val value = raw.trim()
+        val parts = value.split(Regex("""\s*>\s*|\s+"""))
+        require(parts.size in 1..12 && parts.all { it.isNotEmpty() && atom.matches(it) })
+        Jsoup.parse("").select(value)
+        return value
+    }
+
+    private fun objectWith(value: Any?, fields: Set<String>): JsonObject {
+        val obj = value as? JsonObject ?: error("Expected object")
+        require(obj.keys == fields)
+        return obj
+    }
+    private fun JsonObject.string(key: String): String {
+        val value = this[key] as? JsonPrimitive ?: error("Expected string")
+        require(value.isString)
+        return value.content
+    }
+
+    fun parse(raw: String): Source {
+        require(raw.length in 1..MAX_JSON)
+        var depth = 0
+        var quoted = false
+        var escaped = false
+        for (c in raw) {
+            if (quoted) {
+                if (escaped) escaped = false
+                else if (c == '\\') escaped = true
+                else if (c == '"') quoted = false
+            } else when (c) {
+                '"' -> quoted = true
+                '{', '[' -> { depth++; require(depth <= 2) }
+                '}', ']' -> { depth--; require(depth >= 0) }
+            }
+        }
+        require(depth == 0 && !quoted)
+        val obj = objectWith(Json.parseToJsonElement(raw), setOf(
+            "schemaVersion", "media", "name", "baseUrl", "searchUrl", "search", "chapters", "pages"))
+        require(obj["schemaVersion"] == JsonPrimitive(1) && obj.string("media") == "manga")
+        val name = obj.string("name")
+        require(name.isNotBlank() && name.length <= 100 && name.none { it.isISOControl() })
+        val base = LegadoUrl.parse(obj.string("baseUrl"))
+        require(base.isHttps && base.encodedQuery == null && base.fragment == null)
+        val search = obj.string("searchUrl")
+        fun list(key: String): ListRules {
+            val rules = objectWith(obj[key], setOf("rows", "title", "link"))
+            return ListRules(selector(rules.string("rows")), selector(rules.string("title")), selector(rules.string("link")))
+        }
+        val pages = objectWith(obj["pages"], setOf("selector", "attribute"))
+        val attr = pages.string("attribute")
+        require(attr in setOf("src", "data-src", "data-original"))
+        val source = Source(name, base, search, list("search"), list("chapters"),
+            PageRules(selector(pages.string("selector")), attr))
+        searchUrl(source, "test")
+        return source
+    }
+
+    fun searchUrl(source: Source, query: String): String {
+        require(query.isNotBlank() && query.length <= 256)
+        require(source.searchUrl.length in 1..2048 && "{{key}}" in source.searchUrl &&
+            !source.searchUrl.contains(Regex(",\\s*\\{")))
+        val expanded = source.searchUrl.replace("{{key}}",
+            java.net.URLEncoder.encode(query, "UTF-8").replace("+", "%20"))
+        require(expanded.none { it in "{}<>\r\n" })
+        return target(source, source.base, expanded)
+    }
+
+    private fun target(source: Source, base: HttpUrl, raw: String): String {
+        require(raw.isNotBlank() && !raw.trim().startsWith("#"))
+        val url = LegadoUrl.resolve(base, raw) ?: error("Invalid URL")
+        require(LegadoRedirectPolicy.isSameOrigin(source.base, url))
+        return url.newBuilder().fragment(null).build().toString()
+    }
+
+    private fun document(html: String): Element {
+        require(html.length in 1..SourceWorkshop.MAX_SAMPLE_CHARS)
+        val doc = Jsoup.parse(html)
+        require(doc.getAllElements().size <= 4000)
+        doc.select("script,style,noscript,iframe,object,embed,form,template,[hidden]").remove()
+        return doc
+    }
+
+    private fun items(source: Source, html: String, page: String, rules: ListRules): List<Item> {
+        val base = LegadoUrl.parse(page)
+        require(LegadoRedirectPolicy.isSameOrigin(source.base, base))
+        val rows = document(html).select(rules.rows)
+        require(rows.size in 1..MAX_PAGES)
+        val items = rows.map { row ->
+            val title = row.select(rules.title).singleOrNull()?.text()?.trim().orEmpty()
+            require(title.length in 1..300)
+            val link = row.select(rules.link).singleOrNull() ?: error("Ambiguous link")
+            require(link.normalName() == "a")
+            Item(title, target(source, base, link.attr("href")))
+        }
+        require(items.map { it.url }.distinct().size == items.size)
+        return items
+    }
+
+    fun preview(raw: String, searchHtml: String, chapterListHtml: String, pagesHtml: String): Preview {
+        val source = parse(raw)
+        val works = items(source, searchHtml, searchUrl(source, "test"), source.search)
+        val chapters = items(source, chapterListHtml, works.first().url, source.chapters)
+        val pageBase = LegadoUrl.parse(chapters.first().url)
+        val images = document(pagesHtml).select(source.pages.selector)
+        require(images.size in 1..MAX_PAGES)
+        val urls = images.map {
+            require(it.normalName() == "img")
+            target(source, pageBase, it.attr(source.pages.attribute))
+        }
+        require(urls.distinct().size == urls.size) { "Duplicate page links" }
+        return Preview(works, chapters, urls)
+    }
+}
