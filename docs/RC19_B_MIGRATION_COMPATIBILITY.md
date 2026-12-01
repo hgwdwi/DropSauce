@@ -1,0 +1,13 @@
+# RC19-B — database migration and upgrade compatibility
+
+The actual Room builder has database version 40 and registers 39 consecutive migration edges. Added a static audit to verify this chain, each migration file and absence of destructive fallback in that source, and discover schema exports from the full checkout. The build config declares app/schemas; attempted paths for versions 39 and 40, including common flavor/build-type variants, did not resolve via the connector. No authentic historical database fixture has been obtained.
+
+Added two Android instrumentation tests: real registered start/end-version continuity, and an isolated file-backed Room reopen through 39→40. The latter creates current V40 tables, inserts a synthetic category and tracking row, marks the DB V39, replaces a legacy sync update trigger and adds representative sync/non-sync triggers, then reopens using production migration registration and callback. It checks data retention, exact sync_ prefix removal, non-sync trigger preservation, trigger recreation and monotonic tracking after update. This is a synthetic migration behavior fixture, not evidence of complete V39 historical schema identity or V1→40 migration. Test uses unique disposable DB name and cleans only that DB.
+
+Added three JVM tests using literal legacy shelf JSON independent of current serialization: backward read without rewriting bytes, old strict schema compatibility when labels empty vs rejection when labels nonempty, future version rejection without mutation. No schema change or downgrade promise.
+
+## Installed upgrade procedure (pending device)
+
+Use exact candidate artifacts and verify COMMIT.txt and SHA256SUMS.txt. Check application ID and version using aapt dump badging, and certificate SHA-256 using apksigner verify --print-certs. Compare with the installed APK pulled from adb shell pm path for the same app; do not upload installed app data or certificates. Production and Preview package IDs differ; independently generated Preview debug keys may differ. Do not uninstall existing user data to resolve signature mismatch. Use a disposable test device/profile and matching signing identity; seed old library, history, labels, preferences and bookmarks, perform adb install -r only after checks, verify old records and originals, then exercise new writes and restart. No destructive downgrade. Actual historical exported schemas/old APKs and installed upgrade remain blocked on fixtures/device and signature verification.
+
+At stage B no Gradle test or Android execution has occurred, no matrix PASS assigned. The new static audit will be part of RC19-F. No production migration code, DB version, permissions or storage schema changed.
