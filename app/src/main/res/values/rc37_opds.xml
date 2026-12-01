@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="rc37_opds_title">OPDS catalog</string>
+    <string name="rc37_opds_title">Remote library (OPDS / WebDAV)</string>
     <string name="rc37_opds_notice">Browse HTTPS OPDS 1.x catalogs. Supported same-origin EPUB, CBZ and PDF links can be imported after confirmation; other links open externally.</string>
     <string name="rc37_opds_url">Catalog HTTPS URL</string>
     <string name="rc37_opds_load">Load catalog</string>
@@ -14,4 +14,6 @@
     <string name="rc37b_import">Download &amp; import</string>
     <string name="rc37b_confirm">Download and import %1$s? Only obtain content you are authorized to access.</string>
     <string name="rc37b_imported">Imported %1$d book(s).</string>
+    <string name="rc37d_notice">WebDAV: enter an HTTPS directory URL. Browse folders and import EPUB, CBZ and PDF files. Server files are never modified.</string>
+    <string name="rc37d_parent">Parent folder</string>
 </resources>
