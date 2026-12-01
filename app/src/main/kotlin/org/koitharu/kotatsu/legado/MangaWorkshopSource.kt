@@ -133,18 +133,47 @@ internal object MangaWorkshopSource {
         return items
     }
 
+    fun searchItems(source: Source, html: String, page: String): List<Item> =
+        items(source, html, page, source.search)
+
+    fun chapterItems(source: Source, html: String, page: String): List<Item> =
+        items(source, html, page, source.chapters)
+
+    /** A single optional image-only origin must be explicitly provided, never inferred from HTML. */
+    fun cdnOrigin(raw: String): HttpUrl? {
+        if (raw.isBlank()) return null
+        val url = LegadoUrl.parse(raw)
+        require(url.isHttps && url.encodedPath == "/" && url.encodedQuery == null && url.fragment == null)
+        return url
+    }
+
+    fun imageTarget(source: Source, chapter: HttpUrl, raw: String, cdn: HttpUrl? = null): String {
+        require(LegadoRedirectPolicy.isSameOrigin(source.base, chapter))
+        require(raw.isNotBlank() && !raw.trim().startsWith("#"))
+        val url = LegadoUrl.resolve(chapter, raw) ?: error("Invalid image URL")
+        require(url.isHttps && (LegadoRedirectPolicy.isSameOrigin(source.base, url) ||
+            (cdn != null && LegadoRedirectPolicy.isSameOrigin(cdn, url))))
+        return url.newBuilder().fragment(null).build().toString()
+    }
+
+    fun imagePages(source: Source, html: String, chapterUrl: String, cdn: HttpUrl? = null): List<String> {
+        val pageBase = LegadoUrl.parse(chapterUrl)
+        require(LegadoRedirectPolicy.isSameOrigin(source.base, pageBase))
+        val images = document(html).select(source.pages.selector)
+        require(images.size in 1..MAX_PAGES)
+        val urls = images.map {
+            require(it.normalName() == "img")
+            imageTarget(source, pageBase, it.attr(source.pages.attribute), cdn)
+        }
+        require(urls.distinct().size == urls.size) { "Duplicate page links" }
+        return urls
+    }
+
     fun preview(raw: String, searchHtml: String, chapterListHtml: String, pagesHtml: String): Preview {
         val source = parse(raw)
         val works = items(source, searchHtml, searchUrl(source, "test"), source.search)
         val chapters = items(source, chapterListHtml, works.first().url, source.chapters)
-        val pageBase = LegadoUrl.parse(chapters.first().url)
-        val images = document(pagesHtml).select(source.pages.selector)
-        require(images.size in 1..MAX_PAGES)
-        val urls = images.map {
-            require(it.normalName() == "img")
-            target(source, pageBase, it.attr(source.pages.attribute))
-        }
-        require(urls.distinct().size == urls.size) { "Duplicate page links" }
+        val urls = imagePages(source, pagesHtml, chapters.first().url)
         return Preview(works, chapters, urls)
     }
 }
