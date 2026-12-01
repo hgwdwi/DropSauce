@@ -8,7 +8,7 @@
     <string name="rc30_local_inventory_counts">%1$d 项 · 漫画 %2$d · 小说 %3$d · 其他 %4$d</string>
     <string name="rc30_open_local_inventory">打开本地书库</string>
     <string name="rc30_favourites_inventory">已收藏书籍</string>
-    <string name="rc30_favourites_inventory_counts">%1$d 本 · 漫画 %2$d · 小说 %3$d</string>
+    <string name="rc30_favourites_inventory_counts">%1$d 本 · 漫画 %2$d · 小说 %3$d · 未知 %4$d</string>
     <string name="rc30_open_favourites_inventory">打开收藏</string>
     <string name="rc30_online_inventory">Legado 在线书架</string>
     <string name="rc30_open_online_inventory">打开在线书架</string>
