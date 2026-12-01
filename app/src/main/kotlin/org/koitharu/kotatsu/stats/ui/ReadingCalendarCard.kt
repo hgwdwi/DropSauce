@@ -4,6 +4,16 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.FilterChip
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import org.koitharu.kotatsu.reader.ui.ReaderActionRow
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -55,7 +65,7 @@ internal fun ReadingCalendarCard(
     onRefresh: () -> Unit,
     onGoal: (Int) -> Unit,
 ) {
-    var edit by remember { mutableStateOf(false) }
+    var edit by rememberSaveable { mutableStateOf(false) }
     StatsCard {
         LibrarySectionHeader(
             title = stringResource(R.string.tsubaki_stats_unified),
@@ -94,13 +104,12 @@ internal fun ReadingCalendarCard(
         if (goal.failed) Text(stringResource(R.string.tsubaki_stats_save_failed), color = MaterialTheme.colorScheme.error)
         Spacer(Modifier.height(dimensionResource(R.dimen.library_space_section)))
         LibrarySectionHeader(stringResource(R.string.tsubaki_stats_calendar))
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween,
-            modifier = Modifier.fillMaxWidth()) {
+        Text(stringResource(R.string.tsubaki_stats_month, calendar.month.year, calendar.month.monthValue),
+            style = MaterialTheme.typography.titleMedium)
+        ReaderActionRow {
             TextButton(onClick = { onMonth(-1L) }, enabled = calendar.month > YearMonth.of(1970, 1)) {
                 Text(stringResource(R.string.tsubaki_stats_previous))
             }
-            Text(stringResource(R.string.tsubaki_stats_month, calendar.month.year, calendar.month.monthValue),
-                modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
             TextButton(onClick = { onMonth(1L) }, enabled = calendar.month < YearMonth.from(calendar.today)) {
                 Text(stringResource(R.string.tsubaki_stats_next))
             }
@@ -110,7 +119,7 @@ internal fun ReadingCalendarCard(
             calendar.failed -> {
                 Text(stringResource(R.string.tsubaki_stats_load_failed), color = MaterialTheme.colorScheme.error)
             }
-            else -> CalendarGrid(calendar)
+            else -> ResponsiveCalendar(calendar)
         }
         TextButton(onClick = onRefresh, enabled = !calendar.loading) {
             Text(stringResource(R.string.tsubaki_stats_refresh))
@@ -146,10 +155,68 @@ internal fun ReadingCalendarCard(
 }
 
 @Composable
-private fun CalendarGrid(calendar: ReadingCalendarUiState) {
+private fun ResponsiveCalendar(calendar: ReadingCalendarUiState) {
+    val dates = remember(calendar.month, calendar.today) {
+        CalendarPresentation.availableDates(calendar.month, calendar.today)
+    }
+    if (dates.isEmpty()) return
+    val locale = ConfigurationCompat.getLocales(LocalConfiguration.current)[0] ?: Locale.ROOT
+    val formatter = remember(locale) { DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL).withLocale(locale) }
+    val initial = CalendarPresentation.initialDate(calendar.month, calendar.today) ?: return
+    var selectedDay by rememberSaveable(calendar.month.toString(), calendar.today.toString()) {
+        mutableStateOf(initial.dayOfMonth)
+    }
+    var preferList by rememberSaveable { mutableStateOf(false) }
+    var pickerOpen by rememberSaveable { mutableStateOf(false) }
+    val selectedDate = dates.firstOrNull { it.dayOfMonth == selectedDay } ?: initial
+    val byDate = remember(calendar.days) { calendar.days.associateBy { it.date } }
+    val detail = stringResource(R.string.tsubaki_stats_day_detail, selectedDate.format(formatter),
+        durationLabel(byDate[selectedDate]?.durationMillis ?: 0L))
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val fits = CalendarPresentation.useGrid(maxWidth.value, LocalDensity.current.fontScale)
+        Column {
+            if (fits) FilterChip(selected = preferList, onClick = { preferList = !preferList },
+                label = { Text(stringResource(R.string.tsubaki_ui_calendar_list)) })
+            if (fits && !preferList) {
+                CalendarGrid(calendar, selectedDate) { selectedDay = it.dayOfMonth }
+                Text(stringResource(R.string.tsubaki_stats_heatmap_hint), style = MaterialTheme.typography.bodySmall)
+            }
+            Text(detail, style = MaterialTheme.typography.bodyLarge,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+            ReaderActionRow {
+                TextButton(enabled = selectedDate > dates.first(), onClick = { selectedDay = selectedDate.minusDays(1).dayOfMonth }) {
+                    Text(stringResource(R.string.tsubaki_ui_previous_day))
+                }
+                TextButton(onClick = { pickerOpen = true }) { Text(stringResource(R.string.tsubaki_ui_choose_day)) }
+                TextButton(enabled = selectedDate < dates.last(), onClick = { selectedDay = selectedDate.plusDays(1).dayOfMonth }) {
+                    Text(stringResource(R.string.tsubaki_ui_next_day))
+                }
+            }
+        }
+    }
+    if (pickerOpen) AlertDialog(
+        onDismissRequest = { pickerOpen = false },
+        title = { Text(stringResource(R.string.tsubaki_ui_choose_day)) },
+        text = {
+            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 320.dp)) {
+                items(dates, key = { it.toEpochDay() }) { date ->
+                    val label = stringResource(R.string.tsubaki_stats_day_detail, date.format(formatter),
+                        durationLabel(byDate[date]?.durationMillis ?: 0L))
+                    TextButton(onClick = { selectedDay = date.dayOfMonth; pickerOpen = false },
+                        modifier = Modifier.fillMaxWidth().semantics { selected = date == selectedDate }) {
+                        Text(label, modifier = Modifier.fillMaxWidth())
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { pickerOpen = false }) { Text(stringResource(android.R.string.cancel)) } },
+    )
+}
+
+@Composable
+private fun CalendarGrid(calendar: ReadingCalendarUiState, selectedDate: java.time.LocalDate, onSelect: (java.time.LocalDate) -> Unit) {
     val locale = ConfigurationCompat.getLocales(LocalConfiguration.current)[0] ?: Locale.ROOT
     val formatter = DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL).withLocale(locale)
-    var selectedDate by remember(calendar.month, calendar.today) { mutableStateOf(calendar.today.takeIf { YearMonth.from(it) == calendar.month } ?: calendar.month.atDay(1)) }
     val firstOffset = calendar.month.atDay(1).dayOfWeek.value - 1
     val rows = (firstOffset + calendar.month.lengthOfMonth() + 6) / 7
     val byDate = remember(calendar.days) { calendar.days.associateBy { it.date } }
@@ -161,11 +228,12 @@ private fun CalendarGrid(calendar: ReadingCalendarUiState) {
         }
     }
     repeat(rows) { row ->
+        Spacer(Modifier.height(2.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
             repeat(7) { column ->
                 val day = row * 7 + column - firstOffset + 1
                 if (day !in 1..calendar.month.lengthOfMonth()) {
-                    Spacer(Modifier.weight(1f).height(44.dp))
+                    Spacer(Modifier.weight(1f).height(dimensionResource(R.dimen.library_touch_min)))
                 } else {
                     val date = calendar.month.atDay(day)
                     val duration = byDate[date]?.durationMillis ?: 0L
@@ -179,9 +247,9 @@ private fun CalendarGrid(calendar: ReadingCalendarUiState) {
                     }
                     val description = if (isFuture) stringResource(R.string.tsubaki_stats_future_day, date.format(formatter))
                         else stringResource(R.string.tsubaki_stats_day_detail, date.format(formatter), durationLabel(duration))
-                    Box(Modifier.weight(1f).height(44.dp).padding(vertical = 2.dp)
+                    Box(Modifier.weight(1f).height(dimensionResource(R.dimen.library_touch_min))
                         .clip(RoundedCornerShape(8.dp)).background(background)
-                        .clickable(enabled = !isFuture) { selectedDate = date }
+                        .clickable(enabled = !isFuture) { onSelect(date) }
                         .semantics { contentDescription = description; selected = isSelected },
                         contentAlignment = Alignment.Center) {
                         Text(day.toString(), color = if (isSelected) colors.onTertiaryContainer else if (isFuture) colors.onSurfaceVariant else colors.onSurface,
@@ -192,9 +260,6 @@ private fun CalendarGrid(calendar: ReadingCalendarUiState) {
         }
     }
     Spacer(Modifier.height(8.dp))
-    Text(stringResource(R.string.tsubaki_stats_day_detail, selectedDate.format(formatter),
-        durationLabel(byDate[selectedDate]?.durationMillis ?: 0L)))
-    Text(stringResource(R.string.tsubaki_stats_heatmap_hint), style = MaterialTheme.typography.bodySmall)
 }
 
 @Composable
