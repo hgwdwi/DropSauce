@@ -33,13 +33,13 @@ internal object OpdsCatalog {
     fun fetch(raw: String, session: OpdsSession? = null): OpdsPage {
         val url = secureUrl(raw)
         val builder = Request.Builder().url(url)
-            .header("Accept", "application/atom+xml, application/xml;q=0.9, text/xml;q=0.8")
+            .header("Accept", "application/opds+json, application/atom+xml;q=0.9, application/xml;q=0.8, text/xml;q=0.7")
         val request = (session?.authorize(builder, url) ?: builder).build()
         return client.newCall(request).execute().use { response ->
             check(response.isSuccessful) { "OPDS HTTP ${response.code}" }
             val body = response.body
             require(body.contentLength() <= MAX_BYTES) { "OPDS response too large" }
-            parse(readBounded(body.byteStream()), url.toString())
+            parseCatalog(readBounded(body.byteStream()), url.toString())
         }
     }
 
@@ -53,6 +53,15 @@ internal object OpdsCatalog {
             output.write(buffer, 0, n)
         }
         return output.toString(Charsets.UTF_8.name())
+    }
+
+    fun parseCatalog(raw: String, pageUrl: String): OpdsPage {
+        val content = raw.removePrefix("\uFEFF").trimStart()
+        return when (content.firstOrNull()) {
+            '{' -> Opds2Catalog.parse(content, pageUrl)
+            '<' -> parse(content, pageUrl)
+            else -> error("Unsupported OPDS response")
+        }
     }
 
     fun parse(xml: String, pageUrl: String): OpdsPage {
