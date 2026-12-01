@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc37c_auth_notice">可选 HTTPS Basic 登录。凭据仅在当前会话内存中使用，保存的书库地址不包含密码。</string>
+    <string name="rc37c_logout">清除登录</string>
+    <string name="rc37c_username">用户名（可选）</string>
+    <string name="rc37c_password">密码</string>
+    <string name="rc37c_progress_percent">已下载 %1$d%%</string>
+    <string name="rc37c_progress_bytes">已下载 %1$d KiB</string>
+</resources>
