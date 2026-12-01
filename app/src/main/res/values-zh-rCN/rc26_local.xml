@@ -18,4 +18,6 @@
     <string name="rc26_wallpaper_choose">选择图片</string>
     <string name="rc26_wallpaper_clear">恢复全局壁纸</string>
     <string name="rc26_wallpaper_failed">无法修改本书壁纸。</string>
+    <string name="rc26_quick_typography">快捷排版</string>
+    <string name="rc26_quick_hint">快速调整三项常用参数，保存后仅修改本书配置，其他参数保持不变。打开完整排版会放弃未保存修改。</string>
 </resources>

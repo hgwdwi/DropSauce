@@ -179,7 +179,7 @@ class EpubReaderFragment : BaseReaderFragment<FragmentReaderEpubBinding>() {
 		localTypography = if (manga.isLocal) typographyStore.load(manga.id) else null
 	}
 
-	internal fun showBookTypography() {
+	internal fun showBookTypography(quick: Boolean = false) {
 		val manga = viewModel.getMangaOrNull()?.takeIf { it.isLocal } ?: return
 		loadBookTypography(manga)
 		val current = localTypography ?: globalTypography()
@@ -197,7 +197,11 @@ class EpubReaderFragment : BaseReaderFragment<FragmentReaderEpubBinding>() {
 		column.addView(android.widget.TextView(context).apply {
 			text = getString(if (localTypography == null) R.string.rc26_profile_inherit else R.string.rc26_profile_active)
 		})
-		for (i in labels.indices) {
+		if (quick) column.addView(android.widget.TextView(context).apply {
+			text = getString(R.string.rc26_quick_hint)
+		})
+		val fields = if (quick) listOf(0, 1, 3) else labels.indices.toList()
+		for (i in fields) {
 			val label = android.widget.TextView(context)
 			fun updateLabel() { label.text = getString(labels[i], values[i]) }
 			updateLabel()
@@ -218,23 +222,32 @@ class EpubReaderFragment : BaseReaderFragment<FragmentReaderEpubBinding>() {
 			})
 		}
 		val scroll = android.widget.ScrollView(context).apply { addView(column) }
-		MaterialAlertDialogBuilder(context)
-			.setTitle(R.string.rc26_book_typography)
+		val builder = MaterialAlertDialogBuilder(context)
+			.setTitle(if (quick) R.string.rc26_quick_typography else R.string.rc26_book_typography)
 			.setView(scroll)
 			.setPositiveButton(R.string.rc26_save_for_book) { _, _ ->
+				if (currentLocalBookId() != manga.id || view == null) return@setPositiveButton
 				val next = LocalBookTypography(values[0], values[1], values[2], values[3], values[4], values[5]).normalized()
 				if (typographyStore.save(manga.id, next)) {
 					localTypography = next
 					scheduleReflow()
 				} else android.widget.Toast.makeText(context, R.string.rc26_profile_limit, android.widget.Toast.LENGTH_LONG).show()
 			}
-			.setNeutralButton(R.string.rc26_use_global) { _, _ ->
-				typographyStore.clear(manga.id)
-				localTypography = null
-				scheduleReflow()
-			}
 			.setNegativeButton(android.R.string.cancel, null)
-			.show()
+		if (quick) {
+			builder.setNeutralButton(R.string.rc26_book_typography) { _, _ ->
+				if (currentLocalBookId() == manga.id && view != null) showBookTypography()
+			}
+		} else {
+			builder.setNeutralButton(R.string.rc26_use_global) { _, _ ->
+				if (currentLocalBookId() == manga.id && view != null) {
+					typographyStore.clear(manga.id)
+					localTypography = null
+					scheduleReflow()
+				}
+			}
+		}
+		builder.show()
 	}
 
 	private var chapters: List<NativeChapter> = emptyList()

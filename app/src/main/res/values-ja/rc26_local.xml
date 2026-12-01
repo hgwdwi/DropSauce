@@ -18,4 +18,6 @@
     <string name="rc26_wallpaper_choose">画像を選択</string>
     <string name="rc26_wallpaper_clear">共通壁紙に戻す</string>
     <string name="rc26_wallpaper_failed">本の壁紙を変更できませんでした。</string>
+    <string name="rc26_quick_typography">クイック文字設定</string>
+    <string name="rc26_quick_hint">よく使う3項目を調整します。保存はこの本の専用設定に適用し、他の項目は保持します。詳細設定を開くと未保存の変更は破棄されます。</string>
 </resources>

@@ -18,6 +18,12 @@
 		app:showAsAction="ifRoom" />
 
 	<item
+		android:id="@+id/action_quick_typography"
+		android:title="@string/rc26_quick_typography"
+		android:visible="false"
+		app:showAsAction="never" />
+
+	<item
 		android:id="@+id/action_book_typography"
 		android:title="@string/rc26_book_typography"
 		android:visible="false"

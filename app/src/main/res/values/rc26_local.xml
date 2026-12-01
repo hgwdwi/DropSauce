@@ -18,4 +18,6 @@
     <string name="rc26_wallpaper_choose">Choose image</string>
     <string name="rc26_wallpaper_clear">Use global wallpaper</string>
     <string name="rc26_wallpaper_failed">Could not change the book wallpaper.</string>
+    <string name="rc26_quick_typography">Quick typography</string>
+    <string name="rc26_quick_hint">Adjust three common settings. Saving creates or updates this book profile; other values are preserved. Opening full settings discards unsaved changes.</string>
 </resources>

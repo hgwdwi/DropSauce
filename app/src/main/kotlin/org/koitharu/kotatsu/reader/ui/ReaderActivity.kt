@@ -300,6 +300,10 @@ class ReaderActivity :
                     if (scrollTimer.isNovelScroll) scrollTimer.setActive(false)
                     (readerManager.currentReader as? EpubReaderFragment)?.showBookTypography()
                 },
+                onQuickTypography = {
+                    if (scrollTimer.isNovelScroll) scrollTimer.setActive(false)
+                    (readerManager.currentReader as? EpubReaderFragment)?.showBookTypography(quick = true)
+                },
                 onBookWallpaper = {
                     if (scrollTimer.isNovelScroll) scrollTimer.setActive(false)
                     (readerManager.currentReader as? EpubReaderFragment)?.showBookWallpaper()
