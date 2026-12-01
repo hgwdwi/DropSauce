@@ -12,4 +12,9 @@
     <string name="rc21_online_shelf_hint">在线书架可独立设置壁纸。卡片不透明度仅影响底色，文字和操作控件保持清晰。</string>
     <string name="rc21_online_shelf_preview">在线书籍卡片预览</string>
     <string name="rc21_card_opacity">卡片不透明度：%1$d%%</string>
+    <string name="rc21_theme_washi">日系和纸</string>
+    <string name="rc21_theme_matcha">抹茶青</string>
+    <string name="rc21_theme_ink">墨蓝</string>
+    <string name="rc21_theme_preview">主题预览</string>
+    <string name="rc21_theme_selected">当前主题</string>
 </resources>
