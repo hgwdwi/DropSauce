@@ -12,4 +12,8 @@
     <string name="rc23_texture_grain_strong">粒状・強</string>
     <string name="rc23_texture_fiber_soft">繊維・弱</string>
     <string name="rc23_texture_fiber_strong">繊維・強</string>
+    <string name="rc23_indent_value">字下げ：%1$d em</string>
+    <string name="rc23_indent_native">字下げ（スクロールモード）</string>
+    <string name="rc23_column_width">本文の幅</string>
+    <string name="rc23_width_full">全幅</string>
 </resources>
