@@ -298,6 +298,14 @@ class AppRouter private constructor(
 
 
 
+    fun showCustomMangaShelf() {
+        val manager = getFragmentManager() ?: return
+        if (manager.isStateSaved || manager.isDestroyed ||
+            manager.fragments.any { it is org.koitharu.kotatsu.legado.LegadoSourcesDialog }) return
+        org.koitharu.kotatsu.legado.LegadoSourcesDialog.newMangaInstance()
+            .showNow(manager, "rc41e6-custom-manga-shelf")
+    }
+
     fun showUnifiedLibrary() {
         val manager = getFragmentManager() ?: return
         if (manager.isStateSaved || manager.isDestroyed ||
