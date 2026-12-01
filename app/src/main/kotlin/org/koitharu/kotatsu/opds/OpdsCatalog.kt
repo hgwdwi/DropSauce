@@ -30,11 +30,11 @@ internal object OpdsCatalog {
         return url
     }
 
-    fun fetch(raw: String): OpdsPage {
+    fun fetch(raw: String, session: OpdsSession? = null): OpdsPage {
         val url = secureUrl(raw)
-        val request = Request.Builder().url(url)
+        val builder = Request.Builder().url(url)
             .header("Accept", "application/atom+xml, application/xml;q=0.9, text/xml;q=0.8")
-            .build()
+        val request = (session?.authorize(builder, url) ?: builder).build()
         return client.newCall(request).execute().use { response ->
             check(response.isSuccessful) { "OPDS HTTP ${response.code}" }
             val body = response.body
