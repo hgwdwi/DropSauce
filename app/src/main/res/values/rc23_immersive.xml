@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc23_auto_scroll">Auto-scroll</string>
+    <string name="rc23_auto_speed">Speed: %1$d dp/s</string>
+    <string name="rc23_auto_hint">Starts only when you choose Auto-scroll. Touching the reading area, opening settings or leaving the reader stops it. Stops at the end of the chapter.</string>
+    <string name="rc23_auto_start">Auto-scroll</string>
+    <string name="rc23_auto_pause">Pause scrolling</string>
+    <string name="rc23_native_auto_hint">Scrolling stops on touch, when leaving the reader, or at the end of the document. Paged mode keeps its page timer.</string>
+    <string name="rc23_texture_title">Paper texture</string>
+    <string name="rc23_texture_off">Off</string>
+    <string name="rc23_texture_grain_soft">Fine grain · soft</string>
+    <string name="rc23_texture_grain_strong">Fine grain · strong</string>
+    <string name="rc23_texture_fiber_soft">Fibers · soft</string>
+    <string name="rc23_texture_fiber_strong">Fibers · strong</string>
+    <string name="rc23_indent_value">First-line indent: %1$d em</string>
+    <string name="rc23_indent_native">First-line indent (scroll mode)</string>
+    <string name="rc23_column_width">Reading column width</string>
+    <string name="rc23_width_full">Full width</string>
+</resources>

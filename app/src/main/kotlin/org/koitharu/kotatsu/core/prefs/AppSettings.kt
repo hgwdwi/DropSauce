@@ -364,6 +364,10 @@ class AppSettings @Inject constructor(@ApplicationContext context: Context) {
 		get() = prefs.getInt(KEY_EPUB_LINE_HEIGHT, 160)
 		set(value) = prefs.edit { putInt(KEY_EPUB_LINE_HEIGHT, value.coerceIn(100, 240)) }
 
+	var epubParagraphIndent: Int
+		get() = runCatching { prefs.getInt(KEY_EPUB_PARAGRAPH_INDENT, 0) }.getOrDefault(0).coerceIn(0, 2)
+		set(value) = prefs.edit { putInt(KEY_EPUB_PARAGRAPH_INDENT, value.coerceIn(0, 2)) }
+
 	var epubParagraphSpacing: Int
 		get() = prefs.getInt(KEY_EPUB_PARAGRAPH_SPACING, 0)
 		set(value) = prefs.edit { putInt(KEY_EPUB_PARAGRAPH_SPACING, value.coerceIn(-32, 48)) }
@@ -395,6 +399,10 @@ class AppSettings @Inject constructor(@ApplicationContext context: Context) {
 	var isEpubRtl: Boolean
 		get() = prefs.getBoolean(KEY_EPUB_RTL, rawEpubReadingMode == "paged_rtl")
 		set(value) = prefs.edit { putBoolean(KEY_EPUB_RTL, value) }
+
+	var epubAutoScrollSpeed: Int
+		get() = prefs.getInt(KEY_EPUB_AUTO_SCROLL_SPEED, 35).coerceIn(10, 100)
+		set(value) = prefs.edit { putInt(KEY_EPUB_AUTO_SCROLL_SPEED, value.coerceIn(10, 100)) }
 
 	private val rawEpubReadingMode: String
 		get() = prefs.getString(KEY_EPUB_READING_MODE, "scroll") ?: "scroll"
@@ -481,6 +489,10 @@ class AppSettings @Inject constructor(@ApplicationContext context: Context) {
 	var epubWallpaperOpacity: Int
 		get() = prefs.getInt(KEY_EPUB_WALLPAPER_OPACITY, 8).coerceIn(0, 15)
 		set(value) = prefs.edit { putInt(KEY_EPUB_WALLPAPER_OPACITY, value.coerceIn(0, 15)) }
+
+	var epubPaperTexture: Int
+		get() = runCatching { prefs.getInt(KEY_EPUB_PAPER_TEXTURE, 0) }.getOrDefault(0).coerceIn(0, 4)
+		set(value) = prefs.edit { putInt(KEY_EPUB_PAPER_TEXTURE, value.coerceIn(0, 4)) }
 
 	var epubWallpaperRevision: Int
 		get() = prefs.getInt(KEY_EPUB_WALLPAPER_REVISION, 0)
@@ -1482,10 +1494,12 @@ class AppSettings @Inject constructor(@ApplicationContext context: Context) {
 		const val KEY_EPUB_LINE_HEIGHT = "epub_line_height"
 		const val KEY_EPUB_LETTER_SPACING = "epub_letter_spacing"
 		const val KEY_EPUB_PARAGRAPH_SPACING = "epub_paragraph_spacing"
+		const val KEY_EPUB_PARAGRAPH_INDENT = "rc23_epub_paragraph_indent"
 		const val KEY_EPUB_HORIZONTAL_PADDING = "epub_horizontal_padding"
 		const val KEY_EPUB_VERTICAL_PADDING = "epub_vertical_padding"
 		const val KEY_EPUB_TEXT_ALIGN = "epub_text_align"
 		const val KEY_EPUB_READING_MODE = "epub_reading_mode"
+		const val KEY_EPUB_AUTO_SCROLL_SPEED = "rc23_epub_auto_scroll_speed"
 		const val KEY_EPUB_RTL = "epub_rtl"
 		const val KEY_EPUB_PAGED_TAP_GESTURES = "epub_paged_tap_gestures"
 		const val KEY_EPUB_TTS_SPEED = "epub_tts_speed"
@@ -1502,6 +1516,7 @@ class AppSettings @Inject constructor(@ApplicationContext context: Context) {
 		const val KEY_EPUB_CUSTOM_FONT_NAME = "epub_custom_font_name"
 		const val KEY_EPUB_CUSTOM_FONT_REVISION = "epub_custom_font_revision"
 		const val KEY_EPUB_WALLPAPER_OPACITY = "epub_wallpaper_opacity"
+		const val KEY_EPUB_PAPER_TEXTURE = "rc23_epub_paper_texture"
 		const val KEY_EPUB_WALLPAPER_REVISION = "epub_wallpaper_revision"
 		const val EPUB_CUSTOM_FONT_FILE = "epub_custom_font"
 		const val KEY_READER_MODE_DETECT = "reader_mode_detect"

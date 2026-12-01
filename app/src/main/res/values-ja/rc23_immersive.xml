@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc23_auto_scroll">自動スクロール</string>
+    <string name="rc23_auto_speed">速度：%1$d dp/秒</string>
+    <string name="rc23_auto_hint">自動スクロールを選ぶと開始します。本文へのタッチ、設定の表示、読書画面からの離脱、章の末尾で停止します。</string>
+    <string name="rc23_auto_start">自動スクロール</string>
+    <string name="rc23_auto_pause">スクロール停止</string>
+    <string name="rc23_native_auto_hint">本文に触れたとき、読書画面から離れたとき、文書の末尾で停止します。ページモードはページタイマーを使用します。</string>
+    <string name="rc23_texture_title">紙の質感</string>
+    <string name="rc23_texture_off">オフ</string>
+    <string name="rc23_texture_grain_soft">粒状・弱</string>
+    <string name="rc23_texture_grain_strong">粒状・強</string>
+    <string name="rc23_texture_fiber_soft">繊維・弱</string>
+    <string name="rc23_texture_fiber_strong">繊維・強</string>
+    <string name="rc23_indent_value">字下げ：%1$d em</string>
+    <string name="rc23_indent_native">字下げ（スクロールモード）</string>
+    <string name="rc23_column_width">本文の幅</string>
+    <string name="rc23_width_full">全幅</string>
+</resources>

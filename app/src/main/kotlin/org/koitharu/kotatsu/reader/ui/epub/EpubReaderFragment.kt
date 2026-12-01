@@ -34,6 +34,7 @@ import android.text.style.CharacterStyle
 import android.text.style.ForegroundColorSpan
 import android.text.style.LineBackgroundSpan
 import android.text.style.LineHeightSpan
+import android.text.style.LeadingMarginSpan
 import android.text.style.RelativeSizeSpan
 import android.text.style.StyleSpan
 import android.text.style.TypefaceSpan
@@ -83,6 +84,7 @@ import okhttp3.OkHttpClient
 import org.jsoup.Jsoup
 import org.koitharu.kotatsu.R
 import org.koitharu.kotatsu.legado.OnlineReaderWallpaperStore
+import org.koitharu.kotatsu.legado.ReadingParagraphs
 import org.koitharu.kotatsu.bookmarks.domain.Bookmark
 import org.koitharu.kotatsu.bookmarks.domain.BookmarksRepository
 import org.koitharu.kotatsu.bookmarks.domain.epubHighlight
@@ -197,7 +199,8 @@ class EpubReaderFragment : BaseReaderFragment<FragmentReaderEpubBinding>() {
 			container.background = it
 		}
 		drawable.update(color, wallpaperBitmap, settings.epubWallpaperOpacity,
-			org.koitharu.kotatsu.legado.WallpaperPlacementStore.load(requireContext(), OnlineReaderWallpaperStore.Scope.EPUB))
+			org.koitharu.kotatsu.legado.WallpaperPlacementStore.load(requireContext(), OnlineReaderWallpaperStore.Scope.EPUB),
+			paperTexture = settings.epubPaperTexture)
 	}
 
 	private fun reloadWallpaper() {
@@ -242,6 +245,8 @@ class EpubReaderFragment : BaseReaderFragment<FragmentReaderEpubBinding>() {
 			.observe(viewLifecycleOwner) { reloadWallpaper() }
 		settings.observeAsFlow(AppSettings.KEY_EPUB_WALLPAPER_OPACITY) { epubWallpaperOpacity }
 			.observe(viewLifecycleOwner) { updateWallpaperBackground() }
+		settings.observeAsFlow(AppSettings.KEY_EPUB_PAPER_TEXTURE) { epubPaperTexture }
+			.observe(viewLifecycleOwner) { updateWallpaperBackground() }
 		settings.observeAsFlow(AppSettings.KEY_EPUB_THEME) { epubTheme }
 			.observe(viewLifecycleOwner) {
 				animateColors()
@@ -269,6 +274,8 @@ class EpubReaderFragment : BaseReaderFragment<FragmentReaderEpubBinding>() {
 			.observe(viewLifecycleOwner) { scheduleReflow() }
 		settings.observeAsFlow(AppSettings.KEY_EPUB_PARAGRAPH_SPACING) { epubParagraphSpacing }
 			.observe(viewLifecycleOwner) { scheduleReflow() }
+		settings.observeAsFlow(AppSettings.KEY_EPUB_PARAGRAPH_INDENT) { epubParagraphIndent }
+			.observe(viewLifecycleOwner) { if (!isPagedMode) scheduleReflow() }
 		settings.observeAsFlow(AppSettings.KEY_EPUB_HORIZONTAL_PADDING) { epubHorizontalPadding }
 			.observe(viewLifecycleOwner) { scheduleReflow() }
 		settings.observeAsFlow(AppSettings.KEY_EPUB_VERTICAL_PADDING) { epubVerticalPadding }
@@ -1075,6 +1082,7 @@ class EpubReaderFragment : BaseReaderFragment<FragmentReaderEpubBinding>() {
 			text.getSpans(0, text.length, TypefaceSpan::class.java).forEach(text::removeSpan)
 		}
 		applyParagraphSpacing(text)
+		applyReaderIndent(text)
 		if (settings.isEpubBionicReadingEnabled) applyBionicReading(text)
 		highlights.forEach { bookmark ->
 			if (bookmark.chapterId != chapter.id) return@forEach
@@ -1105,6 +1113,22 @@ class EpubReaderFragment : BaseReaderFragment<FragmentReaderEpubBinding>() {
 			if (prefix == 0) return@forEach
 			val start = match.range.first
 			text.setSpan(StyleSpan(Typeface.BOLD), start, start + prefix, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+		}
+	}
+
+	/** Leave publisher styles and paginated continuation lines untouched. */
+	private fun applyReaderIndent(text: Spannable) {
+		if (isPagedMode || settings.isEpubPublisherStyleEnabled) return
+		val amount = ReadingParagraphs.normalizeIndent(settings.epubParagraphIndent)
+		if (amount == 0) return
+		val pixels = (TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP,
+			16f * effectiveFontSize / 100f, resources.displayMetrics) * amount).toInt()
+		if (pixels <= 0) return
+		ReadingParagraphs.indentRanges(text).forEach { range ->
+			val end = range.last + 1
+			if (text.getSpans(range.first, end, LeadingMarginSpan::class.java).isEmpty()) {
+				text.setSpan(LeadingMarginSpan.Standard(pixels, 0), range.first, end, Spanned.SPAN_PARAGRAPH)
+			}
 		}
 	}
 

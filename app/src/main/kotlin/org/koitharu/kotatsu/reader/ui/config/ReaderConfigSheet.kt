@@ -89,6 +89,8 @@ import androidx.compose.material3.TextButton
 import org.koitharu.kotatsu.reader.ui.epub.EpubTypography
 import org.koitharu.kotatsu.legado.OnlineReaderWallpaperStore
 import org.koitharu.kotatsu.legado.OnlineReaderWallpaper
+import org.koitharu.kotatsu.legado.PaperTextureChoices
+import org.koitharu.kotatsu.legado.PaperTextureLayer
 import kotlinx.coroutines.CancellationException
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -418,6 +420,7 @@ class ReaderConfigSheet : BaseAdaptiveSheet<SheetReaderConfigBinding>() {
 		var lineHeight by remember { mutableIntStateOf(settings.epubLineHeight.coerceIn(100, 240)) }
 		var letterSpacing by remember { mutableIntStateOf(settings.epubLetterSpacing) }
 		var paragraphSpacing by remember { mutableIntStateOf(settings.epubParagraphSpacing.coerceIn(-32, 48)) }
+		var paragraphIndent by remember { mutableIntStateOf(settings.epubParagraphIndent) }
 		var horizontalMargin by remember { mutableIntStateOf(settings.epubHorizontalPadding.coerceIn(0, 64)) }
 		var verticalMargin by remember { mutableIntStateOf(settings.epubVerticalPadding.coerceIn(0, 112)) }
 		var isThemeSheetShown by remember { mutableStateOf(false) }
@@ -518,6 +521,20 @@ class ReaderConfigSheet : BaseAdaptiveSheet<SheetReaderConfigBinding>() {
 								) {
 									paragraphSpacing = it
 									settings.epubParagraphSpacing = it
+								}
+							}
+							item { pos ->
+								EpubSliderRow(
+									title = stringResource(R.string.rc23_indent_native),
+									value = paragraphIndent,
+									range = 0..2,
+									defaultValue = 0,
+									shape = pos.shape,
+									enabled = editable && readingMode == "scroll",
+									valueLabel = { "$it em" },
+								) {
+									paragraphIndent = it
+									settings.epubParagraphIndent = it
 								}
 							}
 						}
@@ -1082,6 +1099,7 @@ class ReaderConfigSheet : BaseAdaptiveSheet<SheetReaderConfigBinding>() {
             }
         }
         var wallpaperOpacity by remember { mutableIntStateOf(settings.epubWallpaperOpacity) }
+        var paperTexture by remember { mutableIntStateOf(settings.epubPaperTexture) }
         LaunchedEffect(Unit) { changeEpubWallpaper({ it.load() }, changed = false) }
         var theme by remember { mutableStateOf(canonicalEpubTheme(settings.epubTheme)) }
         var background by remember { mutableIntStateOf(settings.epubCustomBackgroundColor) }
@@ -1159,6 +1177,7 @@ class ReaderConfigSheet : BaseAdaptiveSheet<SheetReaderConfigBinding>() {
                         modifier = Modifier.fillMaxWidth()) {
                         Box {
                             OnlineReaderWallpaper(epubWallpaper, wallpaperOpacity, Modifier.matchParentSize(), OnlineReaderWallpaperStore.Scope.EPUB)
+                            PaperTextureLayer(paperTexture, MaterialTheme.colorScheme.surface, Modifier.matchParentSize())
                             Text(stringResource(R.string.epub_theme_preview_text),
                                 style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(18.dp))
                         }
@@ -1180,6 +1199,11 @@ class ReaderConfigSheet : BaseAdaptiveSheet<SheetReaderConfigBinding>() {
                             wallpaperOpacity = it.roundToInt().coerceIn(0, 15)
                             settings.epubWallpaperOpacity = wallpaperOpacity
                         }, valueRange = 0f..15f)
+                    }
+                    Text(stringResource(R.string.rc23_texture_title), style = MaterialTheme.typography.titleMedium)
+                    PaperTextureChoices(paperTexture) {
+                        paperTexture = it
+                        settings.epubPaperTexture = it
                     }
                     listOf(
                         EPUB_THEME_SYSTEM to R.string.epub_theme_system,

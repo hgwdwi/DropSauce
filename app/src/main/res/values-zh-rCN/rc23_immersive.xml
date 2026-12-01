@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc23_auto_scroll">自动滚动</string>
+    <string name="rc23_auto_speed">速度：%1$d dp/秒</string>
+    <string name="rc23_auto_hint">仅在主动开启后滚动。触摸正文、打开设置或离开阅读器时暂停，章节末尾停止。</string>
+    <string name="rc23_auto_start">自动滚动</string>
+    <string name="rc23_auto_pause">暂停滚动</string>
+    <string name="rc23_native_auto_hint">触摸正文、离开阅读器或到达文末时停止滚动。分页模式仍使用定时翻页。</string>
+    <string name="rc23_texture_title">纸张纹理</string>
+    <string name="rc23_texture_off">关闭</string>
+    <string name="rc23_texture_grain_soft">细纹 · 淡</string>
+    <string name="rc23_texture_grain_strong">细纹 · 浓</string>
+    <string name="rc23_texture_fiber_soft">纤维 · 淡</string>
+    <string name="rc23_texture_fiber_strong">纤维 · 浓</string>
+    <string name="rc23_indent_value">首行缩进：%1$d em</string>
+    <string name="rc23_indent_native">首行缩进（滚动模式）</string>
+    <string name="rc23_column_width">正文栏宽度</string>
+    <string name="rc23_width_full">全宽</string>
+</resources>
