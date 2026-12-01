@@ -51,6 +51,7 @@ import org.koitharu.kotatsu.core.ui.dialog.ExpressiveDialogCard
 import java.io.File
 import java.text.DateFormat
 import java.util.Date
+import java.time.ZoneId
 
 /** Independent shelf entry point, reusable from the main library. */
 class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
@@ -65,6 +66,8 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
         val record: OnlineNovelProgressStore.Record?,
         val chapter: ChapterLocation?,
     )
+    private fun Item.metadata() = OnlineNovelShelfQuery.Metadata(entry, sourceName, record != null, record?.updatedAt)
+
     private data class ChapterLocation(val number: Int, val total: Int, val title: String)
     private val readerCallbacks = object : FragmentManager.FragmentLifecycleCallbacks() {
         override fun onFragmentDetached(fm: FragmentManager, f: Fragment) {
@@ -94,6 +97,8 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
     private var status by mutableStateOf(OnlineNovelShelfQuery.Status.ALL)
     private var sort by mutableStateOf(OnlineNovelShelfQuery.Sort.RECENT)
     private var groupFilter by mutableStateOf<String?>(null)
+    private var smartCollection by mutableStateOf(OnlineSmartShelf.Collection.ALL)
+    private var smartClock by mutableStateOf(System.currentTimeMillis() to ZoneId.systemDefault())
     private var editingGroup by mutableStateOf<OnlineNovelShelfStore.Entry?>(null)
     private var groupDraft by mutableStateOf("")
     private var groupError by mutableStateOf(false)
@@ -139,6 +144,9 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
                 runCatching { OnlineNovelShelfQuery.Sort.valueOf(it) }.getOrNull()
             } ?: OnlineNovelShelfQuery.Sort.RECENT
             groupFilter = saved.getString("shelf_group")?.take(OnlineNovelShelfStore.MAX_GROUP)
+            smartCollection = saved.getString("shelf_smart_collection")?.let {
+                runCatching { OnlineSmartShelf.Collection.valueOf(it) }.getOrNull()
+            } ?: OnlineSmartShelf.Collection.ALL
             visibleCount = saved.getInt("shelf_count", 30).coerceIn(30, 210)
         }
     }
@@ -149,6 +157,7 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
         outState.putString("shelf_status", status.name)
         outState.putString("shelf_sort", sort.name)
         outState.putString("shelf_group", groupFilter)
+        outState.putString("shelf_smart_collection", smartCollection.name)
         outState.putInt("shelf_count", visibleCount)
         super.onSaveInstanceState(outState)
     }
@@ -187,6 +196,7 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
                 Item(entry, source?.name, record, location)
             }
         }
+        smartClock = System.currentTimeMillis() to ZoneId.systemDefault()
         // Never silently replace a selected snapshot with a changed record.
         selectedEntries = selectedEntries.intersect(entries.orEmpty().map { it.entry }.toSet())
         if (!groupFilter.isNullOrEmpty() && entries.orEmpty().none { it.entry.group == groupFilter }) {
@@ -194,6 +204,17 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
             visibleCount = 30
         }
     }
+
+    @Composable
+    private fun smartLabel(collection: OnlineSmartShelf.Collection): String = stringResource(when (collection) {
+        OnlineSmartShelf.Collection.ALL -> R.string.tsubaki_smart_all
+        OnlineSmartShelf.Collection.CONTINUE -> R.string.tsubaki_smart_continue
+        OnlineSmartShelf.Collection.NOT_STARTED -> R.string.tsubaki_smart_no_position
+        OnlineSmartShelf.Collection.RECENT_7_DAYS -> R.string.tsubaki_smart_recent
+        OnlineSmartShelf.Collection.ADDED_7_DAYS -> R.string.tsubaki_smart_added
+        OnlineSmartShelf.Collection.UNGROUPED -> R.string.tsubaki_smart_ungrouped
+        OnlineSmartShelf.Collection.SOURCE_UNAVAILABLE -> R.string.tsubaki_smart_unavailable
+    })
 
     @Composable
     private fun <T> Choice(selected: T, options: List<Pair<T, String>>, onSelect: (T) -> Unit) {
@@ -256,6 +277,32 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
                         }) { Text(stringResource(R.string.tsubaki_legado_sources)) }
                     }
                     val all = entries
+                    val (snapshotNow, snapshotZone) = smartClock
+                    val smartCounts = remember(all, smartClock) {
+                        OnlineSmartShelf.summarize(all.orEmpty().map { it.metadata() }, snapshotNow, snapshotZone)
+                    }
+                    Text(stringResource(R.string.tsubaki_smart_heading),
+                        style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
+                    if (all != null) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            OnlineSmartShelf.Collection.entries.forEach { collection ->
+                                androidx.compose.material3.FilterChip(
+                                    selected = smartCollection == collection,
+                                    enabled = !busy,
+                                    onClick = {
+                                        smartCollection = collection
+                                        visibleCount = 30
+                                    },
+                                    label = {
+                                        Text(stringResource(R.string.tsubaki_smart_count,
+                                            smartLabel(collection), smartCounts.counts.getValue(collection)))
+                                    },
+                                )
+                            }
+                        }
+                        Text(stringResource(R.string.tsubaki_smart_counts_hint),
+                            style = MaterialTheme.typography.bodySmall)
+                    }
                     OutlinedTextField(value = query, onValueChange = {
                         query = it.take(128)
                         visibleCount = 30
@@ -290,19 +337,21 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
                         }
                     }
                     if (query.isNotEmpty() || status != OnlineNovelShelfQuery.Status.ALL ||
-                        sort != OnlineNovelShelfQuery.Sort.RECENT || groupFilter != null) {
+                        sort != OnlineNovelShelfQuery.Sort.RECENT || groupFilter != null ||
+                        smartCollection != OnlineSmartShelf.Collection.ALL) {
                         TextButton(enabled = !busy, onClick = {
                             query = ""
                             status = OnlineNovelShelfQuery.Status.ALL
                             sort = OnlineNovelShelfQuery.Sort.RECENT
                             groupFilter = null
+                            smartCollection = OnlineSmartShelf.Collection.ALL
                             visibleCount = 30
                         }) { Text(stringResource(R.string.tsubaki_library_reset_filters)) }
                     }
-                    val items = remember(all, query, status, sort, groupFilter) {
-                        OnlineNovelShelfQuery.select(all.orEmpty(), query, status, sort, groupFilter) {
-                            OnlineNovelShelfQuery.Metadata(it.entry, it.sourceName, it.record != null, it.record?.updatedAt)
-                        }
+                    val items = remember(all, smartClock, smartCollection, query, status, sort, groupFilter) {
+                        val smartItems = OnlineSmartShelf.select(all.orEmpty(), smartCollection,
+                            snapshotNow, snapshotZone) { it.metadata() }
+                        OnlineNovelShelfQuery.select(smartItems, query, status, sort, groupFilter) { it.metadata() }
                     }
                     if (all != null) {
                         Text(stringResource(R.string.tsubaki_online_shelf_result_count, items.size),
