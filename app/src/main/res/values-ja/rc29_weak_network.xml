@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc29_weak_network_mode">低速回線モード（キャッシュ本文優先）</string>
+    <string name="rc29_weak_network_notice">低速回線モード：キャッシュ本文を優先し、次章の先読みを停止します。</string>
+</resources>

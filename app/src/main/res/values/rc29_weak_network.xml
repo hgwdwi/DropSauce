@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc29_weak_network_mode">Weak-network mode (prefer cached text)</string>
+    <string name="rc29_weak_network_notice">Weak-network mode: cached text first; next-chapter prefetch paused.</string>
+</resources>

@@ -170,6 +170,8 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
     private var controlsRevealed by mutableStateOf(false)
     private var tapNavigationEnabled by mutableStateOf(false)
     private var prefetchEnabled by mutableStateOf(false)
+    @Volatile private var preferCachedText = false
+    private var weakNetworkMode by mutableStateOf(false)
     private var cachedOnly by mutableStateOf(false)
     private var offlineDisk: OnlineNovelDiskCache? = null
     private var offlineAvailable by mutableStateOf<Set<String>>(emptySet())
@@ -197,6 +199,8 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
         bookProfileActive = localProfile != null
         preferences = localProfile ?: OnlineNovelReaderPreferences.load(settings)
         prefetchEnabled = settings.getBoolean("prefetch_next", false)
+        weakNetworkMode = runCatching { settings.getBoolean("rc29_weak_network", false) }.getOrDefault(false)
+        preferCachedText = weakNetworkMode
         tapNavigationEnabled = runCatching { settings.getBoolean("rc29_tap_navigation", false) }.getOrDefault(false)
         directoryQuery = savedInstanceState?.getString("directory_query").orEmpty().take(100)
         controlsRevealed = savedInstanceState?.getBoolean("controls_revealed") ?: false
@@ -328,8 +332,11 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
                 val legacy = withContext(Dispatchers.IO) {
                     runCatching { disk.readChapter(bookUrl, chapter.url) }.getOrNull()
                 }
-                if (offline) {
-                    OnlineNovelMixedContent.plain(legacy ?: throw IOException("Chapter not cached"), fallback = true)
+                val cachedText = OnlineNovelCacheReadPolicy.preferredPlain(legacy, offline, preferCachedText)
+                if (cachedText != null) {
+                    OnlineNovelMixedContent.plain(cachedText, fallback = true)
+                } else if (offline) {
+                    throw IOException("Chapter not cached")
                 } else {
                     val html = try {
                         reader.content(chapter, preserveIllustrations = true)
@@ -395,7 +402,7 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
     private fun schedulePrefetch() {
         prefetchJob?.cancel()
         val active = session ?: return
-        if (!prefetchEnabled || cachedOnly || page?.hasNext != true || view == null ||
+        if (!OnlineNovelCacheReadPolicy.allowPrefetch(prefetchEnabled, cachedOnly, weakNetworkMode) || page?.hasNext != true || view == null ||
             !viewLifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return
         prefetchJob = viewLifecycleOwner.lifecycleScope.launch {
             delay(750)
@@ -640,6 +647,20 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
                                 }, enabled = page != null && !directoryVisible && !busy && !failed && !missing,
                                     onClick = { menu = false; autoScrolling = false; quickLayoutVisible = true })
                                 if (!cachedOnly) DropdownMenuItem(text = {
+                                    Text(stringResource(R.string.rc29_weak_network_mode))
+                                }, trailingIcon = {
+                                    Switch(checked = weakNetworkMode, onCheckedChange = null)
+                                }, onClick = {
+                                    menu = false
+                                    weakNetworkMode = !weakNetworkMode
+                                    preferCachedText = weakNetworkMode
+                                    settings.edit().putBoolean("rc29_weak_network", weakNetworkMode).apply()
+                                    if (weakNetworkMode) {
+                                        prefetchJob?.cancel()
+                                        prefetchJob = null
+                                    } else schedulePrefetch()
+                                })
+                                if (!cachedOnly) DropdownMenuItem(text = {
                                     Text(stringResource(R.string.tsubaki_online_prefetch))
                                 }, trailingIcon = {
                                     Switch(checked = prefetchEnabled, onCheckedChange = null)
@@ -656,6 +677,8 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
                         }
                     }
                 }
+                if (controlsVisible && weakNetworkMode && !cachedOnly)
+                    Text(stringResource(R.string.rc29_weak_network_notice), style = MaterialTheme.typography.labelSmall)
                 if (controlsVisible && cachedOnly) Text(stringResource(R.string.tsubaki_online_cached_only),
                     style = MaterialTheme.typography.labelMedium)
                 if (busy) Row(verticalAlignment = Alignment.CenterVertically) {

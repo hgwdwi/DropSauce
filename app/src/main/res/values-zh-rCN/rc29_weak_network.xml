@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc29_weak_network_mode">弱网模式（优先缓存正文）</string>
+    <string name="rc29_weak_network_notice">弱网模式：优先使用缓存正文，暂停下一章预加载。</string>
+</resources>
