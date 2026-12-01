@@ -36,6 +36,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.dimensionResource
+import org.koitharu.kotatsu.core.ui.dialog.LibrarySectionHeader
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
 import androidx.fragment.app.Fragment
@@ -318,7 +320,7 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
                 onClick = ::dismiss,
             ),
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.library_space_related))) {
                 if (busy) Text(stringResource(R.string.tsubaki_legado_loading),
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                 if (failed) {
@@ -351,8 +353,7 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
                     val smartCounts = remember(all, smartClock) {
                         OnlineSmartShelf.summarize(all.orEmpty().map { it.metadata() }, snapshotNow, snapshotZone)
                     }
-                    Text(stringResource(R.string.tsubaki_smart_heading),
-                        style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
+                    LibrarySectionHeader(stringResource(R.string.tsubaki_smart_heading))
                     if (all != null) {
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             OnlineSmartShelf.Collection.entries.forEach { collection ->
@@ -488,7 +489,7 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
                             Surface(shape = MaterialTheme.shapes.medium,
                                 color = MaterialTheme.colorScheme.surface,
                                 modifier = Modifier.fillMaxWidth()) {
-                                Column(Modifier.padding(12.dp)) {
+                                Column(Modifier.padding(dimensionResource(R.dimen.library_space_card))) {
                                     Row {
                                         if (selecting) Checkbox(checked = entry in selectedEntries, enabled = !busy,
                                             onCheckedChange = { checked ->
