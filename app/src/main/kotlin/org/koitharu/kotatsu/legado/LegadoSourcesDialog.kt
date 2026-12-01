@@ -33,6 +33,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -1204,7 +1206,21 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
         var validated by remember { mutableStateOf(false) }
         var failed by remember { mutableStateOf(false) }
         var preview by remember { mutableStateOf<MangaWorkshopSource.Preview?>(null) }
+        var liveQuery by remember { mutableStateOf("") }
+        var liveCdn by remember { mutableStateOf("") }
+        var liveWorks by remember { mutableStateOf<List<MangaWorkshopSource.Item>>(emptyList()) }
+        var liveChapters by remember { mutableStateOf<List<MangaWorkshopSource.Item>>(emptyList()) }
+        var liveChapter by remember { mutableStateOf<MangaWorkshopOnline.Chapter?>(null) }
+        var liveImage by remember { mutableStateOf<MangaWorkshopOnline.ImagePreview?>(null) }
+        var liveIndex by remember { mutableIntStateOf(0) }
+        var liveError by remember { mutableStateOf(false) }
+        var liveConfirm by remember { mutableStateOf<Pair<String, String>?>(null) }
+        fun resetLive() {
+            liveWorks = emptyList(); liveChapters = emptyList(); liveChapter = null
+            liveImage = null; liveIndex = 0; liveError = false; liveConfirm = null
+        }
         fun resetEvidence() {
+            resetLive()
             validated = false; preview = null; failed = false
         }
         Text(stringResource(R.string.rc41e1_notice), style = MaterialTheme.typography.bodySmall)
@@ -1251,6 +1267,107 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
             Text(report.works.first().title + " · " + report.chapters.first().title)
             report.pages.take(5).forEachIndexed { index, url ->
                 Text("${index + 1}. ${url.take(200)}", style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        if (validated) {
+            Text(stringResource(R.string.rc41e2_title), style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.rc41e2_notice), style = MaterialTheme.typography.bodySmall)
+            WorkshopField(liveQuery, R.string.rc41d3_query, 256) {
+                liveQuery = it; resetLive()
+            }
+            WorkshopField(liveCdn, R.string.rc41e2_cdn, 512) {
+                liveCdn = it; resetLive()
+            }
+            Button(enabled = !busy && liveQuery.isNotBlank(), onClick = {
+                val url = runCatching {
+                    val source = MangaWorkshopSource.parse(raw)
+                    MangaWorkshopSource.cdnOrigin(liveCdn)
+                    MangaWorkshopOnline.chapterUrl(source, MangaWorkshopSource.searchUrl(source, liveQuery.trim())).toString()
+                }.getOrNull()
+                if (url == null) liveError = true else liveConfirm = "search" to url
+            }) { Text(stringResource(R.string.rc41e2_search)) }
+            if (liveWorks.isNotEmpty()) {
+                Text(stringResource(R.string.rc41e2_works, liveWorks.size))
+                liveWorks.take(20).forEach { item ->
+                    TextButton(enabled = !busy, onClick = { liveConfirm = "directory" to item.url }) { Text(item.title) }
+                }
+            }
+            if (liveChapters.isNotEmpty()) {
+                Text(stringResource(R.string.rc41e2_chapters, liveChapters.size))
+                liveChapters.take(20).forEach { item ->
+                    TextButton(enabled = !busy, onClick = { liveConfirm = "chapter" to item.url }) { Text(item.title) }
+                }
+            }
+            liveChapter?.let { chapter ->
+                Text(stringResource(R.string.rc41e2_page, liveIndex + 1, chapter.pages.size))
+                Text(chapter.pages[liveIndex].take(240), style = MaterialTheme.typography.bodySmall)
+                Row {
+                    TextButton(enabled = !busy && liveIndex > 0, onClick = {
+                        liveIndex--; liveImage = null
+                    }) { Text(stringResource(R.string.rc41b_previous)) }
+                    TextButton(enabled = !busy && liveIndex + 1 < chapter.pages.size, onClick = {
+                        liveIndex++; liveImage = null
+                    }) { Text(stringResource(R.string.rc38d_next)) }
+                }
+                Button(enabled = !busy, onClick = {
+                    liveConfirm = "image" to chapter.pages[liveIndex]
+                }) { Text(stringResource(R.string.rc41e2_load_page)) }
+                liveImage?.let { image ->
+                    Text(stringResource(R.string.rc41e2_image_info, image.width, image.height, image.bytes))
+                    androidx.compose.foundation.Image(bitmap = image.bitmap.asImageBitmap(),
+                        contentDescription = stringResource(R.string.rc41e2_page, liveIndex + 1, chapter.pages.size),
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
+                        contentScale = androidx.compose.ui.layout.ContentScale.Fit)
+                }
+            }
+            if (liveError) Text(stringResource(R.string.rc41e2_error), color = MaterialTheme.colorScheme.error)
+            liveConfirm?.let { pending ->
+                AlertDialog(onDismissRequest = { liveConfirm = null },
+                    title = { Text(stringResource(R.string.rc41e2_title)) },
+                    text = { Text(stringResource(R.string.rc41e2_confirm, pending.second)) },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            liveConfirm = null
+                            task {
+                                liveError = false
+                                try {
+                                    val source = MangaWorkshopSource.parse(raw)
+                                    when (pending.first) {
+                                        "search" -> {
+                                            resetLive()
+                                            require(MangaWorkshopSource.searchUrl(source, liveQuery.trim()) == pending.second)
+                                            liveWorks = MangaWorkshopOnline.search(source, liveQuery.trim())
+                                        }
+                                        "directory" -> {
+                                            require(liveWorks.any { it.url == pending.second })
+                                            liveChapters = emptyList(); liveChapter = null; liveImage = null
+                                            liveChapters = MangaWorkshopOnline.directory(source, pending.second)
+                                        }
+                                        "chapter" -> {
+                                            require(liveChapters.any { it.url == pending.second })
+                                            liveChapter = null; liveImage = null; liveIndex = 0
+                                            liveChapter = MangaWorkshopOnline.chapter(source, pending.second,
+                                                MangaWorkshopSource.cdnOrigin(liveCdn))
+                                        }
+                                        "image" -> {
+                                            val chapter = requireNotNull(liveChapter)
+                                            require(chapter.pages[liveIndex] == pending.second)
+                                            liveImage = null
+                                            liveImage = MangaWorkshopOnline.image(chapter, liveIndex)
+                                        }
+                                    }
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (_: Exception) {
+                                    liveError = true
+                                }
+                            }
+                        }) { Text(stringResource(android.R.string.ok)) }
+                    },
+                    dismissButton = { TextButton(onClick = { liveConfirm = null }) {
+                        Text(stringResource(android.R.string.cancel))
+                    } }
+                )
             }
         }
         TextButton(enabled = !busy && validated, onClick = {
