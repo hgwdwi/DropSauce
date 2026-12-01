@@ -7,8 +7,8 @@ internal object UnifiedLibraryCounts {
     data class Local(val comics: Int, val novels: Int, val unknown: Int) {
         val total: Int get() = comics + novels + unknown
     }
-    data class Favourites(val comics: Int, val novels: Int) {
-        val total: Int get() = comics + novels
+    data class Favourites(val comics: Int, val novels: Int, val unknown: Int) {
+        val total: Int get() = comics + novels + unknown
     }
 
     fun local(kinds: Iterable<LocalShelf>): Local {
@@ -23,9 +23,12 @@ internal object UnifiedLibraryCounts {
         return Local(comics, novels, unknown)
     }
 
-    fun favourites(items: Iterable<Pair<Long, Boolean>>): Favourites {
+    fun favourites(items: Iterable<Pair<Long, LocalShelf>>): Favourites {
         val distinct = items.distinctBy { it.first }
-        val novels = distinct.count { it.second }
-        return Favourites(distinct.size - novels, novels)
+        return Favourites(
+            comics = distinct.count { it.second == LocalShelf.COMICS },
+            novels = distinct.count { it.second == LocalShelf.NOVELS },
+            unknown = distinct.count { it.second == LocalShelf.ALL },
+        )
     }
 }
