@@ -32,6 +32,29 @@ abstract class StatsDao {
 	@Query("SELECT started_at, duration FROM stats WHERE started_at + duration >= :fromDate ORDER BY started_at")
 	abstract suspend fun getDurationEntriesIntersecting(fromDate: Long): List<DurationEntry>
 
+	/**
+	 * Bounded calendar input, including sessions that started before the requested window.
+	 * Subtraction avoids overflow from malformed start + duration values.
+	 */
+	@Query("""
+		SELECT stats.started_at, stats.duration
+		FROM stats
+		JOIN history ON history.manga_id = stats.manga_id
+		JOIN manga ON manga.manga_id = stats.manga_id
+		WHERE history.deleted_at = 0
+			AND stats.started_at >= 0 AND stats.duration > 0
+			AND stats.started_at < :untilDate
+			AND (stats.started_at >= :fromDate OR stats.duration > :fromDate - stats.started_at)
+		ORDER BY stats.started_at, stats.manga_id
+		LIMIT :limit OFFSET :offset
+	""")
+	abstract suspend fun getCalendarDurationPage(
+		fromDate: Long,
+		untilDate: Long,
+		limit: Int,
+		offset: Long,
+	): List<DurationEntry>
+
 	@Query("DELETE FROM stats")
 	abstract suspend fun clear()
 
