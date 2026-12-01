@@ -12,6 +12,7 @@ class LocalListMenuProvider(
 	private val fragment: Fragment,
 	private val onImportClick: Function0<Unit>,
 	private val onSearchClick: Function0<Unit>,
+	private val onAppearanceClick: Function0<Unit>,
 ) : MenuProvider {
 
 	override fun onCreateMenu(menu: Menu, menuInflater: MenuInflater) {
@@ -25,6 +26,11 @@ class LocalListMenuProvider(
 
 	override fun onMenuItemSelected(menuItem: MenuItem): Boolean {
 		return when (menuItem.itemId) {
+			R.id.action_shelf_appearance -> {
+				onAppearanceClick()
+				true
+			}
+
 			R.id.action_library_search -> {
 				onSearchClick()
 				true
