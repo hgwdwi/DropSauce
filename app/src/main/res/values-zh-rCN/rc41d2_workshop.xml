@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc41d2_title">模型 API</string>
+    <string name="rc41d2_notice">填写 OpenAI 兼容接口基础地址，例如 https://api.openai.com/v1。配置与密钥仅临时保存。凭证必须使用 HTTPS。局域网 HTTP 不加密选择器数据，请仅在可信网络使用。</string>
+    <string name="rc41d2_base">API 基础地址</string>
+    <string name="rc41d2_model">模型 ID</string>
+    <string name="rc41d2_key">API Key（可选）</string>
+    <string name="rc41d2_local">允许本地 IP 使用无密钥 HTTP</string>
+    <string name="rc41d2_test">测试模型列表</string>
+    <string name="rc41d2_generate">通过 API 生成</string>
+    <string name="rc41d2_confirm_test">连接 %1$s 获取模型列表？若已填写密钥，将发送至该接口。</string>
+    <string name="rc41d2_confirm_generate">将候选选择器及统计数量发送至 %1$s？不包含完整 HTML 或预览正文，服务可能产生费用。</string>
+    <string name="rc41d2_test_ok">连接成功，已在列表中找到配置的模型。</string>
+    <string name="rc41d2_model_missing">连接成功，但列表中没有配置的模型。</string>
+    <string name="rc41d2_generated">模型方案已通过本地样例验证。</string>
+    <string name="rc41d2_error">API 请求或响应校验失败，请检查接口、模型、凭证与网络。</string>
+</resources>
