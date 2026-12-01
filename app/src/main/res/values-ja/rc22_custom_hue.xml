@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc22_hue_000">色相 0°</string>
+    <string name="rc22_hue_015">色相 15°</string>
+    <string name="rc22_hue_030">色相 30°</string>
+    <string name="rc22_hue_045">色相 45°</string>
+    <string name="rc22_hue_060">色相 60°</string>
+    <string name="rc22_hue_075">色相 75°</string>
+    <string name="rc22_hue_090">色相 90°</string>
+    <string name="rc22_hue_105">色相 105°</string>
+    <string name="rc22_hue_120">色相 120°</string>
+    <string name="rc22_hue_135">色相 135°</string>
+    <string name="rc22_hue_150">色相 150°</string>
+    <string name="rc22_hue_165">色相 165°</string>
+    <string name="rc22_hue_180">色相 180°</string>
+    <string name="rc22_hue_195">色相 195°</string>
+    <string name="rc22_hue_210">色相 210°</string>
+    <string name="rc22_hue_225">色相 225°</string>
+    <string name="rc22_hue_240">色相 240°</string>
+    <string name="rc22_hue_255">色相 255°</string>
+    <string name="rc22_hue_270">色相 270°</string>
+    <string name="rc22_hue_285">色相 285°</string>
+    <string name="rc22_hue_300">色相 300°</string>
+    <string name="rc22_hue_315">色相 315°</string>
+    <string name="rc22_hue_330">色相 330°</string>
+    <string name="rc22_hue_345">色相 345°</string>
+    <string name="rc22_custom_hue_title">テーマ色を選ぶ</string>
+    <string name="rc22_custom_hue_hint">15°刻みで色相を選び、ライト・ダークの配色を適用します。</string>
+    <string name="rc22_custom_hue_value">色相：%1$d°</string>
+    <string name="rc22_custom_hue_apply">色を適用</string>
+</resources>
