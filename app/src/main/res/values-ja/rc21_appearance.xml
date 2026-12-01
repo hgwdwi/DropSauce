@@ -6,4 +6,7 @@
     <string name="rc21_wallpaper_opacity">背景画像の不透明度：%1$d%%</string>
     <string name="rc21_wallpaper_hint">端末内の JPEG、PNG、WebP を選択できます。端末内のみに保存し、薄い背景で本文の読みやすさを保ちます。</string>
     <string name="rc21_wallpaper_error">背景画像を読み込み、保存できませんでした。別の画像をお試しください。</string>
+    <string name="rc21_shelf_appearance">本棚の外観</string>
+    <string name="rc21_shelf_wallpaper_hint">端末内の本棚背景を変更します。画像は端末内のみに保存され、表紙は変更されません。</string>
+    <string name="rc21_shelf_preview">本棚のプレビュー</string>
 </resources>
