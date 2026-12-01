@@ -722,6 +722,7 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
                         }
                         Box(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
                         OnlineReaderWallpaper(wallpaper, preferences.wallpaperPercent, Modifier.matchParentSize())
+                        PaperTextureLayer(preferences.paperTexture, scheme.background, Modifier.matchParentSize())
                         LazyColumn(Modifier.fillMaxSize().pointerInput(list) {
                             awaitEachGesture {
                                 awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
