@@ -5,4 +5,5 @@
     <string name="rc23_auto_hint">Starts only when you choose Auto-scroll. Touching the reading area, opening settings or leaving the reader stops it. Stops at the end of the chapter.</string>
     <string name="rc23_auto_start">Auto-scroll</string>
     <string name="rc23_auto_pause">Pause scrolling</string>
+    <string name="rc23_native_auto_hint">Scrolling stops on touch, when leaving the reader, or at the end of the document. Paged mode keeps its page timer.</string>
 </resources>
