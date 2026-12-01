@@ -1158,7 +1158,7 @@ class ReaderConfigSheet : BaseAdaptiveSheet<SheetReaderConfigBinding>() {
                     Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surface,
                         modifier = Modifier.fillMaxWidth()) {
                         Box {
-                            OnlineReaderWallpaper(epubWallpaper, wallpaperOpacity, Modifier.matchParentSize())
+                            OnlineReaderWallpaper(epubWallpaper, wallpaperOpacity, Modifier.matchParentSize(), OnlineReaderWallpaperStore.Scope.EPUB)
                             Text(stringResource(R.string.epub_theme_preview_text),
                                 style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(18.dp))
                         }
