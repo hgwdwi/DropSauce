@@ -1,54 +1,45 @@
-# RC34 light-novel source pack
+# RC34 source integration
 
-## Packaged user-provided rules
+## Input inventory and installation
 
-The first-run source pack is `app/src/main/assets/legado/novel-source-pack.json`.
+The three user exports are byte-identical (54 records, SHA-256
+ac5da2722098029a651fd23ac110f6751700914c1cb9bf1fa251f55b4e90de32).
+The later Wikisource V2 record supersedes the earlier record at the same URL.
+Together they represent 55 unique source URLs. This is an inventory count, not a live compatibility count.
 
-- `shareBookSource.json`, `shareBookSource(1).json`, and `shareBookSource(2).json` were byte-identical (SHA-256 `ac5da2722098029a651fd23ac110f6751700914c1cb9bf1fa251f55b4e90de32`). They are included once, not three times.
-- The two RC3 Wikisource files target the same origin. The V2 file is retained because its comment and directory selector describe the later multi-chapter variant; the older single-page test variant is not duplicated.
-- Result: **55 unique source records** from the supplied files. The pack retains original names, URLs, comments, groups, and rule JSON.
+Public builds do not contain third-party user exports. The earlier candidate included
+a raw export; it has been removed from the branch tip because individual source
+notices restrict redistribution. The historical commit is not rewritten here.
+Do not publish or redistribute that earlier candidate. Review rights separately.
 
-When the Legado source manager is opened for the first time after this version, the app merges the pack into the private source registry. Existing user-edited entries win; the seed marker prevents repeated imports. No source is fetched during seeding.
+Use the source manager's multi-document picker to select the original export and
+Wikisource V2, review the entries, and save all. Duplicate URLs within the import
+are skipped; existing entries at matching URLs are replaced by explicit import.
+Unsupported sources are saved disabled, never executed. Existing supported sources
+not in the selected import are retained. A personal build can also place an
+authorized source pack in the ignored local asset path
+app/src/main/assets/legado/novel-source-pack.json. On first opening the manager it
+is merged once without replacing existing entries; the public app must work when
+the asset is absent. No network calls occur in this import.
 
-## Compatibility and execution boundary
+## Source families
 
-The current reader implements a restricted, script-free Legado subset. The pack is inspected locally before storage:
+The supplied JSON contains rule records for Wenku8, BiliNovel, ESJ, Masiro,
+LightNovel.fun, Novelia-related machine translation, Ciweimao, SF and other sites.
+Rules may be stale, require authentication, or contain unsupported JavaScript.
+No live compatibility or rights to hosted works are established by import.
+Other website shortcuts are browser-only, not functioning adapters.
 
-- Compatible static sources remain searchable.
-- Sources with unsupported JavaScript, login scripts, unsupported request features, invalid URLs, or non-text source types are preserved but disabled.
-- The two manga-type entries in the mixed pack are not executed by the novel source reader.
-- Original JS, login fields, and discovery rules remain data for export/review only. The importer does not evaluate them.
+Novel sources, user-selected manga extension repositories, and external clients
+are distinct mechanisms. Kira, Yomiru, LNReader and LightNovelShelf Flutter are
+reference implementations, not importable Legado source packs. Review their
+licenses and supported protocols before any code reuse. Keep the existing
+Keiyoushi extension index support separate; neither install nor execute extensions
+automatically. Honor authentication, site terms, and content authorization.
 
-This is intentional: importing a source record is not proof that its search, table-of-contents, or chapter-content rules work against the live site. Site availability, login requirements, anti-bot checks, and regional access still require separate verification.
+## Acceptance
 
-## Site coverage
-
-The supplied JSON already contains rule records for several sites named in the reading guide, including Wenku8, BiliNovel, ESJZone, Masiro, LightNovel.fun, and other Japanese/Korean/Chinese novel sources. Whether each one is executable is shown by the in-app Ready / Unsupported / Disabled status, not inferred from its presence in the JSON.
-
-The app also exposes browser shortcuts for the following additional or account-dependent sites:
-
-- Novelia — `https://n.novelia.cc/`
-- Novalpie — `https://novalpie.cc/`
-- LightNovelShelf / 轻书架 — `https://www.lightnovel.app/`
-- Z-Library — `https://zh.z-library.sk/`
-- Ciweimao / 刺猬猫 — `https://www.ciweimao.com/`
-- SFACG / 菠萝包 — `https://book.sfacg.com/`
-- Fanqie / 番茄小说 — `https://fanqienovel.com/`
-- Baidu Tieba — `https://tieba.baidu.com/`
-
-These shortcuts open the website in the browser; they are not falsely presented as executable Legado sources. Novelia exposes a custom JSON API and needs a native API adapter. Novalpie's referenced source patterns require authenticated browser/WebView handling. LightNovelShelf uses its own app/service protocol. Those are separate adapter projects, not safe static-rule imports.
-
-## Client and plugin references
-
-These are reader applications or plugin ecosystems, not book-source JSON files:
-
-- [LNReader](https://github.com/LNReader/lnreader) and its [official plugin catalogue](https://www.lnreader.app/plugins). LNReader plugins use a separate plugin/repository format; arbitrary plugin code is not imported or executed by DropSauce.
-- [Yomiru](https://github.com/hesitation-snow/Yomiru), a third-party Flutter client for 轻之国度.
-- [LightNovelShelf Flutter](https://github.com/LightNovelShelf/Flutter), the official 轻书架 Flutter client.
-- [Kira](https://github.com/caolib/kira), a third-party 拷贝漫画 / 热辣漫画 client that also supports light novels.
-
-No code from these clients is copied into this pack. They are references for future protocol and UX research only.
-
-## Attribution and redistribution
-
-All per-source comments and attribution fields from the user-provided JSON are preserved. The identifiable [ZWolken Light-Novel-Yuedu-Source repository](https://github.com/ZWolken/Light-Novel-Yuedu-Source) declares MIT; individual entries may identify other authors or origins. A source URL does not grant rights to the novels, translations, covers, or other hosted content. Before publishing a release that redistributes the whole pack, retain the source comments and review the applicable per-source notices and permissions.
+Test import with user-provided local input, exact duplicate handling, disabled
+unsupported sources, persistence across restart, and search/TOC/content only for
+authorized compatible sources. Build and inspect the public preview without
+personal data, then test on device. CI and device acceptance are pending.

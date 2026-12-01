@@ -305,9 +305,12 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
         LaunchedEffect(Unit) {
             task {
                 val loaded = withContext(Dispatchers.IO) {
-                    val pack = appContext.assets.open(SOURCE_PACK_ASSET)
-                        .bufferedReader(Charsets.UTF_8).use { it.readText() }
-                    val seeded = store.seedBundledOnce(pack)
+                    // Personal builds may provide an authorized local pack. Public builds do not.
+                    val seeded = if (appContext.assets.list("legado")?.contains("novel-source-pack.json") == true) {
+                        val pack = appContext.assets.open(SOURCE_PACK_ASSET)
+                            .bufferedReader(Charsets.UTF_8).use { it.readText() }
+                        store.seedBundledOnce(pack)
+                    } else null
                     store.list() to seeded
                 }
                 sources = loaded.first
@@ -652,11 +655,11 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                         TextButton(enabled = !busy, onClick = {
                             showExternalSites = !showExternalSites
                         }) {
-                            Text(stringResource(
-                                if (showExternalSites) R.string.tsubaki_legado_external_hide
-                                else R.string.tsubaki_legado_external_show,
-                                ExternalNovelSourceCatalog.sites.size,
-                            ))
+                            Text(if (showExternalSites) {
+                                stringResource(R.string.tsubaki_legado_external_hide)
+                            } else {
+                                stringResource(R.string.tsubaki_legado_external_show, ExternalNovelSourceCatalog.sites.size)
+                            })
                         }
                         if (showExternalSites) {
                             Text(stringResource(R.string.tsubaki_legado_external_notice),
