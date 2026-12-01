@@ -9,4 +9,7 @@
     <string name="rc21_shelf_appearance">书架外观</string>
     <string name="rc21_shelf_wallpaper_hint">自定义本地书架背景。背景图仅保存在本机，不会修改书籍封面。</string>
     <string name="rc21_shelf_preview">本地书架预览</string>
+    <string name="rc21_online_shelf_hint">在线书架可独立设置壁纸。卡片不透明度仅影响底色，文字和操作控件保持清晰。</string>
+    <string name="rc21_online_shelf_preview">在线书籍卡片预览</string>
+    <string name="rc21_card_opacity">卡片不透明度：%1$d%%</string>
 </resources>
