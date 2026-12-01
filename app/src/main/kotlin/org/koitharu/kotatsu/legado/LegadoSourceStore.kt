@@ -73,6 +73,18 @@ internal class LegadoSourceStore(private val directory: File) {
         )
     }
 
+    /** Workshop creation must never overwrite an existing source, even on a concurrent import. */
+    fun createFromWorkshop(raw: String) = synchronized(guard) {
+        val validated = SourceWorkshop.validate(raw)
+        require(SourceWorkshop.canSave(validated)) { "Replace the template host first" }
+        val existing = list()
+        val target = LegadoUrl.parse(validated.url)
+        require(existing.none { runCatching { LegadoUrl.parse(it.url) == target }.getOrDefault(false) }) {
+            "Source already exists"
+        }
+        write(existing + validated)
+    }
+
     /** Save only a source that the current reader can execute. */
     fun save(source: LegadoSourcePreflight.Inspection) = synchronized(guard) {
         val validated = LegadoSourcePreflight.inspect(source.original.toString()).single()
