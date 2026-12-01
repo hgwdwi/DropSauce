@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc22_workshop">Theme workshop</string>
+    <string name="rc22_snapshot_hint">Save up to 20 named snapshots of colors, basic reading layout and opacity. Images, font files and light/dark mode are not included.</string>
+    <string name="rc22_snapshot_name">Theme name</string>
+    <string name="rc22_snapshot_save">Save current appearance</string>
+    <string name="rc22_snapshot_count">%1$d / %2$d saved</string>
+    <string name="rc22_snapshot_error">Unable to read or change saved themes. Existing entries have not been intentionally cleared.</string>
+    <string name="rc22_snapshot_summary">Online text %1$d sp · EPUB %2$d%% · Online wallpaper %3$d%% · Cards %4$d%%</string>
+    <string name="rc22_snapshot_restore">Restore</string>
+    <string name="rc22_snapshot_delete">Delete</string>
+    <string name="rc22_snapshot_confirm_restore">Restore the saved appearance settings? Existing images, fonts and book data are not replaced.</string>
+    <string name="rc22_snapshot_confirm_delete">Delete this saved theme? Current appearance and images are unchanged.</string>
+</resources>
