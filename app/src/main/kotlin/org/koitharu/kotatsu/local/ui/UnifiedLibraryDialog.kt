@@ -24,6 +24,7 @@ import org.koitharu.kotatsu.R
 import org.koitharu.kotatsu.core.model.LocalMangaSource
 import org.koitharu.kotatsu.core.model.isNovelSource
 import org.koitharu.kotatsu.core.model.isNsfw
+import org.koitharu.kotatsu.core.model.isLocal
 import org.koitharu.kotatsu.core.nav.AppRouter
 import org.koitharu.kotatsu.core.prefs.AppSettings
 import org.koitharu.kotatsu.core.ui.ComposeAlertDialogFragment
@@ -79,7 +80,15 @@ class UnifiedLibraryDialog : ComposeAlertDialogFragment() {
                 withContext(Dispatchers.IO) {
                     UnifiedLibraryCounts.favourites(favourites.getAllManga().asSequence()
                         .filter { !safeOnly || !it.isNsfw() }
-                        .map { it.id to it.source.isNovelSource }.asIterable())
+                        .map { manga ->
+                            val shelf = when {
+                                manga.source.isNovelSource -> LocalShelf.NOVELS
+                                manga.isLocal -> manga.url.toUriOrNull()?.toFileOrNull()
+                                    ?.let(LocalShelfClassifier::classify) ?: LocalShelf.ALL
+                                else -> LocalShelf.COMICS
+                            }
+                            manga.id to shelf
+                        }.asIterable())
                 }
             }
             if (!safeOnly) online = snapshot { OnlineLibraryOverviewLoader(app).load() }
@@ -103,7 +112,7 @@ class UnifiedLibraryDialog : ComposeAlertDialogFragment() {
                     navigate { router, _ -> router.openList(LocalMangaSource, null, null) }
                 }) { Text(stringResource(R.string.rc30_open_local_inventory)) }
                 Text(stringResource(R.string.rc30_favourites_inventory), style = MaterialTheme.typography.titleSmall)
-                Text(favourite?.let { stringResource(R.string.rc30_favourites_inventory_counts, it.total, it.comics, it.novels) } ?: unavailable)
+                Text(favourite?.let { stringResource(R.string.rc30_favourites_inventory_counts, it.total, it.comics, it.novels, it.unknown) } ?: unavailable)
                 TextButton(modifier = Modifier.fillMaxWidth(), onClick = {
                     navigate { router, _ -> router.openFavorites() }
                 }) { Text(stringResource(R.string.rc30_open_favourites_inventory)) }
