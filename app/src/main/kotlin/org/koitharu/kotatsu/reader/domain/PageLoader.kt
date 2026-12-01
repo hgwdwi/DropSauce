@@ -51,6 +51,7 @@ import org.koitharu.kotatsu.core.util.ext.ensureRamAtLeast
 import org.koitharu.kotatsu.core.util.ext.ensureSuccess
 import org.koitharu.kotatsu.core.util.ext.getCompletionResultOrNull
 import org.koitharu.kotatsu.core.util.ext.isFileUri
+import org.koitharu.kotatsu.core.util.ext.isLowRamDevice
 import org.koitharu.kotatsu.core.util.ext.isNotEmpty
 import org.koitharu.kotatsu.core.util.ext.isPdfUri
 import org.koitharu.kotatsu.core.util.ext.isZipUri
@@ -96,6 +97,7 @@ class PageLoader @Inject constructor(
 	private var preloadJob: Job? = null
 	private var preloadPageId = 0L
 	private var preloadLoadAhead = false
+	private var preloadWebtoon = false
 	// The next chapter's online pages, looked up once per chapter id like Mihon does
 	private var nextChapterPages: Pair<Long, List<ReaderPage>?>? = null
 	private val convertLock = Mutex()
@@ -111,12 +113,13 @@ class PageLoader @Inject constructor(
 	 * next chapter's first pages near the end.
 	 */
 	@AnyThread
-	fun preload(pages: List<ReaderPage>, current: ReaderPage, nextChapter: suspend () -> List<ReaderPage>?) {
+	fun preload(pages: List<ReaderPage>, current: ReaderPage, webtoon: Boolean = false, nextChapter: suspend () -> List<ReaderPage>?) {
 		val loadAhead = settings.isContentPrefetchEnabled
 		synchronized(tasks) {
-			if (current.id == preloadPageId && loadAhead == preloadLoadAhead) return
+			if (current.id == preloadPageId && loadAhead == preloadLoadAhead && webtoon == preloadWebtoon) return
 			preloadPageId = current.id
 			preloadLoadAhead = loadAhead
+			preloadWebtoon = webtoon
 			preloadJob?.cancel()
 			preloadJob = loaderScope.launch {
 				val chapter = pages.filter { it.chapterId == current.chapterId }
@@ -124,19 +127,20 @@ class PageLoader @Inject constructor(
 				val index = current.index
 				val nearEnd = index >= chapter.size - NEXT_CHAPTER_RANGE
 				val online = chapter.isOnline()
-				val window = if (loadAhead) chapter.indices else (index - 1)..(index + LIMITED_PAGES_AHEAD)
+				val budget = ReaderPreloadBudget.forMode(webtoon, context.isLowRamDevice())
+				val window = if (loadAhead) chapter.indices else (index - 1)..(index + budget.pagesAhead)
 				val forwardChunks = if (online) {
 					buildList {
 						chapter.getOrNull(index)?.let(::add)
 						chapter.getOrNull(index - 1)?.let(::add)
 						chapter.getOrNull(index + 1)?.let(::add)
 						if (index < chapter.lastIndex - 1) addAll(chapter.subList(index + 2, chapter.size))
-					}.filter { it.index in window }.rollingChunked(3, 5)
+					}.filter { it.index in window }.rollingChunked(budget.forwardStart, budget.maxChunk)
 				} else {
 					emptyList()
 				}
 				val backwardChunks = if (online && loadAhead && index > 1) {
-					chapter.subList(0, index - 1).asReversed().rollingChunked(4, 5)
+					chapter.subList(0, index - 1).asReversed().rollingChunked(budget.backwardStart, budget.maxChunk)
 				} else {
 					emptyList()
 				}
@@ -150,7 +154,7 @@ class PageLoader @Inject constructor(
 						.mapToSet { it.id }
 					val nextKeep = if (loadAhead || nearEnd) {
 						val next = nextChapterPages?.takeIf { it.first == current.chapterId }?.second.orEmpty()
-						(if (loadAhead) next else next.take(LIMITED_PAGES_AHEAD + 1)).map { it.id }
+						(if (loadAhead) next else next.take(budget.pagesAhead + 1)).map { it.id }
 					} else {
 						emptyList()
 					}
@@ -165,7 +169,7 @@ class PageLoader @Inject constructor(
 				}
 				if (nearEnd) {
 					val next = getNextChapterPages(current.chapterId, nextChapter).orEmpty()
-					next.take(LIMITED_PAGES_AHEAD + 1).forEach {
+					next.take(budget.pagesAhead + 1).forEach {
 						preloadOnce(it, pace = true, checkDisk = true)?.join()
 					}
 				}
@@ -174,7 +178,7 @@ class PageLoader @Inject constructor(
 						chunk.mapNotNull { preloadOnce(it, pace = true, checkDisk = false) }.joinAll()
 					}
 					val next = getNextChapterPages(current.chapterId, nextChapter).orEmpty()
-					val remaining = if (nearEnd) next.drop(LIMITED_PAGES_AHEAD + 1) else next
+					val remaining = if (nearEnd) next.drop(budget.pagesAhead + 1) else next
 					remaining.forEach { preloadOnce(it, pace = true, checkDisk = false)?.join() }
 				}
 			}
@@ -442,7 +446,6 @@ class PageLoader @Inject constructor(
 
 		private const val PROGRESS_UNDEFINED = -1f
 		private const val PDF_JPEG_QUALITY = 90
-		private const val LIMITED_PAGES_AHEAD = 4
 		// Mihon preloads the next chapter once the reader is within a chapter's last 5 pages
 		private const val NEXT_CHAPTER_RANGE = 5
 
