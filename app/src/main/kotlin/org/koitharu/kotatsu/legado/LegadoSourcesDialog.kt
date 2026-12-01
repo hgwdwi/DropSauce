@@ -1212,6 +1212,15 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
         var aiResponse by remember { mutableStateOf("") }
         var aiProposal by remember { mutableStateOf<WorkshopAiProtocol.Proposal?>(null) }
         var aiFailed by remember { mutableStateOf(false) }
+        var apiBase by remember { mutableStateOf("") }
+        var apiModel by remember { mutableStateOf("") }
+        var apiKey by remember { mutableStateOf("") }
+        var apiLocalHttp by remember { mutableStateOf(false) }
+        var apiStatus by remember { mutableStateOf<Int?>(null) }
+        var apiConfirm by remember { mutableStateOf<String?>(null) }
+        fun clearApiResult() {
+            apiStatus = null; aiResponse = ""; aiProposal = null; aiFailed = false
+        }
         fun clearAi() {
             aiRequest = ""; aiResponse = ""; aiProposal = null; aiFailed = false
         }
@@ -1393,6 +1402,71 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                         as android.content.ClipboardManager
                     clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Source candidate request", aiRequest))
                 }) { Text(stringResource(R.string.rc41d1_copy)) }
+                Text(stringResource(R.string.rc41d2_title), style = MaterialTheme.typography.titleSmall)
+                Text(stringResource(R.string.rc41d2_notice), style = MaterialTheme.typography.bodySmall)
+                WorkshopField(apiBase, R.string.rc41d2_base, 2048) { apiBase = it; apiKey = ""; clearApiResult() }
+                WorkshopField(apiModel, R.string.rc41d2_model, 200) { apiModel = it; clearApiResult() }
+                OutlinedTextField(value = apiKey, onValueChange = {
+                    apiKey = it.take(2048); clearApiResult()
+                }, label = { Text(stringResource(R.string.rc41d2_key)) }, singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(), enabled = !busy,
+                    modifier = Modifier.fillMaxWidth())
+                Row {
+                    Checkbox(checked = apiLocalHttp, enabled = !busy, onCheckedChange = {
+                        apiLocalHttp = it; apiKey = ""; clearApiResult()
+                    })
+                    Text(stringResource(R.string.rc41d2_local), modifier = Modifier.padding(top = 12.dp))
+                }
+                apiStatus?.let { Text(stringResource(it), style = MaterialTheme.typography.bodySmall) }
+                Row {
+                    TextButton(enabled = !busy && apiBase.isNotBlank() && apiModel.isNotBlank(),
+                        onClick = { apiConfirm = "test" }) {
+                        Text(stringResource(R.string.rc41d2_test))
+                    }
+                    TextButton(enabled = !busy && apiBase.isNotBlank() && apiModel.isNotBlank(),
+                        onClick = { apiConfirm = "generate" }) {
+                        Text(stringResource(R.string.rc41d2_generate))
+                    }
+                }
+                apiConfirm?.let { action ->
+                    AlertDialog(onDismissRequest = { apiConfirm = null },
+                        title = { Text(stringResource(R.string.rc41d2_title)) },
+                        text = { Text(stringResource(if (action == "test") R.string.rc41d2_confirm_test
+                            else R.string.rc41d2_confirm_generate, apiBase)) },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                apiConfirm = null
+                                task {
+                                    clearApiResult()
+                                    try {
+                                        val config = WorkshopAiTransport.Config.create(apiBase, apiModel, apiKey, apiLocalHttp)
+                                        if (action == "test") {
+                                            val listed = WorkshopAiTransport.test(config)
+                                            apiStatus = if (listed) R.string.rc41d2_test_ok else R.string.rc41d2_model_missing
+                                        } else {
+                                            val response = WorkshopAiTransport.generate(config, candidates)
+                                            aiResponse = response
+                                            val verified = withContext(Dispatchers.Default) {
+                                                runCatching { WorkshopAiProtocol.verify(response, candidates, form,
+                                                    searchSample, tocSample, chapterSample) }.getOrNull()
+                                            }
+                                            aiProposal = verified
+                                            aiFailed = verified == null
+                                            apiStatus = if (verified != null) R.string.rc41d2_generated else R.string.rc41d1_rejected
+                                        }
+                                    } catch (e: CancellationException) {
+                                        throw e
+                                    } catch (_: Exception) {
+                                        apiStatus = R.string.rc41d2_error
+                                    }
+                                }
+                            }) { Text(stringResource(android.R.string.ok)) }
+                        },
+                        dismissButton = { TextButton(onClick = { apiConfirm = null }) {
+                            Text(stringResource(android.R.string.cancel))
+                        } }
+                    )
+                }
                 OutlinedTextField(value = aiResponse, onValueChange = {
                     aiResponse = it.take(WorkshopAiProtocol.MAX_RESPONSE)
                     aiProposal = null; aiFailed = false
