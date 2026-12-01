@@ -26,7 +26,8 @@ class GlobalSearchScopeTest {
 
 		assertTrue(settings.contains("varisGlobalSearchNovelScope:Boolean"))
 		assertTrue(settings.contains("KEY_GLOBAL_SEARCH_NOVEL_SCOPE"))
-		assertTrue(search.contains("MutableStateFlow(settings.isGlobalSearchNovelScope)"))
+		assertTrue(search.contains("MutableStateFlow(savedStateHandle.get<Boolean>(AppRouter.KEY_INITIAL_NOVEL_SCOPE)?:settings.isGlobalSearchNovelScope)"))
+		assertTrue(search.contains("savedStateHandle[AppRouter.KEY_INITIAL_NOVEL_SCOPE]=value"))
 		assertTrue(search.contains("settings.isGlobalSearchNovelScope=value"))
 	}
 
@@ -37,6 +38,20 @@ class GlobalSearchScopeTest {
 		assertTrue(search.contains(".filter{it.isNovelSource==isNovelScope}"))
 		assertTrue(search.contains(".filter{it.source.isNovelSource==isNovelScope}"))
 		assertTrue(search.contains("searchLocal():SearchResultsListModel?=if(isNovelScope){null}"))
+	}
+
+	@Test
+	fun `discovery routes explicitly scope search and prefill Legado without running requests`() {
+		val router = source("core/nav/AppRouter.kt")
+		val explore = source("explore/ui/ExploreFragment.kt")
+		val dialog = source("legado/LegadoSourcesDialog.kt")
+		assertTrue(router.contains(".putExtra(KEY_INITIAL_NOVEL_SCOPE,novel)"))
+		assertTrue(explore.contains("router.openScopedSearch(query,novel=false)"))
+		assertTrue(explore.contains("router.openScopedSearch(query,novel=true)"))
+		assertTrue(explore.contains("OnlineLibraryNavigation.openSources(childFragmentManager,query)"))
+		assertTrue(dialog.contains("arguments?.getString(ARG_INITIAL_BATCH_QUERY)"))
+		assertTrue(dialog.contains("outState.putBoolean(\"batch_open\",batchOpen)"))
+		assertTrue(dialog.contains("batchSelectionbymutableStateOf<Set<String>>(emptySet())"))
 	}
 
 	private fun resource(relativePath: String): String {
