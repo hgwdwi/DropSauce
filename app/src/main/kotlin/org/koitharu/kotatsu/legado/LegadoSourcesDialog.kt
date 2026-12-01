@@ -105,13 +105,17 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
     private var cacheBatchRunning by mutableStateOf(false)
     private var cacheBatchStop by mutableStateOf(false)
 
-    private fun startCacheBatch(range: IntRange) = task {
+    private fun startCacheBatch(range: IntRange) = startCacheBatchUrls(range.map { chapters[it].url })
+
+    private fun startCacheBatchUrls(urls: List<String>) = task {
         val source = requireNotNull(active)
         val seed = requireNotNull(onlineSeed)
         val title = requireNotNull(book).title
         require(seed.variables.isEmpty())
         val directory = chapters.toList()
-        val requested = range.map { directory[it] }.associateBy { it.url }
+        require(urls.size in 1..OnlineNovelCacheBatch.MAX_CHAPTERS && urls.distinct().size == urls.size)
+        val byUrl = directory.associateBy { it.url }
+        val requested = urls.associateWith { requireNotNull(byUrl[it]) }
         cacheBatchReport = null
         cacheBatchProgress = null
         cacheBatchRunning = true
@@ -789,6 +793,11 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                                 report.retained, report.progress.total))
                             if (report.stopped) Text(stringResource(R.string.tsubaki_online_cache_batch_stopped))
                             if (!report.directoryRetained) Text(stringResource(R.string.tsubaki_online_cache_batch_no_directory))
+                            if (report.missingUrls.isNotEmpty()) {
+                                TextButton(enabled = !busy, onClick = { startCacheBatchUrls(report.missingUrls) }) {
+                                    Text(stringResource(R.string.rc31_retry_missing, report.missingUrls.size))
+                                }
+                            }
                         }
                         message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                     }

@@ -12,7 +12,7 @@ internal object OnlineNovelCacheBatch {
 
     enum class Outcome { REUSED, WRITTEN, FAILED }
     data class Progress(val total: Int, val processed: Int, val written: Int, val reused: Int, val failed: Int)
-    data class Report(val progress: Progress, val retained: Int, val stopped: Boolean, val directoryRetained: Boolean)
+    data class Report(val progress: Progress, val retained: Int, val stopped: Boolean, val directoryRetained: Boolean, val missingUrls: List<String> = emptyList())
 
     fun range(start: Int, end: Int, total: Int): IntRange? =
         if (total in 1..10_000 && start in 1..total && end in start..total &&
@@ -49,6 +49,6 @@ internal object OnlineNovelCacheBatch {
         }
         val available = retained()
         return Report(progress, urls.count { it in available }, progress.processed < urls.size,
-            directoryRetained())
+            directoryRetained(), urls.filterNot { it in available })
     }
 }
