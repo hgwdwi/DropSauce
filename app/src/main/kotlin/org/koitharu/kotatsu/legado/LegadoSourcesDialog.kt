@@ -54,6 +54,9 @@ import kotlinx.coroutines.withContext
 import org.koitharu.kotatsu.R
 import org.koitharu.kotatsu.opds.OpdsCatalog
 import org.koitharu.kotatsu.opds.OpdsPage
+import org.koitharu.kotatsu.opds.OpdsLink
+import org.koitharu.kotatsu.opds.OpdsDownload
+import org.koitharu.kotatsu.opds.OpdsProfiles
 import kotlinx.coroutines.runInterruptible
 import org.koitharu.kotatsu.core.ui.ComposeAlertDialogFragment
 import org.koitharu.kotatsu.core.ui.dialog.DialogCornerAction
@@ -84,6 +87,21 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
     private var opdsUrl by mutableStateOf("")
     private var opdsPage by mutableStateOf<OpdsPage?>(null)
     private var opdsVisible by mutableIntStateOf(30)
+    private var opdsSaved by mutableStateOf<List<String>>(emptyList())
+    private var opdsPendingImport by mutableStateOf<Pair<String, OpdsLink>?>(null)
+    private val opdsPreferences get() = requireContext().getSharedPreferences("opds_profiles_v1", android.content.Context.MODE_PRIVATE)
+    private fun importOpds(title: String, link: OpdsLink) = task {
+        val pageUrl = opdsUrl
+        val ext = requireNotNull(OpdsDownload.extension(pageUrl, link))
+        val file = withContext(Dispatchers.IO) { File.createTempFile("opds_", ".$ext", requireContext().cacheDir) }
+        try {
+            runInterruptible(Dispatchers.IO) { OpdsDownload.download(pageUrl, link, file) }
+            val books = importer.importDownloadedArchive(file, OpdsDownload.fileName(title, ext))
+            message = getString(R.string.rc37b_imported, books.size)
+        } finally {
+            file.delete()
+        }
+    }
     private fun loadOpds(url: String) = task {
         val page = runInterruptible(Dispatchers.IO) { OpdsCatalog.fetch(url) }
         opdsUrl = url
@@ -665,7 +683,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                             Text(it, style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        TextButton(enabled = !busy, onClick = { showOpds = !showOpds }) {
+                        TextButton(enabled = !busy, onClick = { showOpds = !showOpds; if (showOpds) opdsSaved = OpdsProfiles.list(opdsPreferences) }) {
                             Text(stringResource(R.string.rc37_opds_title))
                         }
                         if (showOpds) {
@@ -682,6 +700,40 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                             Button(enabled = !busy && opdsUrl.isNotBlank(), onClick = { loadOpds(opdsUrl) }) {
                                 Text(stringResource(R.string.rc37_opds_load))
                             }
+                            TextButton(enabled = !busy && opdsUrl.isNotBlank(), onClick = {
+                                task {
+                                    OpdsProfiles.save(opdsPreferences, opdsUrl)
+                                    opdsSaved = OpdsProfiles.list(opdsPreferences)
+                                }
+                            }) { Text(stringResource(R.string.rc37b_save)) }
+                            opdsSaved.forEach { endpoint ->
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    TextButton(enabled = !busy, modifier = Modifier.weight(1f), onClick = { loadOpds(endpoint) }) {
+                                        Text(endpoint)
+                                    }
+                                    TextButton(enabled = !busy, onClick = {
+                                        OpdsProfiles.remove(opdsPreferences, endpoint)
+                                        opdsSaved = OpdsProfiles.list(opdsPreferences)
+                                    }) { Text(stringResource(R.string.rc37b_remove)) }
+                                }
+                            }
+                            opdsPendingImport?.let { (title, link) ->
+                                AlertDialog(
+                                    onDismissRequest = { opdsPendingImport = null },
+                                    title = { Text(stringResource(R.string.rc37b_import)) },
+                                    text = { Text(stringResource(R.string.rc37b_confirm, title)) },
+                                    confirmButton = {
+                                        TextButton(onClick = { opdsPendingImport = null; importOpds(title, link) }) {
+                                            Text(stringResource(android.R.string.ok))
+                                        }
+                                    },
+                                    dismissButton = {
+                                        TextButton(onClick = { opdsPendingImport = null }) {
+                                            Text(stringResource(android.R.string.cancel))
+                                        }
+                                    },
+                                )
+                            }
                             opdsPage?.let { page ->
                                 Text(page.title, style = MaterialTheme.typography.titleMedium)
                                 if (page.entries.isEmpty()) Text(stringResource(R.string.rc37_opds_empty))
@@ -694,6 +746,11 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                                         }
                                     }
                                     entry.acquisitions.forEach { link ->
+                                        if (OpdsDownload.extension(opdsUrl, link) != null) {
+                                            TextButton(enabled = !busy, onClick = { opdsPendingImport = entry.title to link }) {
+                                                Text(stringResource(R.string.rc37b_import))
+                                            }
+                                        }
                                         TextButton(enabled = !busy, onClick = { openExternalSite(link.url) }) {
                                             Text(stringResource(R.string.rc37_opds_open, link.title.ifBlank { link.type.ifBlank { "HTTPS" } }))
                                         }
