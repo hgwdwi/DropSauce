@@ -23,7 +23,7 @@ internal class OnlineReaderWallpaperStore(context: Context) {
     }
 
     @Synchronized
-    fun import(uri: Uri): Bitmap {
+    fun importImage(uri: Uri): Bitmap {
         require(uri.scheme == "content")
         if (!dir.isDirectory && !dir.mkdirs()) throw IOException("Cannot create wallpaper directory")
         val stage = File.createTempFile("wallpaper-", ".stage", app.cacheDir)
