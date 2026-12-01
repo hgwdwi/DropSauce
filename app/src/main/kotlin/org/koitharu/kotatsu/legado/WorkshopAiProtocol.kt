@@ -57,7 +57,7 @@ internal object WorkshopAiProtocol {
     }
 
     fun verify(response: String, candidates: Candidates, original: WorkshopForm,
-        searchHtml: String, tocHtml: String, chapterHtml: String): Proposal {
+        searchHtml: String, tocHtml: String, chapterHtml: String, live: WorkshopLiveSamples.Path? = null): Proposal {
         require(response.length in 1..MAX_RESPONSE)
         // No nested values, markdown fences, decimal/string IDs, extra or duplicate keys.
         val input = response.trim()
@@ -75,7 +75,7 @@ internal object WorkshopAiProtocol {
         val next = original.copy(bookList = search.rows, bookName = search.title, bookUrl = search.link,
             chapterList = toc.rows, chapterName = toc.title, chapterUrl = toc.link, content = content.selector)
         // Use the real reader rather than trusting the model or heuristic candidate counts.
-        val result = SourceWorkshop.test(next.json(), searchHtml, tocHtml, chapterHtml)
+        val result = SourceWorkshop.test(next.json(), searchHtml, tocHtml, chapterHtml, live)
         return Proposal(next, result)
     }
 }
