@@ -132,8 +132,8 @@ jobs:
           yes | "$SDKMANAGER" --licenses >/dev/null
           "$SDKMANAGER" --install "ndk;28.2.13676358" "cmake;3.31.6"
 
-      - name: Grant execute permission for gradlew
-        run: chmod +x gradlew
+      - name: Verify executable Gradle wrapper
+        run: test -x gradlew
 
       - name: Run unit tests
         timeout-minutes: 15
