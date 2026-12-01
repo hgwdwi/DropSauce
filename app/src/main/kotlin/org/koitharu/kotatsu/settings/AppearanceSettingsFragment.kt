@@ -77,6 +77,7 @@ import org.koitharu.kotatsu.settings.appearance.SavedAppearanceDialog
 import org.koitharu.kotatsu.settings.compose.BaseComposeSettingsFragment
 import org.koitharu.kotatsu.settings.compose.AppearancePreset
 import org.koitharu.kotatsu.settings.compose.AppearancePresetPicker
+import org.koitharu.kotatsu.settings.compose.CustomHuePicker
 import org.koitharu.kotatsu.settings.compose.ColorSchemePickerRow
 import org.koitharu.kotatsu.settings.compose.DropSauceTheme
 import org.koitharu.kotatsu.settings.compose.ListSettingsItem
@@ -382,6 +383,7 @@ private fun AppearanceScreen(
 			)
 		}
 		item { Spacer(Modifier.height(8.dp).fillMaxWidth()) }
+		item { CustomHuePicker(selectedValue = colorScheme, onApply = { colorScheme = it }) }
 		item { AppearancePresetPicker(onApply = onApplyPreset) }
 		item {
 			androidx.compose.material3.OutlinedButton(onClick = onOpenSavedAppearance, modifier = Modifier.fillMaxWidth()) {
