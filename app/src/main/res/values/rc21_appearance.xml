@@ -26,4 +26,12 @@
     <string name="rc21_presets_scope">Online text: %1$d sp · EPUB scale: %2$d%% · Line height: %3$d%% · Wallpaper: %4$d%% · Online cards: %5$d%%</string>
     <string name="rc21_presets_preserve">Existing images and font files, reading data, and light/dark mode are preserved. Applying reading settings changes current layout and reader color choices.</string>
     <string name="rc21_presets_apply">Apply preset</string>
+    <string name="rc21_wallpaper_center">Wallpaper center</string>
+    <string name="rc21_wallpaper_center_hint">Manage each wallpaper independently. Changes are saved immediately to its existing settings; book files and covers are unchanged.</string>
+    <string name="rc21_slot_online">Online novel reader</string>
+    <string name="rc21_slot_epub">Local EPUB / TXT reader</string>
+    <string name="rc21_slot_local_shelf">Local bookshelf</string>
+    <string name="rc21_slot_online_shelf">Online novel bookshelf</string>
+    <string name="rc21_wallpaper_none">No custom wallpaper</string>
+    <string name="rc21_wallpaper_set">Custom wallpaper selected</string>
 </resources>
