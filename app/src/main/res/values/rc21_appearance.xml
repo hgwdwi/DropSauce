@@ -9,4 +9,7 @@
     <string name="rc21_shelf_appearance">Shelf appearance</string>
     <string name="rc21_shelf_wallpaper_hint">Customize the local library background. The wallpaper is saved only on this device and does not change book covers.</string>
     <string name="rc21_shelf_preview">Local shelf preview</string>
+    <string name="rc21_online_shelf_hint">Customize the online shelf independently of the local library. Card opacity affects only the surface, not text or controls.</string>
+    <string name="rc21_online_shelf_preview">Online book card preview</string>
+    <string name="rc21_card_opacity">Card opacity: %1$d%%</string>
 </resources>
