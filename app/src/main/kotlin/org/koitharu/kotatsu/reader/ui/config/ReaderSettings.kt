@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import org.koitharu.kotatsu.core.image.AvifCapableImageDecoder
 import org.koitharu.kotatsu.core.image.AvifCapableRegionDecoder
@@ -151,10 +152,12 @@ data class ReaderSettings(
 
 		private suspend fun observeImpl() {
 			combine(
-				mangaId.flatMapLatest { mangaDataRepository.observeColorFilter(it) },
+				mangaId.flatMapLatest { id -> mangaDataRepository.observeColorFilter(id).map { id to it } },
 				settings.observeChanges().filter { x -> x == null || x in settingsKeys }.onStart { emit(null) },
-			) { mangaCf, settingsKey ->
-				ReaderSettings(settings, mangaCf)
+				settings.observeComicBookZoomChanges().onStart { emit(null) },
+			) { (id, mangaCf), _, _ ->
+				val base = ReaderSettings(settings, mangaCf)
+				base.copy(zoomMode = settings.comicBookZoom(id) ?: base.zoomMode)
 			}.collect {
 				publishValue(it)
 			}

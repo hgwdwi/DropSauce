@@ -20,4 +20,9 @@
     <string name="rc26_wallpaper_failed">无法修改本书壁纸。</string>
     <string name="rc26_quick_typography">快捷排版</string>
     <string name="rc26_quick_hint">快速调整三项常用参数，保存后仅修改本书配置，其他参数保持不变。打开完整排版会放弃未保存修改。</string>
+    <string name="rc26_comic_book_zoom">本漫画缩放适配</string>
+    <string name="rc26_zoom_center">适应整页</string>
+    <string name="rc26_zoom_height">适应高度</string>
+    <string name="rc26_zoom_width">适应宽度</string>
+    <string name="rc26_zoom_start">保持页首</string>
 </resources>

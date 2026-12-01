@@ -4,6 +4,12 @@
 	xmlns:app="http://schemas.android.com/apk/res-auto">
 
 	<item
+		android:id="@+id/action_comic_book_zoom"
+		android:title="@string/rc26_comic_book_zoom"
+		android:visible="false"
+		app:showAsAction="never" />
+
+	<item
 		android:id="@+id/action_comic_navigation"
 		android:icon="@drawable/ic_book_page"
 		android:title="@string/tsubaki_comic_navigation"

@@ -21,6 +21,7 @@ class ReaderMenuProvider(
 	private val isBookTypographyAvailable: () -> Boolean = { false },
 	private val onBookWallpaper: () -> Unit = {},
 	private val onQuickTypography: () -> Unit = {},
+	private val onComicBookZoom: () -> Unit = {},
 ) : MenuProvider {
 
 	override fun onCreateMenu(menu: Menu, menuInflater: MenuInflater) {
@@ -34,12 +35,18 @@ class ReaderMenuProvider(
 		menu.findItem(R.id.action_book_wallpaper)?.isVisible = isBookTypographyAvailable()
 		menu.findItem(R.id.action_quick_typography)?.isVisible = isBookTypographyAvailable()
 		menu.findItem(R.id.action_comic_navigation)?.isVisible = isComicNavigationAvailable()
+		menu.findItem(R.id.action_comic_book_zoom)?.isVisible = isComicNavigationAvailable()
 		menu.findItem(R.id.action_epub_search)?.isVisible = isSearchable()
 		menu.findItem(R.id.action_upscale_preview)?.isVisible = isUpscaleActive()
 	}
 
 	override fun onMenuItemSelected(menuItem: MenuItem): Boolean {
 		return when (menuItem.itemId) {
+			R.id.action_comic_book_zoom -> {
+				onComicBookZoom()
+				true
+			}
+
 			R.id.action_comic_navigation -> {
 				onComicNavigation()
 				true

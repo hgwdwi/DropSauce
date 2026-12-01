@@ -20,4 +20,9 @@
     <string name="rc26_wallpaper_failed">本の壁紙を変更できませんでした。</string>
     <string name="rc26_quick_typography">クイック文字設定</string>
     <string name="rc26_quick_hint">よく使う3項目を調整します。保存はこの本の専用設定に適用し、他の項目は保持します。詳細設定を開くと未保存の変更は破棄されます。</string>
+    <string name="rc26_comic_book_zoom">漫画ごとの拡大設定</string>
+    <string name="rc26_zoom_center">ページ全体</string>
+    <string name="rc26_zoom_height">高さに合わせる</string>
+    <string name="rc26_zoom_width">幅に合わせる</string>
+    <string name="rc26_zoom_start">ページ先頭を保持</string>
 </resources>

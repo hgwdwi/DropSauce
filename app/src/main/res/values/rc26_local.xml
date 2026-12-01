@@ -20,4 +20,9 @@
     <string name="rc26_wallpaper_failed">Could not change the book wallpaper.</string>
     <string name="rc26_quick_typography">Quick typography</string>
     <string name="rc26_quick_hint">Adjust three common settings. Saving creates or updates this book profile; other values are preserved. Opening full settings discards unsaved changes.</string>
+    <string name="rc26_comic_book_zoom">Comic-specific zoom</string>
+    <string name="rc26_zoom_center">Fit page</string>
+    <string name="rc26_zoom_height">Fit height</string>
+    <string name="rc26_zoom_width">Fit width</string>
+    <string name="rc26_zoom_start">Keep page start</string>
 </resources>

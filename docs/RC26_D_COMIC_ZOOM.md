@@ -1,0 +1,3 @@
+# RC26-D comic-specific zoom
+
+Existing per-manga reader mode persistence (standard/reversed/webtoon etc.) and color filter overrides are reused; no duplicate mode store. New overflow menu for non-EPUB non-PDF comic navigation selects global inheritance or one of existing ZoomMode values. Private bounded 128-entry numeric-ID preferences, backup exclusions, no automatic eviction. ReaderSettings producer associates color-filter emissions with manga ID and observes profile changes. Invalid value falls back to global. Cancel does not save; stale manga guard. Actual zoom response depends on existing mode-specific renderer; no independent arbitrary pinch magnification, background or crop profiles. Android compile and device switching/reload checks pending.
