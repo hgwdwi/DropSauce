@@ -73,6 +73,8 @@ import org.koitharu.kotatsu.parsers.util.names
 import org.koitharu.kotatsu.parsers.util.toTitleCase
 import org.koitharu.kotatsu.settings.appearance.PreviewSettingsFragment
 import org.koitharu.kotatsu.settings.compose.BaseComposeSettingsFragment
+import org.koitharu.kotatsu.settings.compose.AppearancePreset
+import org.koitharu.kotatsu.settings.compose.AppearancePresetPicker
 import org.koitharu.kotatsu.settings.compose.ColorSchemePickerRow
 import org.koitharu.kotatsu.settings.compose.DropSauceTheme
 import org.koitharu.kotatsu.settings.compose.ListSettingsItem
@@ -174,6 +176,7 @@ class AppearanceSettingsFragment : BaseComposeSettingsFragment(R.string.appearan
 						)
 					},
 					onProtectToggle = ::onProtectToggle,
+					onApplyPreset = { preset, includeReading -> preset.apply(requireContext(), settings, includeReading) },
 				)
 			}
 		}
@@ -267,6 +270,7 @@ private fun AppearanceScreen(
 	onOpenDetailsAppearance: () -> Unit,
 	onOpenNavConfig: () -> Unit,
 	onProtectToggle: (Boolean) -> Unit,
+	onApplyPreset: (AppearancePreset, Boolean) -> Unit,
 ) {
 	val ctx = LocalContext.current
 	val resources = LocalResources.current
@@ -361,6 +365,8 @@ private fun AppearanceScreen(
 				shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp),
 			)
 		}
+		item { Spacer(Modifier.height(8.dp).fillMaxWidth()) }
+		item { AppearancePresetPicker(onApply = onApplyPreset) }
 		item { Spacer(Modifier.height(8.dp).fillMaxWidth()) }
 		item {
 			SettingsGroup(title = stringResource(R.string.theme_settings_group)) {
