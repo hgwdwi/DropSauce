@@ -23,4 +23,7 @@
     <string name="rc25_profile_local">Changes affect this book only. Turning off removes its profile.</string>
     <string name="rc25_profile_global">Changes affect all books without a separate profile.</string>
     <string name="rc25_profile_limit">Profile limit reached (128). Remove another book profile first.</string>
+    <string name="rc25_recent_title">Recently read on this shelf</string>
+    <string name="rc25_recent_expand">More recent books</string>
+    <string name="rc25_recent_collapse">Show fewer</string>
 </resources>

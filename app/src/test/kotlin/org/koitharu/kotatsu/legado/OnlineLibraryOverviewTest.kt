@@ -35,6 +35,17 @@ class OnlineLibraryOverviewTest {
         assertEquals(a.entry, OnlineLibraryOverview.summarize(listOf(a, older, b)).recent)
     }
 
+    @Test fun recentEntriesAreBoundedAndExcludeUnavailableUnreadAndDuplicates() {
+        val items = List(10) { i -> item("book-$i", updated = i.toLong()) }
+        val latest = items.last()
+        val result = OnlineLibraryOverview.recentEntries(items + latest +
+            item("unavailable", available = false, updated = 100) +
+            item("unread", hasPosition = false, updated = 200))
+        assertEquals(listOf("book-9", "book-8", "book-7", "book-6", "book-5"), result.map { it.title })
+        assertEquals(OnlineLibraryOverview.summarize(items).recent, result.first())
+        assertTrue(OnlineLibraryOverview.recentEntries(emptyList()).isEmpty())
+    }
+
     @Test fun singlePassResumeMatchesReferenceSortingAtShelfLimit() {
         val rows = List(200) { i ->
             item("book-$i", available = i % 5 != 0, hasPosition = i % 3 != 0,

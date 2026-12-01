@@ -23,4 +23,7 @@
     <string name="rc25_profile_local">変更はこの本のみに適用されます。オフにすると専用設定を削除します。</string>
     <string name="rc25_profile_global">専用設定のないすべての本に変更を適用します。</string>
     <string name="rc25_profile_limit">設定数の上限（128冊）に達しました。他の本の専用設定を解除してください。</string>
+    <string name="rc25_recent_title">本棚の最近の読書</string>
+    <string name="rc25_recent_expand">最近読んだ本をもっと見る</string>
+    <string name="rc25_recent_collapse">閉じる</string>
 </resources>

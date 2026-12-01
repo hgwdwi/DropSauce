@@ -23,4 +23,7 @@
     <string name="rc25_profile_local">修改仅影响本书，关闭将删除独立配置。</string>
     <string name="rc25_profile_global">修改影响所有未设置独立配置的书籍。</string>
     <string name="rc25_profile_limit">已达到 128 本配置上限，请先清除其他书籍的独立配置。</string>
+    <string name="rc25_recent_title">书架最近阅读</string>
+    <string name="rc25_recent_expand">更多最近阅读</string>
+    <string name="rc25_recent_collapse">收起</string>
 </resources>
