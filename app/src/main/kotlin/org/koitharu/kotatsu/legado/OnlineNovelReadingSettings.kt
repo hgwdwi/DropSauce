@@ -29,6 +29,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
@@ -119,6 +120,27 @@ internal fun OnlineNovelSettingsDialog(
                         }
                     }
                 }
+                LibrarySectionHeader(stringResource(R.string.tsubaki_online_theme))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OnlineNovelReaderPreferences.Theme.entries.forEachIndexed { index, theme ->
+                        val swatch = readerColorScheme(theme, appScheme)
+                        FilterChip(selected = value.theme == theme, onClick = { onChange(value.copy(theme = theme)) },
+                            label = { Text(stringResource(themeLabels[index])) },
+                            leadingIcon = {
+                                Surface(
+                                    modifier = Modifier.size(24.dp).border(1.dp, swatch.outline, CircleShape)
+                                        .clearAndSetSemantics { },
+                                    shape = CircleShape,
+                                    color = swatch.background,
+                                    contentColor = swatch.onBackground,
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Text("A", style = MaterialTheme.typography.labelSmall)
+                                    }
+                                }
+                            })
+                    }
+                }
                 LibrarySectionHeader(stringResource(R.string.tsubaki_online_presets))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     OnlineNovelReaderPreferences.Preset.entries.forEachIndexed { index, preset ->
@@ -144,26 +166,6 @@ internal fun OnlineNovelSettingsDialog(
                     OnlineNovelReaderPreferences.Font.entries.forEachIndexed { index, font ->
                         FilterChip(selected = value.font == font, onClick = { onChange(value.copy(font = font)) },
                             label = { Text(stringResource(fontLabels[index])) })
-                    }
-                }
-                LibrarySectionHeader(stringResource(R.string.tsubaki_online_theme))
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    OnlineNovelReaderPreferences.Theme.entries.forEachIndexed { index, theme ->
-                        val swatch = readerColorScheme(theme, appScheme)
-                        FilterChip(selected = value.theme == theme, onClick = { onChange(value.copy(theme = theme)) },
-                            label = { Text(stringResource(themeLabels[index])) },
-                            leadingIcon = {
-                                Surface(
-                                    modifier = Modifier.size(24.dp).border(1.dp, swatch.outline, CircleShape),
-                                    shape = CircleShape,
-                                    color = swatch.background,
-                                    contentColor = swatch.onBackground,
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Text("A", style = MaterialTheme.typography.labelSmall)
-                                    }
-                                }
-                            })
                     }
                 }
                 ReaderSlider(stringResource(R.string.tsubaki_online_letter_spacing, value.letterSpacingTenths),
