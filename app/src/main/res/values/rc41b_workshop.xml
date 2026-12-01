@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc41b_form">Form editor</string>
+    <string name="rc41b_json">JSON editor</string>
+    <string name="rc41b_conversion_failed">Cannot convert this JSON without losing information. Your original JSON is unchanged.</string>
+    <string name="rc41b_step">Step %1$d of %2$d</string>
+    <string name="rc41b_basic">Basic information</string>
+    <string name="rc41b_search">Search results</string>
+    <string name="rc41b_toc">Chapter directory</string>
+    <string name="rc41b_body">Chapter content</string>
+    <string name="rc41b_selector_hint">Enter plain CSS selectors. Extraction types are generated automatically.</string>
+    <string name="rc41b_name">Source name</string>
+    <string name="rc41b_url">HTTPS website URL</string>
+    <string name="rc41b_search_url">Search URL template</string>
+    <string name="rc41b_search_hint">Use {{key}} for the search keyword, for example /search?q={{key}}.</string>
+    <string name="rc41b_book_list">Book list selector</string>
+    <string name="rc41b_book_name">Title selector</string>
+    <string name="rc41b_book_url">Book link selector</string>
+    <string name="rc41b_author">Author selector (optional)</string>
+    <string name="rc41b_chapter_list">Chapter list selector</string>
+    <string name="rc41b_chapter_name">Chapter title selector</string>
+    <string name="rc41b_chapter_url">Chapter link selector</string>
+    <string name="rc41b_content">Content selector</string>
+    <string name="rc41b_previous">Previous step</string>
+</resources>
