@@ -360,4 +360,9 @@
     <string name="tsubaki_native_category_count">%1$d of %2$d selected titles</string>
     <string name="tsubaki_native_category_remove">Remove</string>
     <string name="tsubaki_native_batch_selection_changed">Selection changed. Select the titles again.</string>
+    <string name="tsubaki_labels_rename">Rename label</string>
+    <string name="tsubaki_labels_rename_scope">Change label %1$s on %2$d saved titles across the whole shelf.</string>
+    <string name="tsubaki_labels_merge_notice">The new label already exists. Its memberships will be merged, without duplicates.</string>
+    <string name="tsubaki_labels_rename_notice">Other labels, groups, books and reading records are unchanged.</string>
+    <string name="tsubaki_labels_merge">Merge labels</string>
 </resources>
