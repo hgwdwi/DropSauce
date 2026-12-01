@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc41e5_open">開啟大螢幕閱讀器</string>
+    <string name="rc41e5_consent">允許按需載入目前章節已擷取的 %1$d 張圖片，存取已設定書源 %2$s 及圖片來源 %3$s？下一頁預載與自動儲存進度預設關閉，不會取得其他章節。</string>
+    <string name="rc41e5_close">關閉閱讀器</string>
+    <string name="rc41e5_retry">重試圖片</string>
+    <string name="rc41e5_prefetch">預載下一頁（選用）</string>
+    <string name="rc41e5_autosave">自動儲存閱讀進度（選用）</string>
+    <string name="rc41e5_saved">閱讀位置已儲存。</string>
+    <string name="rc41e5_save_error">無法確認閱讀進度儲存成功，請檢查既有進度。</string>
+</resources>
