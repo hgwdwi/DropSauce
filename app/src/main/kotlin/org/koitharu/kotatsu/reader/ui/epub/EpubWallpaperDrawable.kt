@@ -13,19 +13,22 @@ import kotlin.math.max
 internal class EpubWallpaperDrawable : Drawable() {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val destination = RectF()
-    private var paper = android.graphics.Color.WHITE
+    var paperColor: Int = android.graphics.Color.WHITE
+        private set
     private var image: Bitmap? = null
     private var percent = 0
 
     fun update(background: Int, bitmap: Bitmap?, opacity: Int) {
-        paper = background
+        paperColor = background
         image = bitmap
         percent = opacity.coerceIn(0, 15)
         invalidateSelf()
     }
 
     override fun draw(canvas: Canvas) {
-        canvas.drawColor(paper)
+        paint.color = paperColor
+        paint.alpha = 255
+        canvas.drawRect(bounds, paint)
         val bitmap = image ?: return
         if (percent == 0 || bounds.isEmpty) return
         val scale = max(bounds.width().toFloat() / bitmap.width, bounds.height().toFloat() / bitmap.height)
