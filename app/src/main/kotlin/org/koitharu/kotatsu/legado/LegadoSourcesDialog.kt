@@ -1301,8 +1301,8 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                             }
                             sections.forEach { section ->
                                 Text(section.entry.source().name, style = MaterialTheme.typography.titleSmall)
-                                Text(stringResource(if (section.failed) R.string.rc41e6_failed else R.string.rc41e6_count,
-                                    section.total))
+                                Text(if (section.failed) stringResource(R.string.rc41e6_failed)
+                                    else stringResource(R.string.rc41e6_count, section.total))
                                 section.hits.forEach { hit ->
                                     TextButton(enabled = !busy, onClick = { target = hit }) { Text(hit.item.title) }
                                 }
