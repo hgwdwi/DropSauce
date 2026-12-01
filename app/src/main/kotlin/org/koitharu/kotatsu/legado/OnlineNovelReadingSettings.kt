@@ -121,6 +121,7 @@ internal fun OnlineNovelSettingsDialog(
                     color = palette.background, contentColor = palette.onBackground) {
                     Box {
                     OnlineReaderWallpaper(wallpaper, value.wallpaperPercent, Modifier.matchParentSize())
+                    PaperTextureLayer(value.paperTexture, palette.background, Modifier.matchParentSize())
                     Column(
                         Modifier.fillMaxWidth().padding(horizontal = value.margin.dp, vertical = 12.dp),
                         verticalArrangement = Arrangement.spacedBy(value.spacing.dp),
@@ -148,6 +149,8 @@ internal fun OnlineNovelSettingsDialog(
                 if (wallpaper != null) ReaderSlider(stringResource(R.string.rc21_wallpaper_opacity, value.wallpaperPercent), value.wallpaperPercent, 0..15) {
                     onChange(value.copy(wallpaperPercent = it))
                 }
+                LibrarySectionHeader(stringResource(R.string.rc23_texture_title))
+                PaperTextureChoices(value.paperTexture) { onChange(value.copy(paperTexture = it)) }
                 LibrarySectionHeader(stringResource(R.string.tsubaki_online_theme))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     OnlineNovelReaderPreferences.Theme.entries.forEachIndexed { index, theme ->
