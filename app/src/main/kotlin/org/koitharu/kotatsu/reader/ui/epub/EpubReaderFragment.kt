@@ -1200,7 +1200,12 @@ class EpubReaderFragment : BaseReaderFragment<FragmentReaderEpubBinding>() {
 				.setTextDirection(if (isRtlPagedMode) TextDirectionHeuristics.RTL else TextDirectionHeuristics.FIRSTSTRONG_LTR)
 				.setIncludePad(true)
 				.setLineSpacing(0f, effectiveLineHeight / 100f)
-				.setBreakStrategy(android.graphics.text.LineBreaker.BREAK_STRATEGY_SIMPLE)
+				.apply {
+					// LineBreaker constants are API 29; retain the platform default on API 26–28.
+					if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+						setBreakStrategy(android.graphics.text.LineBreaker.BREAK_STRATEGY_SIMPLE)
+					}
+				}
 				.setHyphenationFrequency(Layout.HYPHENATION_FREQUENCY_NONE)
 				.apply {
 					if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) setUseLineSpacingFromFallbacks(true)
@@ -1324,7 +1329,10 @@ class EpubReaderFragment : BaseReaderFragment<FragmentReaderEpubBinding>() {
 		setLineSpacing(0f, effectiveLineHeight / 100f)
 		includeFontPadding = true
 		// Use the same line-break policy as the pagination layout and compat drawing.
-		breakStrategy = Layout.BREAK_STRATEGY_SIMPLE
+		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+			// LineBreaker constants are API 29; retain the platform default on API 26–28.
+			breakStrategy = android.graphics.text.LineBreaker.BREAK_STRATEGY_SIMPLE
+		}
 		hyphenationFrequency = Layout.HYPHENATION_FREQUENCY_NONE
 		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) isFallbackLineSpacing = true
 		applyTextAlignment(this)
