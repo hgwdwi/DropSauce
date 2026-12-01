@@ -1,0 +1,20 @@
+package org.koitharu.kotatsu.legado
+
+/** Screen-independent pacing. Long frame gaps never cause a catch-up jump. */
+internal object OnlineAutoScroll {
+    const val MIN_SPEED = 10
+    const val MAX_SPEED = 100
+    const val DEFAULT_SPEED = 35
+    const val MAX_FRAME_NANOS = 50_000_000L
+
+    fun normalizeSpeed(speed: Int): Int = speed.coerceIn(MIN_SPEED, MAX_SPEED)
+
+    fun frameDistance(speed: Int, elapsedNanos: Long, density: Float): Float {
+        if (!density.isFinite() || density <= 0f) return 0f
+        return normalizeSpeed(speed) * density * (elapsedNanos.coerceIn(0L, MAX_FRAME_NANOS) / 1_000_000_000f)
+    }
+
+    /** No implicit next chapter or resumption after an interruption. */
+    fun eligible(resumed: Boolean, blocked: Boolean, canScrollForward: Boolean): Boolean =
+        resumed && !blocked && canScrollForward
+}
