@@ -40,7 +40,8 @@ class CategoryMembershipEditorInstrumentedTest {
         FavouriteEntity(id, category, sortKey = 42, isPinned = true, createdAt = 123, deletedAt = 0)
 
     @Test fun addOnlyMissingAndRemoveOnlyTargetCategory() = runBlocking {
-        database().use { db ->
+        val db = database()
+        try {
             seed(db)
             val dao = db.getFavouritesDao()
             val existing = membership(1, 1)
@@ -57,12 +58,15 @@ class CategoryMembershipEditorInstrumentedTest {
             db.editCategoryMembership(1, listOf(1L, 2L), false) { fail("Remove must not insert") }
             assertEquals(listOf(unrelated), dao.findAllRaw(1))
             assertTrue(dao.findAllRaw(2).isEmpty())
+        } finally {
+            db.close()
         }
         Unit
     }
 
     @Test fun rollbackAndDeletedCategoryRejection() = runBlocking {
-        database().use { db ->
+        val db = database()
+        try {
             seed(db)
             val dao = db.getFavouritesDao()
             assertTrue(runCatching {
@@ -77,6 +81,8 @@ class CategoryMembershipEditorInstrumentedTest {
                 db.editCategoryMembership(1, listOf(1L), true) { fail("Deleted category must reject edit") }
             }.isFailure)
             assertTrue(dao.findAllRaw(1).isEmpty())
+        } finally {
+            db.close()
         }
         Unit
     }
