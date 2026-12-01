@@ -1,0 +1,29 @@
+name: RC20 QA host fixtures
+on:
+  push:
+    branches: [qa/rc20-device-acceptance]
+permissions:
+  contents: read
+jobs:
+  host-tests:
+    if: github.actor == github.repository_owner
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Test bundle integrity with mocked APK metadata
+        run: python3 scripts/test_rc20_acceptance_bundle.py
+      - name: Test APK metadata parser policy
+        run: python3 scripts/verify_rc20_upgrade.py --self-test
+      - name: Generate original local import fixtures
+        run: python3 scripts/generate_rc20_import_fixtures.py --out build/rc20-fixtures
+      - name: Verify fixture manifest and formats
+        run: python3 scripts/verify_rc20_import_fixtures.py build/rc20-fixtures
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rc20-qa-synthetic-import-fixtures-${{ github.sha }}
+          path: build/rc20-fixtures/
+          if-no-files-found: error
+          retention-days: 14
