@@ -385,8 +385,14 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
                     }
                     val all = entries
                     val (snapshotNow, snapshotZone) = smartClock
-                    val smartCounts = remember(all, smartClock) {
-                        OnlineSmartShelf.summarize(all.orEmpty().map { it.metadata() }, snapshotNow, snapshotZone)
+                    val metadata = remember(all) { all.orEmpty().associateWith { it.metadata() } }
+                    val smartCounts = remember(metadata, smartClock) {
+                        OnlineSmartShelf.summarize(metadata.values.toList(), snapshotNow, snapshotZone)
+                    }
+                    val smartItems = remember(all, metadata, smartClock, smartCollection) {
+                        OnlineSmartShelf.select(all.orEmpty(), smartCollection, snapshotNow, snapshotZone) {
+                            metadata.getValue(it)
+                        }
                     }
                     OutlinedTextField(value = query, onValueChange = {
                         query = it.take(128)
@@ -440,7 +446,7 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
                                 OnlineNovelShelfQuery.Sort.TITLE to stringResource(R.string.tsubaki_online_shelf_sort_title),
                                 OnlineNovelShelfQuery.Sort.AUTHOR to stringResource(R.string.tsubaki_online_shelf_sort_author),
                             )) { sort = it }
-                            val groups = all.mapNotNull { it.entry.group }.distinct().sorted()
+                            val groups = remember(all) { all.mapNotNull { it.entry.group }.distinct().sorted() }
                             val groupOptions = listOf<Pair<String?, String>>(
                                 null to stringResource(R.string.tsubaki_online_shelf_group_all),
                                 "" to stringResource(R.string.tsubaki_online_shelf_group_none),
@@ -481,10 +487,10 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
                             Text(stringResource(R.string.tsubaki_library_online_resume, recent.title))
                         }
                     }
-                    val items = remember(all, smartClock, smartCollection, query, status, sort, groupFilter, labelFilter) {
-                        val smartItems = OnlineSmartShelf.select(all.orEmpty(), smartCollection,
-                            snapshotNow, snapshotZone) { it.metadata() }
-                        OnlineNovelShelfQuery.select(smartItems, query, status, sort, groupFilter, labelFilter) { it.metadata() }
+                    val items = remember(smartItems, metadata, query, status, sort, groupFilter, labelFilter) {
+                        OnlineNovelShelfQuery.select(smartItems, query, status, sort, groupFilter, labelFilter) {
+                            metadata.getValue(it)
+                        }
                     }
                     if (all != null) {
                         Text(stringResource(R.string.tsubaki_online_shelf_result_count, items.size),
@@ -499,15 +505,16 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
                             labelFilterVisible = false
                         }, onDismiss = { labelFilterVisible = false })
                     }
-                    val shown = items.take(visibleCount)
+                    val shown = remember(items, visibleCount) { items.take(visibleCount) }
+                    val shownEntries = remember(shown) { shown.mapTo(HashSet()) { it.entry } }
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         TextButton(enabled = !busy && (selecting || items.isNotEmpty()), onClick = {
                             if (selecting) clearSelection() else selecting = true
                         }) { Text(stringResource(if (selecting) R.string.tsubaki_online_shelf_batch_exit
                             else R.string.tsubaki_online_shelf_batch_enter)) }
                         if (selecting) {
-                            TextButton(enabled = !busy && shown.any { it.entry !in selectedEntries }, onClick = {
-                                selectedEntries = selectedEntries + shown.map { it.entry }
+                            TextButton(enabled = !busy && shownEntries.any { it !in selectedEntries }, onClick = {
+                                selectedEntries = selectedEntries + shownEntries
                             }) { Text(stringResource(R.string.tsubaki_online_shelf_batch_visible)) }
                             TextButton(enabled = !busy && selectedEntries.isNotEmpty(), onClick = {
                                 selectedEntries = emptySet()
@@ -515,7 +522,7 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
                         }
                     }
                     if (selecting) {
-                        val hidden = selectedEntries.count { selected -> shown.none { it.entry == selected } }
+                        val hidden = selectedEntries.count { it !in shownEntries }
                         Text(stringResource(R.string.tsubaki_online_shelf_batch_count, selectedEntries.size, hidden),
                             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
