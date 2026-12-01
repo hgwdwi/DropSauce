@@ -7,7 +7,36 @@ import org.koitharu.kotatsu.core.prefs.AppSettings
 import org.koitharu.kotatsu.core.prefs.ColorScheme
 import org.koitharu.kotatsu.legado.OnlineNovelReaderPreferences
 import org.koitharu.kotatsu.legado.OnlineShelfAppearance
+import org.koitharu.kotatsu.legado.OnlineReaderWallpaperStore.Scope
+import org.koitharu.kotatsu.legado.WallpaperEffect
+import org.koitharu.kotatsu.legado.WallpaperPlacement
+import org.koitharu.kotatsu.legado.WallpaperPlacementStore
 import org.koitharu.kotatsu.local.ui.ShelfWallpaperPreferences
+
+/** Optional for backward compatibility: old snapshots leave new placement settings unchanged. */
+@Serializable
+internal data class SavedWallpaperPlacement(
+    val zoom: Int,
+    val x: Int,
+    val y: Int,
+    val effect: String,
+    val veil: Int,
+    val enhanced: Boolean,
+) {
+    fun validated(scope: Scope) = zoom in 100..200 && x in 0..100 && y in 0..100 &&
+        veil in 0..80 && WallpaperEffect.entries.any { it.name == effect } &&
+        (!enhanced || scope == Scope.SHELF || scope == Scope.ONLINE_SHELF)
+
+    fun placement() = WallpaperPlacement(zoom, x, y, WallpaperEffect.valueOf(effect), veil, enhanced)
+
+    companion object {
+        fun capture(context: Context, scope: Scope): SavedWallpaperPlacement {
+            val p = WallpaperPlacementStore.load(context, scope)
+            return SavedWallpaperPlacement(p.zoom, p.x, p.y, p.effect.name, p.veil,
+                p.enhanced && (scope == Scope.SHELF || scope == Scope.ONLINE_SHELF))
+        }
+    }
+}
 
 /** A local snapshot of supported appearance settings, not image or font file contents. */
 @Serializable
@@ -29,6 +58,7 @@ internal data class SavedAppearance(
     val shelfWallpaper: Int,
     val onlineShelfWallpaper: Int,
     val cardOpacity: Int,
+    val placements: Map<String, SavedWallpaperPlacement>? = null,
 ) {
     fun validated(): Boolean =
         name.isNotBlank() && name.length <= 40 && name == name.trim() &&
@@ -39,7 +69,9 @@ internal data class SavedAppearance(
             epubFontSize in 50..200 && epubLine in 100..240 && epubSpacing in -32..48 && epubMargin in 0..64 &&
             epubTheme in setOf("system", "white", "gray", "black", "custom") &&
             listOf(onlineWallpaper, epubWallpaper, shelfWallpaper, onlineShelfWallpaper).all { it in 0..15 } &&
-            cardOpacity in 85..100
+            cardOpacity in 85..100 && (placements == null ||
+                (placements.keys == Scope.entries.map { it.name }.toSet() &&
+                    Scope.entries.all { placements[it.name]?.validated(it) == true }))
 
     fun apply(context: Context, settings: AppSettings) {
         require(validated())
@@ -56,6 +88,12 @@ internal data class SavedAppearance(
         settings.epubWallpaperOpacity = epubWallpaper
         ShelfWallpaperPreferences.save(context, shelfWallpaper)
         OnlineShelfAppearance(onlineShelfWallpaper, cardOpacity).save(context)
+        placements?.let { values ->
+            Scope.entries.forEach { scope ->
+                WallpaperPlacementStore.save(context, scope, values.getValue(scope.name).placement())
+            }
+            settings.epubWallpaperRevision++
+        }
         settings.setColorScheme(color)
     }
 
@@ -71,7 +109,8 @@ internal data class SavedAppearance(
                 settings.epubLineHeight.coerceIn(100, 240), settings.epubParagraphSpacing.coerceIn(-32, 48),
                 settings.epubHorizontalPadding.coerceIn(0, 64), settings.epubTheme,
                 settings.epubWallpaperOpacity, ShelfWallpaperPreferences.opacity(context),
-                shelf.wallpaperOpacity, shelf.cardOpacity)
+                shelf.wallpaperOpacity, shelf.cardOpacity,
+                Scope.entries.associate { it.name to SavedWallpaperPlacement.capture(context, it) })
         }
     }
 }
