@@ -364,6 +364,10 @@ class AppSettings @Inject constructor(@ApplicationContext context: Context) {
 		get() = prefs.getInt(KEY_EPUB_LINE_HEIGHT, 160)
 		set(value) = prefs.edit { putInt(KEY_EPUB_LINE_HEIGHT, value.coerceIn(100, 240)) }
 
+	var epubParagraphIndent: Int
+		get() = runCatching { prefs.getInt(KEY_EPUB_PARAGRAPH_INDENT, 0) }.getOrDefault(0).coerceIn(0, 2)
+		set(value) = prefs.edit { putInt(KEY_EPUB_PARAGRAPH_INDENT, value.coerceIn(0, 2)) }
+
 	var epubParagraphSpacing: Int
 		get() = prefs.getInt(KEY_EPUB_PARAGRAPH_SPACING, 0)
 		set(value) = prefs.edit { putInt(KEY_EPUB_PARAGRAPH_SPACING, value.coerceIn(-32, 48)) }
@@ -1490,6 +1494,7 @@ class AppSettings @Inject constructor(@ApplicationContext context: Context) {
 		const val KEY_EPUB_LINE_HEIGHT = "epub_line_height"
 		const val KEY_EPUB_LETTER_SPACING = "epub_letter_spacing"
 		const val KEY_EPUB_PARAGRAPH_SPACING = "epub_paragraph_spacing"
+		const val KEY_EPUB_PARAGRAPH_INDENT = "rc23_epub_paragraph_indent"
 		const val KEY_EPUB_HORIZONTAL_PADDING = "epub_horizontal_padding"
 		const val KEY_EPUB_VERTICAL_PADDING = "epub_vertical_padding"
 		const val KEY_EPUB_TEXT_ALIGN = "epub_text_align"
