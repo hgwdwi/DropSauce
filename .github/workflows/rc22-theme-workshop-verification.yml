@@ -91,6 +91,8 @@ jobs:
 
       - name: Audit RC21 day and night palette contrast
         run: python3 scripts/audit_rc21_palettes.py
+      - name: Audit RC22 hue palette contrast
+        run: python3 scripts/audit_rc22_hues.py
       - name: Upload localization audit
         if: always()
         uses: actions/upload-artifact@v4
@@ -99,6 +101,7 @@ jobs:
           path: |
             build/zh-audit.json
             build/rc21-palette-audit.json
+            build/rc22-hue-audit.json
             build/rc5-reader-audit.json
             build/rc8-library-audit.json
             build/rc13-reader-import-audit.json
