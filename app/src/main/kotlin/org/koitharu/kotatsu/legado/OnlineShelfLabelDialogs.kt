@@ -107,3 +107,45 @@ internal fun LabelEditDialog(
         },
     )
 }
+
+@Composable
+internal fun LabelRenameDialog(
+    from: String,
+    count: Int,
+    labels: Set<String>,
+    draft: String,
+    onDraft: (String) -> Unit,
+    busy: Boolean,
+    failed: Boolean,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val target = remember(draft) { runCatching { OnlineShelfLabels.normalize(draft) }.getOrNull() }
+    val merging = target != null && target != from && target in labels
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.tsubaki_labels_rename)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(R.string.tsubaki_labels_rename_scope, from, count))
+                OutlinedTextField(
+                    value = draft, onValueChange = { onDraft(it.take(OnlineShelfLabels.MAX_LENGTH * 2)) },
+                    singleLine = true, enabled = !busy, isError = target == null,
+                    label = { Text(stringResource(R.string.tsubaki_labels_name)) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (merging) Text(stringResource(R.string.tsubaki_labels_merge_notice))
+                Text(stringResource(R.string.tsubaki_labels_rename_notice), style = MaterialTheme.typography.bodySmall)
+                if (failed) Text(stringResource(R.string.tsubaki_labels_error), color = MaterialTheme.colorScheme.error)
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = !busy && target != null && target != from, onClick = onConfirm) {
+                Text(stringResource(if (merging) R.string.tsubaki_labels_merge else R.string.tsubaki_labels_rename))
+            }
+        },
+        dismissButton = {
+            TextButton(enabled = !busy, onClick = onDismiss) { Text(stringResource(android.R.string.cancel)) }
+        },
+    )
+}
