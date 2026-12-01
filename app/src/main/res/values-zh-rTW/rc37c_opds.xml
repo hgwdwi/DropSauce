@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc37c_auth_notice">可選 HTTPS Basic 登入。憑證僅於目前工作階段記憶體中使用，儲存的書庫網址不包含密碼。</string>
+    <string name="rc37c_logout">清除登入</string>
+    <string name="rc37c_username">使用者名稱（可選）</string>
+    <string name="rc37c_password">密碼</string>
+    <string name="rc37c_progress_percent">已下載 %1$d%%</string>
+    <string name="rc37c_progress_bytes">已下載 %1$d KiB</string>
+</resources>
