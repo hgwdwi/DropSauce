@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc41e2_title">線上漫畫預覽</string>
+    <string name="rc41e2_notice">測試有權存取的公開漫畫頁面。搜尋、目錄、章節及圖片請求皆須確認。作品及章節各顯示前 20 項，圖片逐頁載入。目前無法啟用正式書源。</string>
+    <string name="rc41e2_cdn">選用 HTTPS 圖片 CDN 來源</string>
+    <string name="rc41e2_search">線上搜尋</string>
+    <string name="rc41e2_works">找到作品：%1$d</string>
+    <string name="rc41e2_chapters">找到章節：%1$d</string>
+    <string name="rc41e2_page">第 %1$d / %2$d 頁</string>
+    <string name="rc41e2_load_page">載入目前圖片</string>
+    <string name="rc41e2_image_info">原圖：%1$d × %2$d · %3$d 位元組</string>
+    <string name="rc41e2_error">請求、解析或圖片驗證失敗，請檢查規則及存取權限。</string>
+    <string name="rc41e2_confirm">確認存取以下確切網址？請僅處理有權存取的內容。\n\n%1$s</string>
+</resources>
