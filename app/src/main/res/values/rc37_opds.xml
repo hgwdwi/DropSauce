@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc37_opds_title">OPDS catalog</string>
+    <string name="rc37_opds_notice">Browse HTTPS OPDS 1.x catalogs. Books open in your browser; import downloaded files manually.</string>
+    <string name="rc37_opds_url">Catalog HTTPS URL</string>
+    <string name="rc37_opds_load">Load catalog</string>
+    <string name="rc37_opds_empty">No catalog entries</string>
+    <string name="rc37_opds_browse">Browse collection</string>
+    <string name="rc37_opds_open">Open in browser (%1$s)</string>
+    <string name="rc37_opds_more">Show more entries</string>
+    <string name="rc37_opds_next">Next page</string>
+</resources>
