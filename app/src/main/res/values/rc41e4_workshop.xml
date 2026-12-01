@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc41e4_selector">Image list CSS selector</string>
+    <string name="rc41e4_notice">Analyze pasted search, directory and image-list HTML locally. The optional model receives structural candidates only, not images, titles or URLs. Review the proposed rules before applying.</string>
+    <string name="rc41e4_analyze">Analyze and propose manga rules</string>
+    <string name="rc41e4_counts">Candidates: search %1$d · directory %2$d · images %3$d</string>
+    <string name="rc41e4_error">Conversion, candidate generation, API request or fixture verification failed. Original draft is unchanged.</string>
+</resources>
