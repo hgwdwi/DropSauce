@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc22_workshop">テーマ工房</string>
+    <string name="rc22_snapshot_hint">配色、基本の組版、不透明度の設定を最大20件保存できます。画像、フォントファイル、ライト・ダークモードは含みません。</string>
+    <string name="rc22_snapshot_name">テーマ名</string>
+    <string name="rc22_snapshot_save">現在の外観を保存</string>
+    <string name="rc22_snapshot_count">保存済み %1$d / %2$d</string>
+    <string name="rc22_snapshot_error">保存したテーマを読み込めないか変更できません。既存の記録は意図的に消去していません。</string>
+    <string name="rc22_snapshot_summary">オンライン文字 %1$d sp · EPUB %2$d%% · 背景 %3$d%% · カード %4$d%%</string>
+    <string name="rc22_snapshot_restore">復元</string>
+    <string name="rc22_snapshot_delete">削除</string>
+    <string name="rc22_snapshot_confirm_restore">外観設定を復元しますか？既存の画像、フォント、書籍データは置き換えません。</string>
+    <string name="rc22_snapshot_confirm_delete">保存したテーマを削除しますか？現在の外観や画像は変更されません。</string>
+</resources>
