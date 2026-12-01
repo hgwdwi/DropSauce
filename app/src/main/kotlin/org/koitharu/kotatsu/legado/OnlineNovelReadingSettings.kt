@@ -38,10 +38,9 @@ import org.koitharu.kotatsu.core.ui.dialog.LibrarySectionHeader
 import kotlin.math.roundToInt
 
 /** App mode inherits the active application theme; fixed modes override coherent semantic pairs. */
-@Composable
-internal fun readerColorScheme(theme: OnlineNovelReaderPreferences.Theme): ColorScheme {
+internal fun readerColorScheme(theme: OnlineNovelReaderPreferences.Theme, appScheme: ColorScheme): ColorScheme {
     val roles = when (theme) {
-        OnlineNovelReaderPreferences.Theme.APP -> return MaterialTheme.colorScheme
+        OnlineNovelReaderPreferences.Theme.APP -> return appScheme
         OnlineNovelReaderPreferences.Theme.PAPER -> OnlineReaderColorRoles.paper
         OnlineNovelReaderPreferences.Theme.DARK -> OnlineReaderColorRoles.dark
         OnlineNovelReaderPreferences.Theme.OLED -> OnlineReaderColorRoles.oled
@@ -87,6 +86,7 @@ internal fun readerFont(font: OnlineNovelReaderPreferences.Font): FontFamily = w
 internal fun OnlineNovelSettingsDialog(
     value: OnlineNovelReaderPreferences,
     onChange: (OnlineNovelReaderPreferences) -> Unit,
+    appScheme: ColorScheme,
     onDismiss: () -> Unit,
 ) {
     val fontLabels = listOf(R.string.tsubaki_online_font_default, R.string.tsubaki_online_font_serif,
@@ -95,7 +95,7 @@ internal fun OnlineNovelSettingsDialog(
         R.string.tsubaki_online_theme_dark, R.string.tsubaki_online_theme_oled, R.string.tsubaki_online_theme_green)
     val presetLabels = listOf(R.string.tsubaki_online_preset_compact, R.string.tsubaki_online_preset_balanced,
         R.string.tsubaki_online_preset_large)
-    val palette = readerColorScheme(value.theme)
+    val palette = readerColorScheme(value.theme, appScheme)
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.tsubaki_online_settings)) },
@@ -149,7 +149,7 @@ internal fun OnlineNovelSettingsDialog(
                 LibrarySectionHeader(stringResource(R.string.tsubaki_online_theme))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     OnlineNovelReaderPreferences.Theme.entries.forEachIndexed { index, theme ->
-                        val swatch = readerColorScheme(theme)
+                        val swatch = readerColorScheme(theme, appScheme)
                         FilterChip(selected = value.theme == theme, onClick = { onChange(value.copy(theme = theme)) },
                             label = { Text(stringResource(themeLabels[index])) },
                             leadingIcon = {
