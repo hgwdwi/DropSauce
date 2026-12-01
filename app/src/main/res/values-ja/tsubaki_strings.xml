@@ -360,4 +360,9 @@
     <string name="tsubaki_native_category_count">選択作品の %1$d / %2$d 件</string>
     <string name="tsubaki_native_category_remove">削除</string>
     <string name="tsubaki_native_batch_selection_changed">選択内容が変わりました。作品を選び直してください。</string>
+    <string name="tsubaki_labels_rename">ラベル名を変更</string>
+    <string name="tsubaki_labels_rename_scope">本棚全体のラベル「%1$s」が付いた %2$d 作品を変更します。</string>
+    <string name="tsubaki_labels_merge_notice">変更先のラベルが存在します。重複なく統合します。</string>
+    <string name="tsubaki_labels_rename_notice">他のラベル、グループ、作品、読書記録は変更されません。</string>
+    <string name="tsubaki_labels_merge">ラベルを統合</string>
 </resources>
