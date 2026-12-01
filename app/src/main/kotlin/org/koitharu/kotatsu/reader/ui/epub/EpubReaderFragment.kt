@@ -196,7 +196,8 @@ class EpubReaderFragment : BaseReaderFragment<FragmentReaderEpubBinding>() {
 			wallpaperDrawable = it
 			container.background = it
 		}
-		drawable.update(color, wallpaperBitmap, settings.epubWallpaperOpacity)
+		drawable.update(color, wallpaperBitmap, settings.epubWallpaperOpacity,
+			org.koitharu.kotatsu.legado.WallpaperPlacementStore.load(requireContext(), OnlineReaderWallpaperStore.Scope.EPUB))
 	}
 
 	private fun reloadWallpaper() {
