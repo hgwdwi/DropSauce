@@ -22,6 +22,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.yield
 import org.koitharu.kotatsu.core.prefs.AppSettings
 import org.koitharu.kotatsu.legado.OnlineAutoScroll
+import org.koitharu.kotatsu.legado.NativeScrollAccumulator
 import org.koitharu.kotatsu.core.prefs.observeAsFlow
 import org.koitharu.kotatsu.core.util.ext.resolveDp
 
@@ -141,16 +142,14 @@ class ScrollTimer @AssistedInject constructor(
 		job = coroutineScope.launch {
 			if (novelScroll) {
 				var previous = SystemClock.elapsedRealtimeNanos()
-				var carry = 0f
+				val accumulator = NativeScrollAccumulator()
 				while (isActive && isRunning.value && novelScroll) {
 					delay(16L)
 					if (!listener.isReaderResumed()) break
 					val now = SystemClock.elapsedRealtimeNanos()
-					carry += OnlineAutoScroll.frameDistance(settings.epubAutoScrollSpeed, now - previous, density)
+					val step = accumulator.advance(OnlineAutoScroll.frameDistance(settings.epubAutoScrollSpeed, now - previous, density))
 					previous = now
-					val step = carry.toInt()
 					if (step > 0) {
-						carry -= step
 						if (!listener.scrollBy(step, false)) break
 					}
 				}
