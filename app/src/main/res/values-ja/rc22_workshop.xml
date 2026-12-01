@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="rc22_workshop">テーマ工房</string>
-    <string name="rc22_snapshot_hint">配色、基本の組版、不透明度の設定を最大20件保存できます。画像、フォントファイル、ライト・ダークモードは含みません。</string>
+    <string name="rc22_snapshot_hint">配色、基本の組版、背景の位置、効果、不透明度を最大20件保存できます。画像、フォントファイル、ライト・ダークモードは含みません。</string>
     <string name="rc22_snapshot_name">テーマ名</string>
     <string name="rc22_snapshot_save">現在の外観を保存</string>
     <string name="rc22_snapshot_count">保存済み %1$d / %2$d</string>
@@ -25,4 +25,10 @@
     <string name="rc22_effect_actual">実効背景不透明度：%1$d%%</string>
     <string name="rc22_effect_hint" formatted="false">強調は本棚のみ（最大30%）。読書画面は15%以下です。文字が読みにくい場合は濃度を下げてください。</string>
     <string name="rc22_effect_reset">背景効果をリセット</string>
+    <string name="rc22_import_theme">テーマを読み込む</string>
+    <string name="rc22_export_theme">書き出す</string>
+    <string name="rc22_export_done">テーマファイルを保存しました</string>
+    <string name="rc22_import_hint">読み込みはテーマの保存のみです。名前を確認して保存し、適用するときに復元を選択してください。画像とフォントファイルは含みません。</string>
+    <string name="rc22_import_duplicate">同じ名前が存在します。別の名前を選んでください。</string>
+    <string name="rc22_import_save">読み込んだテーマを保存</string>
 </resources>
