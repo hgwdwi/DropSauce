@@ -18,3 +18,16 @@ internal object OnlineAutoScroll {
     fun eligible(resumed: Boolean, blocked: Boolean, canScrollForward: Boolean): Boolean =
         resumed && !blocked && canScrollForward
 }
+
+/** Retain subpixel distance when the native RecyclerView accepts integer pixel steps. */
+internal class NativeScrollAccumulator {
+    private var carry = 0f
+
+    fun advance(distance: Float): Int {
+        if (!distance.isFinite() || distance <= 0f) return 0
+        carry += distance
+        val step = carry.toInt()
+        carry -= step
+        return step
+    }
+}
