@@ -33,7 +33,7 @@ class StatsWidget : AppWidgetProvider() {
 	) {
 		runAsync(context, TAG) { appContext ->
 			val entry = appContext.widgetEntryPoint()
-			val snapshot = entry.database.loadStatsSnapshot()
+			val snapshot = entry.database.loadStatsSnapshot(appContext)
 			val click = WidgetIntents.openActivity(
 				appContext,
 				Intent(appContext, StatsActivity::class.java),
