@@ -1,5 +1,7 @@
 package org.koitharu.kotatsu.reader.ui.pager.webtoon
 
+import android.content.ComponentCallbacks2
+import android.content.res.Configuration
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
@@ -52,6 +54,21 @@ class WebtoonReaderFragment : BaseReaderFragment<FragmentReaderWebtoonBinding>()
 	private var recyclerLifecycleDispatcher: RecyclerViewLifecycleDispatcher? = null
 	private var canGoPrev = true
 	private var canGoNext = true
+	private var isMemoryConstrained = false
+	private var isMemoryCallbacksRegistered = false
+
+	private val memoryCallbacks = object : ComponentCallbacks2 {
+		override fun onTrimMemory(level: Int) {
+			setMemoryConstrained(WebtoonMemoryPolicy.isMemoryConstrained(level))
+		}
+
+		@Deprecated("Deprecated in Java")
+		override fun onLowMemory() {
+			setMemoryConstrained(true)
+		}
+
+		override fun onConfigurationChanged(newConfig: Configuration) = Unit
+	}
 
 	override fun onCreateViewBinding(
 		inflater: LayoutInflater,
@@ -60,10 +77,14 @@ class WebtoonReaderFragment : BaseReaderFragment<FragmentReaderWebtoonBinding>()
 
 	override fun onViewBindingCreated(binding: FragmentReaderWebtoonBinding, savedInstanceState: Bundle?) {
 		super.onViewBindingCreated(binding, savedInstanceState)
+		if (!isMemoryCallbacksRegistered) {
+			requireContext().registerComponentCallbacks(memoryCallbacks)
+			isMemoryCallbacksRegistered = true
+		}
 		with(binding.recyclerView) {
 			adapter = readerAdapter
-			// Pages scrolled past keep their decoded image for a quick way back (Mihon uses the same 4)
-			setItemViewCacheSize(if (context.isLowRamDevice()) 1 else 4)
+			setItemViewCacheSize(WebtoonMemoryPolicy.cachedViewCount(context.isLowRamDevice(), isMemoryConstrained))
+			(binding.recyclerView.layoutManager as? WebtoonLayoutManager)?.setMemoryConstrained(isMemoryConstrained)
 			addOnPageScrollListener(this@WebtoonReaderFragment)
 			recyclerLifecycleDispatcher = RecyclerViewLifecycleDispatcher().also {
 				addOnScrollListener(it)
@@ -103,7 +124,25 @@ class WebtoonReaderFragment : BaseReaderFragment<FragmentReaderWebtoonBinding>()
 	override fun onDestroyView() {
 		recyclerLifecycleDispatcher = null
 		requireViewBinding().recyclerView.adapter = null
+		if (isMemoryCallbacksRegistered) {
+			context?.unregisterComponentCallbacks(memoryCallbacks)
+			isMemoryCallbacksRegistered = false
+		}
 		super.onDestroyView()
+	}
+
+	override fun onStart() {
+		super.onStart()
+		setMemoryConstrained(false)
+	}
+
+	private fun setMemoryConstrained(constrained: Boolean) {
+		if (isMemoryConstrained == constrained) return
+		isMemoryConstrained = constrained
+		val recyclerView = viewBinding?.recyclerView ?: return
+		val isLowRam = recyclerView.context.isLowRamDevice()
+		recyclerView.setItemViewCacheSize(WebtoonMemoryPolicy.cachedViewCount(isLowRam, constrained))
+		(recyclerView.layoutManager as? WebtoonLayoutManager)?.setMemoryConstrained(constrained)
 	}
 
 	override fun onApplyWindowInsets(v: View, insets: WindowInsetsCompat): WindowInsetsCompat {
