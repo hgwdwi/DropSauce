@@ -33,11 +33,13 @@ internal object OpdsDownload {
         return "$safe.$extension"
     }
 
-    fun download(pageUrl: String, link: OpdsLink, destination: File) {
+    fun download(pageUrl: String, link: OpdsLink, destination: File, session: OpdsSession? = null, onProgress: (Long, Long) -> Unit = { _, _ -> }) {
         val ext = requireNotNull(extension(pageUrl, link)) { "Unsupported acquisition link" }
         require(destination.isFile && destination.length() == 0L)
         try {
-            val request = Request.Builder().url(OpdsCatalog.secureUrl(link.url)).build()
+            val url = OpdsCatalog.secureUrl(link.url)
+            val builder = Request.Builder().url(url)
+            val request = (session?.authorize(builder, url) ?: builder).build()
             client.newCall(request).execute().use { response ->
                 check(response.isSuccessful) { "Download HTTP ${response.code}" }
                 val body = response.body
@@ -47,7 +49,19 @@ internal object OpdsDownload {
                     extension(pageUrl, link.copy(type = actual)) == ext) { "Unexpected book content type" }
                 body.byteStream().use { input ->
                     destination.outputStream().use { output ->
-                        LocalImportCopy.copy(input, output, { destination.parentFile?.usableSpace ?: 0L }, maxBytes = MAX_BYTES)
+                        val length = body.contentLength()
+                        var total = 0L
+                        val progressInput = object : java.io.FilterInputStream(input) {
+                            override fun read(buffer: ByteArray, offset: Int, count: Int): Int {
+                                val n = super.read(buffer, offset, count)
+                                if (n > 0) {
+                                    total += n
+                                    onProgress(total, length)
+                                }
+                                return n
+                            }
+                        }
+                        LocalImportCopy.copy(progressInput, output, { destination.parentFile?.usableSpace ?: 0L }, maxBytes = MAX_BYTES)
                     }
                 }
             }
