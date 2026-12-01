@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc37c_auth_notice">Optional HTTPS Basic login. Credentials stay in memory for this session; saved server URLs do not include passwords.</string>
+    <string name="rc37c_logout">Clear login</string>
+    <string name="rc37c_username">Username (optional)</string>
+    <string name="rc37c_password">Password</string>
+    <string name="rc37c_progress_percent">Downloaded %1$d%%</string>
+    <string name="rc37c_progress_bytes">Downloaded %1$d KiB</string>
+</resources>
