@@ -131,4 +131,11 @@
 	<dimen name="menu_popup_selector_inset_horizontal">4dp</dimen>
 	<dimen name="menu_popup_selector_inset_vertical">4dp</dimen>
 	<dimen name="menu_icon_text_spacing_extra">10dp</dimen>
+
+	<!-- Library and statistics rhythm, shared by XML and Compose. -->
+	<dimen name="library_space_compact">4dp</dimen>
+	<dimen name="library_space_related">@dimen/margin_small</dimen>
+	<dimen name="library_space_card">@dimen/list_spacing_large</dimen>
+	<dimen name="library_space_section">@dimen/margin_normal</dimen>
+	<dimen name="library_touch_min">48dp</dimen>
 </resources>

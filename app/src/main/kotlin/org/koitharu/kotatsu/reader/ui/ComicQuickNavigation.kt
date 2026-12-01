@@ -52,9 +52,7 @@ internal object ComicQuickNavigation {
             ),
             content = {
                 Column {
-                    Text(title, style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.semantics { heading() })
-                    Text(stringResource(R.string.tsubaki_comic_page_current, currentPage + 1, total))
+                    ReaderPositionHeader(title, stringResource(R.string.tsubaki_comic_page_current, currentPage + 1, total))
                     OutlinedTextField(
                         value = page,
                         onValueChange = { page = it.filter(Char::isDigit).take(10) },
@@ -65,14 +63,14 @@ internal object ComicQuickNavigation {
                     if (index == null) Text(stringResource(R.string.tsubaki_comic_page_invalid, total),
                         color = MaterialTheme.colorScheme.error,
                         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-                    Row {
+                    ReaderActionRow {
                         TextButton(onClick = { page = "1" }) {
                             Text(stringResource(R.string.tsubaki_comic_first_page))
                         }
                         TextButton(onClick = { page = total.toString() }) {
                             Text(stringResource(R.string.tsubaki_comic_last_page))
                         }
-                        TextButton(enabled = index != null, onClick = {
+                        androidx.compose.material3.Button(enabled = index != null, onClick = {
                             index?.let { dismiss(); onPage(it) }
                         }) { Text(stringResource(R.string.tsubaki_epub_position_jump)) }
                     }
