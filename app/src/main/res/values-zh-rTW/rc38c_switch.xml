@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc38c_switch_title">切換書源</string>
+    <string name="rc38c_preview">預覽相符章節</string>
+    <string name="rc38c_title_number">章節標題及編號一致</string>
+    <string name="rc38c_title_only">章節標題一致</string>
+    <string name="rc38c_volume_number">卷號與章節編號一致</string>
+    <string name="rc38c_match_preview">原章節：%1$s\n候選章節：%2$s\n相符依據：%3$s\n\n從候選章節開頭進入隱私預覽模式，不遷移任何版本，不複製頁碼及捲動位置。請自行核對內容。</string>
+    <string name="rc38c_target_history">目標版本已有閱讀紀錄，預覽不會取代該紀錄。</string>
+    <string name="rc38c_details">開啟目標詳情</string>
+    <string name="rc38c_no_history">原版本沒有閱讀紀錄。</string>
+    <string name="rc38c_original_missing">原版本的已讀章節無法取得，不猜測閱讀位置。</string>
+    <string name="rc38c_work_mismatch">作品標題或作者資訊衝突，或並非獨立的相容書源。</string>
+    <string name="rc38c_no_match">沒有足夠證據確定相符章節，請手動開啟目標作品。</string>
+    <string name="rc38c_ambiguous">有多個候選章節，請在目標詳情中手動選擇。</string>
+</resources>
