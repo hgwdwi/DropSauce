@@ -50,6 +50,7 @@ import org.koitharu.kotatsu.databinding.ActivityExtensionStoresBinding
 import org.koitharu.kotatsu.settings.sources.catalog.ExtensionStoreState
 import org.koitharu.kotatsu.settings.sources.catalog.KEIYOUSHI_INDEX_URL
 import org.koitharu.kotatsu.settings.sources.catalog.LNREADER_INDEX_URL
+import org.koitharu.kotatsu.settings.sources.catalog.NOVELSOURCERY_INDEX_URL
 
 @AndroidEntryPoint
 class ExtensionStoresActivity : BaseActivity<ActivityExtensionStoresBinding>(),
@@ -187,6 +188,10 @@ class ExtensionStoresActivity : BaseActivity<ActivityExtensionStoresBinding>(),
 						onClick = { url = LNREADER_INDEX_URL; error = null },
 						enabled = !isBusy,
 					) { Text("LNReader · JS") }
+					TextButton(
+						onClick = { url = NOVELSOURCERY_INDEX_URL; error = null },
+						enabled = !isBusy,
+					) { Text("NovelSourcery · Tsundoku") }
 				}
 				OutlinedTextField(
 					value = url,
