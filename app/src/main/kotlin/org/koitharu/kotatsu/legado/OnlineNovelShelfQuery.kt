@@ -6,12 +6,15 @@ import java.util.Locale
 internal object OnlineNovelShelfQuery {
     enum class Status { ALL, HAS_POSITION, NO_POSITION, UNAVAILABLE }
     enum class Sort { RECENT, ADDED, TITLE, AUTHOR }
+    enum class CacheEvidence { UNKNOWN, PRESENT, ABSENT }
+    enum class CacheFilter { ALL, PRESENT, ABSENT, UNKNOWN }
 
     data class Metadata(
         val entry: OnlineNovelShelfStore.Entry,
         val sourceName: String?,
         val hasPosition: Boolean,
         val updatedAt: Long?,
+        val resumeCache: CacheEvidence = CacheEvidence.UNKNOWN,
     )
 
     private data class Ranked<T>(
@@ -29,6 +32,7 @@ internal object OnlineNovelShelfQuery {
         sort: Sort,
         group: String?,
         label: String? = null,
+        cache: CacheFilter = CacheFilter.ALL,
         metadata: (T) -> Metadata,
     ): List<T> {
         val term = query.trim()
@@ -36,6 +40,12 @@ internal object OnlineNovelShelfQuery {
         for (item in items) {
             val m = metadata(item)
             val e = m.entry
+            if (!when (cache) {
+                CacheFilter.ALL -> true
+                CacheFilter.PRESENT -> m.resumeCache == CacheEvidence.PRESENT
+                CacheFilter.ABSENT -> m.resumeCache == CacheEvidence.ABSENT
+                CacheFilter.UNKNOWN -> m.resumeCache == CacheEvidence.UNKNOWN
+            }) continue
             if (label != null && (if (label.isEmpty()) e.labels.isNotEmpty() else label !in e.labels)) continue
             if (group != null && e.group.orEmpty() != group) continue
             if (!when (status) {

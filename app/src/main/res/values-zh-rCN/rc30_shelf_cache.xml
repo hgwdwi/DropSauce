@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc30_resume_cache_all">续读缓存：全部</string>
+    <string name="rc30_resume_cache_present">续读章节：存在缓存文件</string>
+    <string name="rc30_resume_cache_absent">续读章节：无缓存文件</string>
+    <string name="rc30_resume_cache_unknown">续读缓存：未知</string>
+    <string name="rc30_resume_cache_hint">仅检查缓存文件是否存在，未验证正文及插图完整性。</string>
+</resources>

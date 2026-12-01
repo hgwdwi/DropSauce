@@ -157,8 +157,9 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
         val sourceName: String?,
         val record: OnlineNovelProgressStore.Record?,
         val chapter: ChapterLocation?,
+        val resumeCache: OnlineNovelShelfQuery.CacheEvidence,
     )
-    private fun Item.metadata() = OnlineNovelShelfQuery.Metadata(entry, sourceName, record != null, record?.updatedAt)
+    private fun Item.metadata() = OnlineNovelShelfQuery.Metadata(entry, sourceName, record != null, record?.updatedAt, resumeCache)
 
     private data class ChapterLocation(val number: Int, val total: Int, val title: String, val volume: String? = null)
     private val readerCallbacks = object : FragmentManager.FragmentLifecycleCallbacks() {
@@ -190,6 +191,7 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
     private var sort by mutableStateOf(OnlineNovelShelfQuery.Sort.RECENT)
     private var groupFilter by mutableStateOf<String?>(null)
     private var labelFilter by mutableStateOf<String?>(null)
+    private var cacheFilter by mutableStateOf(OnlineNovelShelfQuery.CacheFilter.ALL)
     private var labelFilterVisible by mutableStateOf(false)
     private var labelEditSnapshot by mutableStateOf<Set<OnlineNovelShelfStore.Entry>>(emptySet())
     private var labelDraft by mutableStateOf("")
@@ -298,6 +300,9 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
             sort = saved.getString("shelf_sort")?.let {
                 runCatching { OnlineNovelShelfQuery.Sort.valueOf(it) }.getOrNull()
             } ?: OnlineNovelShelfQuery.Sort.RECENT
+            cacheFilter = saved.getString("rc30_resume_cache_filter")?.let {
+                runCatching { OnlineNovelShelfQuery.CacheFilter.valueOf(it) }.getOrNull()
+            } ?: OnlineNovelShelfQuery.CacheFilter.ALL
             groupFilter = saved.getString("shelf_group")?.take(OnlineNovelShelfStore.MAX_GROUP)
             labelFilter = saved.getString("shelf_label")?.let { value ->
                 if (value.isEmpty()) "" else runCatching { OnlineShelfLabels.normalize(value) }.getOrNull()
@@ -315,6 +320,7 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
         outState.putString("shelf_status", status.name)
         outState.putString("shelf_sort", sort.name)
         outState.putString("shelf_group", groupFilter)
+        outState.putString("rc30_resume_cache_filter", cacheFilter.name)
         outState.putString("shelf_smart_collection", smartCollection.name)
         outState.putString("shelf_label", labelFilter)
         outState.putInt("shelf_count", visibleCount)
@@ -345,16 +351,23 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
             saved.mapIndexed { index, entry ->
                 val source = resolved[index]
                 val record = progress.loadRecord(entry.sourceUrl, entry.bookUrl)
-                val directory = if (source != null && record != null) {
+                val disk = if (source != null && record != null) {
                     OnlineNovelDiskCache(cacheRoot, source.url, source.original.toString())
-                        .peekDirectory(entry.bookUrl)
                 } else null
+                val directory = disk?.peekDirectory(entry.bookUrl)
                 val index = directory?.chapters?.indexOfFirst { it.url == record?.position?.chapterUrl } ?: -1
                 val location = if (directory != null && index >= 0) {
                     ChapterLocation(index + 1, directory.chapters.size, directory.chapters[index].title,
                         directory.chapters[index].volumeTitle)
                 } else null
-                Item(entry, source?.name, record, location)
+                // Only inspect the exact saved chapter under the current source configuration.
+                // File-size evidence is not proof that the body parses or all images are offline.
+                val resumeCache = if (disk != null && directory != null && index >= 0) {
+                    if (disk.cachedChapterUrls(entry.bookUrl, listOf(directory.chapters[index])).isNotEmpty())
+                        OnlineNovelShelfQuery.CacheEvidence.PRESENT
+                    else OnlineNovelShelfQuery.CacheEvidence.ABSENT
+                } else OnlineNovelShelfQuery.CacheEvidence.UNKNOWN
+                Item(entry, source?.name, record, location, resumeCache)
             }
         }
         smartClock = System.currentTimeMillis() to ZoneId.systemDefault()
@@ -504,7 +517,8 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
                     val activeFilters = (if (status != OnlineNovelShelfQuery.Status.ALL) 1 else 0) +
                         (if (sort != OnlineNovelShelfQuery.Sort.RECENT) 1 else 0) +
                         (if (groupFilter != null) 1 else 0) + (if (labelFilter != null) 1 else 0) +
-                        (if (smartCollection != OnlineSmartShelf.Collection.ALL) 1 else 0)
+                        (if (smartCollection != OnlineSmartShelf.Collection.ALL) 1 else 0) +
+                        (if (cacheFilter != OnlineNovelShelfQuery.CacheFilter.ALL) 1 else 0)
                     val unfiltered = query.isBlank() && activeFilters == 0
                     if (all != null) {
                         LibrarySectionHeader(stringResource(R.string.tsubaki_smart_heading))
@@ -525,6 +539,7 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
                                     groupFilter = null
                                     smartCollection = OnlineSmartShelf.Collection.ALL
                                     labelFilter = null
+                                    cacheFilter = OnlineNovelShelfQuery.CacheFilter.ALL
                                     visibleCount = 30
                                 }) { Text(stringResource(R.string.tsubaki_library_reset_filters)) }
                             }
@@ -541,6 +556,12 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
                                 OnlineNovelShelfQuery.Status.NO_POSITION to stringResource(R.string.tsubaki_online_shelf_status_unread),
                                 OnlineNovelShelfQuery.Status.UNAVAILABLE to stringResource(R.string.tsubaki_online_shelf_status_invalid),
                             )) { status = it }
+                            Choice(cacheFilter, listOf(
+                                OnlineNovelShelfQuery.CacheFilter.ALL to stringResource(R.string.rc30_resume_cache_all),
+                                OnlineNovelShelfQuery.CacheFilter.PRESENT to stringResource(R.string.rc30_resume_cache_present),
+                                OnlineNovelShelfQuery.CacheFilter.ABSENT to stringResource(R.string.rc30_resume_cache_absent),
+                                OnlineNovelShelfQuery.CacheFilter.UNKNOWN to stringResource(R.string.rc30_resume_cache_unknown),
+                            )) { cacheFilter = it; visibleCount = 30 }
                             Choice(sort, listOf(
                                 OnlineNovelShelfQuery.Sort.RECENT to stringResource(R.string.tsubaki_online_shelf_sort_recent),
                                 OnlineNovelShelfQuery.Sort.ADDED to stringResource(R.string.tsubaki_online_shelf_sort_added),
@@ -618,12 +639,15 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
                             }
                         }
                     }
-                    val items = remember(smartItems, metadata, query, status, sort, groupFilter, labelFilter) {
-                        OnlineNovelShelfQuery.select(smartItems, query, status, sort, groupFilter, labelFilter) {
+                    val items = remember(smartItems, metadata, query, status, sort, groupFilter, labelFilter, cacheFilter) {
+                        OnlineNovelShelfQuery.select(smartItems, query, status, sort, groupFilter, labelFilter, cacheFilter) {
                             metadata.getValue(it)
                         }
                     }
                     if (all != null) {
+                        if (cacheFilter != OnlineNovelShelfQuery.CacheFilter.ALL) {
+                            Text(stringResource(R.string.rc30_resume_cache_hint), style = MaterialTheme.typography.bodySmall)
+                        }
                         Text(stringResource(R.string.tsubaki_online_shelf_result_count, items.size),
                             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                         if (all.isEmpty()) Text(stringResource(R.string.tsubaki_online_shelf_empty))
