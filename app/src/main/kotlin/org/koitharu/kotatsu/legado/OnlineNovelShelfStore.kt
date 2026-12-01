@@ -165,6 +165,22 @@ internal class OnlineNovelShelfStore(directory: File) {
         true
     }
 
+    /** Global label rename/merge, conditional on the exact confirmed affected set. */
+    fun renameLabel(from: String, to: String, expected: Set<Entry>): Boolean = synchronized(guard) {
+        val old = OnlineShelfLabels.normalize(from)
+        val target = OnlineShelfLabels.normalize(to)
+        require(old != target && expected.isNotEmpty())
+        val entries = read()
+        val affected = entries.filter { old in it.labels }.toSet()
+        if (affected != expected) return@synchronized false
+        val updated = entries.map {
+            if (it in affected) it.copy(labels = OnlineShelfLabels.rename(it.labels, old, target)) else it
+        }
+        updated.forEach(::validate)
+        write(updated)
+        true
+    }
+
     /** Missing, disabled or changed sources must not be used for a request. */
     fun resolve(entry: Entry, sources: List<LegadoSourcePreflight.Inspection>): LegadoSourcePreflight.Inspection? =
         sources.firstOrNull {
