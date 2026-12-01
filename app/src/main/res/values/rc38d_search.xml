@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc38d_open_groups">Group manga results</string>
+    <string name="rc38d_all_languages">All languages</string>
+    <string name="rc38d_group_title">Candidate works (%1$d)</string>
+    <string name="rc38d_filter_summary">Language: %1$s · %2$s</string>
+    <string name="rc38d_multiple">Multiple sources only</string>
+    <string name="rc38d_all_sources">All sources</string>
+    <string name="rc38d_filters">Filters</string>
+    <string name="rc38d_scope_note">Completed remote results only. Local and genre text fallback results remain in the main list. Candidate editions may differ.</string>
+    <string name="rc38d_truncated">Showing the first 500 distinct remote results.</string>
+    <string name="rc38d_next">Next page</string>
+    <string name="rc38d_first">First page</string>
+    <string name="rc38d_language_filter">Declared language</string>
+</resources>
