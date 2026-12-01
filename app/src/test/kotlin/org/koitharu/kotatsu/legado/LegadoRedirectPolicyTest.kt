@@ -51,4 +51,17 @@ class LegadoRedirectPolicyTest {
     fun rejectsMissingLocation() {
         LegadoRedirectPolicy.resolve(origin, current, 302, null, "GET", null)
     }
+
+    @Test fun rejectsAmbiguousRawUrlCharactersAndOriginChanges() {
+        for (link in listOf("/chapter\\next", "/chapter\nnext", "/chapter\t2",
+            "https://example.com:444/path", "http://example.com/path",
+            "https://user@example.com/path", "//other.example/path")) {
+            assertTrue("Rejected fixture expected", runCatching {
+                LegadoRedirectPolicy.resolve(origin, current, 302, link, "GET", null)
+            }.isFailure)
+        }
+        assertTrue(runCatching { LegadoUrl.parse("https://example.com/a\r\nb") }.isFailure)
+        assertEquals("https://example.com/a%20b", LegadoRedirectPolicy.resolve(
+            origin, current, 302, "/a%20b", "GET", null).url.toString())
+    }
 }
