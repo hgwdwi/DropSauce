@@ -89,7 +89,7 @@ class SearchActivity :
 
 		val itemClickListener = OnListItemClickListener<SearchResultsListModel> { item, view ->
 			if (item.error != null) {
-				viewModel.retrySource(item)
+				showSearchFailure(this, viewModel, item)
 			} else if (item.listFilter == null) {
 				router.openSearch(item.source, viewModel.query)
 			} else {
