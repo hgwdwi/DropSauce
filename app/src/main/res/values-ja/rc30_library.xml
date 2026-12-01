@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc30_unified_library">ライブラリ概要</string>
+    <string name="rc30_inventory_notice">各コレクションは重複する場合があります。書籍や進捗は変更しません。</string>
+    <string name="rc30_inventory_loading">集計中…</string>
+    <string name="rc30_inventory_unavailable">集計できません</string>
+    <string name="rc30_local_inventory">ローカルファイル</string>
+    <string name="rc30_local_inventory_counts">%1$d 件・漫画 %2$d・小説 %3$d・その他 %4$d</string>
+    <string name="rc30_open_local_inventory">ローカルを開く</string>
+    <string name="rc30_favourites_inventory">お気に入り</string>
+    <string name="rc30_favourites_inventory_counts">%1$d 件・漫画 %2$d・小説 %3$d</string>
+    <string name="rc30_open_favourites_inventory">お気に入りを開く</string>
+    <string name="rc30_online_inventory">Legado オンライン本棚</string>
+    <string name="rc30_open_online_inventory">オンライン本棚を開く</string>
+</resources>

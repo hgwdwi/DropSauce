@@ -26,6 +26,11 @@ class LocalListMenuProvider(
 
 	override fun onMenuItemSelected(menuItem: MenuItem): Boolean {
 		return when (menuItem.itemId) {
+			R.id.action_unified_library -> {
+				fragment.router.showUnifiedLibrary()
+				true
+			}
+
 			R.id.action_shelf_appearance -> {
 				onAppearanceClick()
 				true

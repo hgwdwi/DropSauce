@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc30_unified_library">Library overview</string>
+    <string name="rc30_inventory_notice">Collections may overlap. Counts are separate; no books or progress are changed.</string>
+    <string name="rc30_inventory_loading">Loading inventory…</string>
+    <string name="rc30_inventory_unavailable">Inventory unavailable</string>
+    <string name="rc30_local_inventory">Local files</string>
+    <string name="rc30_local_inventory_counts">%1$d entries · %2$d comics · %3$d novels · %4$d other</string>
+    <string name="rc30_open_local_inventory">Open local library</string>
+    <string name="rc30_favourites_inventory">Saved favourites</string>
+    <string name="rc30_favourites_inventory_counts">%1$d titles · %2$d comics · %3$d novels</string>
+    <string name="rc30_open_favourites_inventory">Open favourites</string>
+    <string name="rc30_online_inventory">Legado online shelf</string>
+    <string name="rc30_open_online_inventory">Open online shelf</string>
+</resources>
