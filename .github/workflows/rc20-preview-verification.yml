@@ -82,6 +82,7 @@ jobs:
         run: |
           python3 scripts/audit_rc20_release_scope.py
           python3 scripts/audit_rc20_documentation.py
+          python3 scripts/audit_rc20_final_preflight.py
 
       - name: Verify RC20 metadata policy fixtures
         run: |
@@ -108,6 +109,7 @@ jobs:
             build/rc19-regression-audit.json
             build/rc20-release-scope-audit.json
             build/rc20-documentation-audit.json
+            build/rc20-final-preflight.json
           if-no-files-found: error
           retention-days: 14
 
