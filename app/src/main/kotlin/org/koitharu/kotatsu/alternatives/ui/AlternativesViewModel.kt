@@ -15,6 +15,7 @@ import kotlinx.coroutines.plus
 import org.koitharu.kotatsu.R
 import org.koitharu.kotatsu.alternatives.domain.AlternativesUseCase
 import org.koitharu.kotatsu.alternatives.domain.MigrateUseCase
+import org.koitharu.kotatsu.alternatives.domain.ChapterSwitchUseCase
 import org.koitharu.kotatsu.core.model.chaptersCount
 import org.koitharu.kotatsu.core.model.parcelable.ParcelableManga
 import org.koitharu.kotatsu.core.nav.AppRouter
@@ -42,6 +43,7 @@ class AlternativesViewModel @Inject constructor(
 	private val mangaRepositoryFactory: MangaRepository.Factory,
 	private val alternativesUseCase: AlternativesUseCase,
 	private val migrateUseCase: MigrateUseCase,
+	private val chapterSwitchUseCase: ChapterSwitchUseCase,
 	private val mangaListMapper: MangaListMapper,
 ) : BaseViewModel() {
 
@@ -50,6 +52,8 @@ class AlternativesViewModel @Inject constructor(
 	private val results = MutableStateFlow<List<MangaAlternativeModel>>(emptyList())
 
 	private var migrationJob: Job? = null
+	private var switchJob: Job? = null
+	internal val onSwitchPreview = MutableEventFlow<ChapterSwitchUseCase.Preview>()
 	private var searchJob: Job? = null
 
 	private val mangaDetails = suspendLazy {
@@ -91,12 +95,19 @@ class AlternativesViewModel @Inject constructor(
 	}
 
 	fun migrate(target: Manga) {
-		if (migrationJob?.isActive == true) {
+		if (migrationJob?.isActive == true || switchJob?.isActive == true) {
 			return
 		}
 		migrationJob = launchLoadingJob(Dispatchers.Default) {
 			migrateUseCase(manga, target)
 			onMigrated.call(target)
+		}
+	}
+
+	fun previewSwitch(target: Manga) {
+		if (migrationJob?.isActive == true || switchJob?.isActive == true) return
+		switchJob = launchLoadingJob(Dispatchers.IO) {
+			onSwitchPreview.call(chapterSwitchUseCase.prepare(manga, target))
 		}
 	}
 
