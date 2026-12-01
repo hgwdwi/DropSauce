@@ -34,4 +34,20 @@ class OnlineLibraryOverviewTest {
         assertEquals(a.entry, OnlineLibraryOverview.summarize(listOf(b, older, a)).recent)
         assertEquals(a.entry, OnlineLibraryOverview.summarize(listOf(a, older, b)).recent)
     }
+
+    @Test fun singlePassResumeMatchesReferenceSortingAtShelfLimit() {
+        val rows = List(200) { i ->
+            item("book-$i", available = i % 5 != 0, hasPosition = i % 3 != 0,
+                updated = if (i % 7 == 0) null else (i % 11).toLong(), added = (i % 4).toLong())
+        }
+        for (items in listOf(rows, rows.reversed(), rows.shuffled(kotlin.random.Random(41)))) {
+            val expected = items.filter { it.available && it.hasPosition }
+                .sortedWith(compareByDescending<OnlineLibraryOverview.Item> { it.updatedAt ?: 0L }
+                    .thenByDescending { it.entry.addedAt }
+                    .thenBy { it.entry.sourceUrl }
+                    .thenBy { it.entry.bookUrl }).firstOrNull()?.entry
+            assertEquals(OnlineLibraryOverview.Summary(items.size, items.count { !it.available }, expected),
+                OnlineLibraryOverview.summarize(items))
+        }
+    }
 }

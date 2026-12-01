@@ -188,6 +188,24 @@ internal class OnlineNovelShelfStore(directory: File) {
                 fingerprint(it) == entry.sourceFingerprint
         }
 
+    /** Resolve a single local snapshot; never use this index to authorize a later network open. */
+    fun resolveSnapshot(entries: List<Entry>, sources: List<LegadoSourcePreflight.Inspection>):
+        List<LegadoSourcePreflight.Inspection?> {
+        val eligible = sources.filter { it.enabled && it.supportedSubset }.groupBy { it.url }
+        val fingerprints = HashMap<String, Map<String, LegadoSourcePreflight.Inspection>>()
+        return entries.map { entry ->
+            val byFingerprint = fingerprints.getOrPut(entry.sourceUrl) {
+                buildMap {
+                    for (source in eligible[entry.sourceUrl].orEmpty()) {
+                        val key = fingerprint(source)
+                        if (!containsKey(key)) put(key, source)
+                    }
+                }
+            }
+            byFingerprint[entry.sourceFingerprint]
+        }
+    }
+
     private fun read(): List<Entry> {
         if (!registry.exists()) return emptyList()
         if (registry.length() !in 1..MAX_BYTES.toLong()) throw IOException("Invalid online shelf size")

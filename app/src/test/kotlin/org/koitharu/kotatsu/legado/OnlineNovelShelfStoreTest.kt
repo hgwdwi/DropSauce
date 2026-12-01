@@ -286,4 +286,24 @@ class OnlineNovelShelfStoreTest {
         assertEquals(full.size - 1, merged.size)
         OnlineShelfLabels.validate(merged)
     }
+
+    @Test fun snapshotResolutionMatchesIndividualResolutionIncludingDuplicatesAndStaleSources() {
+        val store = OnlineNovelShelfStore(folder.root)
+        val first = source()
+        val changed = source("Changed")
+        val other = source("Other", "https://other.example")
+        val original = store.save(first, seed)
+        val updated = original.copy(sourceFingerprint = OnlineNovelShelfStore.fingerprint(changed))
+        val alternate = store.save(other, seed.copy(url = "https://other.example/book/1"))
+        val stale = original.copy(sourceFingerprint = "0".repeat(64))
+        val second = original.copy(bookUrl = "https://example.com/book/2")
+        val entries = listOf(original, updated, alternate, stale, second, original)
+        val snapshots = listOf(emptyList(), listOf(first),
+            listOf(first.copy(enabled = false), changed, first, other.copy(issues = listOf("unsupported"))),
+            listOf(first, changed, other, first.copy(name = "Duplicate")))
+        for (registered in snapshots) {
+            assertEquals(entries.map { store.resolve(it, registered) }, store.resolveSnapshot(entries, registered))
+        }
+        assertTrue(store.resolveSnapshot(emptyList(), listOf(first)).isEmpty())
+    }
 }

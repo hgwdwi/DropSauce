@@ -14,9 +14,10 @@ internal class OnlineLibraryOverviewLoader(context: Context) {
     private val progress = OnlineNovelProgressStore(app)
 
     suspend fun load(): OnlineLibraryOverview.Summary = withContext(Dispatchers.IO) {
-        val registered = sources.list()
-        OnlineLibraryOverview.summarize(shelf.list().map { entry ->
-            val available = shelf.resolve(entry, registered) != null
+        val entries = shelf.list()
+        val resolved = shelf.resolveSnapshot(entries, sources.list())
+        OnlineLibraryOverview.summarize(entries.mapIndexed { index, entry ->
+            val available = resolved[index] != null
             val record = if (available) progress.loadRecord(entry.sourceUrl, entry.bookUrl) else null
             OnlineLibraryOverview.Item(entry, available, record != null, record?.updatedAt)
         })

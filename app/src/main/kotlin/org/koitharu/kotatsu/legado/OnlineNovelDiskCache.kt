@@ -34,8 +34,14 @@ internal class OnlineNovelDiskCache(
     data class BookSummary(val bookUrl: String, val title: String)
 
     fun cachedChapterUrls(bookUrl: String, chapters: List<LegadoCssReader.Chapter>): Set<String> = synchronized(guard) {
-        chapters.filter { chapter -> listOf(chapterFile(bookUrl, chapter.url), richFile(bookUrl, chapter.url)).any { file -> file.isFile && file.length() in 1L..MAX_CHAPTER_BYTES.toLong() } }
-            .mapTo(HashSet()) { it.url }
+        val key = bookKey(bookUrl)
+        chapters.filter { chapter ->
+            val base = key + "-" + hash(chapter.url)
+            val plain = File(root, "$base.txt")
+            val rich = File(root, "$base.html")
+            (plain.isFile && plain.length() in 1L..MAX_CHAPTER_BYTES.toLong()) ||
+                (rich.isFile && rich.length() in 1L..MAX_CHAPTER_BYTES.toLong())
+        }.mapTo(HashSet()) { it.url }
     }
 
     /** Bounded content verification, without changing access times or deleting files. */
@@ -263,17 +269,16 @@ internal class OnlineNovelDiskCache(
             stage.outputStream().use { out -> out.write(bytes); out.fd.sync() }
             val ownDirectory = if (!file.name.endsWith(".dir"))
                 file.name.substringBeforeLast('-') + ".dir" else file.name
-            val existing = entries().filter { it != file }.sortedWith(
-                compareBy<File> { it.name == ownDirectory }.thenBy { it.lastModified() }.thenBy { it.name },
-            )
-            var size = existing.sumOf { it.length() }
-            var count = existing.size
-            for (victim in existing) {
-                if (size + bytes.size <= maxBytes && count + 1 <= maxEntries) break
-                val length = victim.length()
-                if (!victim.delete()) return false
-                size -= length
-                count--
+            val existing = entries().filter { it != file }
+            val total = existing.sumOf { it.length() }
+            if (!OnlineCacheEviction.fits(total, existing.size, bytes.size.toLong(), maxBytes, maxEntries)) {
+                val snapshot = existing.map {
+                    OnlineCacheEviction.Entry(it.name, it.length(), it.lastModified())
+                }
+                val victims = OnlineCacheEviction.victims(snapshot, bytes.size.toLong(), maxBytes, maxEntries, ownDirectory)
+                for (victim in victims) {
+                    if (!File(root, victim.name).delete()) return false
+                }
             }
             Files.move(stage.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
             return true

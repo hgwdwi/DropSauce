@@ -52,11 +52,9 @@ internal class OnlineNovelProgressStore(context: Context) {
             require(record.length <= MAX_RECORD_CHARS)
             synchronized(guard) {
                 val editor = prefs.edit().putString(key, record)
-                val older = prefs.all.entries.filter { it.key != key }.sortedBy { entry ->
-                    runCatching { JSONObject(entry.value as String).optLong("updated", 0) }.getOrDefault(0)
-                }
-                older.take((older.size + 1 - MAX_BOOKS).coerceAtLeast(0))
-                    .forEach { editor.remove(it.key) }
+                OnlineProgressEviction.keys(prefs.all, key, MAX_BOOKS) { value ->
+                    runCatching { JSONObject(value as String).optLong("updated", 0) }.getOrDefault(0)
+                }.forEach { editor.remove(it) }
                 editor.commit()
             }
         }
