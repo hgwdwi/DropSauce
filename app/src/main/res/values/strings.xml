@@ -1440,4 +1440,5 @@
     <string name="rc31_queue_completed">Completed</string>
     <string name="rc31_queue_cancelled">Cancelled</string>
     <string name="rc31_retry_missing">Retry missing chapters (%1$d)</string>
+    <string name="rc31_chapter_incomplete">Chapter incomplete: one or more pages are missing.</string>
 </resources>

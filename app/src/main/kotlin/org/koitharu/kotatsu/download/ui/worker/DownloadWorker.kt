@@ -75,6 +75,7 @@ import org.koitharu.kotatsu.core.util.ext.withTicker
 import org.koitharu.kotatsu.core.util.ext.writeAllCancellable
 import org.koitharu.kotatsu.core.util.progress.RealtimeEtaEstimator
 import org.koitharu.kotatsu.download.domain.DownloadProgress
+import org.koitharu.kotatsu.download.domain.DownloadChapterIntegrity
 import org.koitharu.kotatsu.download.domain.DownloadState
 import org.koitharu.kotatsu.local.data.LocalMangaRepository
 import org.koitharu.kotatsu.local.data.LocalStorageCache
@@ -131,14 +132,14 @@ class DownloadWorker @AssistedInject constructor(
 		setForeground(getForegroundInfo())
 		val manga = mangaDataRepository.findMangaById(task.mangaId, withChapters = true) ?: return Result.failure()
 		publishState(DownloadState(manga = manga, isIndeterminate = true).also { lastPublishedState = it })
-		val downloadedIds = getDoneChapters(manga)
+		
 		return try {
 			val pausingHandle = PausingHandle()
 			if (task.isPaused) {
 				pausingHandle.pause()
 			}
 			withContext(pausingHandle) {
-				downloadMangaImpl(manga, task, downloadedIds)
+				downloadMangaImpl(manga, task)
 			}
 			// Finished, but with chapters that failed on their own: Retry fetches just those
 			if (currentState.error != null) {
@@ -185,12 +186,11 @@ class DownloadWorker @AssistedInject constructor(
 	private suspend fun downloadMangaImpl(
 		subject: Manga,
 		task: DownloadTask,
-		excludedIds: Set<Long>,
 	) {
 		var manga = subject
-		val chaptersToSkip = excludedIds.toMutableSet()
 		val pausingReceiver = PausingReceiver(id, PausingHandle.current())
 		mangaLock.withLock(manga) {
+			val chaptersToSkip = getDoneChapters(manga).toMutableSet()
 			val destination = localMangaRepository.getOutputDir(manga, task.destination)
 			checkNotNull(destination) { applicationContext.getString(R.string.cannot_find_available_storage) }
 			ContextCompat.registerReceiver(
@@ -229,7 +229,7 @@ class DownloadWorker @AssistedInject constructor(
 						publishState(currentState.copy(downloadedChapters = currentState.downloadedChapters + 1))
 						continue
 					}
-					val downloaded = try {
+					try {
 						downloadChapter(output, destination, repo, mangaDetails, chapter, chapterIndex, chapters.size)
 					} catch (e: CancellationException) {
 						throw e
@@ -243,9 +243,7 @@ class DownloadWorker @AssistedInject constructor(
 						chapterError = e
 						continue
 					}
-					if (downloaded) {
-						publishState(currentState.copy(downloadedChapters = currentState.downloadedChapters + 1))
-					}
+					publishState(currentState.copy(downloadedChapters = currentState.downloadedChapters + 1))
 				}
 				publishState(currentState.copy(isIndeterminate = true, eta = -1L, isStuck = false))
 				output.mergeWithExisting()
@@ -310,12 +308,12 @@ class DownloadWorker @AssistedInject constructor(
 		chapter: IndexedValue<MangaChapter>,
 		chapterIndex: Int,
 		chaptersCount: Int,
-	): Boolean {
+	) {
 		val pages = runFailsafe {
 			repo.getPages(manga, chapter.value)
 		}
 		if (pages.isNullOrEmpty()) {
-			return false
+			throw IOException(applicationContext.getString(R.string.rc31_chapter_incomplete))
 		}
 		val pageCounter = AtomicInteger(0)
 		val savedPages = AtomicInteger(0)
@@ -364,17 +362,14 @@ class DownloadWorker @AssistedInject constructor(
 				),
 			)
 		}
-		if (savedPages.get() == 0) {
-			// every page was skipped: don't leave an empty chapter file behind
-			output.discardChapter(chapter.value)
-			return false
+		if (!DownloadChapterIntegrity.isComplete(pages.size, savedPages.get())) {
+			throw IOException(applicationContext.getString(R.string.rc31_chapter_incomplete))
 		}
 		if (output.flushChapter(chapter.value)) {
 			runCatchingCancellable {
 				localStorageChanges.emit(LocalMangaParser(output.rootFile).getManga(withDetails = false))
 			}.onFailure(Throwable::printStackTraceDebug)
 		}
-		return true
 	}
 
 	private suspend fun <R> runFailsafe(

@@ -1388,4 +1388,5 @@
     <string name="rc31_queue_completed">已完成</string>
     <string name="rc31_queue_cancelled">已取消</string>
     <string name="rc31_retry_missing">重试缺失章节（%1$d）</string>
+    <string name="rc31_chapter_incomplete">章节不完整：存在缺失页面。</string>
 </resources>
