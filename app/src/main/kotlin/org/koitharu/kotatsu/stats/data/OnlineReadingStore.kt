@@ -23,8 +23,8 @@ internal class OnlineReadingStore(context: Context) {
 
     fun generation(): Long = synchronized(lock) { generation }
 
-    fun append(interval: ReadingInterval, expectedGeneration: Long): Unit = synchronized(lock) {
-        if (expectedGeneration != generation || !isAllowed()) return@synchronized
+    fun append(interval: ReadingInterval, expectedGeneration: Long, privacyValid: () -> Boolean = { true }): Unit = synchronized(lock) {
+        if (expectedGeneration != generation || !isAllowed() || !privacyValid()) return@synchronized
         if (interval.startMillis < 0 || interval.durationMillis !in 1_000L..90_000L) return@synchronized
         open().use { db ->
             db.beginTransaction()
@@ -34,7 +34,7 @@ internal class OnlineReadingStore(context: Context) {
                 db.execSQL("DELETE FROM intervals WHERE start_ms < ?",
                     arrayOf<Any>(System.currentTimeMillis() - RETENTION_MS))
                 db.execSQL("DELETE FROM intervals WHERE id IN (SELECT id FROM intervals ORDER BY start_ms DESC, id DESC LIMIT -1 OFFSET $MAX_ROWS)")
-                db.setTransactionSuccessful()
+                if (isAllowed() && privacyValid()) db.setTransactionSuccessful()
             } finally {
                 db.endTransaction()
             }
