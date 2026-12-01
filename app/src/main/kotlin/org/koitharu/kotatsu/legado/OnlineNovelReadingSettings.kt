@@ -38,6 +38,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
@@ -233,13 +235,19 @@ internal fun OnlineReaderWallpaper(
     if (bitmap == null || percent <= 0) return
     val image = remember(bitmap) { bitmap.asImageBitmap() }
     val placement = rememberWallpaperPlacement(scope)
+    val enhancedAllowed = scope == OnlineReaderWallpaperStore.Scope.SHELF || scope == OnlineReaderWallpaperStore.Scope.ONLINE_SHELF
+    val alpha = placement.effectiveOpacity(percent, enhancedAllowed)
+    val filter = remember(placement.effect) {
+        if (placement.effect == WallpaperEffect.ORIGINAL) null
+        else ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(placement.effect.saturation) })
+    }
     Canvas(modifier) {
         if (size.width <= 0f || size.height <= 0f) return@Canvas
         val rect = placement.destination(image.width, image.height, size.width, size.height)
         clipRect {
             drawImage(image, dstOffset = IntOffset(rect.left.roundToInt(), rect.top.roundToInt()),
                 dstSize = IntSize(rect.width.roundToInt(), rect.height.roundToInt()),
-                alpha = percent.coerceIn(0, 15) / 100f)
+                alpha = alpha, colorFilter = filter)
         }
     }
 }
