@@ -21,6 +21,14 @@ class LegadoSourceStoreTest {
             }
         """.trimIndent()).single()
 
+    private fun unsupported(name: String = "Deferred"): LegadoSourcePreflight.Inspection {
+        val json = source(name).original.toString().replace(
+            "\"bookSourceName\"",
+            "\"jsLib\":\"function helper() {}\",\"bookSourceName\"",
+        )
+        return LegadoSourcePreflight.inspect(json).single()
+    }
+
     @Test fun persistsAndReloadsReviewedSources() {
         val store = LegadoSourceStore(folder.root)
         assertTrue(store.list().isEmpty())
@@ -61,5 +69,38 @@ class LegadoSourceStoreTest {
         } catch (_: IllegalArgumentException) {
             assertEquals("Fixture", store.list().single().name)
         }
+    }
+
+    @Test fun saveForLaterPreservesUnsupportedSourceAsDisabled() {
+        val store = LegadoSourceStore(folder.root)
+        store.saveForLater(unsupported())
+        val saved = store.list().single()
+        assertEquals("Deferred", saved.name)
+        assertFalse(saved.supportedSubset)
+        assertFalse(saved.enabled)
+        assertEquals(1, LegadoSourceDiscovery.select(
+            store.list(), "", LegadoSourceDiscovery.Status.UNSUPPORTED,
+        ).size)
+    }
+
+    @Test fun saveAllPersistsMixedSourcesAndDisablesUnsupportedEntries() {
+        val store = LegadoSourceStore(folder.root)
+        val result = store.saveAll(listOf(source(), unsupported()))
+        val saved = store.list().associateBy { it.name }
+        assertEquals(2, result.saved)
+        assertEquals(1, result.disabled)
+        assertEquals(0, result.duplicatesSkipped)
+        assertTrue(saved.getValue("Fixture").supportedSubset)
+        assertTrue(saved.getValue("Fixture").enabled)
+        assertFalse(saved.getValue("Deferred").supportedSubset)
+        assertFalse(saved.getValue("Deferred").enabled)
+    }
+
+    @Test fun saveAllSkipsDuplicateUrlsWithoutOverwritingTheFirstCandidate() {
+        val store = LegadoSourceStore(folder.root)
+        val result = store.saveAll(listOf(source(), source("Second name")))
+        assertEquals(1, result.saved)
+        assertEquals(1, result.duplicatesSkipped)
+        assertEquals("Fixture", store.list().single().name)
     }
 }
