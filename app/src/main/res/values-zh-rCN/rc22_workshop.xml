@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="rc22_workshop">主题工坊</string>
-    <string name="rc22_snapshot_hint">最多保存 20 套配色、基础阅读排版及透明度设置。不包含图片、字体文件和深浅色模式。</string>
+    <string name="rc22_snapshot_hint">最多保存20套配色、基础阅读排版、壁纸裁切、滤镜及透明度设置。不包含图片、字体文件和深浅色模式。</string>
     <string name="rc22_snapshot_name">主题名称</string>
     <string name="rc22_snapshot_save">保存当前外观</string>
     <string name="rc22_snapshot_count">已保存 %1$d / %2$d 套</string>
@@ -25,4 +25,10 @@
     <string name="rc22_effect_actual">实际壁纸不透明度：%1$d%%</string>
     <string name="rc22_effect_hint" formatted="false">增强模式仅适用于书架（最高30%），正文阅读器仍限制在15%以内。若文字不易辨认，请降低浓度。</string>
     <string name="rc22_effect_reset">重置背景效果</string>
+    <string name="rc22_import_theme">导入主题</string>
+    <string name="rc22_export_theme">导出</string>
+    <string name="rc22_export_done">主题文件已保存</string>
+    <string name="rc22_import_hint">导入仅保存一份主题。确认名称后保存，需要时再选择恢复。不包含图片和字体文件。</string>
+    <string name="rc22_import_duplicate">主题名称已存在，请更换名称。</string>
+    <string name="rc22_import_save">保存导入的主题</string>
 </resources>
