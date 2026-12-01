@@ -78,6 +78,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.koitharu.kotatsu.R
+import org.koitharu.kotatsu.reader.ui.ReaderActionRow
+import org.koitharu.kotatsu.reader.ui.ReaderPositionHeader
 import org.koitharu.kotatsu.core.ui.ComposeAlertDialogFragment
 import org.koitharu.kotatsu.stats.data.trackOnlineReading
 import java.io.File
@@ -461,17 +463,16 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
                             Text(stringResource(R.string.tsubaki_online_show_controls))
                         }
                     }
-                } else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                } else {
+                    ReaderPositionHeader(bookTitle)
+                }
+                if (controlsVisible) ReaderActionRow {
                     TextButton(onClick = {
                         if (busy) dismiss() else task { flushCheckpoint(); dismiss() }
                     }) { Text(stringResource(R.string.tsubaki_legado_back)) }
-                    Text(bookTitle, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.titleMedium)
-                    TextButton(enabled = !busy && chapters.isNotEmpty(), onClick = {
+                    androidx.compose.material3.FilledTonalButton(enabled = !busy && chapters.isNotEmpty(), onClick = {
                         if (page != null || !directoryVisible) { directoryVisible = !directoryVisible; directoryQuery = "" }
                     }) { Text(stringResource(R.string.tsubaki_online_directory)) }
-                }
-                if (controlsVisible) FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     TextButton(onClick = { settingsVisible = true }) {
                         Text(stringResource(R.string.tsubaki_online_settings))
                     }
@@ -574,10 +575,8 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
                     }
                 } else if (current != null) {
                     if (controlsVisible) {
-                        Text(current.title, style = MaterialTheme.typography.titleLarge,
-                            modifier = Modifier.padding(vertical = 8.dp))
-                        Text(stringResource(R.string.tsubaki_online_chapter_index, current.index + 1, current.count),
-                            style = MaterialTheme.typography.labelMedium)
+                        ReaderPositionHeader(current.title,
+                            stringResource(R.string.tsubaki_online_chapter_index, current.index + 1, current.count))
                         val fraction = OnlineNovelChapterLocation.fraction(visibleBlock, current.blocks.size)
                         LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
                         Text(stringResource(R.string.tsubaki_online_block_progress, (fraction * 100).toInt()),
@@ -670,8 +669,8 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
                             }
                         }
                     }
-                    if (controlsVisible) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Button(enabled = !busy && current.hasPrevious && (!cachedOnly || chapters.getOrNull(current.index - 1)?.url in offlineAvailable), onClick = { jump(current.index - 1) }) {
+                    if (controlsVisible) ReaderActionRow {
+                        androidx.compose.material3.OutlinedButton(enabled = !busy && current.hasPrevious && (!cachedOnly || chapters.getOrNull(current.index - 1)?.url in offlineAvailable), onClick = { jump(current.index - 1) }) {
                             Text(stringResource(R.string.tsubaki_online_previous))
                         }
                         Button(enabled = !busy && current.hasNext && (!cachedOnly || chapters.getOrNull(current.index + 1)?.url in offlineAvailable), onClick = { jump(current.index + 1) }) {
