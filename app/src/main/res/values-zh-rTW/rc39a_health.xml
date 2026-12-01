@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc39a_metrics">空結果 %1$d · 失敗 %2$d\n成功請求耗時 P50：%3$s ms · P95：%4$s ms\n最近成功：%5$s</string>
+    <string name="rc39a_note">被動搜尋統計：每個書源最近 30 天內最多 20 次請求。空結果視為成功，少於 3 次觀測時不作判斷。並非服務可用性主動檢測。</string>
+    <string name="rc39a_persistent">已啟用歷史儲存</string>
+    <string name="rc39a_memory">僅記憶體統計</string>
+    <string name="rc39a_storage_error">健康統計儲存失敗，請檢查儲存空間後重新開啟診斷。</string>
+    <string name="rc39a_page">書源 %1$d–%2$d / %3$d</string>
+    <string name="rc39a_manage">管理健康統計</string>
+    <string name="rc39a_privacy">歷史儲存為選用功能。僅於本機非備份目錄記錄書源識別雜湊、結果類別、耗時與時間戳記，不儲存搜尋詞或搜尋結果。隱私模式搜尋不參與統計。關閉歷史儲存會清除已記錄統計。</string>
+    <string name="rc39a_disable">關閉歷史儲存</string>
+    <string name="rc39a_enable">啟用歷史儲存</string>
+    <string name="rc39a_clear">清除統計</string>
+    <string name="rc39a_confirm_clear">清除全部書源的健康統計紀錄？</string>
+</resources>
