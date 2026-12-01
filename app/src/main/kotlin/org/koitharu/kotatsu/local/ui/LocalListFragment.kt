@@ -142,56 +142,62 @@ class LocalListFragment : MangaListFragment(), FilterCoordinator.Owner {
 		val manager = parentFragmentManager
 		val loader = OnlineLibraryOverviewLoader(requireContext())
 		var refreshJob: Job? = null
+		var refreshPending = false
 		var opening = false
 
 		fun refresh() {
-			refreshJob?.cancel()
+			refreshPending = true
+			if (refreshJob?.isActive == true) return
 			binding.onlineRecent.visibility = View.GONE
 			binding.onlineRecent.setOnClickListener(null)
 			binding.onlineSummary.setText(R.string.tsubaki_library_online_loading)
 			refreshJob = owner.lifecycleScope.launch {
-				try {
-					val summary = loader.load()
-					binding.onlineSummary.text = getString(R.string.tsubaki_library_online_summary,
-						summary.total, summary.unavailable)
-					val entry = summary.recent ?: return@launch
-					binding.onlineRecent.text = getString(R.string.tsubaki_library_online_resume, entry.title)
-					binding.onlineRecent.visibility = View.VISIBLE
-					binding.onlineRecent.isEnabled = !opening
-					binding.onlineRecent.setOnClickListener {
-						if (!opening && owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
-							OnlineLibraryNavigation.canOpenReader(manager) &&
-							manager.fragments.none { it is OnlineNovelShelfDialog || it is LegadoSourcesDialog || it is LibrarySearchDialog }) {
-							opening = true
-							binding.onlineRecent.isEnabled = false
-							owner.lifecycleScope.launch {
-								try {
-									val source = loader.resolve(entry)
-									if (source != null && owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
-										OnlineLibraryNavigation.canOpenReader(manager) &&
-										manager.fragments.none { it is OnlineNovelShelfDialog || it is LegadoSourcesDialog || it is LibrarySearchDialog }) {
-										OnlineNovelReaderDialog.newInstance(source, entry.seed(),
-											expectedSourceFingerprint = entry.sourceFingerprint)
-											.showNow(manager, OnlineLibraryNavigation.READER_TAG)
-									} else {
-										refresh()
+				while (refreshPending) {
+					refreshPending = false
+					try {
+						val summary = loader.load()
+						if (refreshPending) continue
+						binding.onlineSummary.text = getString(R.string.tsubaki_library_online_summary,
+							summary.total, summary.unavailable)
+						val entry = summary.recent ?: continue
+						binding.onlineRecent.text = getString(R.string.tsubaki_library_online_resume, entry.title)
+						binding.onlineRecent.visibility = View.VISIBLE
+						binding.onlineRecent.isEnabled = !opening
+						binding.onlineRecent.setOnClickListener {
+							if (!opening && owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
+								OnlineLibraryNavigation.canOpenReader(manager) &&
+								manager.fragments.none { it is OnlineNovelShelfDialog || it is LegadoSourcesDialog || it is LibrarySearchDialog }) {
+								opening = true
+								binding.onlineRecent.isEnabled = false
+								owner.lifecycleScope.launch {
+									try {
+										val source = loader.resolve(entry)
+										if (source != null && owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
+											OnlineLibraryNavigation.canOpenReader(manager) &&
+											manager.fragments.none { it is OnlineNovelShelfDialog || it is LegadoSourcesDialog || it is LibrarySearchDialog }) {
+											OnlineNovelReaderDialog.newInstance(source, entry.seed(),
+												expectedSourceFingerprint = entry.sourceFingerprint)
+												.showNow(manager, OnlineLibraryNavigation.READER_TAG)
+										} else {
+											refresh()
+										}
+									} catch (e: CancellationException) {
+										throw e
+									} catch (_: Exception) {
+										binding.onlineSummary.setText(R.string.tsubaki_library_online_error)
+										binding.onlineRecent.visibility = View.GONE
+									} finally {
+										opening = false
+										binding.onlineRecent.isEnabled = true
 									}
-								} catch (e: CancellationException) {
-									throw e
-								} catch (_: Exception) {
-									binding.onlineSummary.setText(R.string.tsubaki_library_online_error)
-									binding.onlineRecent.visibility = View.GONE
-								} finally {
-									opening = false
-									binding.onlineRecent.isEnabled = true
 								}
 							}
 						}
+					} catch (e: CancellationException) {
+						throw e
+					} catch (_: Exception) {
+						if (!refreshPending) binding.onlineSummary.setText(R.string.tsubaki_library_online_error)
 					}
-				} catch (e: CancellationException) {
-					throw e
-				} catch (_: Exception) {
-					binding.onlineSummary.setText(R.string.tsubaki_library_online_error)
 				}
 			}
 		}
