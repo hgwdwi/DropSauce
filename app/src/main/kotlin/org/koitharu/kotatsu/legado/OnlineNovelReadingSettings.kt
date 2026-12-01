@@ -127,7 +127,7 @@ internal fun OnlineNovelSettingsDialog(
                         verticalArrangement = Arrangement.spacedBy(value.spacing.dp),
                     ) {
                         listOf(R.string.tsubaki_online_preview_text, R.string.tsubaki_ui_preview_paragraph).forEach { sample ->
-                            Text(stringResource(sample),
+                            Text(visuallyIndented(stringResource(sample), value.paragraphIndent),
                                 fontSize = value.fontSize.sp,
                                 lineHeight = (value.fontSize * value.linePercent / 100f).sp,
                                 fontFamily = readerFont(value.font),
@@ -188,6 +188,16 @@ internal fun OnlineNovelSettingsDialog(
                 }
                 ReaderSlider(stringResource(R.string.tsubaki_online_spacing, value.spacing), value.spacing, 0..24) {
                     onChange(value.copy(spacing = it))
+                }
+                ReaderSlider(stringResource(R.string.rc23_indent_value, value.paragraphIndent), value.paragraphIndent, 0..2) {
+                    onChange(value.copy(paragraphIndent = it))
+                }
+                Text(stringResource(R.string.rc23_column_width))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(0, 480, 600, 720).forEach { width ->
+                        FilterChip(selected = value.columnWidth == width, onClick = { onChange(value.copy(columnWidth = width)) },
+                            label = { Text(if (width == 0) stringResource(R.string.rc23_width_full) else "$width dp") })
+                    }
                 }
                 ReaderSlider(stringResource(R.string.tsubaki_online_margin, value.margin), value.margin, 8..40) {
                     onChange(value.copy(margin = it))
