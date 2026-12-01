@@ -1,0 +1,5 @@
+# RC38-D manga grouping
+
+Adds an explicit Group manga results action to the global search menu when the manga scope has finished and local-only mode is off. Existing source sections are untouched. The independent dialog takes up to 500 distinct successful remote hits, excluding genre text fallback, local, history, and favorites sections. It provides declared-language filtering (including unknown), multiple-distinct-source filtering, 50-group pages and explicit original-edition navigation. Pinned-only scope is respected by the existing search results. No extra network requests or library identity changes.
+
+The existing conservative candidate grouping policy is reused. Metadata matching does not prove edition equivalence. Unknown media is kept independent. The current repository's known manga classification is supplied by Mihon-compatible APK sources; other unclassified source types stay separate. The dialog is transient, not a persistent search index, and does not replace the main list. Four offline filter tests added. Build, lint and device acceptance pending.
