@@ -165,7 +165,7 @@ class LocalListFragment : MangaListFragment(), FilterCoordinator.Owner {
 					binding.recyclerView.background = original
 				} else {
 					drawable.update(paper, image, opacity,
-						org.koitharu.kotatsu.legado.WallpaperPlacementStore.load(app, OnlineReaderWallpaperStore.Scope.SHELF))
+						org.koitharu.kotatsu.legado.WallpaperPlacementStore.load(app, OnlineReaderWallpaperStore.Scope.SHELF), allowEnhanced = true)
 					binding.recyclerView.background = drawable
 				}
 			}
