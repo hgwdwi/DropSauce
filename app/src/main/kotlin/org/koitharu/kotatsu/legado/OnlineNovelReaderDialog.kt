@@ -60,6 +60,12 @@ import androidx.compose.material3.Slider
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.input.pointer.pointerInput
@@ -94,6 +100,8 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
     }
     private var preferences by mutableStateOf(OnlineNovelReaderPreferences())
     private var settingsVisible by mutableStateOf(false)
+    private var autoScrolling by mutableStateOf(false)
+    private var readerResumed by mutableStateOf(false)
     private val wallpaperStore by lazy { OnlineReaderWallpaperStore(requireContext()) }
     private var wallpaper by mutableStateOf<Bitmap?>(null)
     private var wallpaperBusy by mutableStateOf(true)
@@ -185,10 +193,13 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
 
     override fun onResume() {
         super.onResume()
+        readerResumed = true
         schedulePrefetch()
     }
 
     override fun onPause() {
+        readerResumed = false
+        autoScrolling = false
         prefetchJob?.cancel()
         prefetchJob = null
         // Best effort for system back/background. Explicit close also flushes before dismissal.
@@ -200,6 +211,7 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
 
     private fun task(action: suspend () -> Unit) {
         if (busy || view == null) return
+        autoScrolling = false
         busy = true
         failed = false
         retry = action
@@ -501,13 +513,13 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
                         if (busy) dismiss() else task { flushCheckpoint(); dismiss() }
                     }) { Text(stringResource(R.string.tsubaki_legado_back)) }
                     androidx.compose.material3.FilledTonalButton(enabled = !busy && chapters.isNotEmpty(), onClick = {
-                        if (page != null || !directoryVisible) { directoryVisible = !directoryVisible; directoryQuery = "" }
+                        if (page != null || !directoryVisible) { autoScrolling = false; directoryVisible = !directoryVisible; directoryQuery = "" }
                     }) { Text(stringResource(R.string.tsubaki_online_directory)) }
-                    TextButton(onClick = { settingsVisible = true }) {
+                    TextButton(onClick = { autoScrolling = false; settingsVisible = true }) {
                         Text(stringResource(R.string.tsubaki_online_settings))
                     }
                     TextButton(enabled = !busy && !bookmarkBusy && bookmarkKey != null && chapters.isNotEmpty(),
-                        onClick = ::openBookmarks) {
+                        onClick = { autoScrolling = false; openBookmarks() }) {
                         Text(stringResource(R.string.tsubaki_online_bookmarks))
                     }
                     if (page != null && !directoryVisible && !busy && !failed) {
@@ -626,6 +638,31 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
                         var locate by remember { mutableStateOf(false) }
                         var target by remember { mutableIntStateOf(initial) }
                         var seeking by remember { mutableStateOf(false) }
+                        val density = LocalDensity.current.density
+                        val scrollBlocked = busy || failed || missing || settingsVisible || bookmarksVisible ||
+                            bookmarkBusy || directoryVisible || locate || seeking
+                        LaunchedEffect(scrollBlocked, readerResumed) {
+                            if (scrollBlocked || !readerResumed) autoScrolling = false
+                        }
+                        LaunchedEffect(autoScrolling, scrollBlocked, readerResumed, preferences.autoScrollSpeed, density, list) {
+                            if (!autoScrolling || scrollBlocked || !readerResumed) return@LaunchedEffect
+                            var previous = withFrameNanos { it }
+                            while (autoScrolling && OnlineAutoScroll.eligible(readerResumed,
+                                    scrollBlocked, list.canScrollForward)) {
+                                val now = withFrameNanos { it }
+                                val distance = OnlineAutoScroll.frameDistance(preferences.autoScrollSpeed, now - previous, density)
+                                previous = now
+                                if (distance > 0f) list.scrollBy(distance)
+                            }
+                            autoScrolling = false
+                        }
+                        // Keep pause accessible even in immersive mode. Do not auto-advance chapters.
+                        if (controlsVisible || autoScrolling) {
+                            TextButton(enabled = autoScrolling || (!scrollBlocked && readerResumed && list.canScrollForward),
+                                onClick = { autoScrolling = !autoScrolling }) {
+                                Text(stringResource(if (autoScrolling) R.string.rc23_auto_pause else R.string.rc23_auto_start))
+                            }
+                        }
                         // Recheck after busy transitions as well as scrolling. Persist only an actual visible block.
                         LaunchedEffect(list, current.position.chapterUrl) {
                             snapshotFlow { Triple(list.firstVisibleItemIndex, busy, seeking) }.collect { (index, loading, moving) ->
@@ -637,6 +674,7 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
                         if (controlsVisible && displayed.size > 1) {
                             TextButton(enabled = !busy && !seeking, onClick = {
                                 target = list.firstVisibleItemIndex.coerceIn(0, displayed.lastIndex)
+                                autoScrolling = false
                                 locate = true
                             }) { Text(stringResource(R.string.tsubaki_online_locate)) }
                         }
@@ -684,7 +722,12 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
                         }
                         Box(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
                         OnlineReaderWallpaper(wallpaper, preferences.wallpaperPercent, Modifier.matchParentSize())
-                        LazyColumn(Modifier.fillMaxSize(), state = list,
+                        LazyColumn(Modifier.fillMaxSize().pointerInput(list) {
+                            awaitEachGesture {
+                                awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                                autoScrolling = false
+                            }
+                        }, state = list,
                             verticalArrangement = Arrangement.spacedBy(preferences.spacing.dp)) {
                             itemsIndexed(displayed, key = { index, _ -> index }) { _, block ->
                                 when (block) {
