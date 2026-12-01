@@ -29,7 +29,7 @@ class StreakWidget : AppWidgetProvider() {
 		appWidgetIds: IntArray,
 	) {
 		runAsync(context, TAG) { appContext ->
-			val snapshot = appContext.widgetEntryPoint().database.loadStatsSnapshot(appContext)
+			val snapshot = appContext.widgetEntryPoint().database.loadStatsSnapshot()
 			val colors = WidgetTheme.colors(appContext)
 			val views = RemoteViews(appContext.packageName, R.layout.widget_streak)
 			views.setTextViewText(R.id.widget_streak_value, snapshot.streakDays.toString())
