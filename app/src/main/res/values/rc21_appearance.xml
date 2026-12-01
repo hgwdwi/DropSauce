@@ -6,4 +6,7 @@
     <string name="rc21_wallpaper_opacity">Wallpaper opacity: %1$d%%</string>
     <string name="rc21_wallpaper_hint">Choose a local JPEG, PNG or WebP. The image is stored on this device only; low opacity protects readability.</string>
     <string name="rc21_wallpaper_error">Unable to load or save the wallpaper. Try another image.</string>
+    <string name="rc21_shelf_appearance">Shelf appearance</string>
+    <string name="rc21_shelf_wallpaper_hint">Customize the local library background. The wallpaper is saved only on this device and does not change book covers.</string>
+    <string name="rc21_shelf_preview">Local shelf preview</string>
 </resources>
