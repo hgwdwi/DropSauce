@@ -163,7 +163,7 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
         val target = runCatching { OnlineShelfLabels.normalize(renameDraft) }.getOrNull() ?: return
         if (busy || target == request.from) return
         task {
-            val success = withContext(Dispatchers.IO) { shelf.renameLabel(request.from, target, request.affected) }
+            val success = withContext(Dispatchers.IO) { shelf.renameLabel(request.from, target, request.affected, target in request.labels) }
             if (success) {
                 if (labelFilter == request.from) labelFilter = target
                 renameRequest = null
