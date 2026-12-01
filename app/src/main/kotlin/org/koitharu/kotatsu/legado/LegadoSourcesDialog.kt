@@ -55,6 +55,10 @@ import org.koitharu.kotatsu.opds.OpdsPage
 import org.koitharu.kotatsu.opds.OpdsLink
 import org.koitharu.kotatsu.opds.OpdsDownload
 import org.koitharu.kotatsu.opds.OpdsProfiles
+import org.koitharu.kotatsu.opds.OpdsSession
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.runtime.collectAsState
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runInterruptible
 import org.koitharu.kotatsu.core.ui.ComposeAlertDialogFragment
 import org.koitharu.kotatsu.core.ui.dialog.DialogCornerAction
@@ -85,6 +89,22 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
     private var opdsUrl by mutableStateOf("")
     private var opdsPage by mutableStateOf<OpdsPage?>(null)
     private var opdsVisible by mutableIntStateOf(30)
+    private var opdsUsername by mutableStateOf("")
+    private var opdsPassword by mutableStateOf("")
+    private var opdsSession: OpdsSession? = null
+    private var opdsAuthenticated by mutableStateOf(false)
+    private var opdsDownloading by mutableStateOf(false)
+    private val opdsProgress = MutableStateFlow(0L to -1L)
+    private fun clearOpdsSession() {
+        opdsSession = null
+        opdsAuthenticated = false
+        opdsUsername = ""
+        opdsPassword = ""
+    }
+    override fun onDestroyView() {
+        clearOpdsSession()
+        super.onDestroyView()
+    }
     private var opdsSaved by mutableStateOf<List<String>>(emptyList())
     private var opdsPendingImport by mutableStateOf<Pair<String, OpdsLink>?>(null)
     private val opdsPreferences get() = requireContext().getSharedPreferences("opds_profiles_v1", android.content.Context.MODE_PRIVATE)
@@ -94,15 +114,39 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
         val cache = requireContext().cacheDir
         val file = File.createTempFile("opds_", ".$ext", cache)
         try {
-            runInterruptible(Dispatchers.IO) { OpdsDownload.download(pageUrl, link, file) }
+            opdsDownloading = true
+            opdsProgress.value = 0L to -1L
+            val session = opdsSession
+            try {
+                runInterruptible(Dispatchers.IO) {
+                    OpdsDownload.download(pageUrl, link, file, session) { received, length ->
+                        opdsProgress.value = received to length
+                    }
+                }
+            } finally {
+                opdsDownloading = false
+            }
             val books = importer.importDownloadedArchive(file, OpdsDownload.fileName(title, ext))
             Toast.makeText(requireContext(), getString(R.string.rc37b_imported, books.size), Toast.LENGTH_SHORT).show()
         } finally {
             file.delete()
         }
     }
-    private fun loadOpds(url: String) = task {
-        val page = runInterruptible(Dispatchers.IO) { OpdsCatalog.fetch(url) }
+    private fun loadOpds(url: String, login: Boolean = false) = task {
+        if (login && (opdsUsername.isNotBlank() || opdsPassword.isNotEmpty())) {
+            val candidate = OpdsSession.create(url, opdsUsername, opdsPassword)
+            opdsSession = candidate
+            opdsAuthenticated = true
+            opdsUsername = ""
+            opdsPassword = ""
+        }
+        val session = opdsSession
+        val page = try {
+            runInterruptible(Dispatchers.IO) { OpdsCatalog.fetch(url, session) }
+        } catch (e: Exception) {
+            clearOpdsSession()
+            throw e
+        }
         opdsUrl = url
         opdsPage = page
         opdsVisible = 30
@@ -682,7 +726,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                             Text(it, style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        TextButton(enabled = !busy, onClick = { showOpds = !showOpds; if (showOpds) opdsSaved = OpdsProfiles.list(opdsPreferences) }) {
+                        TextButton(enabled = !busy, onClick = { showOpds = !showOpds; if (showOpds) opdsSaved = OpdsProfiles.list(opdsPreferences) else clearOpdsSession() }) {
                             Text(stringResource(R.string.rc37_opds_title))
                         }
                         if (showOpds) {
@@ -690,13 +734,38 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                                 style = MaterialTheme.typography.bodySmall)
                             OutlinedTextField(
                                 value = opdsUrl,
-                                onValueChange = { opdsUrl = it; opdsPage = null },
+                                onValueChange = { opdsUrl = it; opdsPage = null; clearOpdsSession() },
                                 label = { Text(stringResource(R.string.rc37_opds_url)) },
                                 singleLine = true,
                                 enabled = !busy,
                                 modifier = Modifier.fillMaxWidth(),
                             )
-                            Button(enabled = !busy && opdsUrl.isNotBlank(), onClick = { loadOpds(opdsUrl) }) {
+                            Text(stringResource(R.string.rc37c_auth_notice), style = MaterialTheme.typography.bodySmall)
+                            if (opdsAuthenticated) {
+                                TextButton(enabled = !busy, onClick = { clearOpdsSession(); opdsPage = null }) {
+                                    Text(stringResource(R.string.rc37c_logout))
+                                }
+                            } else {
+                                OutlinedTextField(value = opdsUsername, onValueChange = { opdsUsername = it.take(256) },
+                                    label = { Text(stringResource(R.string.rc37c_username)) }, enabled = !busy,
+                                    singleLine = true, modifier = Modifier.fillMaxWidth())
+                                OutlinedTextField(value = opdsPassword, onValueChange = { opdsPassword = it.take(1024) },
+                                    label = { Text(stringResource(R.string.rc37c_password)) }, enabled = !busy,
+                                    visualTransformation = PasswordVisualTransformation(),
+                                    singleLine = true, modifier = Modifier.fillMaxWidth())
+                            }
+                            if (opdsDownloading) {
+                                val progress by opdsProgress.collectAsState()
+                                Text(if (progress.second > 0) {
+                                    stringResource(R.string.rc37c_progress_percent, (progress.first * 100 / progress.second).coerceIn(0L, 100L).toInt())
+                                } else {
+                                    stringResource(R.string.rc37c_progress_bytes, progress.first / 1024)
+                                })
+                                TextButton(onClick = { taskJob?.cancel() }) {
+                                    Text(stringResource(android.R.string.cancel))
+                                }
+                            }
+                            Button(enabled = !busy && opdsUrl.isNotBlank(), onClick = { loadOpds(opdsUrl, login = true) }) {
                                 Text(stringResource(R.string.rc37_opds_load))
                             }
                             TextButton(enabled = !busy && opdsUrl.isNotBlank(), onClick = {
@@ -707,7 +776,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                             }) { Text(stringResource(R.string.rc37b_save)) }
                             opdsSaved.forEach { endpoint ->
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    TextButton(enabled = !busy, modifier = Modifier.weight(1f), onClick = { loadOpds(endpoint) }) {
+                                    TextButton(enabled = !busy, modifier = Modifier.weight(1f), onClick = { clearOpdsSession(); opdsUrl = endpoint; opdsPage = null }) {
                                         Text(endpoint)
                                     }
                                     TextButton(enabled = !busy, onClick = {
