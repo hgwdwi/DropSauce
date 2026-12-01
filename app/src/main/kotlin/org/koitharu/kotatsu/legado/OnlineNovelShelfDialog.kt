@@ -4,6 +4,10 @@ import android.os.Bundle
 import android.graphics.Bitmap
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Slider
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.rememberScrollState
@@ -30,6 +34,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Button
 import androidx.compose.runtime.key
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.contentDescription
@@ -636,20 +641,26 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
                             Surface(shape = MaterialTheme.shapes.medium,
                                 color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = appearance.effectiveCardAlpha(wallpaper != null)),
                                 contentColor = MaterialTheme.colorScheme.onSurface,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                                 modifier = Modifier.fillMaxWidth()) {
-                                Column(Modifier.padding(dimensionResource(R.dimen.library_space_card))) {
-                                    Row {
+                                Column(Modifier.padding(dimensionResource(R.dimen.library_space_card)),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        if (!selecting) ShelfBookPlaceholder()
                                         if (selecting) Checkbox(checked = entry in selectedEntries, enabled = !busy,
                                             onCheckedChange = { checked ->
                                                 selectedEntries = if (checked) selectedEntries + entry else selectedEntries - entry
                                             }, modifier = Modifier.semantics {
                                                 contentDescription = entry.title
                                             })
-                                        Text(entry.title, style = MaterialTheme.typography.titleMedium,
-                                            modifier = Modifier.weight(1f).semantics { heading() })
+                                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            Text(entry.title, style = MaterialTheme.typography.titleMedium,
+                                                modifier = Modifier.semantics { heading() })
+                                            entry.author?.let { Text(it, style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                                        }
                                     }
-                                    entry.author?.let { Text(it, style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant) }
                                     if (item.sourceName == null) {
                                         Text(stringResource(R.string.tsubaki_online_shelf_unavailable),
                                             color = MaterialTheme.colorScheme.error,
@@ -686,6 +697,13 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
                                             Text(stringResource(R.string.tsubaki_online_shelf_chapter, chapter.number, chapter.total),
                                                 style = MaterialTheme.typography.bodySmall)
                                             Text(chapter.title, style = MaterialTheme.typography.bodySmall)
+                                            ShelfChapterPosition.fraction(chapter.number, chapter.total)?.let { fraction ->
+                                                // Directory position, not a claim of completed chapters.
+                                                LinearProgressIndicator(
+                                                    progress = { fraction },
+                                                    modifier = Modifier.fillMaxWidth().clearAndSetSemantics { },
+                                                )
+                                            }
                                         } else {
                                             Text(stringResource(R.string.tsubaki_online_shelf_checkpoint),
                                                 style = MaterialTheme.typography.bodySmall)
@@ -1026,6 +1044,21 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
 
         internal fun newInstance(query: String?) = OnlineNovelShelfDialog().apply {
             arguments = Bundle().apply { putString(ARG_INITIAL_QUERY, query.orEmpty().take(128)) }
+        }
+    }
+}
+
+/** Local decorative book placeholder; no source request or synthetic cover metadata. */
+@Composable
+private fun ShelfBookPlaceholder() {
+    Surface(
+        modifier = Modifier.width(56.dp).height(78.dp),
+        shape = MaterialTheme.shapes.small,
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(painterResource(R.drawable.ic_scope_novel), contentDescription = null)
         }
     }
 }

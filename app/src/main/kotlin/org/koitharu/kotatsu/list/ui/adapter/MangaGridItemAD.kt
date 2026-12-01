@@ -4,6 +4,7 @@ import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.view.View
 import android.view.ViewGroup
+import android.widget.FrameLayout
 import androidx.core.graphics.ColorUtils
 import androidx.core.view.isVisible
 import androidx.core.view.updateLayoutParams
@@ -53,6 +54,22 @@ fun mangaGridItemAD(
 		cornerRadii = floatArrayOf(0f, 0f, 0f, 0f, r, r, r, r)
 	}
 
+	// Expand the scrim for measured large-font titles; do not change the image aspect ratio.
+	val minScrimHeight = (72 * context.resources.displayMetrics.density).toInt()
+	val fadeRoom = (24 * context.resources.displayMetrics.density).toInt()
+	fun updateScrimHeight() {
+		val title = binding.textViewTitleOverlay
+		val coverHeight = binding.imageViewCover.height
+		if (!title.isVisible || coverHeight <= 0 || title.height <= 0) return
+		val bottom = (title.layoutParams as FrameLayout.LayoutParams).bottomMargin
+		val height = maxOf(minScrimHeight, title.height + bottom + fadeRoom).coerceAtMost(coverHeight)
+		if (binding.viewScrim.layoutParams.height != height) {
+			binding.viewScrim.updateLayoutParams<ViewGroup.LayoutParams> { this.height = height }
+		}
+	}
+	binding.textViewTitleOverlay.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> updateScrimHeight() }
+	binding.imageViewCover.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> updateScrimHeight() }
+
 	bind { payloads ->
 		itemView.setTooltipCompat(item.getSummary(context))
 		val coverMargin = if (item.isGridSpacingIncreased) gridMarginIncreased else gridMargin
@@ -71,6 +88,7 @@ fun mangaGridItemAD(
 		binding.textViewTitle.text = item.title
 		binding.textViewTitleOverlay.isVisible = isTitleOverCover
 		binding.viewScrim.isVisible = isTitleOverCover
+		if (isTitleOverCover) updateScrimHeight()
 		binding.textViewTitle.isVisible = !item.isTitleHidden && !isTitleOverCover
 		binding.corners.progressView.setProgress(item.progress, PAYLOAD_PROGRESS_CHANGED in payloads)
 		binding.corners.imageViewPin.isVisible = item.isPinned
