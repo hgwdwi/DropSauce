@@ -261,6 +261,12 @@ class SearchViewModel @Inject constructor(
 			.take(500).toList()
 	}
 
+	internal val canOpenCustomMangaSearch: Boolean
+		get() = !isNovelScope && !localOnly.value && !pinnedOnly.value &&
+			!settings.isNsfwContentDisabled && !settings.isIncognitoModeEnabled(false) &&
+			query.isNotBlank() && query.trim().length <= 256 &&
+			(kind == SearchKind.SIMPLE || kind == SearchKind.TITLE)
+
 	internal val canOpenLegadoSearch: Boolean
 		get() = isNovelScope && !localOnly.value && !pinnedOnly.value &&
 			query.isNotBlank() && (kind == SearchKind.SIMPLE || kind == SearchKind.TITLE)
