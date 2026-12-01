@@ -50,7 +50,7 @@ import javax.inject.Inject
 import org.koitharu.kotatsu.mihon.model.MihonMangaSource
 
 @HiltViewModel
-class ExploreViewModel @Inject constructor(
+class ExploreViewModel @Inject internal constructor(
 	private val settings: AppSettings,
 	private val suggestionRepository: SuggestionRepository,
 	private val sourcesRepository: MangaSourcesRepository,
