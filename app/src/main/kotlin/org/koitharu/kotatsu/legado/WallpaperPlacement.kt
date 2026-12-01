@@ -13,8 +13,22 @@ import org.koitharu.kotatsu.legado.OnlineReaderWallpaperStore.Scope
 import kotlin.math.max
 
 /** Cover crop: normalized physical left/top to right/bottom anchors; no uncovered pixels. */
-internal data class WallpaperPlacement(val zoom: Int = 100, val x: Int = 50, val y: Int = 50) {
-    fun normalized() = copy(zoom = zoom.coerceIn(100, 200), x = x.coerceIn(0, 100), y = y.coerceIn(0, 100))
+internal enum class WallpaperEffect(val saturation: Float) { ORIGINAL(1f), MUTED(0.45f), MONOCHROME(0f) }
+
+internal data class WallpaperPlacement(
+    val zoom: Int = 100, val x: Int = 50, val y: Int = 50,
+    val effect: WallpaperEffect = WallpaperEffect.ORIGINAL,
+    val veil: Int = 0,
+    val enhanced: Boolean = false,
+) {
+    fun normalized() = copy(zoom = zoom.coerceIn(100, 200), x = x.coerceIn(0, 100), y = y.coerceIn(0, 100),
+        veil = veil.coerceIn(0, 80))
+
+    /** The veil mixes the image into the underlying surface; reading scopes retain the 15% ceiling. */
+    fun effectiveOpacity(percent: Int, allowEnhanced: Boolean): Float {
+        val strength = if (allowEnhanced && enhanced) 2f else 1f
+        return percent.coerceIn(0, 15) / 100f * strength * (1f - veil.coerceIn(0, 80) / 100f)
+    }
     fun destination(sourceWidth: Int, sourceHeight: Int, width: Float, height: Float): WallpaperRect {
         require(sourceWidth > 0 && sourceHeight > 0 && width > 0 && height > 0)
         val p = normalized()
@@ -34,12 +48,17 @@ internal object WallpaperPlacementStore {
     fun load(context: Context, scope: Scope): WallpaperPlacement {
         val p = prefs(context)
         fun number(suffix: String, default: Int) = runCatching { p.getInt(key(scope, suffix), default) }.getOrDefault(default)
-        return WallpaperPlacement(number("zoom", 100), number("x", 50), number("y", 50)).normalized()
+        val effect = runCatching { p.getString(key(scope, "effect"), null) }.getOrNull()
+        return WallpaperPlacement(number("zoom", 100), number("x", 50), number("y", 50),
+            WallpaperEffect.entries.firstOrNull { it.name == effect } ?: WallpaperEffect.ORIGINAL,
+            number("veil", 0), runCatching { p.getBoolean(key(scope, "enhanced"), false) }.getOrDefault(false)).normalized()
     }
     fun save(context: Context, scope: Scope, placement: WallpaperPlacement) {
         val p = placement.normalized()
         prefs(context).edit().putInt(key(scope, "zoom"), p.zoom)
-            .putInt(key(scope, "x"), p.x).putInt(key(scope, "y"), p.y).apply()
+            .putInt(key(scope, "x"), p.x).putInt(key(scope, "y"), p.y)
+            .putString(key(scope, "effect"), p.effect.name).putInt(key(scope, "veil"), p.veil)
+            .putBoolean(key(scope, "enhanced"), p.enhanced).apply()
     }
 }
 
