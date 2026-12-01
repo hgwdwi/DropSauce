@@ -197,6 +197,17 @@ class SearchViewModel @Inject constructor(
 		}
 	}
 
+	/** Completed remote novel hits only; no re-query or synthetic Manga identities. */
+	internal fun nativeNovelSnapshot(): List<Manga> {
+		if (!canOpenLegadoSearch || isSearching.value || query.trim().length > 256) return emptyList()
+		return results.value.asSequence()
+			.filter { it.titleResId == 0 && it.error == null && it.source.isNovelSource &&
+				it.source != LocalMangaSource && it.source != UnknownMangaSource }
+			.flatMap { it.list.asSequence().map { item -> item.manga } }
+			.distinctBy { SearchSourceIdentity.from(it.source.unwrap()) to it.id }
+			.take(500).toList()
+	}
+
 	internal val canOpenLegadoSearch: Boolean
 		get() = isNovelScope && !localOnly.value && !pinnedOnly.value &&
 			query.isNotBlank() && (kind == SearchKind.SIMPLE || kind == SearchKind.TITLE)
