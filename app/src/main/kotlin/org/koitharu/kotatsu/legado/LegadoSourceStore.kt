@@ -1,17 +1,24 @@
 package org.koitharu.kotatsu.legado
 
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 
 /**
- * Private file-backed source registry. Import inspection has no side effects;
- * saving requires an explicit call with an individually reviewed source.
- * Unsupported sources are never registered for network access.
+ * Private file-backed source registry. Import inspection has no side effects.
+ * Unsupported entries may be retained for later adapter work, but are forced disabled.
  */
 internal class LegadoSourceStore(private val directory: File) {
+
+    data class BatchSaveResult(
+        val saved: Int,
+        val disabled: Int,
+        val duplicatesSkipped: Int,
+    )
 
     private val registry = File(directory, "legado-sources.json")
 
@@ -23,12 +30,54 @@ internal class LegadoSourceStore(private val directory: File) {
         LegadoSourcePreflight.inspect(data)
     }
 
+    /** Save only a source that the current reader can execute. */
     fun save(source: LegadoSourcePreflight.Inspection) = synchronized(guard) {
-        // Revalidate original JSON, rather than trusting a copied inspection.
         val validated = LegadoSourcePreflight.inspect(source.original.toString()).single()
-        require(source.supportedSubset && validated.supportedSubset) { "Unsupported source" }
+        require(validated.supportedSubset) { "Unsupported source" }
         val existing = list().filterNot { it.url == validated.url }
         write(existing + validated)
+    }
+
+    /**
+     * Preserve a reviewed source even when its rule subset is not implemented.
+     * Unsupported sources are stored disabled and cannot enter search execution paths.
+     */
+    fun saveForLater(source: LegadoSourcePreflight.Inspection) = synchronized(guard) {
+        val validated = LegadoSourcePreflight.inspect(source.original.toString()).single()
+        val stored = safeForStorage(validated)
+        val existing = list().filterNot { it.url == stored.url }
+        write(existing + stored)
+    }
+
+    /** Save an entire reviewed import in one atomic registry replacement. */
+    fun saveAll(sources: List<LegadoSourcePreflight.Inspection>): BatchSaveResult = synchronized(guard) {
+        require(sources.isNotEmpty() && sources.size <= MAX_SOURCES) { "Invalid source count" }
+        val unique = LinkedHashMap<String, LegadoSourcePreflight.Inspection>()
+        var duplicatesSkipped = 0
+        for (candidate in sources) {
+            val validated = LegadoSourcePreflight.inspect(candidate.original.toString()).single()
+            if (unique.containsKey(validated.url)) {
+                duplicatesSkipped++
+            } else {
+                unique[validated.url] = safeForStorage(validated)
+            }
+        }
+        val existing = list().associateBy { it.url }.toMutableMap()
+        unique.forEach { (url, candidate) -> existing[url] = candidate }
+        write(existing.values.toList())
+        BatchSaveResult(
+            saved = unique.size,
+            disabled = unique.values.count { !it.supportedSubset },
+            duplicatesSkipped = duplicatesSkipped,
+        )
+    }
+
+    private fun safeForStorage(source: LegadoSourcePreflight.Inspection): LegadoSourcePreflight.Inspection {
+        if (source.supportedSubset || !source.enabled) return source
+        val disabled = JsonObject(source.original.toMutableMap().apply {
+            put("enabled", JsonPrimitive(false))
+        })
+        return LegadoSourcePreflight.inspect(disabled.toString()).single()
     }
 
     fun remove(url: String): Boolean = synchronized(guard) {
@@ -51,9 +100,12 @@ internal class LegadoSourceStore(private val directory: File) {
         val data = JsonArray(sources.map { it.original }).toString()
         val bytes = data.toByteArray(Charsets.UTF_8)
         require(bytes.size <= MAX_BYTES)
-        // Recheck aggregate limits and unique source IDs before replacing the old registry.
+        // Re-inspect the complete registry. Unsupported or duplicate entries must be disabled.
         if (sources.isNotEmpty()) {
-            require(LegadoSourcePreflight.inspect(data).all { it.supportedSubset })
+            val checked = LegadoSourcePreflight.inspect(data)
+            require(checked.all { it.supportedSubset || !it.enabled }) {
+                "Unsupported sources must remain disabled"
+            }
         }
         if (!directory.isDirectory && !directory.mkdirs()) throw IOException("Cannot create source directory")
         val stage = File.createTempFile("legado-", ".tmp", directory)
@@ -72,5 +124,6 @@ internal class LegadoSourceStore(private val directory: File) {
     companion object {
         private val guard = Any()
         private const val MAX_BYTES = 4 * 1024 * 1024
+        private const val MAX_SOURCES = 2000
     }
 }
