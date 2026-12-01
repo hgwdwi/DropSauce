@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc41e1_title">Manga source workshop</string>
+    <string name="rc41e1_notice">Create a separate version 1 manga source draft. Use simple CSS selectors and same-origin HTTPS links. Pasted sample tests extract image URLs only; no images or pages are downloaded. Drafts cannot be enabled in the reader yet.</string>
+    <string name="rc41e1_valid">Manga source format accepted.</string>
+    <string name="rc41e1_pages_sample">Chapter page HTML (image list)</string>
+    <string name="rc41e1_result">Extracted %1$d works, %2$d chapters and %3$d ordered image URLs.</string>
+    <string name="rc41e1_copy">Copy validated draft JSON</string>
+</resources>
