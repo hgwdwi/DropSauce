@@ -16,4 +16,13 @@
     <string name="rc22_wallpaper_x">Horizontal position: %1$d%%</string>
     <string name="rc22_wallpaper_y">Vertical position: %1$d%%</string>
     <string name="rc22_wallpaper_crop_reset">Reset crop</string>
+    <string name="rc22_effect_title">Background effects</string>
+    <string name="rc22_effect_original">Original colors</string>
+    <string name="rc22_effect_muted">Muted colors</string>
+    <string name="rc22_effect_mono">Monochrome</string>
+    <string name="rc22_effect_veil">Surface veil: %1$d%%</string>
+    <string name="rc22_effect_enhanced">Enhanced shelf background</string>
+    <string name="rc22_effect_actual">Effective wallpaper opacity: %1$d%%</string>
+    <string name="rc22_effect_hint" formatted="false">Enhanced strength is available on shelves only (up to 30%). Readers remain limited to 15%. Adjust if text is difficult to read.</string>
+    <string name="rc22_effect_reset">Reset effects</string>
 </resources>
