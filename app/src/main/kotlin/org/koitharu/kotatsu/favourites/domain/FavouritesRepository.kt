@@ -320,6 +320,42 @@ class FavouritesRepository @Inject constructor(
 		}
 	}
 
+	/**
+	 * Apply an explicit membership edit without resetting existing pin/order metadata or
+	 * touching any other category, reading history, cache or original local file.
+	 */
+	internal suspend fun setCategoryMembership(categoryId: Long, mangas: Collection<Manga>, add: Boolean) {
+		require(mangas.isNotEmpty())
+		db.withTransaction {
+			check(db.getFavouriteCategoriesDao().findAll().any { it.categoryId.toLong() == categoryId }) {
+				"Category no longer exists"
+			}
+			val unique = mangas.distinctBy { it.id }
+			val dao = db.getFavouritesDao()
+			val changed = unique.filter { manga ->
+				val member = categoryId in dao.findCategoriesIds(manga.id)
+				member != add
+			}
+			if (add) {
+				if (changed.isNotEmpty()) addToCategory(categoryId, changed)
+			} else {
+				for (manga in changed) dao.delete(mangaId = manga.id, categoryId = categoryId)
+			}
+		}
+	}
+
+	/** Consistent selected-title counts, scoped to currently active categories. */
+	internal suspend fun getCategoryMembershipCounts(ids: Collection<Long>): Map<Long, Int> = db.withTransaction {
+		val active = db.getFavouriteCategoriesDao().findAll().map { it.categoryId.toLong() }.toSet()
+		val result = HashMap<Long, Int>()
+		for (id in ids.distinct()) {
+			for (categoryId in db.getFavouritesDao().findCategoriesIds(id)) {
+				if (categoryId in active) result[categoryId] = (result[categoryId] ?: 0) + 1
+			}
+		}
+		result
+	}
+
 	suspend fun removeFromFavourites(ids: Collection<Long>): ReversibleHandle {
 		db.withTransaction {
 			for (id in ids) {
