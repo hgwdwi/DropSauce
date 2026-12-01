@@ -76,6 +76,9 @@ internal object SourceWorkshop {
             for ((field, value) in rules) {
                 require(value is JsonPrimitive && value.isString)
                 val list = field == "bookList" || field == "chapterList"
+                require(listOf("@get:", "@put:", "@ajax:", "@js:", "<js", "javascript:").none {
+                    value.content.contains(it, ignoreCase = true)
+                })
                 val parsed = LegadoSourcePreflight.parseRule(value.content, list)
                 require(list || parsed.extraction == when (field) {
                     "bookUrl", "chapterUrl" -> "href"
