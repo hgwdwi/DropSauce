@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="rc37_opds_title">遠端書庫（OPDS / WebDAV）</string>
-    <string name="rc37_opds_notice">瀏覽 HTTPS OPDS 1.x 目錄。同源 EPUB、CBZ、PDF 連結可確認後匯入；其他連結透過瀏覽器開啟。</string>
+    <string name="rc37_opds_notice">瀏覽 HTTPS OPDS 1.x 和 2.0 目錄。同源 EPUB、CBZ、PDF 連結可確認後匯入；其他連結透過瀏覽器開啟。</string>
     <string name="rc37_opds_url">書庫 HTTPS 網址</string>
     <string name="rc37_opds_load">載入目錄</string>
     <string name="rc37_opds_empty">目錄暫無項目</string>
