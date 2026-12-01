@@ -97,6 +97,11 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
     private var showExternalSites by mutableStateOf(false)
     private var showWorkshop by mutableStateOf(false)
     private var showMangaWorkshop by mutableStateOf(false)
+    private var showMangaRegistry by mutableStateOf(false)
+    private var registeredManga by mutableStateOf<MangaWorkshopRegistry.Entry?>(null)
+    private val mangaRegistry by lazy {
+        MangaWorkshopRegistry(File(requireContext().applicationContext.noBackupFilesDir, "manga-workshop"))
+    }
     private var showOpds by mutableStateOf(false)
     private var webDavMode by mutableStateOf(false)
     private var webDavHistory by mutableStateOf<List<String>>(emptyList())
@@ -891,6 +896,19 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                         }
                         if (showMangaWorkshop) MangaWorkshopContent()
                         TextButton(enabled = !busy, onClick = {
+                            showMangaRegistry = !showMangaRegistry; registeredManga = null
+                        }) { Text(stringResource(R.string.rc41e3_registry)) }
+                        if (showMangaRegistry) {
+                            val entry = registeredManga
+                            if (entry == null) MangaRegistryContent()
+                            else {
+                                TextButton(enabled = !busy, onClick = { registeredManga = null }) {
+                                    Text(stringResource(R.string.tsubaki_legado_back))
+                                }
+                                androidx.compose.runtime.key(entry.id) { MangaWorkshopContent(entry) }
+                            }
+                        }
+                        TextButton(enabled = !busy, onClick = {
                             showExternalSites = !showExternalSites
                         }) {
                             Text(if (showExternalSites) {
@@ -1198,16 +1216,65 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
     }
 
     @Composable
-    private fun MangaWorkshopContent() {
-        var raw by remember { mutableStateOf(MangaWorkshopSource.template) }
+    private fun MangaRegistryContent() {
+        var entries by remember { mutableStateOf<List<MangaWorkshopRegistry.Entry>>(emptyList()) }
+        var loadError by remember { mutableStateOf(false) }
+        var reload by remember { mutableIntStateOf(0) }
+        var removal by remember { mutableStateOf<MangaWorkshopRegistry.Entry?>(null) }
+        LaunchedEffect(reload) {
+            try {
+                entries = withContext(Dispatchers.IO) { mangaRegistry.list() }
+                loadError = false
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) { loadError = true }
+        }
+        Text(stringResource(R.string.rc41e3_registry_notice), style = MaterialTheme.typography.bodySmall)
+        if (loadError) Text(stringResource(R.string.rc41e3_storage_error), color = MaterialTheme.colorScheme.error)
+        TextButton(enabled = !busy, onClick = { reload++ }) { Text(stringResource(R.string.rc41e3_refresh)) }
+        if (entries.isEmpty() && !loadError) Text(stringResource(R.string.rc41e3_empty))
+        entries.forEach { entry ->
+            val source = remember(entry.raw) { entry.source() }
+            Text(source.name, style = MaterialTheme.typography.titleSmall)
+            Text(source.base.toString(), style = MaterialTheme.typography.bodySmall)
+            Row {
+                TextButton(enabled = !busy, onClick = {
+                    task {
+                        withContext(Dispatchers.IO) { mangaRegistry.setEnabled(entry, !entry.enabled) }
+                        reload++
+                    }
+                }) { Text(stringResource(if (entry.enabled) R.string.rc41e3_disable else R.string.rc41e3_enable)) }
+                TextButton(enabled = !busy && entry.enabled, onClick = { registeredManga = entry }) {
+                    Text(stringResource(R.string.rc41e3_open))
+                }
+                TextButton(enabled = !busy, onClick = { removal = entry }) {
+                    Text(stringResource(R.string.rc41e3_remove))
+                }
+            }
+        }
+        removal?.let { entry ->
+            AlertDialog(onDismissRequest = { removal = null },
+                title = { Text(stringResource(R.string.rc41e3_remove)) },
+                text = { Text(stringResource(R.string.rc41e3_remove_confirm, entry.source().name)) },
+                confirmButton = { TextButton(onClick = {
+                    removal = null
+                    task { withContext(Dispatchers.IO) { mangaRegistry.remove(entry) }; reload++ }
+                }) { Text(stringResource(android.R.string.ok)) } },
+                dismissButton = { TextButton(onClick = { removal = null }) { Text(stringResource(android.R.string.cancel)) } })
+        }
+    }
+
+    @Composable
+    private fun MangaWorkshopContent(registered: MangaWorkshopRegistry.Entry? = null) {
+        var raw by remember { mutableStateOf(registered?.raw ?: MangaWorkshopSource.template) }
         var search by remember { mutableStateOf("") }
         var toc by remember { mutableStateOf("") }
         var pages by remember { mutableStateOf("") }
-        var validated by remember { mutableStateOf(false) }
+        var validated by remember { mutableStateOf(registered != null) }
         var failed by remember { mutableStateOf(false) }
         var preview by remember { mutableStateOf<MangaWorkshopSource.Preview?>(null) }
         var liveQuery by remember { mutableStateOf("") }
-        var liveCdn by remember { mutableStateOf("") }
+        var liveCdn by remember { mutableStateOf(registered?.cdn.orEmpty()) }
         var liveWorks by remember { mutableStateOf<List<MangaWorkshopSource.Item>>(emptyList()) }
         var liveChapters by remember { mutableStateOf<List<MangaWorkshopSource.Item>>(emptyList()) }
         var liveChapter by remember { mutableStateOf<MangaWorkshopOnline.Chapter?>(null) }
@@ -1215,14 +1282,29 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
         var liveIndex by remember { mutableIntStateOf(0) }
         var liveError by remember { mutableStateOf(false) }
         var liveConfirm by remember { mutableStateOf<Pair<String, String>?>(null) }
+        var registerConfirm by remember { mutableStateOf(false) }
+        var stored by remember { mutableStateOf(false) }
+        var savedBooks by remember { mutableStateOf<List<MangaWorkshopRegistry.Book>>(emptyList()) }
+        var selectedBook by remember { mutableStateOf<MangaWorkshopSource.Item?>(null) }
+        var savedBookRemove by remember { mutableStateOf<MangaWorkshopRegistry.Book?>(null) }
+        LaunchedEffect(registered) {
+            if (registered != null) {
+                try {
+                    savedBooks = withContext(Dispatchers.IO) { mangaRegistry.books(registered) }
+                } catch (e: CancellationException) { throw e }
+                catch (_: Exception) { liveError = true }
+            }
+        }
         fun resetLive() {
+            selectedBook = null
             liveWorks = emptyList(); liveChapters = emptyList(); liveChapter = null
             liveImage = null; liveIndex = 0; liveError = false; liveConfirm = null
         }
         fun resetEvidence() {
-            resetLive()
+            resetLive(); stored = false
             validated = false; preview = null; failed = false
         }
+        if (registered == null) {
         Text(stringResource(R.string.rc41e1_notice), style = MaterialTheme.typography.bodySmall)
         OutlinedTextField(value = raw, onValueChange = {
             raw = it.take(MangaWorkshopSource.MAX_JSON); resetEvidence()
@@ -1269,13 +1351,14 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                 Text("${index + 1}. ${url.take(200)}", style = MaterialTheme.typography.bodySmall)
             }
         }
+        }
         if (validated) {
-            Text(stringResource(R.string.rc41e2_title), style = MaterialTheme.typography.titleMedium)
-            Text(stringResource(R.string.rc41e2_notice), style = MaterialTheme.typography.bodySmall)
+            Text(stringResource(if (registered == null) R.string.rc41e2_title else R.string.rc41e3_open), style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(if (registered == null) R.string.rc41e2_notice else R.string.rc41e3_read_notice), style = MaterialTheme.typography.bodySmall)
             WorkshopField(liveQuery, R.string.rc41d3_query, 256) {
                 liveQuery = it; resetLive()
             }
-            WorkshopField(liveCdn, R.string.rc41e2_cdn, 512) {
+            if (registered == null) WorkshopField(liveCdn, R.string.rc41e2_cdn, 512) {
                 liveCdn = it; resetLive()
             }
             Button(enabled = !busy && liveQuery.isNotBlank(), onClick = {
@@ -1286,6 +1369,43 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                 }.getOrNull()
                 if (url == null) liveError = true else liveConfirm = "search" to url
             }) { Text(stringResource(R.string.rc41e2_search)) }
+            if (registered != null) {
+                Text(stringResource(R.string.rc41e3_shelf), style = MaterialTheme.typography.titleSmall)
+                savedBooks.forEach { book ->
+                    Text(book.title)
+                    Row {
+                        TextButton(enabled = !busy, onClick = { liveConfirm = "directory" to book.url }) {
+                            Text(stringResource(R.string.rc41e3_open))
+                        }
+                        TextButton(enabled = !busy, onClick = { savedBookRemove = book }) {
+                            Text(stringResource(R.string.rc41e3_remove))
+                        }
+                    }
+                    if (book.chapterUrl != null) Text(stringResource(R.string.rc41e3_checkpoint_exists),
+                        style = MaterialTheme.typography.bodySmall)
+                }
+                selectedBook?.let { book ->
+                    TextButton(enabled = !busy && savedBooks.none { it.url == book.url }, onClick = {
+                        task {
+                            withContext(Dispatchers.IO) { mangaRegistry.saveBook(registered, book) }
+                            savedBooks = withContext(Dispatchers.IO) { mangaRegistry.books(registered) }
+                        }
+                    }) { Text(stringResource(R.string.rc41e3_save_book)) }
+                }
+                savedBookRemove?.let { book ->
+                    AlertDialog(onDismissRequest = { savedBookRemove = null },
+                        title = { Text(stringResource(R.string.rc41e3_remove)) },
+                        text = { Text(stringResource(R.string.rc41e3_book_remove_confirm, book.title)) },
+                        confirmButton = { TextButton(onClick = {
+                            savedBookRemove = null
+                            task {
+                                withContext(Dispatchers.IO) { mangaRegistry.removeBook(registered, book) }
+                                savedBooks = withContext(Dispatchers.IO) { mangaRegistry.books(registered) }
+                            }
+                        }) { Text(stringResource(android.R.string.ok)) } },
+                        dismissButton = { TextButton(onClick = { savedBookRemove = null }) { Text(stringResource(android.R.string.cancel)) } })
+                }
+            }
             if (liveWorks.isNotEmpty()) {
                 Text(stringResource(R.string.rc41e2_works, liveWorks.size))
                 liveWorks.take(20).forEach { item ->
@@ -1313,6 +1433,15 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                     liveConfirm = "image" to chapter.pages[liveIndex]
                 }) { Text(stringResource(R.string.rc41e2_load_page)) }
                 liveImage?.let { image ->
+                    if (registered != null) {
+                        val book = savedBooks.firstOrNull { it.url == selectedBook?.url }
+                        if (book != null) TextButton(enabled = !busy, onClick = {
+                            task {
+                                withContext(Dispatchers.IO) { mangaRegistry.checkpoint(registered, book, chapter, liveIndex) }
+                                savedBooks = withContext(Dispatchers.IO) { mangaRegistry.books(registered) }
+                            }
+                        }) { Text(stringResource(R.string.rc41e3_save_progress)) }
+                    }
                     Text(stringResource(R.string.rc41e2_image_info, image.width, image.height, image.bytes))
                     androidx.compose.foundation.Image(bitmap = image.bitmap.asImageBitmap(),
                         contentDescription = stringResource(R.string.rc41e2_page, liveIndex + 1, chapter.pages.size),
@@ -1331,6 +1460,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                             task {
                                 liveError = false
                                 try {
+                                    if (registered != null) withContext(Dispatchers.IO) { mangaRegistry.requireEnabled(registered) }
                                     val source = MangaWorkshopSource.parse(raw)
                                     when (pending.first) {
                                         "search" -> {
@@ -1339,15 +1469,22 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                                             liveWorks = MangaWorkshopOnline.search(source, liveQuery.trim())
                                         }
                                         "directory" -> {
-                                            require(liveWorks.any { it.url == pending.second })
+                                            val item = liveWorks.firstOrNull { it.url == pending.second }
+                                                ?: savedBooks.firstOrNull { it.url == pending.second }?.let { MangaWorkshopSource.Item(it.title, it.url) }
+                                                ?: error("Work no longer selected")
+                                            selectedBook = null
                                             liveChapters = emptyList(); liveChapter = null; liveImage = null
                                             liveChapters = MangaWorkshopOnline.directory(source, pending.second)
+                                            selectedBook = item
                                         }
                                         "chapter" -> {
                                             require(liveChapters.any { it.url == pending.second })
                                             liveChapter = null; liveImage = null; liveIndex = 0
                                             liveChapter = MangaWorkshopOnline.chapter(source, pending.second,
                                                 MangaWorkshopSource.cdnOrigin(liveCdn))
+                                            val book = savedBooks.firstOrNull { it.url == selectedBook?.url }
+                                            val loaded = requireNotNull(liveChapter)
+                                            if (book != null) liveIndex = mangaRegistry.resumeIndex(book, loaded) ?: 0
                                         }
                                         "image" -> {
                                             val chapter = requireNotNull(liveChapter)
@@ -1370,11 +1507,30 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                 )
             }
         }
+        if (registered == null) {
+        Button(enabled = !busy && validated && !stored, onClick = { registerConfirm = true }) {
+            Text(stringResource(R.string.rc41e3_register))
+        }
+        if (stored) Text(stringResource(R.string.rc41e3_registered))
+        if (registerConfirm) {
+            AlertDialog(onDismissRequest = { registerConfirm = false },
+                title = { Text(stringResource(R.string.rc41e3_register)) },
+                text = { Text(stringResource(R.string.rc41e3_register_confirm)) },
+                confirmButton = { TextButton(onClick = {
+                    registerConfirm = false
+                    task {
+                        withContext(Dispatchers.IO) { mangaRegistry.create(raw, liveCdn) }
+                        stored = true
+                    }
+                }) { Text(stringResource(android.R.string.ok)) } },
+                dismissButton = { TextButton(onClick = { registerConfirm = false }) { Text(stringResource(android.R.string.cancel)) } })
+        }
         TextButton(enabled = !busy && validated, onClick = {
             val clipboard = requireContext().getSystemService(android.content.Context.CLIPBOARD_SERVICE)
                 as android.content.ClipboardManager
             clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Manga source draft", raw))
         }) { Text(stringResource(R.string.rc41e1_copy)) }
+        }
     }
 
     @Composable
