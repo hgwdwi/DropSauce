@@ -15,6 +15,7 @@ import org.koitharu.kotatsu.stats.domain.StatsBucketUnit
 import org.koitharu.kotatsu.stats.domain.StatsPeriod
 import org.koitharu.kotatsu.stats.domain.StatsRecord
 import org.koitharu.kotatsu.stats.domain.ReadingStats
+import org.koitharu.kotatsu.stats.domain.ReadingDay
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -31,6 +32,14 @@ class StatsRepository @Inject constructor(
 	private val settings: AppSettings,
 	private val db: MangaDatabase,
 ) {
+
+	/** Global native reading calendar, intentionally independent of favourite category filters. */
+	internal suspend fun getReadingCalendar(
+		firstDay: LocalDate,
+		lastDay: LocalDate,
+		zone: ZoneId = ZoneId.systemDefault(),
+		nowMillis: Long = System.currentTimeMillis(),
+	): List<ReadingDay> = db.loadNativeReadingDays(firstDay, lastDay, zone, nowMillis)
 
 	/**
 	 * One-pass snapshot for the statistics screen: the per-title breakdown, the activity chart
