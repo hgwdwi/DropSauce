@@ -94,6 +94,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
     private var sourcePackSummary by mutableStateOf<String?>(null)
     private var showExternalSites by mutableStateOf(false)
     private var showWorkshop by mutableStateOf(false)
+    private var showMangaWorkshop by mutableStateOf(false)
     private var showOpds by mutableStateOf(false)
     private var webDavMode by mutableStateOf(false)
     private var webDavHistory by mutableStateOf<List<String>>(emptyList())
@@ -883,6 +884,10 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                             Text(stringResource(R.string.rc41a_title))
                         }
                         if (showWorkshop) WorkshopContent()
+                        TextButton(enabled = !busy, onClick = { showMangaWorkshop = !showMangaWorkshop }) {
+                            Text(stringResource(R.string.rc41e1_title))
+                        }
+                        if (showMangaWorkshop) MangaWorkshopContent()
                         TextButton(enabled = !busy, onClick = {
                             showExternalSites = !showExternalSites
                         }) {
@@ -1188,6 +1193,71 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
         OutlinedTextField(value = value, onValueChange = { onChange(it.take(limit)) },
             label = { Text(stringResource(label)) }, enabled = !busy, singleLine = true,
             modifier = Modifier.fillMaxWidth())
+    }
+
+    @Composable
+    private fun MangaWorkshopContent() {
+        var raw by remember { mutableStateOf(MangaWorkshopSource.template) }
+        var search by remember { mutableStateOf("") }
+        var toc by remember { mutableStateOf("") }
+        var pages by remember { mutableStateOf("") }
+        var validated by remember { mutableStateOf(false) }
+        var failed by remember { mutableStateOf(false) }
+        var preview by remember { mutableStateOf<MangaWorkshopSource.Preview?>(null) }
+        fun resetEvidence() {
+            validated = false; preview = null; failed = false
+        }
+        Text(stringResource(R.string.rc41e1_notice), style = MaterialTheme.typography.bodySmall)
+        OutlinedTextField(value = raw, onValueChange = {
+            raw = it.take(MangaWorkshopSource.MAX_JSON); resetEvidence()
+        }, enabled = !busy, label = { Text(stringResource(R.string.rc41a_rules)) },
+            minLines = 6, maxLines = 12, modifier = Modifier.fillMaxWidth())
+        TextButton(enabled = !busy, onClick = {
+            raw = MangaWorkshopSource.template; resetEvidence()
+        }) { Text(stringResource(R.string.rc41a_reset)) }
+        Button(enabled = !busy, onClick = {
+            task {
+                validated = withContext(Dispatchers.Default) {
+                    runCatching { MangaWorkshopSource.parse(raw) }.isSuccess
+                }
+                failed = !validated; preview = null
+            }
+        }) { Text(stringResource(R.string.rc41a_validate)) }
+        if (validated) Text(stringResource(R.string.rc41e1_valid))
+        OutlinedTextField(value = search, onValueChange = {
+            search = it.take(SourceWorkshop.MAX_SAMPLE_CHARS); preview = null; failed = false
+        }, enabled = !busy, label = { Text(stringResource(R.string.rc41a_search_sample)) },
+            maxLines = 4, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = toc, onValueChange = {
+            toc = it.take(SourceWorkshop.MAX_SAMPLE_CHARS); preview = null; failed = false
+        }, enabled = !busy, label = { Text(stringResource(R.string.rc41a_toc_sample)) },
+            maxLines = 4, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = pages, onValueChange = {
+            pages = it.take(SourceWorkshop.MAX_SAMPLE_CHARS); preview = null; failed = false
+        }, enabled = !busy, label = { Text(stringResource(R.string.rc41e1_pages_sample)) },
+            maxLines = 4, modifier = Modifier.fillMaxWidth())
+        Button(enabled = !busy && validated && search.isNotBlank() && toc.isNotBlank() && pages.isNotBlank(),
+            onClick = {
+                task {
+                    preview = withContext(Dispatchers.Default) {
+                        runCatching { MangaWorkshopSource.preview(raw, search, toc, pages) }.getOrNull()
+                    }
+                    failed = preview == null
+                }
+            }) { Text(stringResource(R.string.rc41a_test)) }
+        if (failed) Text(stringResource(R.string.rc41a_failed), color = MaterialTheme.colorScheme.error)
+        preview?.let { report ->
+            Text(stringResource(R.string.rc41e1_result, report.works.size, report.chapters.size, report.pages.size))
+            Text(report.works.first().title + " · " + report.chapters.first().title)
+            report.pages.take(5).forEachIndexed { index, url ->
+                Text("${index + 1}. ${url.take(200)}", style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        TextButton(enabled = !busy && validated, onClick = {
+            val clipboard = requireContext().getSystemService(android.content.Context.CLIPBOARD_SERVICE)
+                as android.content.ClipboardManager
+            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Manga source draft", raw))
+        }) { Text(stringResource(R.string.rc41e1_copy)) }
     }
 
     @Composable
