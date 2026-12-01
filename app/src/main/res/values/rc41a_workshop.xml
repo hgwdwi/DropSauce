@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc41a_title">Source workshop</string>
+    <string name="rc41a_notice">Create a novel source using the restricted HTTPS GET and CSS template. Edit the host, search URL and selectors. Validation and pasted HTML tests run offline.</string>
+    <string name="rc41a_rules">Source JSON</string>
+    <string name="rc41a_reset">Reset template</string>
+    <string name="rc41a_validate">Validate rules</string>
+    <string name="rc41a_valid">Rules accepted: %1$s</string>
+    <string name="rc41a_replace_host">Replace the example host before saving.</string>
+    <string name="rc41a_failed">Validation or sample test failed. Check the template fields, CSS rules and sample HTML.</string>
+    <string name="rc41a_samples">Optional offline HTML samples</string>
+    <string name="rc41a_search_sample">Search results HTML</string>
+    <string name="rc41a_toc_sample">Book detail / chapter list HTML</string>
+    <string name="rc41a_chapter_sample">Chapter content HTML</string>
+    <string name="rc41a_test">Test sample path</string>
+    <string name="rc41a_test_result">Found %1$d books and %2$d chapters. First book: %3$s</string>
+    <string name="rc41a_save">Save and enable new source</string>
+    <string name="rc41a_confirm">Save this new source? Static validation does not verify live website compatibility. Future searches will contact the configured website. Existing sources cannot be replaced here.</string>
+    <string name="rc41a_saved">New source saved</string>
+</resources>
