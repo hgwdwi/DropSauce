@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="rc37_opds_title">OPDS 遠端書庫</string>
+    <string name="rc37_opds_title">遠端書庫（OPDS / WebDAV）</string>
     <string name="rc37_opds_notice">瀏覽 HTTPS OPDS 1.x 目錄。同源 EPUB、CBZ、PDF 連結可確認後匯入；其他連結透過瀏覽器開啟。</string>
     <string name="rc37_opds_url">書庫 HTTPS 網址</string>
     <string name="rc37_opds_load">載入目錄</string>
@@ -14,4 +14,6 @@
     <string name="rc37b_import">下載並匯入</string>
     <string name="rc37b_confirm">下載並匯入《%1$s》？請僅取得有權存取的內容。</string>
     <string name="rc37b_imported">已匯入 %1$d 本書。</string>
+    <string name="rc37d_notice">WebDAV：輸入 HTTPS 資料夾網址，瀏覽目錄並匯入 EPUB、CBZ 和 PDF。不會修改伺服器檔案。</string>
+    <string name="rc37d_parent">返回上層目錄</string>
 </resources>
