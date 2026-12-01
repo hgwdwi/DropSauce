@@ -1123,7 +1123,7 @@ class EpubReaderFragment : BaseReaderFragment<FragmentReaderEpubBinding>() {
 
 	private fun applyTextStyle(textView: TextView, paged: Boolean) = with(textView) {
 		setTextColor(foregroundColor)
-		setBackgroundColor(backgroundColor)
+		setBackgroundColor(Color.TRANSPARENT)
 		textSize = 16f * effectiveFontSize / 100f
 		typeface = readerTypeface
 		letterSpacing = effectiveLetterSpacing
