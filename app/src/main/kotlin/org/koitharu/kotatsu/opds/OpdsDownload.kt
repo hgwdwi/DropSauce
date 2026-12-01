@@ -33,14 +33,16 @@ internal object OpdsDownload {
         return "$safe.$extension"
     }
 
-    fun download(pageUrl: String, link: OpdsLink, destination: File, session: OpdsSession? = null, onProgress: (Long, Long) -> Unit = { _, _ -> }) {
+    fun download(pageUrl: String, link: OpdsLink, destination: File, session: OpdsSession? = null, onCall: (okhttp3.Call?) -> Unit = {}, onProgress: (Long, Long) -> Unit = { _, _ -> }) {
         val ext = requireNotNull(extension(pageUrl, link)) { "Unsupported acquisition link" }
         require(destination.isFile && destination.length() == 0L)
         try {
             val url = OpdsCatalog.secureUrl(link.url)
             val builder = Request.Builder().url(url)
             val request = (session?.authorize(builder, url) ?: builder).build()
-            client.newCall(request).execute().use { response ->
+            val call = client.newCall(request)
+            onCall(call)
+            call.execute().use { response ->
                 check(response.isSuccessful) { "Download HTTP ${response.code}" }
                 val body = response.body
                 require(body.contentLength() <= MAX_BYTES) { "Book too large" }
@@ -69,6 +71,8 @@ internal object OpdsDownload {
         } catch (e: Exception) {
             destination.delete()
             throw e
+        } finally {
+            onCall(null)
         }
     }
 
