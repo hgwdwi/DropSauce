@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc25_auto_theme">昼夜テーマの自動切替</string>
+    <string name="rc25_auto_theme_hint">端末の時刻に従い、7時から19時前までは紙、その他の時間はダークテーマにします。手動でテーマを選ぶと自動切替は解除されます。</string>
+</resources>

@@ -502,8 +502,17 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
                 })
             }
         }
+        var themeHour by remember { mutableIntStateOf(java.time.LocalTime.now().hour) }
+        LaunchedEffect(preferences.automaticTheme, readerResumed) {
+            if (preferences.automaticTheme && readerResumed) {
+                while (true) {
+                    themeHour = java.time.LocalTime.now().hour
+                    delay(30_000L)
+                }
+            }
+        }
         val appScheme = MaterialTheme.colorScheme
-        val scheme = readerColorScheme(preferences.theme, appScheme)
+        val scheme = readerColorScheme(preferences.effectiveTheme(themeHour), appScheme)
         MaterialTheme(colorScheme = scheme) {
         Surface(modifier = Modifier.fillMaxSize(), color = scheme.background, contentColor = scheme.onBackground) {
             BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
@@ -811,7 +820,7 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
             }
             }
         }
-        if (settingsVisible) OnlineNovelSettingsDialog(preferences, ::updatePreferences, appScheme,
+        if (settingsVisible) OnlineNovelSettingsDialog(preferences, ::updatePreferences, appScheme, themeHour,
             wallpaper = wallpaper, wallpaperBusy = wallpaperBusy, wallpaperFailed = wallpaperFailed,
             onChooseWallpaper = { wallpaperPicker.launch("image/*") },
             onClearWallpaper = { wallpaperTask { wallpaperStore.clear(); null } },

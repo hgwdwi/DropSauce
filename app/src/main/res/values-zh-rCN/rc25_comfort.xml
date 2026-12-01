@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc25_auto_theme">自动日夜阅读主题</string>
+    <string name="rc25_auto_theme_hint">按设备本地时间，07:00 至 19:00 前使用纸张主题，其余时间使用深色主题。手动选择主题即关闭自动切换。</string>
+</resources>

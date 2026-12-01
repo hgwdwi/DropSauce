@@ -97,6 +97,7 @@ internal fun OnlineNovelSettingsDialog(
     value: OnlineNovelReaderPreferences,
     onChange: (OnlineNovelReaderPreferences) -> Unit,
     appScheme: ColorScheme,
+    themeHour: Int,
     wallpaper: Bitmap?,
     wallpaperBusy: Boolean,
     wallpaperFailed: Boolean,
@@ -110,7 +111,7 @@ internal fun OnlineNovelSettingsDialog(
         R.string.tsubaki_online_theme_dark, R.string.tsubaki_online_theme_oled, R.string.tsubaki_online_theme_green)
     val presetLabels = listOf(R.string.tsubaki_online_preset_compact, R.string.tsubaki_online_preset_balanced,
         R.string.tsubaki_online_preset_large)
-    val palette = readerColorScheme(value.theme, appScheme)
+    val palette = readerColorScheme(value.effectiveTheme(themeHour), appScheme)
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.tsubaki_online_settings)) },
@@ -156,10 +157,15 @@ internal fun OnlineNovelSettingsDialog(
                 LibrarySectionHeader(stringResource(R.string.rc23_texture_title))
                 PaperTextureChoices(value.paperTexture) { onChange(value.copy(paperTexture = it)) }
                 LibrarySectionHeader(stringResource(R.string.tsubaki_online_theme))
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.rc25_auto_theme), Modifier.weight(1f))
+                    Switch(value.automaticTheme, onCheckedChange = { onChange(value.copy(automaticTheme = it)) })
+                }
+                Text(stringResource(R.string.rc25_auto_theme_hint), style = MaterialTheme.typography.bodySmall)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     OnlineNovelReaderPreferences.Theme.entries.forEachIndexed { index, theme ->
                         val swatch = readerColorScheme(theme, appScheme)
-                        FilterChip(selected = value.theme == theme, onClick = { onChange(value.copy(theme = theme)) },
+                        FilterChip(selected = !value.automaticTheme && value.theme == theme, onClick = { onChange(value.copy(theme = theme, automaticTheme = false)) },
                             label = { Text(stringResource(themeLabels[index])) },
                             leadingIcon = {
                                 Surface(

@@ -18,6 +18,7 @@ internal data class OnlineNovelReaderPreferences(
     val paperTexture: Int = 0,
     val paragraphIndent: Int = 0,
     val columnWidth: Int = 0,
+    val automaticTheme: Boolean = false,
 ) {
     enum class Font { DEFAULT, SERIF, SANS, MONOSPACE }
     enum class Theme { APP, PAPER, DARK, OLED, GREEN }
@@ -29,6 +30,13 @@ internal data class OnlineNovelReaderPreferences(
         Preset.BALANCED -> copy(fontSize = 18, linePercent = 160, spacing = 2, margin = 16, letterSpacingTenths = 0, justify = false)
         Preset.LARGE -> copy(fontSize = 24, linePercent = 180, spacing = 8, margin = 20, letterSpacingTenths = 2, justify = false)
     }.normalized()
+
+    fun effectiveTheme(hour: Int): Theme = when {
+        !automaticTheme -> theme
+        hour !in 0..23 -> theme
+        hour in 7 until 19 -> Theme.PAPER
+        else -> Theme.DARK
+    }
 
     fun normalized() = copy(
         fontSize = fontSize.coerceIn(12, 36),
@@ -58,7 +66,8 @@ internal data class OnlineNovelReaderPreferences(
             .putInt("auto_scroll_speed", value.autoScrollSpeed)
             .putInt("paper_texture", value.paperTexture)
             .putInt("paragraph_indent", value.paragraphIndent)
-            .putInt("column_width", value.columnWidth).apply()
+            .putInt("column_width", value.columnWidth)
+            .putBoolean("automatic_theme", value.automaticTheme).apply()
     }
 
     companion object {
@@ -80,6 +89,7 @@ internal data class OnlineNovelReaderPreferences(
                 paperTexture = number("paper_texture", 0),
                 paragraphIndent = number("paragraph_indent", 0),
                 columnWidth = number("column_width", 0),
+                automaticTheme = runCatching { prefs.getBoolean("automatic_theme", false) }.getOrDefault(false),
             ).normalized()
         }
     }

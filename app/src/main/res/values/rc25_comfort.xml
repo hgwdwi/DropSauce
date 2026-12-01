@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc25_auto_theme">Automatic day/night reading theme</string>
+    <string name="rc25_auto_theme_hint">Uses paper from 07:00 to 19:00 (exclusive) and dark at night, by the device clock. Selecting a theme manually turns this off.</string>
+</resources>
