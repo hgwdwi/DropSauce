@@ -17,6 +17,7 @@ class HistoryListMenuProvider(
 	private val context: Context,
 	private val router: AppRouter,
 	private val viewModel: HistoryListViewModel,
+	private val onUnifiedRecent: () -> Unit = {},
 ) : MenuProvider {
 
 	override fun onCreateMenu(menu: Menu, menuInflater: MenuInflater) {
@@ -31,6 +32,11 @@ class HistoryListMenuProvider(
 
 	override fun onMenuItemSelected(menuItem: MenuItem): Boolean {
 		return when (menuItem.itemId) {
+			R.id.action_unified_recent -> {
+				onUnifiedRecent()
+				true
+			}
+
 			R.id.action_expand_all -> {
 				viewModel.expandAllSections()
 				true

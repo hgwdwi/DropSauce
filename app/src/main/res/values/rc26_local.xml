@@ -25,4 +25,9 @@
     <string name="rc26_zoom_height">Fit height</string>
     <string name="rc26_zoom_width">Fit width</string>
     <string name="rc26_zoom_start">Keep page start</string>
+    <string name="rc26_unified_recent">Recent reading across library</string>
+    <string name="rc26_recent_native">Manga / native reader · %1$s</string>
+    <string name="rc26_recent_online">Online shelf · %1$s</string>
+    <string name="rc26_recent_empty">No resumable reading history.</string>
+    <string name="rc26_recent_unavailable">The reading entry is no longer available.</string>
 </resources>

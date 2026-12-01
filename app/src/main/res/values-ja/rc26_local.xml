@@ -25,4 +25,9 @@
     <string name="rc26_zoom_height">高さに合わせる</string>
     <string name="rc26_zoom_width">幅に合わせる</string>
     <string name="rc26_zoom_start">ページ先頭を保持</string>
+    <string name="rc26_unified_recent">ライブラリ全体の最近の読書</string>
+    <string name="rc26_recent_native">漫画／標準リーダー・%1$s</string>
+    <string name="rc26_recent_online">オンライン本棚・%1$s</string>
+    <string name="rc26_recent_empty">再開できる読書履歴がありません。</string>
+    <string name="rc26_recent_unavailable">この読書履歴は利用できなくなりました。</string>
 </resources>

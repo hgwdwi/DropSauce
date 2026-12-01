@@ -25,4 +25,9 @@
     <string name="rc26_zoom_height">适应高度</string>
     <string name="rc26_zoom_width">适应宽度</string>
     <string name="rc26_zoom_start">保持页首</string>
+    <string name="rc26_unified_recent">全库最近阅读</string>
+    <string name="rc26_recent_native">漫画／本地阅读器 · %1$s</string>
+    <string name="rc26_recent_online">在线书架 · %1$s</string>
+    <string name="rc26_recent_empty">暂无可续读记录。</string>
+    <string name="rc26_recent_unavailable">该阅读记录已不可用。</string>
 </resources>
