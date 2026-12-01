@@ -38,7 +38,7 @@ class ExternalExtensionRepoRepository @Inject constructor(
 
 	suspend fun getCachedExtensions(repoUrl: String): List<ExternalExtensionRepoEntry> =
 		withContext(Dispatchers.IO) {
-			loadEntries(buildIndexUrl(repoUrl), forceRefresh = false, cacheOnly = true, depth = 0)
+			loadEntries(canonicalKnownSourceIndex(buildIndexUrl(repoUrl)), forceRefresh = false, cacheOnly = true, depth = 0)
 				.filterNot { it.lang in MihonExtensionLoader.HIDDEN_LANGUAGES }
 		}
 
@@ -52,8 +52,8 @@ class ExternalExtensionRepoRepository @Inject constructor(
 		// added under the old link switch over on their own, keeping their id.
 		val indexUrl = repoJson?.let(::parseIndexV2) ?: normalizedUrl
 		val catalog = getExtensions(indexUrl, forceRefresh)
-		if (indexUrl == KEIYOUSHI_INDEX_URL) {
-			require(catalog.isNotEmpty()) { "Keiyoushi catalog is empty" }
+		if (indexUrl in setOf(KEIYOUSHI_INDEX_URL, NOVELSOURCERY_INDEX_URL)) {
+			require(catalog.isNotEmpty()) { "Extension catalog is empty" }
 		}
 		val info = fetchIndexRepoInfo(indexUrl, forceRefresh)
 			?: (if (isLegacy) repoJson else fetchRepoJson(normalizedUrl, forceRefresh))
