@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc41d3_title">Fetch authorized sample pages</string>
+    <string name="rc41d3_notice">Supply a search keyword and exact public book directory and chapter URLs on the configured HTTPS origin. Three GET requests only; no login, redirect, script execution or automatic link traversal.</string>
+    <string name="rc41d3_query">Test keyword</string>
+    <string name="rc41d3_toc">Book detail / directory URL</string>
+    <string name="rc41d3_chapter">Chapter URL</string>
+    <string name="rc41d3_fetch">Fetch and analyze three pages</string>
+    <string name="rc41d3_confirm">Fetch these exact pages? Only proceed for content you are permitted to access.\n\nSearch: %1$s\nDirectory: %2$s\nChapter: %3$s</string>
+    <string name="rc41d3_invalid">Invalid sample configuration. Check HTTPS origin, search template and three distinct URLs.</string>
+    <string name="rc41d3_ready">Fetched three pages and verified a candidate against the supplied URL chain.</string>
+    <string name="rc41d3_no_match">Fetched samples, but no verified automatic proposal. Review candidates manually.</string>
+    <string name="rc41d3_error">Sample retrieval or analysis failed. Check the URL, response type, size and normal access permissions.</string>
+</resources>
