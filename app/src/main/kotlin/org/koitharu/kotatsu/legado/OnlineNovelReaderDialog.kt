@@ -79,6 +79,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.koitharu.kotatsu.R
 import org.koitharu.kotatsu.core.ui.ComposeAlertDialogFragment
+import org.koitharu.kotatsu.stats.data.trackOnlineReading
 import java.io.File
 
 /** Separate full-window, illustrated online reader. Only bounded book seed arguments survive recreation. */
@@ -432,6 +433,15 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
     override fun Content() {
         LaunchedEffect(Unit) {
             if (session == null && !busy) task { initialize() }
+        }
+        LaunchedEffect(Unit) {
+            val context = requireContext().applicationContext
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                trackOnlineReading(context, snapshotFlow {
+                    page != null && !busy && !failed && !missing &&
+                        !directoryVisible && !settingsVisible && !bookmarksVisible && !bookmarkBusy
+                })
+            }
         }
         val palette = readerPalette(preferences.theme)
         val scheme = when (preferences.theme) {
