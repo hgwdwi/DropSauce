@@ -11,20 +11,19 @@ import java.io.IOException
 /** Private, bounded, single local wallpaper. No remote requests or retained provider permission. */
 internal class OnlineReaderWallpaperStore(context: Context, private val scope: Scope = Scope.ONLINE) {
     enum class Scope(val fileName: String) { ONLINE("online_wallpaper.png"), EPUB("epub_wallpaper.png") }
+    private companion object { val storageLock = Any() }
     private val app = context.applicationContext
     private val dir = File(app.noBackupFilesDir, "reader_appearance")
     private val target = AtomicFile(File(dir, scope.fileName))
 
-    @Synchronized
-    fun load(): Bitmap? {
-        if (!target.baseFile.exists() && !File(dir, scope.fileName + ".bak").exists()) return null
-        return target.openRead().use { input ->
+    fun load(): Bitmap? = synchronized(storageLock) {
+        if (!target.baseFile.exists() && !File(dir, scope.fileName + ".bak").exists()) return@synchronized null
+        return@synchronized target.openRead().use { input ->
             BitmapFactory.decodeStream(input) ?: throw IOException("Invalid wallpaper")
         }
     }
 
-    @Synchronized
-    fun importImage(uri: Uri): Bitmap {
+    fun importImage(uri: Uri): Bitmap = synchronized(storageLock) {
         require(uri.scheme == "content")
         if (!dir.isDirectory && !dir.mkdirs()) throw IOException("Cannot create wallpaper directory")
         val stage = File.createTempFile("wallpaper-", ".stage", app.cacheDir)
@@ -65,14 +64,13 @@ internal class OnlineReaderWallpaperStore(context: Context, private val scope: S
                 target.failWrite(stream)
                 throw e
             }
-            return image
+            image
         } finally {
             stage.delete()
         }
     }
 
-    @Synchronized
-    fun clear() {
+    fun clear() = synchronized(storageLock) {
         target.delete()
         if (target.baseFile.exists() || File(dir, scope.fileName + ".bak").exists()) {
             throw IOException("Cannot clear wallpaper")
