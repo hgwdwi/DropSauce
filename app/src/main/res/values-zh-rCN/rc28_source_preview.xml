@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc28_preview_chapter">预览对应章节</string>
+    <string name="rc28_preview_match">候选章节：第 %1$d / %2$d 章 · %3$s</string>
+    <string name="rc28_preview_no_transfer">仅供参考，原有阅读进度不变。</string>
+    <string name="rc28_preview_ambiguous">存在多个同名章节，请手动选择。</string>
+    <string name="rc28_preview_no_match">未找到标题和卷名相符的章节。</string>
+    <string name="rc28_preview_unavailable">目录预览超时。</string>
+</resources>

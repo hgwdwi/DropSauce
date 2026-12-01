@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc28_preview_chapter">対応する章をプレビュー</string>
+    <string name="rc28_preview_match">候補：%1$d / %2$d 章・%3$s</string>
+    <string name="rc28_preview_no_transfer">候補のみ表示し、既存の進捗は変更しません。</string>
+    <string name="rc28_preview_ambiguous">同名の章が複数あります。手動で選択してください。</string>
+    <string name="rc28_preview_no_match">章名と巻名が一致する候補はありません。</string>
+    <string name="rc28_preview_unavailable">目次のプレビューがタイムアウトしました。</string>
+</resources>

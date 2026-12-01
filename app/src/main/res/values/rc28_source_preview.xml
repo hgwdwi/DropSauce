@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc28_preview_chapter">Preview corresponding chapter</string>
+    <string name="rc28_preview_match">Candidate: chapter %1$d / %2$d · %3$s</string>
+    <string name="rc28_preview_no_transfer">Suggestion only; existing progress is unchanged.</string>
+    <string name="rc28_preview_ambiguous">Multiple matching chapters; select manually.</string>
+    <string name="rc28_preview_no_match">No matching chapter title and volume found.</string>
+    <string name="rc28_preview_unavailable">Directory preview timed out.</string>
+</resources>

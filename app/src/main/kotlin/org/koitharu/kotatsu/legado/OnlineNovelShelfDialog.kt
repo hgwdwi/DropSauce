@@ -59,6 +59,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.koitharu.kotatsu.R
 import org.koitharu.kotatsu.core.ui.ComposeAlertDialogFragment
 import org.koitharu.kotatsu.core.ui.dialog.DialogCornerAction
@@ -159,7 +160,7 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
     )
     private fun Item.metadata() = OnlineNovelShelfQuery.Metadata(entry, sourceName, record != null, record?.updatedAt)
 
-    private data class ChapterLocation(val number: Int, val total: Int, val title: String)
+    private data class ChapterLocation(val number: Int, val total: Int, val title: String, val volume: String? = null)
     private val readerCallbacks = object : FragmentManager.FragmentLifecycleCallbacks() {
         override fun onFragmentDetached(fm: FragmentManager, f: Fragment) {
             if (f is OnlineNovelReaderDialog || f is LegadoSourcesDialog || f is OnlineNovelOfflineLibraryDialog) task { refresh() }
@@ -282,6 +283,7 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
     private var replacementVisible by mutableIntStateOf(30)
     private var replacementReport by mutableStateOf<LegadoBatchSearch.Result?>(null)
     private var confirming by mutableStateOf<OnlineNovelSourceReplacement.Candidate?>(null)
+    private var replacementPreview by mutableStateOf<OnlineNovelChapterMatch.Result?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -349,7 +351,8 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
                 } else null
                 val index = directory?.chapters?.indexOfFirst { it.url == record?.position?.chapterUrl } ?: -1
                 val location = if (directory != null && index >= 0) {
-                    ChapterLocation(index + 1, directory.chapters.size, directory.chapters[index].title)
+                    ChapterLocation(index + 1, directory.chapters.size, directory.chapters[index].title,
+                        directory.chapters[index].volumeTitle)
                 } else null
                 Item(entry, source?.name, record, location)
             }
@@ -906,6 +909,44 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
                             candidate.book.author?.let { Text(it) }
                             Text(candidate.source.name)
                             Text(stringResource(R.string.tsubaki_online_replace_keep))
+                            if (original.chapter != null && original.record != null) {
+                                TextButton(enabled = !busy, onClick = {
+                                    replacementPreview = null
+                                    task {
+                                        val result = withTimeoutOrNull(60_000L) {
+                                            withContext(Dispatchers.IO) {
+                                                check(shelf.list().contains(original.entry))
+                                                check(progress.loadRecord(original.entry.sourceUrl, original.entry.bookUrl) == original.record)
+                                                val current = sources.list().singleOrNull {
+                                                    it.url == candidate.source.url && it.enabled && it.supportedSubset &&
+                                                        OnlineNovelShelfStore.fingerprint(it) ==
+                                                        OnlineNovelShelfStore.fingerprint(candidate.source)
+                                                } ?: error("Source changed")
+                                                val directory = LegadoHttpReader(current, File(root, "cookies"),
+                                                    allowRuleAjax = false).directory(candidate.book)
+                                                OnlineNovelChapterMatch.match(original.chapter.title, original.chapter.volume,
+                                                    directory.chapters)
+                                            }
+                                        }
+                                        replacementPreview = result ?: OnlineNovelChapterMatch.Result.Unavailable
+                                    }
+                                }) { Text(stringResource(R.string.rc28_preview_chapter)) }
+                                when (val preview = replacementPreview) {
+                                    is OnlineNovelChapterMatch.Result.Unique -> {
+                                        Text(stringResource(R.string.rc28_preview_match,
+                                            preview.index + 1, preview.total, preview.title))
+                                        Text(stringResource(R.string.rc28_preview_no_transfer),
+                                            style = MaterialTheme.typography.bodySmall)
+                                    }
+                                    OnlineNovelChapterMatch.Result.Ambiguous ->
+                                        Text(stringResource(R.string.rc28_preview_ambiguous))
+                                    OnlineNovelChapterMatch.Result.NoMatch ->
+                                        Text(stringResource(R.string.rc28_preview_no_match))
+                                    OnlineNovelChapterMatch.Result.Unavailable ->
+                                        Text(stringResource(R.string.rc28_preview_unavailable))
+                                    null -> Unit
+                                }
+                            }
                             if (failed) Text(stringResource(R.string.tsubaki_online_shelf_error),
                                 color = MaterialTheme.colorScheme.error)
                         }
@@ -1055,7 +1096,7 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
             Text(candidate.source.name)
             Text(stringResource(if (candidate.match == OnlineNovelSourceReplacement.Match.TITLE_AND_AUTHOR)
                 R.string.tsubaki_online_replace_title_author else R.string.tsubaki_online_replace_title_only))
-            TextButton(enabled = !busy, onClick = { confirming = candidate }) {
+            TextButton(enabled = !busy, onClick = { replacementPreview = null; confirming = candidate }) {
                 Text(stringResource(R.string.tsubaki_online_replace_add))
             }
         }
