@@ -19,26 +19,34 @@ internal object OnlineSmartShelf {
         val counts: Map<Collection, Int>,
     )
 
+    private data class Window(val today: LocalDate, val from: Long, val now: Long) {
+        fun recent(value: Long?): Boolean = value != null && value > 0 && value in from..now
+    }
+
+    private fun window(nowMillis: Long, zone: ZoneId): Window {
+        val today = Instant.ofEpochMilli(nowMillis).atZone(zone).toLocalDate()
+        return Window(today, today.minusDays(6).atStartOfDay(zone).toInstant().toEpochMilli(), nowMillis)
+    }
+
+    private fun matches(item: OnlineNovelShelfQuery.Metadata, collection: Collection, window: Window): Boolean {
+        val available = item.sourceName != null
+        return when (collection) {
+            Collection.ALL -> true
+            Collection.CONTINUE -> available && item.hasPosition
+            Collection.NOT_STARTED -> available && !item.hasPosition
+            Collection.RECENT_7_DAYS -> available && item.hasPosition && window.recent(item.updatedAt)
+            Collection.ADDED_7_DAYS -> window.recent(item.entry.addedAt)
+            Collection.UNGROUPED -> item.entry.group == null
+            Collection.SOURCE_UNAVAILABLE -> !available
+        }
+    }
+
     fun matches(
         item: OnlineNovelShelfQuery.Metadata,
         collection: Collection,
         nowMillis: Long,
         zone: ZoneId,
-    ): Boolean {
-        val today = Instant.ofEpochMilli(nowMillis).atZone(zone).toLocalDate()
-        val from = today.minusDays(6).atStartOfDay(zone).toInstant().toEpochMilli()
-        val available = item.sourceName != null
-        fun recent(value: Long?): Boolean = value != null && value > 0 && value in from..nowMillis
-        return when (collection) {
-            Collection.ALL -> true
-            Collection.CONTINUE -> available && item.hasPosition
-            Collection.NOT_STARTED -> available && !item.hasPosition
-            Collection.RECENT_7_DAYS -> available && item.hasPosition && recent(item.updatedAt)
-            Collection.ADDED_7_DAYS -> recent(item.entry.addedAt)
-            Collection.UNGROUPED -> item.entry.group == null
-            Collection.SOURCE_UNAVAILABLE -> !available
-        }
-    }
+    ): Boolean = matches(item, collection, window(nowMillis, zone))
 
     fun <T> select(
         items: List<T>,
@@ -46,17 +54,32 @@ internal object OnlineSmartShelf {
         nowMillis: Long,
         zone: ZoneId,
         metadata: (T) -> OnlineNovelShelfQuery.Metadata,
-    ): List<T> = items.filter { matches(metadata(it), collection, nowMillis, zone) }
+    ): List<T> {
+        val window = window(nowMillis, zone)
+        return items.filter { matches(metadata(it), collection, window) }
+    }
 
     /** Collections intentionally overlap; their individual counts must not be summed. */
     fun summarize(
         items: List<OnlineNovelShelfQuery.Metadata>,
         nowMillis: Long,
         zone: ZoneId,
-    ): Snapshot = Snapshot(
-        Instant.ofEpochMilli(nowMillis).atZone(zone).toLocalDate(),
-        Collection.entries.associateWith { collection ->
-            items.count { matches(it, collection, nowMillis, zone) }
-        },
-    )
+    ): Snapshot {
+        val window = window(nowMillis, zone)
+        val counts = IntArray(Collection.entries.size)
+        for (item in items) {
+            counts[Collection.ALL.ordinal]++
+            if (item.sourceName == null) {
+                counts[Collection.SOURCE_UNAVAILABLE.ordinal]++
+            } else if (item.hasPosition) {
+                counts[Collection.CONTINUE.ordinal]++
+                if (window.recent(item.updatedAt)) counts[Collection.RECENT_7_DAYS.ordinal]++
+            } else {
+                counts[Collection.NOT_STARTED.ordinal]++
+            }
+            if (window.recent(item.entry.addedAt)) counts[Collection.ADDED_7_DAYS.ordinal]++
+            if (item.entry.group == null) counts[Collection.UNGROUPED.ordinal]++
+        }
+        return Snapshot(window.today, Collection.entries.associateWith { counts[it.ordinal] })
+    }
 }
