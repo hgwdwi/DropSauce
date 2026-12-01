@@ -61,6 +61,10 @@ class AppUpdateActivity : BaseActivity<ActivityAppUpdateBinding>(), View.OnClick
 	override fun onCreate(savedInstanceState: Bundle?) {
 		super.onCreate(savedInstanceState)
 		setContentView(ActivityAppUpdateBinding.inflate(layoutInflater))
+		if (!viewModel.isUpdateSupported()) {
+			finish()
+			return
+		}
 		downloadReceiver = UpdateDownloadReceiver(viewModel)
 		viewModel.nextVersion.observe(this, ::onNextVersionChanged)
 		viewBinding.buttonCancel.setOnClickListener(this)
@@ -77,6 +81,7 @@ class AppUpdateActivity : BaseActivity<ActivityAppUpdateBinding>(), View.OnClick
 		viewModel.downloadState.observe(this, ::onDownloadStateChanged)
 		viewModel.onError.observeEvent(this, ::onError)
 		viewModel.onDownloadDone.observeEvent(this) { intent ->
+			if (!viewModel.isUpdateSupported()) return@observeEvent
 			try {
 				startActivity(intent)
 			} catch (e: ActivityNotFoundException) {
@@ -86,7 +91,7 @@ class AppUpdateActivity : BaseActivity<ActivityAppUpdateBinding>(), View.OnClick
 	}
 
 	override fun onDestroy() {
-		unregisterReceiver(downloadReceiver)
+		if (::downloadReceiver.isInitialized) unregisterReceiver(downloadReceiver)
 		super.onDestroy()
 	}
 
@@ -141,6 +146,7 @@ class AppUpdateActivity : BaseActivity<ActivityAppUpdateBinding>(), View.OnClick
 	}
 
 	private fun doUpdate() {
+		if (!viewModel.isUpdateSupported()) return
 		viewModel.installIntent.value?.let { intent ->
 			try {
 				startActivity(intent)
@@ -157,6 +163,7 @@ class AppUpdateActivity : BaseActivity<ActivityAppUpdateBinding>(), View.OnClick
 	}
 
 	private fun openInBrowser() {
+		if (!viewModel.isUpdateSupported()) return
 		val latestVersion = viewModel.nextVersion.value ?: return
 		if (!router.openExternalBrowser(latestVersion.url, getString(R.string.open_in_browser))) {
 			Snackbar.make(viewBinding.scrollView, R.string.operation_not_supported, Snackbar.LENGTH_SHORT).show()

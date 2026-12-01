@@ -1,0 +1,7 @@
+# RC20-C — fork documentation
+
+Replaced the upstream-oriented README with the Chinese Tsubaki Reader fork overview. Removed upstream binary download, release badges, certificate fingerprints, stale online-reader integration claim and unverified upstream screenshot presentation. Upstream repository and Kotatsu/Mihon/LNReader acknowledgements remain, and LICENSE is unchanged. No public release URL or production certificate invented.
+
+Added USER_GUIDE_ZH.md, INSTALL_ZH.md, PRIVACY_BACKUP_ZH.md and DISTRIBUTION_NOTICES.md. User-facing instructions distinguish supported code from tested functionality, Preview package from production, restricted Legado rules from full compatibility, temporary cache from original files, anonymous statistics from network anonymity, portable backup from complete migration, and app-update hold from extension updates. No TTS claim. Installation instructions are read-only until the operator performs an actual verified upgrade.
+
+Distribution checklist notes the existing GitHub-only junrar dependency and excluded META-INF notice resources in Gradle; full resolved license and asset provenance audit remains open. This is not a completed compliance review. Documentation audit checks local link targets and known stale upstream markers; it will be included in RC20 CI. No new screenshots fabricated, no code or version changes in C, no release authorization. Actual signed artifact, device behavior, documentation verification and third-party compliance remain pending.
