@@ -59,9 +59,18 @@ internal object OpdsDownload {
     }
 
     private fun validMagic(file: File, ext: String): Boolean {
-        val head = file.inputStream().use { it.readNBytes(5) }
-        return if (ext == "pdf") head.contentEquals("%PDF-".toByteArray())
-        else head.size >= 4 && head[0] == 0x50.toByte() && head[1] == 0x4b.toByte() &&
+        val head = ByteArray(5)
+        val read = file.inputStream().use { input ->
+            var offset = 0
+            while (offset < head.size) {
+                val n = input.read(head, offset, head.size - offset)
+                if (n < 0) break
+                offset += n
+            }
+            offset
+        }
+        return if (ext == "pdf") read == 5 && head.contentEquals("%PDF-".toByteArray())
+        else read >= 4 && head[0] == 0x50.toByte() && head[1] == 0x4b.toByte() &&
             head[2] == 0x03.toByte() && head[3] == 0x04.toByte()
     }
 }
