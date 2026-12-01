@@ -18,7 +18,8 @@ internal object OnlineNovelDirectoryQuery {
             val chapter = chapters[index]
             (scope == Scope.ALL || chapter.url in cached) &&
                 (term.isEmpty() || if (number != null) index + 1 == number
-                else normalized(chapter.title).contains(term))
+                else normalized(chapter.title).contains(term) ||
+                    normalized(chapter.volumeTitle.orEmpty()).contains(term))
         }
     }
 

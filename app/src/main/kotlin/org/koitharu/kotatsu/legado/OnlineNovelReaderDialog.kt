@@ -698,6 +698,10 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
                             ) {
                             TextButton(enabled = !busy && (!cachedOnly || chapter.url in offlineAvailable), onClick = { jump(index) }, modifier = Modifier.fillMaxWidth()) {
                                 Column(Modifier.fillMaxWidth().semantics { selected = activeChapter }) {
+                                    chapter.volumeTitle?.let { volume ->
+                                        Text(volume, modifier = Modifier.fillMaxWidth(),
+                                            style = MaterialTheme.typography.labelSmall)
+                                    }
                                     Text("${index + 1}. ${chapter.title}", modifier = Modifier.fillMaxWidth(),
                                         color = if (activeChapter) scheme.onPrimaryContainer
                                         else scheme.onSurface)
