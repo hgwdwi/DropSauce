@@ -1368,4 +1368,6 @@
     <string name="verbose_logging_enabled_summary">日志会持续记录，即使应用重启或崩溃也会保留。请现在重现问题，然后关闭此选项或导出日志。</string>
     <string name="verbose_logging_disabled_summary">请先开启此选项，再重现问题，随后关闭此选项或导出日志供开发者分析。</string>
     <string name="tracker_settings_group">进度追踪</string>
+    <string name="rc30_candidate_versions">候选书源版本</string>
+    <string name="rc30_version_label">%1$s · %2$s</string>
 </resources>

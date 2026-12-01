@@ -10,6 +10,8 @@ import androidx.appcompat.view.ActionMode
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.updateLayoutParams
 import androidx.core.view.updatePadding
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import org.koitharu.kotatsu.core.model.getTitle
 import com.google.android.material.badge.BadgeDrawable
 import com.google.android.material.badge.BadgeUtils
 import com.google.android.material.badge.ExperimentalBadgeUtils
@@ -213,7 +215,17 @@ class SearchActivity :
 
 	override fun onItemClick(item: MangaListModel, view: View) {
 		if (!selectionController.onItemClick(view, item.id)) {
-			router.openDetails(item.toMangaWithOverride())
+			val selected = item.toMangaWithOverride()
+			val versions = viewModel.candidateVersions(selected)
+			if (versions.isEmpty()) {
+				router.openDetails(selected)
+			} else {
+				val labels = versions.map { getString(R.string.rc30_version_label, it.source.getTitle(this), it.title) }.toTypedArray()
+				MaterialAlertDialogBuilder(this)
+					.setTitle(R.string.rc30_candidate_versions)
+					.setItems(labels) { _, index -> router.openDetails(versions[index]) }
+					.show()
+			}
 		}
 	}
 

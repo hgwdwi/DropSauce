@@ -1420,4 +1420,6 @@
     <string name="verbose_logging_enabled_summary">Recording, even across restarts and crashes. Reproduce the issue now, then turn off or export the log</string>
     <string name="verbose_logging_disabled_summary">Turn on first, then reproduce the issue, then turn off or export a log for the developer</string>
     <string name="tracker_settings_group">Tracker</string>
+    <string name="rc30_candidate_versions">Candidate editions</string>
+    <string name="rc30_version_label">%1$s · %2$s</string>
 </resources>

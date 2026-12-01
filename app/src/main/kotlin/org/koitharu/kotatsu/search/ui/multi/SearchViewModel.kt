@@ -50,6 +50,7 @@ import org.koitharu.kotatsu.search.domain.SearchSourceHealth
 import org.koitharu.kotatsu.search.domain.SearchSourceIdentity
 import org.koitharu.kotatsu.search.domain.UnifiedSearchAggregation
 import org.koitharu.kotatsu.search.domain.SearchPayload
+import org.koitharu.kotatsu.search.domain.UnifiedWorkMatcher
 import org.koitharu.kotatsu.search.domain.SearchKind
 import org.koitharu.kotatsu.search.domain.SearchV2Helper
 import javax.inject.Inject
@@ -141,6 +142,23 @@ class SearchViewModel @Inject constructor(
 			}
 		}
 		return result
+	}
+
+	/** Candidate versions from completed remote sections only. No library identity changes. */
+	internal fun candidateVersions(manga: Manga): List<Manga> {
+		if (isSearching.value) return emptyList()
+		val selected = UnifiedSearchAggregation.native(manga)
+		val entries = results.value.asSequence()
+			.filter { it.titleResId == 0 && it.error == null && it.source != LocalMangaSource && it.source != UnknownMangaSource }
+			.flatMap { it.list.asSequence() }
+			.map { UnifiedSearchAggregation.native(it.manga) }
+			.toList()
+		if (entries.none { it.hit.identity == selected.hit.identity }) return emptyList()
+		return UnifiedSearchAggregation.distinctEntries(listOf(selected) + entries)
+			.filter { it.hit.identity == selected.hit.identity || UnifiedWorkMatcher.matches(selected.hit, it.hit) }
+			.map { (it.payload as SearchPayload.Native).manga }
+			.takeIf { versions -> versions.map { SearchSourceIdentity.from(it.source.unwrap()) }.distinct().size > 1 }
+			.orEmpty()
 	}
 
 	fun retry() {
