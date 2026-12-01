@@ -21,12 +21,15 @@ internal object OnlineNovelShelfQuery {
         status: Status,
         sort: Sort,
         group: String?,
+        label: String? = null,
         metadata: (T) -> Metadata,
     ): List<T> {
         val term = query.trim()
         val matching = items.map { it to metadata(it) }.filter { (_, m) ->
             (term.isEmpty() || listOf(m.entry.title, m.entry.author, m.sourceName, m.entry.group)
-                .any { it?.contains(term, ignoreCase = true) == true }) &&
+                .any { it?.contains(term, ignoreCase = true) == true } ||
+                m.entry.labels.any { it.contains(term, ignoreCase = true) }) &&
+                (label == null || if (label.isEmpty()) m.entry.labels.isEmpty() else label in m.entry.labels) &&
                 (group == null || m.entry.group.orEmpty() == group) &&
                 when (status) {
                     Status.ALL -> true
