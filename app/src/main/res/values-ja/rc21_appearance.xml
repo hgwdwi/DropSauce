@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc21_wallpaper_title">読書背景画像</string>
+    <string name="rc21_wallpaper_choose">画像を選択</string>
+    <string name="rc21_wallpaper_clear">背景画像を削除</string>
+    <string name="rc21_wallpaper_opacity">背景画像の不透明度：%1$d%%</string>
+    <string name="rc21_wallpaper_hint">端末内の JPEG、PNG、WebP を選択できます。端末内のみに保存し、薄い背景で本文の読みやすさを保ちます。</string>
+    <string name="rc21_wallpaper_error">背景画像を読み込み、保存できませんでした。別の画像をお試しください。</string>
+</resources>
