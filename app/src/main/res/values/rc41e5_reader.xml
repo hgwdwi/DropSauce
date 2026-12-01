@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc41e5_open">Open full-page reader</string>
+    <string name="rc41e5_consent">Allow on-demand loading of the %1$d extracted images in this chapter from the configured source %2$s and image origin %3$s? Optional next-page prefetch and automatic progress saving are off by default. No other chapters will be fetched.</string>
+    <string name="rc41e5_close">Close reader</string>
+    <string name="rc41e5_retry">Retry image</string>
+    <string name="rc41e5_prefetch">Prefetch next page (optional)</string>
+    <string name="rc41e5_autosave">Save reading progress automatically (optional)</string>
+    <string name="rc41e5_saved">Reading position saved.</string>
+    <string name="rc41e5_save_error">Could not save reading position. Existing checkpoint is unchanged unless the write completed.</string>
+</resources>
