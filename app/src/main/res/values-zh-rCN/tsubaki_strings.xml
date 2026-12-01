@@ -340,4 +340,17 @@
     <string name="tsubaki_smart_unavailable">书源不可用</string>
     <string name="tsubaki_smart_count">%1$s（%2$d）</string>
     <string name="tsubaki_smart_counts_hint">数量按整个收藏书架计算，智能分类可以重叠；其他筛选会进一步缩小结果。</string>
+    <string name="tsubaki_labels_all">全部标签</string>
+    <string name="tsubaki_labels_none">无标签</string>
+    <string name="tsubaki_labels_filter_value">标签：%1$s</string>
+    <string name="tsubaki_labels_edit">编辑标签</string>
+    <string name="tsubaki_labels_filter">按标签筛选</string>
+    <string name="tsubaki_labels_selected">已选作品：%1$d 本</string>
+    <string name="tsubaki_labels_hint">每次添加或移除一个标签，每本最多 12 个标签，每个最多 40 个字符。</string>
+    <string name="tsubaki_labels_name">标签名称</string>
+    <string name="tsubaki_labels_existing">所选作品的现有标签</string>
+    <string name="tsubaki_labels_backup_notice">标签保存在本地，暂不纳入便携书架备份。</string>
+    <string name="tsubaki_labels_error">无法修改标签，请检查数量限制或刷新书架。</string>
+    <string name="tsubaki_labels_add">添加标签</string>
+    <string name="tsubaki_labels_remove">移除标签</string>
 </resources>
