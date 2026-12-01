@@ -43,7 +43,10 @@ class AppUpdateViewModel @Inject constructor(
 		}
 	}
 
+	fun isUpdateSupported(): Boolean = repository.isUpdateSupported()
+
 	fun startDownload() {
+		if (!isUpdateSupported()) return
 		launchLoadingJob(Dispatchers.Default) {
 			val version = nextVersion.requireValue()
 			val url = version.apkUrl.toUri()
@@ -58,6 +61,7 @@ class AppUpdateViewModel @Inject constructor(
 	}
 
 	fun onDownloadComplete(intent: Intent) {
+		if (!isUpdateSupported()) return
 		launchLoadingJob(Dispatchers.Default) {
 			val downloadId = intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, 0L)
 			if (downloadId == 0L) {
