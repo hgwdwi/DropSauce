@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -723,17 +724,20 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
                         Box(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
                         OnlineReaderWallpaper(wallpaper, preferences.wallpaperPercent, Modifier.matchParentSize())
                         PaperTextureLayer(preferences.paperTexture, scheme.background, Modifier.matchParentSize())
-                        LazyColumn(Modifier.fillMaxSize().pointerInput(list) {
+                        LazyColumn(Modifier.align(Alignment.TopCenter)
+                            .then(if (preferences.columnWidth > 0) Modifier.widthIn(max = preferences.columnWidth.dp) else Modifier)
+                            .fillMaxSize().pointerInput(list) {
                             awaitEachGesture {
                                 awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                                 autoScrolling = false
                             }
                         }, state = list,
                             verticalArrangement = Arrangement.spacedBy(preferences.spacing.dp)) {
-                            itemsIndexed(displayed, key = { index, _ -> index }) { _, block ->
+                            itemsIndexed(displayed, key = { index, _ -> index }) { index, block ->
                                 when (block) {
                                     is OnlineNovelMixedContent.Block.Text ->
-                                        Text(block.text, fontSize = preferences.fontSize.sp,
+                                        Text(visuallyIndented(block.text, preferences.paragraphIndent, ReadingParagraphs.startsParagraph(displayed, index)),
+                                            fontSize = preferences.fontSize.sp,
                                             lineHeight = (preferences.fontSize * preferences.linePercent / 100f).sp,
                                             fontFamily = readerFont(preferences.font),
                                             letterSpacing = (preferences.letterSpacingTenths / 10f).sp,
