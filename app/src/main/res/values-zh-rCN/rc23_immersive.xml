@@ -6,4 +6,10 @@
     <string name="rc23_auto_start">自动滚动</string>
     <string name="rc23_auto_pause">暂停滚动</string>
     <string name="rc23_native_auto_hint">触摸正文、离开阅读器或到达文末时停止滚动。分页模式仍使用定时翻页。</string>
+    <string name="rc23_texture_title">纸张纹理</string>
+    <string name="rc23_texture_off">关闭</string>
+    <string name="rc23_texture_grain_soft">细纹 · 淡</string>
+    <string name="rc23_texture_grain_strong">细纹 · 浓</string>
+    <string name="rc23_texture_fiber_soft">纤维 · 淡</string>
+    <string name="rc23_texture_fiber_strong">纤维 · 浓</string>
 </resources>
