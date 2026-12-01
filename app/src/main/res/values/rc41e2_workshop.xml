@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc41e2_title">Online manga preview</string>
+    <string name="rc41e2_notice">Test authorized public manga pages. Each search, directory, chapter and image request requires confirmation. First 20 works and chapters are shown; images load one at a time. No source activation yet.</string>
+    <string name="rc41e2_cdn">Optional HTTPS image CDN origin</string>
+    <string name="rc41e2_search">Search online</string>
+    <string name="rc41e2_works">Works found: %1$d</string>
+    <string name="rc41e2_chapters">Chapters found: %1$d</string>
+    <string name="rc41e2_page">Page %1$d of %2$d</string>
+    <string name="rc41e2_load_page">Load this page</string>
+    <string name="rc41e2_image_info">Original: %1$d × %2$d · %3$d bytes</string>
+    <string name="rc41e2_error">Request, extraction or image validation failed. Check the rules and access permissions.</string>
+    <string name="rc41e2_confirm">Request this exact URL? Only continue if permitted to access the content.\n\n%1$s</string>
+</resources>
