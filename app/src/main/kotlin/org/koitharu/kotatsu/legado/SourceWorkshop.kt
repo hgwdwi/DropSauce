@@ -1,0 +1,108 @@
+package org.koitharu.kotatsu.legado
+
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import org.jsoup.Jsoup
+
+/** Authoring subset deliberately narrower than the existing import engine. No network or scripts. */
+internal object SourceWorkshop {
+    const val MAX_RULE_CHARS = 32768
+    const val MAX_SAMPLE_CHARS = 65536
+    val template = """
+        {
+          "bookSourceName": "My novel source",
+          "bookSourceUrl": "https://example.invalid/",
+          "bookSourceType": 0,
+          "enabled": true,
+          "searchUrl": "/search?q={{key}}",
+          "ruleSearch": {
+            "bookList": "@css:.book",
+            "name": "@css:a@text",
+            "bookUrl": "@css:a@href",
+            "author": "@css:.author@text"
+          },
+          "ruleToc": {
+            "chapterList": "@css:.chapter",
+            "chapterName": "@css:a@text",
+            "chapterUrl": "@css:a@href"
+          },
+          "ruleContent": {
+            "content": "@css:#content@html"
+          }
+        }
+    """.trimIndent()
+
+    private val allowedGroups = mapOf(
+        "ruleSearch" to setOf("bookList", "name", "bookUrl", "author"),
+        "ruleToc" to setOf("chapterList", "chapterName", "chapterUrl"),
+        "ruleContent" to setOf("content"),
+    )
+    private val rootFields = setOf("bookSourceName", "bookSourceUrl", "bookSourceType", "enabled", "searchUrl")
+
+    fun validate(raw: String): LegadoSourcePreflight.Inspection {
+        require(raw.length in 1..MAX_RULE_CHARS)
+        // The workshop accepts a flat object with one level of rule objects only.
+        var depth = 0
+        var quoted = false
+        var escaped = false
+        for (c in raw) {
+            if (quoted) {
+                if (escaped) escaped = false
+                else if (c == '\\') escaped = true
+                else if (c == '"') quoted = false
+            } else when (c) {
+                '"' -> quoted = true
+                '{', '[' -> { depth++; require(depth <= 2) }
+                '}', ']' -> { depth--; require(depth >= 0) }
+            }
+        }
+        require(depth == 0 && !quoted)
+        val objectValue = Json.parseToJsonElement(raw) as? JsonObject ?: error("Expected a source object")
+        require(objectValue.keys.all { it in rootFields || it in allowedGroups })
+        require(objectValue.filterKeys { it in rootFields }.values.all { it is JsonPrimitive })
+        val source = LegadoSourcePreflight.inspect(objectValue.toString()).single()
+        require(source.name.length in 1..100 && source.enabled && source.supportedSubset)
+        val base = LegadoUrl.parse(source.url)
+        require(base.scheme == "https" && base.encodedQuery == null && base.fragment == null &&
+            base.username.isEmpty() && base.password.isEmpty())
+        val search = (objectValue["searchUrl"] as? JsonPrimitive)?.content ?: error("Missing search URL")
+        require(search.contains("{{key}}") && !search.contains(Regex(",\\s*\\{")))
+        val request = LegadoRequestRule.search(objectValue, "test", 1)
+        require(request.method == "GET" && request.headers.isEmpty())
+        for ((group, keys) in allowedGroups) {
+            val rules = objectValue[group] as? JsonObject ?: error("Missing rules")
+            require(rules.keys.all { it in keys })
+            for ((field, value) in rules) {
+                require(value is JsonPrimitive && value.isString)
+                val list = field == "bookList" || field == "chapterList"
+                val parsed = LegadoSourcePreflight.parseRule(value.content, list)
+                require(list || parsed.extraction == when (field) {
+                    "bookUrl", "chapterUrl" -> "href"
+                    "content" -> "html"
+                    else -> "text"
+                })
+            }
+        }
+        return source
+    }
+
+    fun canSave(source: LegadoSourcePreflight.Inspection): Boolean =
+        LegadoUrl.parse(source.url).host != "example.invalid" &&
+            !LegadoUrl.parse(source.url).host.endsWith(".example.invalid")
+
+    data class FixtureResult(val books: Int, val chapters: Int, val title: String, val preview: String)
+
+    /** Supplied HTML only, never fetches the extracted URLs. Tests the first valid result path. */
+    fun test(raw: String, searchHtml: String, tocHtml: String, chapterHtml: String): FixtureResult {
+        require(listOf(searchHtml, tocHtml, chapterHtml).all { it.length in 1..MAX_SAMPLE_CHARS })
+        val reader = LegadoCssReader(validate(raw))
+        val books = reader.searchResults(searchHtml, reader.searchUrl("test"), maxResults = 50)
+        val first = books.firstOrNull() ?: error("No search result")
+        val details = reader.details(first, tocHtml, first.url)
+        val chapters = reader.chapters(tocHtml, details.tocUrl, details.book.variables)
+        val chapter = chapters.firstOrNull() ?: error("No chapter")
+        val preview = Jsoup.parseBodyFragment(reader.chapterHtml(chapterHtml, chapter.url, chapter.variables)).text()
+        return FixtureResult(books.size, chapters.size, first.title.take(120), preview.take(500))
+    }
+}
