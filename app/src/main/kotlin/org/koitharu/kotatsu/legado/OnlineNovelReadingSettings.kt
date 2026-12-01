@@ -1,5 +1,10 @@
 package org.koitharu.kotatsu.legado
 
+import android.graphics.Bitmap
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.runtime.remember
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -88,6 +93,11 @@ internal fun OnlineNovelSettingsDialog(
     value: OnlineNovelReaderPreferences,
     onChange: (OnlineNovelReaderPreferences) -> Unit,
     appScheme: ColorScheme,
+    wallpaper: Bitmap?,
+    wallpaperBusy: Boolean,
+    wallpaperFailed: Boolean,
+    onChooseWallpaper: () -> Unit,
+    onClearWallpaper: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val fontLabels = listOf(R.string.tsubaki_online_font_default, R.string.tsubaki_online_font_serif,
@@ -105,6 +115,8 @@ internal fun OnlineNovelSettingsDialog(
                 LibrarySectionHeader(stringResource(R.string.tsubaki_online_preview_title))
                 Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium,
                     color = palette.background, contentColor = palette.onBackground) {
+                    Box {
+                    OnlineReaderWallpaper(wallpaper, value.wallpaperPercent, Modifier.matchParentSize())
                     Column(
                         Modifier.fillMaxWidth().padding(horizontal = value.margin.dp, vertical = 12.dp),
                         verticalArrangement = Arrangement.spacedBy(value.spacing.dp),
@@ -119,6 +131,18 @@ internal fun OnlineNovelSettingsDialog(
                                 modifier = Modifier.fillMaxWidth())
                         }
                     }
+                }
+                }
+                LibrarySectionHeader(stringResource(R.string.rc21_wallpaper_title))
+                Text(stringResource(R.string.rc21_wallpaper_hint), style = MaterialTheme.typography.bodySmall)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    TextButton(enabled = !wallpaperBusy, onClick = onChooseWallpaper) { Text(stringResource(R.string.rc21_wallpaper_choose)) }
+                    TextButton(enabled = !wallpaperBusy && (wallpaper != null || wallpaperFailed), onClick = onClearWallpaper) { Text(stringResource(R.string.rc21_wallpaper_clear)) }
+                }
+                if (wallpaperBusy) Text(stringResource(R.string.tsubaki_legado_loading))
+                if (wallpaperFailed) Text(stringResource(R.string.rc21_wallpaper_error), color = MaterialTheme.colorScheme.error)
+                if (wallpaper != null) ReaderSlider(stringResource(R.string.rc21_wallpaper_opacity, value.wallpaperPercent), value.wallpaperPercent, 0..15) {
+                    onChange(value.copy(wallpaperPercent = it))
                 }
                 LibrarySectionHeader(stringResource(R.string.tsubaki_online_theme))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -196,4 +220,13 @@ private fun ReaderSlider(label: String, value: Int, range: IntRange, onChange: (
     Text(label)
     Slider(value.toFloat(), onValueChange = { onChange(it.roundToInt()) },
         valueRange = range.first.toFloat()..range.last.toFloat(), modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp))
+}
+
+/** Draw only a restrained, fixed local backdrop, leaving text and controls independent. */
+@Composable
+internal fun OnlineReaderWallpaper(bitmap: Bitmap?, percent: Int, modifier: Modifier) {
+    if (bitmap == null || percent <= 0) return
+    val image = remember(bitmap) { bitmap.asImageBitmap() }
+    Image(image, contentDescription = null, modifier = modifier, contentScale = ContentScale.Crop,
+        alpha = percent.coerceIn(0, 15) / 100f)
 }
