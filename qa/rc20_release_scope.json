@@ -1,0 +1,166 @@
+{
+  "schema": 1,
+  "base_commit": "e3633f868afaee0028189541393ca57f5898dd11",
+  "release_authorized": false,
+  "observed_version": {
+    "name": "1.2.0",
+    "code": 84,
+    "min_sdk": 26,
+    "target_sdk": 37,
+    "production_id": "io.github.hgwdwi.tsubakireader",
+    "preview_id": "io.github.hgwdwi.tsubakireader.preview"
+  },
+  "groups": [
+    {
+      "id": "upgrade",
+      "title": "安装升级与数据兼容",
+      "scope": "integrated",
+      "acceptance_cases": [
+        "UP-01",
+        "UP-02",
+        "UP-03",
+        "UP-04",
+        "UP-05",
+        "UP-06",
+        "UP-07"
+      ],
+      "status": "EVIDENCE_PENDING"
+    },
+    {
+      "id": "backup",
+      "title": "备份恢复与隐私边界",
+      "scope": "integrated",
+      "acceptance_cases": [
+        "BK-01",
+        "BK-02",
+        "BK-03",
+        "BK-04",
+        "BK-05",
+        "BK-06",
+        "BK-07",
+        "BK-08"
+      ],
+      "status": "EVIDENCE_PENDING"
+    },
+    {
+      "id": "reader",
+      "title": "本地 EPUB/TXT、漫画和受限在线阅读",
+      "scope": "experimental_online",
+      "acceptance_cases": [
+        "RD-01",
+        "RD-02",
+        "RD-03",
+        "RD-04",
+        "RD-05",
+        "RD-06"
+      ],
+      "status": "EVIDENCE_PENDING"
+    },
+    {
+      "id": "library",
+      "title": "统一书架、分类、标签及查询",
+      "scope": "integrated",
+      "acceptance_cases": [
+        "LB-01",
+        "LB-02",
+        "LB-03",
+        "LB-04",
+        "LB-05"
+      ],
+      "status": "EVIDENCE_PENDING"
+    },
+    {
+      "id": "statistics",
+      "title": "阅读统计、目标与组件",
+      "scope": "integrated",
+      "acceptance_cases": [
+        "ST-01",
+        "ST-02",
+        "ST-03"
+      ],
+      "status": "EVIDENCE_PENDING"
+    },
+    {
+      "id": "ui",
+      "title": "界面、主题及无障碍",
+      "scope": "integrated",
+      "acceptance_cases": [
+        "UI-01",
+        "UI-02"
+      ],
+      "status": "EVIDENCE_PENDING"
+    },
+    {
+      "id": "security",
+      "title": "隐私、安全、稳定性及性能",
+      "scope": "integrated",
+      "acceptance_cases": [
+        "SEC-01",
+        "SEC-02",
+        "SEC-03",
+        "SEC-04",
+        "SEC-05",
+        "SEC-06"
+      ],
+      "status": "EVIDENCE_PENDING"
+    },
+    {
+      "id": "distribution",
+      "title": "构建、签名及验收",
+      "scope": "integrated",
+      "acceptance_cases": [
+        "REL-01",
+        "REL-02",
+        "REL-03"
+      ],
+      "status": "EVIDENCE_PENDING"
+    }
+  ],
+  "excluded_claims": [
+    "Full Legado compatibility or unrestricted source execution",
+    "TTS integration or GenieReader integration",
+    "All historical database migrations proven",
+    "Whole-archive rollback or encrypted backups",
+    "Portable backup preserving local-only labels",
+    "Measured real-device performance gains",
+    "Automatic transfer of excluded online data",
+    "Upstream extension/sync compatibility across all third parties"
+  ],
+  "release_gates": [
+    {
+      "id": "G01",
+      "requirement": "Exact RC19 and RC20 successful CI and verified candidate artifact",
+      "status": "PENDING"
+    },
+    {
+      "id": "G02",
+      "requirement": "All 31 RC19 P0 cases have reviewed exact-candidate evidence",
+      "status": "PENDING"
+    },
+    {
+      "id": "G03",
+      "requirement": "Package identity, signing and actual upgrade verified",
+      "status": "PENDING"
+    },
+    {
+      "id": "G04",
+      "requirement": "Fork-specific documentation, distribution links, attribution and license/source availability reviewed",
+      "status": "PENDING"
+    },
+    {
+      "id": "G05",
+      "requirement": "Audit updater endpoint and prevent accidental upstream package installation",
+      "status": "PENDING"
+    },
+    {
+      "id": "G06",
+      "requirement": "Release build metadata, checksum and permission/privacy review",
+      "status": "PENDING"
+    },
+    {
+      "id": "G07",
+      "requirement": "Explicit publication authorization",
+      "status": "PENDING"
+    }
+  ]
+}
