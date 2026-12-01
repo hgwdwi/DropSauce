@@ -191,10 +191,9 @@ abstract class BasePageHolder<B : ViewBinding>(
 	}
 
 	override fun onTrimMemory(level: Int) {
+		// Also deliver lower levels so the shared stash can resume caching after pressure subsides.
+		AvifCapableRegionDecoder.onTrimMemory(level)
 		val clearBundledBitmaps = org.koitharu.kotatsu.core.image.BundledBitmapCachePolicy.shouldClear(level)
-		if (clearBundledBitmaps) {
-			AvifCapableRegionDecoder.onTrimMemory(level)
-		}
 		if (!PageMemoryTrimPolicy.shouldRecycle(level, isResumed())) return
 		if (!ssiv.isReady || viewModel.state.value !is PageState.Shown) return
 
