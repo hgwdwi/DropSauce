@@ -8,6 +8,8 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNames
 import kotlinx.serialization.protobuf.ProtoNumber
 import org.koitharu.kotatsu.core.model.ContentWarning
+import org.koitharu.kotatsu.lnreader.LnPluginIdentity
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.koitharu.kotatsu.extensions.runtime.getExternalExtensionLangCode
 import org.koitharu.kotatsu.mihon.model.ExternalRepoInfo
 import org.koitharu.kotatsu.mihon.model.MihonExtensionInfo
@@ -59,6 +61,18 @@ data class LnStoreEntry(
  * and update machinery works unchanged. `apkName` carries the absolute `.js` url, which is both what
  * `resolveApkUrl` passes through untouched and how [isLnPlugin] recognises the row later.
  */
+internal fun validateLnStoreEntries(entries: List<LnStoreEntry>): List<ExternalExtensionRepoEntry> {
+	val ids = HashSet<String>()
+	return entries.map { entry ->
+		require(LnPluginIdentity.valid(entry.id)) { "Invalid LNReader plugin ID" }
+		require(ids.add(entry.id)) { "Duplicate LNReader plugin ID" }
+		val url = entry.url.toHttpUrlOrNull()
+		require(url != null && url.username.isEmpty() && url.password.isEmpty() &&
+			entry.url.substringBefore('?').endsWith(".js", ignoreCase = true)) { "Invalid LNReader plugin code URL" }
+		entry.toRepoEntry()
+	}
+}
+
 fun LnStoreEntry.toRepoEntry() = ExternalExtensionRepoEntry(
 	name = name,
 	packageName = id,

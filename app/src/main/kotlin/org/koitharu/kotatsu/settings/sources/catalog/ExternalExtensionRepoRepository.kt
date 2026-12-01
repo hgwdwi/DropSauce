@@ -83,12 +83,12 @@ class ExternalExtensionRepoRepository @Inject constructor(
 				// A '[' body is either a legacy Mihon index or an LNReader plugin index. The shapes are
 				// disjoint (no pkg/apk/code in the latter), so a failed decode IS the discriminator.
 				val asMihon = runCatching { json.decodeFromString<List<ExternalExtensionRepoEntry>>(text) }
-				asMihon.getOrNull() ?: runCatching {
-					json.decodeFromString<List<LnStoreEntry>>(text).map(LnStoreEntry::toRepoEntry)
-				}.getOrElse { lnError ->
-					// Neither shape fits, so the index is simply malformed. Surface the Mihon error: it
-					// names the missing apk/pkg field, which is the actionable one for the common case.
-					throw asMihon.exceptionOrNull() ?: lnError
+				asMihon.getOrNull() ?: run {
+					val entries = runCatching { json.decodeFromString<List<LnStoreEntry>>(text) }.getOrElse { lnError ->
+						throw asMihon.exceptionOrNull() ?: lnError
+					}
+					// Once the LN shape is recognized, keep its actionable validation errors.
+					validateLnStoreEntries(entries)
 				}
 			}
 			OPEN_BRACE -> {
