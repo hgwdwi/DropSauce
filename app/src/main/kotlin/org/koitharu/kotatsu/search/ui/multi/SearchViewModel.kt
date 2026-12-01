@@ -12,6 +12,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -27,6 +28,7 @@ import org.koitharu.kotatsu.R
 import org.koitharu.kotatsu.core.model.LocalMangaSource
 import org.koitharu.kotatsu.core.model.UnknownMangaSource
 import org.koitharu.kotatsu.core.model.isNovelSource
+import org.koitharu.kotatsu.core.model.isNsfw
 import org.koitharu.kotatsu.core.model.unwrap
 import org.koitharu.kotatsu.core.nav.AppRouter
 import org.koitharu.kotatsu.core.prefs.AppSettings
@@ -47,7 +49,8 @@ import org.koitharu.kotatsu.parsers.model.MangaSource
 import org.koitharu.kotatsu.parsers.util.runCatchingCancellable
 import org.koitharu.kotatsu.search.domain.SearchOutcome
 import org.koitharu.kotatsu.search.domain.SourceHealthSnapshot
-import org.koitharu.kotatsu.search.domain.SearchSourceHealth
+import org.koitharu.kotatsu.search.domain.SearchHealthStore
+import org.koitharu.kotatsu.search.domain.SearchHealthLedger
 import org.koitharu.kotatsu.search.domain.SearchSourceIdentity
 import org.koitharu.kotatsu.search.domain.UnifiedSearchAggregation
 import org.koitharu.kotatsu.search.domain.MangaGroupFilter
@@ -70,6 +73,7 @@ class SearchViewModel @Inject constructor(
 	private val historyRepository: HistoryRepository,
 	private val favouritesRepository: FavouritesRepository,
 	private val settings: AppSettings,
+	private val healthStore: SearchHealthStore,
 ) : BaseViewModel() {
 
 	val query = savedStateHandle.get<String>(AppRouter.KEY_QUERY).orEmpty()
@@ -83,7 +87,6 @@ class SearchViewModel @Inject constructor(
 	private val pinnedOnly = MutableStateFlow(settings.isSearchPinnedOnly)
 	private val localOnly = MutableStateFlow(settings.isSearchLocalOnly)
 	private val results = MutableStateFlow<List<SearchResultsListModel>>(emptyList())
-	private val sourceHealth = SearchSourceHealth()
 
 	// Not `isLoading`: that StateFlow can flip true->false before this flow is even subscribed (a search
 	// with no sources finishes in microseconds), and the collector would then wait forever for a `true`
@@ -164,12 +167,22 @@ class SearchViewModel @Inject constructor(
 			.orEmpty()
 	}
 
-	internal fun sourceDiagnostics(): List<Pair<MangaSource, SourceHealthSnapshot>> {
+	internal fun sourceDiagnostics(): List<Pair<MangaSource, SourceHealthSnapshot>> =
+			healthDetails().map { it.first to it.second.health }
+
+	internal val healthPersistent get() = healthStore.persistent
+	internal val healthStorageFailed get() = healthStore.storageFailed
+	internal fun setHealthPersistence(enabled: Boolean) = launchLoadingJob(Dispatchers.IO) {
+			healthStore.setPersistence(enabled)
+	}
+	internal fun clearHealth() = launchLoadingJob(Dispatchers.IO) { healthStore.clear() }
+
+	internal fun healthDetails(): List<Pair<MangaSource, SearchHealthLedger.Summary>> {
 		if (localOnly.value) return emptyList()
 		val sources = if (pinnedOnly.value) sourcesRepository.getPinnedSources().toList() else sourcesRepository.getEnabledSources()
 		return sources.filter { it.isNovelSource == isNovelScope }
 			.distinctBy { SearchSourceIdentity.from(it.unwrap()) }
-			.map { it to sourceHealth.snapshot(SearchSourceIdentity.from(it.unwrap())) }
+			.map { it to healthStore.summary(SearchSourceIdentity.from(it.unwrap()), System.currentTimeMillis()) }
 	}
 
 	fun retry() {
@@ -270,6 +283,7 @@ class SearchViewModel @Inject constructor(
 		searchJob = launchLoadingJob(Dispatchers.Default) {
 			prevJob?.cancelAndJoin()
 			try {
+				withContext(Dispatchers.IO) { healthStore.initialize() }
 				if (generation != searchGeneration) return@launchLoadingJob
 				results.value = emptyList()
 				// Source requests start right away instead of after the local phase (a full storage
@@ -310,8 +324,14 @@ class SearchViewModel @Inject constructor(
 	private suspend fun searchSource(source: MangaSource): SearchResultsListModel? {
 		val identity = SearchSourceIdentity.from(source.unwrap())
 		val started = SystemClock.elapsedRealtime()
-		fun record(outcome: SearchOutcome) = sourceHealth.record(identity, outcome,
-			(SystemClock.elapsedRealtime() - started).coerceAtLeast(0L), System.currentTimeMillis().coerceAtLeast(0L))
+		val privateAtStart = settings.isIncognitoModeEnabled(source.isNsfw())
+		suspend fun record(outcome: SearchOutcome) {
+			if (privateAtStart || settings.isIncognitoModeEnabled(source.isNsfw())) return
+			val duration = (SystemClock.elapsedRealtime() - started).coerceAtLeast(0L)
+			withContext(Dispatchers.IO) {
+				healthStore.record(identity, outcome, duration, System.currentTimeMillis().coerceAtLeast(0L))
+			}
+		}
 		return runCatchingCancellable {
 		val searchHelper = searchHelperFactory.create(source)
 		// Wrap the nullable result so unsupported search is not mistaken for a timeout.
