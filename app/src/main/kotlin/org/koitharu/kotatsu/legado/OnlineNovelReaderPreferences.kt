@@ -15,6 +15,7 @@ internal data class OnlineNovelReaderPreferences(
     val justify: Boolean = false,
     val wallpaperPercent: Int = 8,
     val autoScrollSpeed: Int = OnlineAutoScroll.DEFAULT_SPEED,
+    val paperTexture: Int = 0,
 ) {
     enum class Font { DEFAULT, SERIF, SANS, MONOSPACE }
     enum class Theme { APP, PAPER, DARK, OLED, GREEN }
@@ -35,6 +36,7 @@ internal data class OnlineNovelReaderPreferences(
         letterSpacingTenths = letterSpacingTenths.coerceIn(0, 10),
         wallpaperPercent = wallpaperPercent.coerceIn(0, 15),
         autoScrollSpeed = OnlineAutoScroll.normalizeSpeed(autoScrollSpeed),
+        paperTexture = PaperTexture.normalize(paperTexture),
     )
 
     fun save(prefs: SharedPreferences) {
@@ -49,7 +51,8 @@ internal data class OnlineNovelReaderPreferences(
             .putInt("letter_spacing_tenths", value.letterSpacingTenths)
             .putBoolean("justify_text", value.justify)
             .putInt("wallpaper_percent", value.wallpaperPercent)
-            .putInt("auto_scroll_speed", value.autoScrollSpeed).apply()
+            .putInt("auto_scroll_speed", value.autoScrollSpeed)
+            .putInt("paper_texture", value.paperTexture).apply()
     }
 
     companion object {
@@ -68,6 +71,7 @@ internal data class OnlineNovelReaderPreferences(
                 justify = runCatching { prefs.getBoolean("justify_text", false) }.getOrDefault(false),
                 wallpaperPercent = number("wallpaper_percent", 8),
                 autoScrollSpeed = number("auto_scroll_speed", OnlineAutoScroll.DEFAULT_SPEED),
+                paperTexture = number("paper_texture", 0),
             ).normalized()
         }
     }
