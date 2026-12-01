@@ -13,6 +13,7 @@ internal data class OnlineNovelReaderPreferences(
     val immersive: Boolean = false,
     val letterSpacingTenths: Int = 0,
     val justify: Boolean = false,
+    val wallpaperPercent: Int = 8,
 ) {
     enum class Font { DEFAULT, SERIF, SANS, MONOSPACE }
     enum class Theme { APP, PAPER, DARK, OLED, GREEN }
@@ -31,6 +32,7 @@ internal data class OnlineNovelReaderPreferences(
         spacing = spacing.coerceIn(0, 24),
         margin = margin.coerceIn(8, 40),
         letterSpacingTenths = letterSpacingTenths.coerceIn(0, 10),
+        wallpaperPercent = wallpaperPercent.coerceIn(0, 15),
     )
 
     fun save(prefs: SharedPreferences) {
@@ -43,7 +45,8 @@ internal data class OnlineNovelReaderPreferences(
             .putString("reading_theme", value.theme.name)
             .putBoolean("immersive", value.immersive)
             .putInt("letter_spacing_tenths", value.letterSpacingTenths)
-            .putBoolean("justify_text", value.justify).apply()
+            .putBoolean("justify_text", value.justify)
+            .putInt("wallpaper_percent", value.wallpaperPercent).apply()
     }
 
     companion object {
@@ -60,6 +63,7 @@ internal data class OnlineNovelReaderPreferences(
                 immersive = runCatching { prefs.getBoolean("immersive", false) }.getOrDefault(false),
                 letterSpacingTenths = number("letter_spacing_tenths", 0),
                 justify = runCatching { prefs.getBoolean("justify_text", false) }.getOrDefault(false),
+                wallpaperPercent = number("wallpaper_percent", 8),
             ).normalized()
         }
     }
