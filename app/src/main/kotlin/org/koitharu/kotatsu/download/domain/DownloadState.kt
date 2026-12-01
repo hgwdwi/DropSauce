@@ -24,9 +24,10 @@ data class DownloadState(
 	val timestamp: Long = System.currentTimeMillis(),
 ) {
 
-	val max: Int = totalChapters * totalPages
+	val max: Int = if (totalChapters > 0) DownloadProgressScale.MAX else 0
 
-	val progress: Int = totalPages * currentChapter + currentPage + 1
+	val progress: Int = if (localManga != null && error == null && max > 0) max else
+		DownloadProgressScale.value(totalChapters, currentChapter, totalPages, currentPage + 1)
 
 	val percent: Float = if (max > 0) progress.toFloat() / max else PROGRESS_NONE
 

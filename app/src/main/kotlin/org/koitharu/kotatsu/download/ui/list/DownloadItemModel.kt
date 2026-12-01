@@ -35,7 +35,7 @@ data class DownloadItemModel(
 ) : ListModel, Comparable<DownloadItemModel> {
 
 	val percent: Float
-		get() = if (max > 0) progress / max.toFloat() else 0f
+		get() = if (max > 0) progress.coerceIn(0, max) / max.toFloat() else 0f
 
 	val hasEta: Boolean
 		get() = workState == WorkInfo.State.RUNNING && !isPaused && eta > 0L
