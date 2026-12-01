@@ -30,4 +30,16 @@
     <string name="rc26_recent_online">オンライン本棚・%1$s</string>
     <string name="rc26_recent_empty">再開できる読書履歴がありません。</string>
     <string name="rc26_recent_unavailable">この読書履歴は利用できなくなりました。</string>
+    <string name="rc26_personalization_center">本の個別設定管理</string>
+    <string name="rc26_manage_online_profile">オンライン本の設定</string>
+    <string name="rc26_manage_local_profile">ローカル本の文字設定</string>
+    <string name="rc26_manage_comic_zoom">漫画の拡大設定</string>
+    <string name="rc26_manage_online_wallpaper">オンライン本の壁紙</string>
+    <string name="rc26_manage_local_wallpaper">ローカル本の壁紙</string>
+    <string name="rc26_manage_capacity">使用数 %1$d / %2$d</string>
+    <string name="rc26_manage_clear">この項目を消去</string>
+    <string name="rc26_manage_confirm">「%1$s」の専用設定をすべて消去しますか？共通設定に戻ります。この操作は元に戻せません。</string>
+    <string name="rc26_manage_refresh">更新</string>
+    <string name="rc26_manage_hint">本ごとの専用設定のみを管理します。共通設定、保存テーマ、本、読書履歴は削除されません。リーダーを開き直して反映してください。</string>
+    <string name="rc26_manage_failed">処理を完了できませんでした。更新して残りの設定を確認してください。</string>
 </resources>

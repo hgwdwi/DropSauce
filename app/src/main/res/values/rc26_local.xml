@@ -30,4 +30,16 @@
     <string name="rc26_recent_online">Online shelf · %1$s</string>
     <string name="rc26_recent_empty">No resumable reading history.</string>
     <string name="rc26_recent_unavailable">The reading entry is no longer available.</string>
+    <string name="rc26_personalization_center">Book personalization center</string>
+    <string name="rc26_manage_online_profile">Online book profiles</string>
+    <string name="rc26_manage_local_profile">Local book typography</string>
+    <string name="rc26_manage_comic_zoom">Comic zoom profiles</string>
+    <string name="rc26_manage_online_wallpaper">Online book wallpapers</string>
+    <string name="rc26_manage_local_wallpaper">Local book wallpapers</string>
+    <string name="rc26_manage_capacity">%1$d / %2$d used</string>
+    <string name="rc26_manage_clear">Clear category</string>
+    <string name="rc26_manage_confirm">Clear all overrides in %1$s? Books will inherit global settings. This cannot be undone.</string>
+    <string name="rc26_manage_refresh">Refresh</string>
+    <string name="rc26_manage_hint">Only separate book overrides are managed here. Global settings, saved themes, books, and reading history are not removed. Reopen readers to reload preferences.</string>
+    <string name="rc26_manage_failed">Could not complete operation. Refresh and check remaining entries.</string>
 </resources>

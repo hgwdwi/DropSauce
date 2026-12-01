@@ -32,6 +32,8 @@ internal class LocalBookTypographyStore(private val prefs: SharedPreferences) {
         prefs.edit().putString(key, value.normalized().encode()).apply()
         true
     }
+    fun count(): Int = synchronized(lock) { prefs.all.size }
+    fun clearAll(): Boolean = synchronized(lock) { prefs.edit().clear().commit() }
     fun clear(id: Long) = synchronized(lock) { prefs.edit().remove("book_$id").apply() }
     companion object { private val lock = Any() }
 }

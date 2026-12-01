@@ -79,6 +79,12 @@ class AppSettings @Inject constructor(@ApplicationContext context: Context) {
 	}
 
 	fun observeComicBookZoomChanges() = comicZoomPrefs.observeChanges()
+
+	@Synchronized
+	fun countComicBookZoom(): Int = comicZoomPrefs.all.size
+
+	@Synchronized
+	fun clearComicBookZoom(): Boolean = comicZoomPrefs.edit().clear().commit()
 	private val json = Json { ignoreUnknownKeys = true }
 	private val onboardingInstallIdFile = File(context.noBackupFilesDir, "onboarding_install_id")
 	private val connectivityManager = context.connectivityManager

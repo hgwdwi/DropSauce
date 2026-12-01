@@ -12,9 +12,37 @@ import java.io.IOException
 internal class OnlineReaderWallpaperStore(context: Context, private val scope: Scope = Scope.ONLINE,
     bookKey: String? = null) {
     enum class Scope(val fileName: String) { ONLINE("online_wallpaper.png"), EPUB("epub_wallpaper.png"), SHELF("shelf_wallpaper.png"), ONLINE_SHELF("online_shelf_wallpaper.png") }
-    private companion object {
-        val storageLock = Any()
+    companion object {
+        private val storageLock = Any()
         const val MAX_BOOK_WALLPAPERS = 32
+
+        data class BookUsage(val count: Int, val bytes: Long)
+
+        private fun bookDirectory(context: Context, scope: Scope): File {
+            require(scope == Scope.ONLINE || scope == Scope.EPUB)
+            return File(context.applicationContext.noBackupFilesDir,
+                if (scope == Scope.EPUB) "reader_appearance/local_books" else "reader_appearance/books")
+        }
+
+        private fun bookFiles(context: Context, scope: Scope): List<File> {
+            val dir = bookDirectory(context, scope)
+            return dir.listFiles().orEmpty().filter { file ->
+                file.isFile && BookWallpaperKey.valid(file.name.substringBefore(".png")) &&
+                    (file.name.endsWith(".png") || file.name.endsWith(".png.bak") || file.name.endsWith(".png.new"))
+            }
+        }
+
+        fun bookUsage(context: Context, scope: Scope): BookUsage = synchronized(storageLock) {
+            val files = bookFiles(context, scope)
+            BookUsage(files.map { it.name.substringBefore(".png") }.distinct().size, files.sumOf { it.length() })
+        }
+
+        fun clearBookWallpapers(context: Context, scope: Scope): Boolean = synchronized(storageLock) {
+            bookFiles(context, scope).map { it.name.substringBefore(".png") }.distinct().forEach { key ->
+                AtomicFile(File(bookDirectory(context, scope), "$key.png")).delete()
+            }
+            bookFiles(context, scope).isEmpty()
+        }
     }
     init { require(bookKey == null || (scope in setOf(Scope.ONLINE, Scope.EPUB) && BookWallpaperKey.valid(bookKey))) }
     private val app = context.applicationContext

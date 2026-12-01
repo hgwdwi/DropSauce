@@ -30,4 +30,16 @@
     <string name="rc26_recent_online">在线书架 · %1$s</string>
     <string name="rc26_recent_empty">暂无可续读记录。</string>
     <string name="rc26_recent_unavailable">该阅读记录已不可用。</string>
+    <string name="rc26_personalization_center">书籍个性化管理</string>
+    <string name="rc26_manage_online_profile">在线小说独立配置</string>
+    <string name="rc26_manage_local_profile">本地小说独立排版</string>
+    <string name="rc26_manage_comic_zoom">漫画独立缩放</string>
+    <string name="rc26_manage_online_wallpaper">在线小说独立壁纸</string>
+    <string name="rc26_manage_local_wallpaper">本地小说独立壁纸</string>
+    <string name="rc26_manage_capacity">已使用 %1$d / %2$d</string>
+    <string name="rc26_manage_clear">清理此类</string>
+    <string name="rc26_manage_confirm">确定清理「%1$s」的全部独立配置？书籍将恢复继承全局设置，此操作不可撤销。</string>
+    <string name="rc26_manage_refresh">刷新</string>
+    <string name="rc26_manage_hint">此处仅管理单书独立配置，不删除全局设置、已保存主题、书籍和阅读历史。重新打开阅读器后加载新配置。</string>
+    <string name="rc26_manage_failed">操作未完全成功，请刷新并检查剩余配置。</string>
 </resources>
