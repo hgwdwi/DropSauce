@@ -138,7 +138,7 @@ private fun StorageNetworkScreen(
 	var adblock by rememberBooleanPref(AppSettings.KEY_ADBLOCK, false)
 
 	val storageSummary = usage?.let {
-		val used = it.savedManga.bytes + it.pagesCache.bytes + it.otherCache.bytes
+		val used = it.savedManga.bytes + it.pagesCache.bytes + it.otherCache.bytes + it.onlineNovelCache.bytes
 		val total = used + it.available.bytes
 		stringResource(
 			R.string.memory_usage_pattern,

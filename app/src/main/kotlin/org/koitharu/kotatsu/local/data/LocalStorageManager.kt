@@ -58,6 +58,11 @@ class LocalStorageManager @Inject constructor(
 		getCacheDirs(cache.dir).sumOf { it.computeSize() }
 	}
 
+	/** Legado uses the private internal cache; do not scan or clear other storage roots here. */
+	suspend fun computeOnlineNovelCacheSize() = withContext(Dispatchers.IO) {
+		File(context.cacheDir, "legado-online-v1").computeSize()
+	}
+
 	suspend fun computeCacheSize() = withContext(Dispatchers.IO) {
 		getCacheDirs().sumOf { it.computeSize() }
 	}

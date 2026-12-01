@@ -12,6 +12,7 @@ import org.koitharu.kotatsu.core.ui.BaseViewModel
 import org.koitharu.kotatsu.local.data.CacheDir
 import org.koitharu.kotatsu.local.data.LocalStorageManager
 import org.koitharu.kotatsu.settings.userdata.storage.StorageUsage
+import org.koitharu.kotatsu.settings.userdata.storage.StorageUsageMath
 import javax.inject.Inject
 
 @HiltViewModel
@@ -25,27 +26,33 @@ class StorageAndNetworkSettingsViewModel @Inject constructor(
         .stateIn(viewModelScope + Dispatchers.Default, SharingStarted.WhileSubscribed(1000), null)
 
     private suspend fun loadStorageUsage(): StorageUsage {
-        val pagesCacheSize = storageManager.computeCacheSize(CacheDir.PAGES)
-        val otherCacheSize = storageManager.computeCacheSize() - pagesCacheSize
-        val storageSize = storageManager.computeStorageSize()
-        val availableSpace = storageManager.computeAvailableSize()
-        val totalBytes = pagesCacheSize + otherCacheSize + storageSize + availableSpace
+        val pagesCacheSize = storageManager.computeCacheSize(CacheDir.PAGES).coerceAtLeast(0L)
+        val novelCacheSize = storageManager.computeOnlineNovelCacheSize().coerceAtLeast(0L)
+        val totalCache = storageManager.computeCacheSize().coerceAtLeast(0L)
+        val otherCacheSize = StorageUsageMath.remainingCache(totalCache, pagesCacheSize, novelCacheSize)
+        val storageSize = storageManager.computeStorageSize().coerceAtLeast(0L)
+        val availableSpace = storageManager.computeAvailableSize().coerceAtLeast(0L)
+        val totalBytes = listOf(pagesCacheSize, novelCacheSize, otherCacheSize, storageSize, availableSpace).sumOf { it.toDouble() }
         return StorageUsage(
             savedManga = StorageUsage.Item(
                 bytes = storageSize,
-                percent = (storageSize.toDouble() / totalBytes).toFloat(),
+                percent = StorageUsageMath.fraction(storageSize, totalBytes),
             ),
             pagesCache = StorageUsage.Item(
                 bytes = pagesCacheSize,
-                percent = (pagesCacheSize.toDouble() / totalBytes).toFloat(),
+                percent = StorageUsageMath.fraction(pagesCacheSize, totalBytes),
             ),
             otherCache = StorageUsage.Item(
                 bytes = otherCacheSize,
-                percent = (otherCacheSize.toDouble() / totalBytes).toFloat(),
+                percent = StorageUsageMath.fraction(otherCacheSize, totalBytes),
+            ),
+            onlineNovelCache = StorageUsage.Item(
+                bytes = novelCacheSize,
+                percent = StorageUsageMath.fraction(novelCacheSize, totalBytes),
             ),
             available = StorageUsage.Item(
                 bytes = availableSpace,
-                percent = (availableSpace.toDouble() / totalBytes).toFloat(),
+                percent = StorageUsageMath.fraction(availableSpace, totalBytes),
             ),
         )
     }

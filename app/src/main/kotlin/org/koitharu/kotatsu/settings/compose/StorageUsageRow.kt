@@ -65,7 +65,7 @@ fun StorageUsageRow(
 				return@Column
 			}
 
-			val used = usage.savedManga.bytes + usage.pagesCache.bytes + usage.otherCache.bytes
+			val used = usage.savedManga.bytes + usage.pagesCache.bytes + usage.otherCache.bytes + usage.onlineNovelCache.bytes
 			val total = used + usage.available.bytes
 			Text(
 				text = stringResource(
@@ -81,6 +81,7 @@ fun StorageUsageRow(
 				segments = listOf(
 					BarSegment(usage.savedManga.percent, cs.primary),
 					BarSegment(usage.pagesCache.percent, cs.tertiary),
+					BarSegment(usage.onlineNovelCache.percent, cs.error),
 					BarSegment(usage.otherCache.percent, cs.secondary),
 					// "Available" is usually most of the bar — give it visible contrast against
 					// the card background.
@@ -98,6 +99,11 @@ fun StorageUsageRow(
 					label = stringResource(R.string.pages_cache),
 					value = FileSize.BYTES.format(ctx, usage.pagesCache.bytes),
 					color = cs.tertiary,
+				)
+				LegendItem(
+					label = stringResource(R.string.rc31_online_novel_cache),
+					value = FileSize.BYTES.format(ctx, usage.onlineNovelCache.bytes),
+					color = cs.error,
 				)
 				LegendItem(
 					label = stringResource(R.string.other_cache),
