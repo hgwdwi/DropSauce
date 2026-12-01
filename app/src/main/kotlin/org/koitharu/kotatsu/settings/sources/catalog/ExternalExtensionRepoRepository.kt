@@ -7,10 +7,10 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.protobuf.ProtoBuf
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.koitharu.kotatsu.core.network.BaseHttpClient
 import org.koitharu.kotatsu.mihon.MihonExtensionLoader
 import org.koitharu.kotatsu.mihon.model.ExternalRepoInfo
-import java.util.zip.GZIPInputStream
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -97,7 +97,7 @@ class ExternalExtensionRepoRepository @Inject constructor(
 				// A '{' body is either a repo.json (meta / index_v2 pointer) or a store object.
 				if (repoJson != null && (repoJson.indexV2 != null || repoJson.meta.signingKeyFingerprint.isNotBlank())) {
 					loadEntries(
-						repoJson.indexV2 ?: "${getBaseUrl(url)}/index.min.json",
+						repoJson.indexV2?.let(::requireSecureIndexPointer) ?: "${getBaseUrl(url)}/index.min.json",
 						forceRefresh,
 						cacheOnly,
 						depth + 1,
@@ -129,7 +129,7 @@ class ExternalExtensionRepoRepository @Inject constructor(
 		store.extensionList?.let { return it.extensions.map(NetworkExtensionStore.Extension::toRepoEntry) }
 		val listUrl = store.extensionListUrl?.takeIf { it.isNotBlank() } ?: return emptyList()
 		if (depth > MAX_INDEX_HOPS) return emptyList()
-		val bytes = fetchBytes(listUrl, forceRefresh, cacheOnly) ?: return emptyList()
+		val bytes = fetchBytes(requireSecureIndexPointer(listUrl), forceRefresh, cacheOnly) ?: return emptyList()
 		val list = when (bytes.firstOrNull()) {
 			OPEN_BRACE -> json.decodeFromString<NetworkExtensionStore.ExtensionList>(bytes.decodeToString())
 			null -> null
@@ -147,16 +147,18 @@ class ExternalExtensionRepoRepository @Inject constructor(
 			if (!response.isSuccessful) {
 				throw IllegalStateException("Unable to load repo: HTTP ${response.code}")
 			}
-			return response.body.bytes().gunzipIfNeeded().takeIf { it.isNotEmpty() }
+			require(!builder.build().url.isHttps || response.request.url.isHttps) { "Insecure repository redirect" }
+			return response.body.byteStream().use { ExtensionIndexBytes.read(it) }.takeIf { it.isNotEmpty() }
 		}
 	}
 
-	private fun ByteArray.gunzipIfNeeded(): ByteArray =
-		if (size >= 2 && this[0] == 0x1f.toByte() && this[1] == 0x8b.toByte()) {
-			GZIPInputStream(inputStream()).use { it.readBytes() }
-		} else {
-			this
+	private fun requireSecureIndexPointer(value: String): String {
+		val url = value.toHttpUrlOrNull()
+		require(url != null && url.isHttps && url.username.isEmpty() && url.password.isEmpty()) {
+			"Repository index pointer must use HTTPS without credentials"
 		}
+		return url.toString()
+	}
 
 	/**
 	 * Fetches the repo's `repo.json` (authoritative name + signing fingerprint, and the `index_v2`
@@ -169,8 +171,7 @@ class ExternalExtensionRepoRepository @Inject constructor(
 
 	private fun parseIndexV2(repoJson: String): String? =
 		runCatching { json.decodeFromString<ExternalRepoJson>(repoJson).indexV2 }.getOrNull()
-			?.let(::normalizeExtensionStoreUrl)
-			?.takeIf { it.startsWith("https://") }
+			?.let(::requireSecureIndexPointer)
 
 	private suspend fun fetchIndexRepoInfo(
 		repoUrl: String,
