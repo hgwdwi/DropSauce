@@ -1177,7 +1177,7 @@ class EpubReaderFragment : BaseReaderFragment<FragmentReaderEpubBinding>() {
 	private fun paginate(viewWidth: Int, viewHeight: Int, range: IntRange): List<NativePage> {
 		// Callers load [range] on IO first - see renderPaged/extendPageWindow.
 		val density = resources.displayMetrics.density
-		val horizontal = (effectiveHorizontalPadding * density).toInt().coerceAtLeast(1)
+		val horizontal = (effectiveHorizontalPadding * density).toInt().coerceAtLeast(0)
 		val verticalTop = verticalTopPaddingPx
 		val verticalBottom = verticalBottomPaddingPx
 		val width = (viewWidth - horizontal * 2).coerceAtLeast(1)
@@ -1200,7 +1200,10 @@ class EpubReaderFragment : BaseReaderFragment<FragmentReaderEpubBinding>() {
 				.setTextDirection(if (isRtlPagedMode) TextDirectionHeuristics.RTL else TextDirectionHeuristics.FIRSTSTRONG_LTR)
 				.setIncludePad(true)
 				.setLineSpacing(0f, effectiveLineHeight / 100f)
+				.setBreakStrategy(Layout.BREAK_STRATEGY_SIMPLE)
+				.setHyphenationFrequency(Layout.HYPHENATION_FREQUENCY_NONE)
 				.apply {
+					if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) setUseLineSpacingFromFallbacks(true)
 					if (effectiveTextAlign == "justify") {
 						enableInterWordJustificationCompat()
 					}
@@ -1320,6 +1323,10 @@ class EpubReaderFragment : BaseReaderFragment<FragmentReaderEpubBinding>() {
 		letterSpacing = effectiveLetterSpacing
 		setLineSpacing(0f, effectiveLineHeight / 100f)
 		includeFontPadding = true
+		// Use the same line-break policy as the pagination layout and compat drawing.
+		breakStrategy = Layout.BREAK_STRATEGY_SIMPLE
+		hyphenationFrequency = Layout.HYPHENATION_FREQUENCY_NONE
+		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) isFallbackLineSpacing = true
 		applyTextAlignment(this)
 		val density = resources.displayMetrics.density
 		val h = (effectiveHorizontalPadding * density).toInt()

@@ -26,6 +26,34 @@ class OnlineNovelTextChunksTest {
         assertFalse(chunks.any { it.text.first().isLowSurrogate() || it.text.last().isHighSurrogate() })
     }
 
+    @Test fun avoidsForcedBoundaryBeforeClosingPunctuation() {
+        val text = "文".repeat(256) + "。」" + "文".repeat(300)
+        val chunks = OnlineNovelTextChunks.split(text)
+        assertEquals(text, chunks.joinToString("") { it.text })
+        assertEquals(255, chunks.first().text.length)
+        assertFalse(chunks.drop(1).any { it.text.first() in "。」" })
+    }
+
+    @Test fun avoidsSplittingCombiningMarksAndEmojiJoinersWhenPossible() {
+        for (text in listOf("a".repeat(255) + "e\u0301" + "b".repeat(300),
+            "a".repeat(254) + "👩\u200D💻" + "b".repeat(300),
+            "a".repeat(255) + "\r\n" + "b".repeat(300))) {
+            val chunks = OnlineNovelTextChunks.split(text)
+            assertEquals(text, chunks.joinToString("") { it.text })
+            assertTrue(chunks.all { it.text.length in 1..256 })
+            assertFalse(chunks.drop(1).any { it.text.first() in listOf('\u0301', '\u200D', '\n') })
+        }
+    }
+
+    @Test fun restorationUsesCharacterOffsetAcrossChangedChunkBoundaries() {
+        val text = "文".repeat(256) + "。" + "文".repeat(300)
+        val chunks = OnlineNovelTextChunks.split(text)
+        val offset = 256
+        val chunk = chunks[OnlineNovelTextChunks.indexForOffset(chunks, offset)]
+        assertTrue(offset in chunk.start until chunk.start + chunk.text.length)
+        assertEquals('。', chunk.text[offset - chunk.start])
+    }
+
     @Test fun restorationSelectsContainingChunkAndClampsBounds() {
         val chunks = OnlineNovelTextChunks.split("a".repeat(700))
         assertEquals(0, OnlineNovelTextChunks.indexForOffset(chunks, -1))
