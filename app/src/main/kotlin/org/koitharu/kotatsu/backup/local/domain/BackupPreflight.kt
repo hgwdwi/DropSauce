@@ -47,15 +47,23 @@ internal object BackupPreflight {
         return digest.digest().joinToString("") { "%02x".format(it.toInt() and 255) }
     }
 
+    /** Re-stage provider bytes before applying; reviewed bytes must match exactly. */
+    fun stageReviewed(input: InputStream, file: File, expectedDigest: String?): Review {
+        val digest = stage(input, file)
+        require(expectedDigest == null || expectedDigest == digest) { "Backup changed since review" }
+        return inspect(file, digest)
+    }
+
     fun inspect(file: File, digest: String): Review {
         require(file.length() in 1..MAX_ARCHIVE)
         val central = ZipFile(file).use { zip ->
             require(zip.size() in 1..MAX_ENTRIES) { "Invalid backup entry count" }
-            zip.entries().asSequence().map { it.name }.toList()
+            zip.entries().asSequence().toList()
         }
-        require(central.map { it.lowercase(Locale.ROOT) }.distinct().size == central.size) {
+        require(central.map { it.name.lowercase(Locale.ROOT) }.distinct().size == central.size) {
             "Duplicate backup entry"
         }
+        val centralByName = central.associateBy { it.name }
         val names = mutableListOf<String>()
         val counts = linkedMapOf<BackupSection, Int?>()
         var index: BackupIndex? = null
@@ -103,9 +111,15 @@ internal object BackupPreflight {
                 val drain = ByteArray(8192)
                 while (bounded.read(drain) >= 0) checkInterrupted()
                 zip.closeEntry()
+                // Both views must describe the same entry, not just share a filename.
+                val declared = requireNotNull(centralByName[entry.name]) { "Missing central backup entry" }
+                require(entry.crc == declared.crc && entry.size == declared.size &&
+                    entry.compressedSize == declared.compressedSize && entry.method == declared.method) {
+                    "Backup entry metadata mismatch"
+                }
             }
         }
-        require(names.sorted() == central.sorted() && counts.isNotEmpty()) { "Invalid or empty backup" }
+        require(names.toSet() == centralByName.keys && counts.isNotEmpty()) { "Invalid or empty backup" }
         return Review(digest, index, counts, unknown, expanded)
     }
 
