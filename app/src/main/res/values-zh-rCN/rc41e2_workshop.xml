@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc41e2_title">在线漫画预览</string>
+    <string name="rc41e2_notice">测试有权访问的公开漫画页面。搜索、目录、章节和图片请求均需确认。作品及章节各展示前 20 项，图片逐页加载。目前不能启用正式书源。</string>
+    <string name="rc41e2_cdn">可选 HTTPS 图片 CDN 源站</string>
+    <string name="rc41e2_search">在线搜索</string>
+    <string name="rc41e2_works">找到作品：%1$d</string>
+    <string name="rc41e2_chapters">找到章节：%1$d</string>
+    <string name="rc41e2_page">第 %1$d / %2$d 页</string>
+    <string name="rc41e2_load_page">加载当前图片</string>
+    <string name="rc41e2_image_info">原图：%1$d × %2$d · %3$d 字节</string>
+    <string name="rc41e2_error">请求、解析或图片校验失败，请检查规则及访问权限。</string>
+    <string name="rc41e2_confirm">确认访问以下准确地址？请仅处理有权访问的内容。\n\n%1$s</string>
+</resources>
