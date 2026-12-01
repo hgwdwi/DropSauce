@@ -56,6 +56,7 @@ import org.koitharu.kotatsu.opds.OpdsLink
 import org.koitharu.kotatsu.opds.OpdsDownload
 import org.koitharu.kotatsu.opds.OpdsProfiles
 import org.koitharu.kotatsu.opds.OpdsSession
+import org.koitharu.kotatsu.opds.WebDavCatalog
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.runtime.collectAsState
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -86,6 +87,8 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
     private var sourcePackSummary by mutableStateOf<String?>(null)
     private var showExternalSites by mutableStateOf(false)
     private var showOpds by mutableStateOf(false)
+    private var webDavMode by mutableStateOf(false)
+    private var webDavHistory by mutableStateOf<List<String>>(emptyList())
     private var opdsUrl by mutableStateOf("")
     private var opdsPage by mutableStateOf<OpdsPage?>(null)
     private var opdsVisible by mutableIntStateOf(30)
@@ -109,7 +112,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
     }
     private var opdsSaved by mutableStateOf<List<String>>(emptyList())
     private var opdsPendingImport by mutableStateOf<Pair<String, OpdsLink>?>(null)
-    private val opdsPreferences get() = requireContext().getSharedPreferences("opds_profiles_v1", android.content.Context.MODE_PRIVATE)
+    private val opdsPreferences get() = requireContext().getSharedPreferences(if (webDavMode) "webdav_profiles_v1" else "opds_profiles_v1", android.content.Context.MODE_PRIVATE)
     private fun importOpds(title: String, link: OpdsLink) = task {
         val pageUrl = opdsUrl
         val ext = requireNotNull(OpdsDownload.extension(pageUrl, link))
@@ -134,9 +137,10 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
             file.delete()
         }
     }
-    private fun loadOpds(url: String, login: Boolean = false) = task {
+    private fun loadOpds(url: String, login: Boolean = false, child: Boolean = false, back: Boolean = false) = task {
+        val endpoint = if (webDavMode) WebDavCatalog.directory(url).toString() else url
         if (login && (opdsUsername.isNotBlank() || opdsPassword.isNotEmpty())) {
-            val candidate = OpdsSession.create(url, opdsUsername, opdsPassword)
+            val candidate = OpdsSession.create(endpoint, opdsUsername, opdsPassword)
             opdsSession = candidate
             opdsAuthenticated = true
             opdsUsername = ""
@@ -144,12 +148,19 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
         }
         val session = opdsSession
         val page = try {
-            runInterruptible(Dispatchers.IO) { OpdsCatalog.fetch(url, session) }
+            runInterruptible(Dispatchers.IO) {
+                if (webDavMode) WebDavCatalog.fetch(endpoint, session) else OpdsCatalog.fetch(endpoint, session)
+            }
         } catch (e: Exception) {
             clearOpdsSession()
             throw e
         }
-        opdsUrl = url
+        if (webDavMode) webDavHistory = when {
+            child -> webDavHistory + opdsUrl
+            back -> webDavHistory.dropLast(1)
+            else -> emptyList()
+        }
+        opdsUrl = endpoint
         opdsPage = page
         opdsVisible = 30
     }
@@ -732,11 +743,21 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                             Text(stringResource(R.string.rc37_opds_title))
                         }
                         if (showOpds) {
-                            Text(stringResource(R.string.rc37_opds_notice),
+                            Row {
+                                TextButton(enabled = !busy && webDavMode, onClick = {
+                                    webDavMode = false; clearOpdsSession(); opdsPage = null; opdsUrl = ""
+                                    webDavHistory = emptyList(); opdsSaved = OpdsProfiles.list(opdsPreferences)
+                                }) { Text("OPDS") }
+                                TextButton(enabled = !busy && !webDavMode, onClick = {
+                                    webDavMode = true; clearOpdsSession(); opdsPage = null; opdsUrl = ""
+                                    webDavHistory = emptyList(); opdsSaved = OpdsProfiles.list(opdsPreferences)
+                                }) { Text("WebDAV") }
+                            }
+                            Text(stringResource(if (webDavMode) R.string.rc37d_notice else R.string.rc37_opds_notice),
                                 style = MaterialTheme.typography.bodySmall)
                             OutlinedTextField(
                                 value = opdsUrl,
-                                onValueChange = { opdsUrl = it; opdsPage = null; clearOpdsSession() },
+                                onValueChange = { opdsUrl = it; opdsPage = null; webDavHistory = emptyList(); clearOpdsSession() },
                                 label = { Text(stringResource(R.string.rc37_opds_url)) },
                                 singleLine = true,
                                 enabled = !busy,
@@ -772,13 +793,13 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                             }
                             TextButton(enabled = !busy && opdsUrl.isNotBlank(), onClick = {
                                 task {
-                                    OpdsProfiles.save(opdsPreferences, opdsUrl)
+                                    OpdsProfiles.save(opdsPreferences, if (webDavMode) WebDavCatalog.directory(opdsUrl).toString() else opdsUrl)
                                     opdsSaved = OpdsProfiles.list(opdsPreferences)
                                 }
                             }) { Text(stringResource(R.string.rc37b_save)) }
                             opdsSaved.forEach { endpoint ->
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    TextButton(enabled = !busy, modifier = Modifier.weight(1f), onClick = { clearOpdsSession(); opdsUrl = endpoint; opdsPage = null }) {
+                                    TextButton(enabled = !busy, modifier = Modifier.weight(1f), onClick = { clearOpdsSession(); opdsUrl = endpoint; opdsPage = null; webDavHistory = emptyList() }) {
                                         Text(endpoint)
                                     }
                                     TextButton(enabled = !busy, onClick = {
@@ -804,6 +825,11 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                                     },
                                 )
                             }
+                            if (webDavMode && webDavHistory.isNotEmpty()) {
+                                TextButton(enabled = !busy, onClick = { loadOpds(webDavHistory.last(), back = true) }) {
+                                    Text(stringResource(R.string.rc37d_parent))
+                                }
+                            }
                             opdsPage?.let { page ->
                                 Text(page.title, style = MaterialTheme.typography.titleMedium)
                                 if (page.entries.isEmpty()) Text(stringResource(R.string.rc37_opds_empty))
@@ -811,7 +837,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                                     Text(entry.title, style = MaterialTheme.typography.titleSmall)
                                     if (entry.author.isNotBlank()) Text(entry.author, style = MaterialTheme.typography.bodySmall)
                                     entry.navigation?.let { nav ->
-                                        TextButton(enabled = !busy, onClick = { loadOpds(nav.url) }) {
+                                        TextButton(enabled = !busy, onClick = { loadOpds(nav.url, child = webDavMode) }) {
                                             Text(stringResource(R.string.rc37_opds_browse))
                                         }
                                     }
@@ -821,7 +847,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                                                 Text(stringResource(R.string.rc37b_import))
                                             }
                                         }
-                                        TextButton(enabled = !busy, onClick = { openExternalSite(link.url) }) {
+                                        if (!webDavMode) TextButton(enabled = !busy, onClick = { openExternalSite(link.url) }) {
                                             Text(stringResource(R.string.rc37_opds_open, link.title.ifBlank { link.type.ifBlank { "HTTPS" } }))
                                         }
                                     }
