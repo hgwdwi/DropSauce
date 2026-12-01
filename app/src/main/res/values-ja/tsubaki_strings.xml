@@ -367,4 +367,8 @@
     <string name="tsubaki_labels_merge">ラベルを統合</string>
     <string name="tsubaki_ui_shelf_tools">本棚ツール</string>
     <string name="tsubaki_ui_preview_paragraph">ここから次の段落です。段落の間隔と行間を調整し、読みやすいレイアウトを選べます。</string>
+    <string name="tsubaki_ui_calendar_list">日付リスト</string>
+    <string name="tsubaki_ui_previous_day">前日</string>
+    <string name="tsubaki_ui_choose_day">日付を選択</string>
+    <string name="tsubaki_ui_next_day">翌日</string>
 </resources>
