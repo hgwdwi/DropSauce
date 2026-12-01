@@ -1184,8 +1184,19 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
     }
 
     @Composable
+    private fun WorkshopField(value: String, label: Int, limit: Int, onChange: (String) -> Unit) {
+        OutlinedTextField(value = value, onValueChange = { onChange(it.take(limit)) },
+            label = { Text(stringResource(label)) }, enabled = !busy, singleLine = true,
+            modifier = Modifier.fillMaxWidth())
+    }
+
+    @Composable
     private fun WorkshopContent() {
-        var raw by remember { mutableStateOf(SourceWorkshop.template) }
+        var form by remember { mutableStateOf(WorkshopForm()) }
+        var raw by remember { mutableStateOf(WorkshopForm().json()) }
+        var formMode by remember { mutableStateOf(true) }
+        var formStep by remember { mutableIntStateOf(0) }
+        var conversionFailed by remember { mutableStateOf(false) }
         var searchSample by remember { mutableStateOf("") }
         var tocSample by remember { mutableStateOf("") }
         var chapterSample by remember { mutableStateOf("") }
@@ -1193,14 +1204,78 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
         var result by remember { mutableStateOf<SourceWorkshop.FixtureResult?>(null) }
         var failed by remember { mutableStateOf(false) }
         var confirm by remember { mutableStateOf(false) }
+        fun invalidate() {
+            validated = null; result = null; failed = false; conversionFailed = false
+        }
+        fun change(next: WorkshopForm) {
+            form = next
+            raw = next.json()
+            invalidate()
+        }
         Text(stringResource(R.string.rc41a_notice), style = MaterialTheme.typography.bodySmall)
-        OutlinedTextField(value = raw, onValueChange = {
-            raw = it.take(SourceWorkshop.MAX_RULE_CHARS)
-            validated = null; result = null; failed = false
-        }, label = { Text(stringResource(R.string.rc41a_rules)) }, enabled = !busy,
-            minLines = 6, maxLines = 12, modifier = Modifier.fillMaxWidth())
+        Row {
+            TextButton(enabled = !busy && !formMode, onClick = {
+                task {
+                    val parsed = withContext(Dispatchers.Default) {
+                        runCatching { WorkshopForm.fromJson(raw) }.getOrNull()
+                    }
+                    if (parsed == null) conversionFailed = true
+                    else {
+                        form = parsed; formMode = true; conversionFailed = false
+                    }
+                }
+            }) { Text(stringResource(R.string.rc41b_form)) }
+            TextButton(enabled = !busy && formMode, onClick = { formMode = false }) {
+                Text(stringResource(R.string.rc41b_json))
+            }
+        }
+        if (conversionFailed) Text(stringResource(R.string.rc41b_conversion_failed),
+            color = MaterialTheme.colorScheme.error)
+        if (formMode) {
+            Text(stringResource(R.string.rc41b_step, formStep + 1, 4), style = MaterialTheme.typography.labelMedium)
+            Text(stringResource(when (formStep) {
+                0 -> R.string.rc41b_basic
+                1 -> R.string.rc41b_search
+                2 -> R.string.rc41b_toc
+                else -> R.string.rc41b_body
+            }), style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.rc41b_selector_hint), style = MaterialTheme.typography.bodySmall)
+            when (formStep) {
+                0 -> {
+                    WorkshopField(form.name, R.string.rc41b_name, 100) { change(form.copy(name = it)) }
+                    WorkshopField(form.url, R.string.rc41b_url, 4096) { change(form.copy(url = it)) }
+                    WorkshopField(form.searchUrl, R.string.rc41b_search_url, 4096) { change(form.copy(searchUrl = it)) }
+                    Text(stringResource(R.string.rc41b_search_hint), style = MaterialTheme.typography.bodySmall)
+                }
+                1 -> {
+                    WorkshopField(form.bookList, R.string.rc41b_book_list, 480) { change(form.copy(bookList = it)) }
+                    WorkshopField(form.bookName, R.string.rc41b_book_name, 480) { change(form.copy(bookName = it)) }
+                    WorkshopField(form.bookUrl, R.string.rc41b_book_url, 480) { change(form.copy(bookUrl = it)) }
+                    WorkshopField(form.author, R.string.rc41b_author, 480) { change(form.copy(author = it)) }
+                }
+                2 -> {
+                    WorkshopField(form.chapterList, R.string.rc41b_chapter_list, 480) { change(form.copy(chapterList = it)) }
+                    WorkshopField(form.chapterName, R.string.rc41b_chapter_name, 480) { change(form.copy(chapterName = it)) }
+                    WorkshopField(form.chapterUrl, R.string.rc41b_chapter_url, 480) { change(form.copy(chapterUrl = it)) }
+                }
+                else -> WorkshopField(form.content, R.string.rc41b_content, 480) { change(form.copy(content = it)) }
+            }
+            Row {
+                TextButton(enabled = !busy && formStep > 0, onClick = { formStep-- }) {
+                    Text(stringResource(R.string.rc41b_previous))
+                }
+                TextButton(enabled = !busy && formStep < 3, onClick = { formStep++ }) {
+                    Text(stringResource(R.string.rc38d_next))
+                }
+            }
+        } else {
+            OutlinedTextField(value = raw, onValueChange = {
+                raw = it.take(SourceWorkshop.MAX_RULE_CHARS); invalidate()
+            }, label = { Text(stringResource(R.string.rc41a_rules)) }, enabled = !busy,
+                minLines = 6, maxLines = 12, modifier = Modifier.fillMaxWidth())
+        }
         TextButton(enabled = !busy, onClick = {
-            raw = SourceWorkshop.template; validated = null; result = null; failed = false
+            change(WorkshopForm()); formStep = 0
         }) { Text(stringResource(R.string.rc41a_reset)) }
         Button(enabled = !busy, onClick = {
             task {
