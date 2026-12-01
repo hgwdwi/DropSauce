@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc41c_notice">Offline structure analysis proposes selectors from pasted HTML only. It may confuse navigation with books or unrelated text with chapters; review candidates and test before saving.</string>
+    <string name="rc41c_analyze">Analyze sample structure</string>
+    <string name="rc41c_counts">Candidates: search %1$d · directory %2$d · content %3$d</string>
+    <string name="rc41c_none">No candidate found, or sample/origin exceeds supported limits.</string>
+    <string name="rc41c_list">Rows: %1$s\nLink: %2$s · %3$d matches</string>
+    <string name="rc41c_prose">Selector: %1$s · %2$d characters · %3$d paragraphs</string>
+    <string name="rc41c_apply_search">Apply search selectors</string>
+    <string name="rc41c_apply_toc">Apply directory selectors</string>
+    <string name="rc41c_apply_body">Apply content selector</string>
+</resources>
