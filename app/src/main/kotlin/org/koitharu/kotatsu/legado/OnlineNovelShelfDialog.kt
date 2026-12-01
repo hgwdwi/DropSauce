@@ -101,6 +101,9 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
     private var labelFilterVisible by mutableStateOf(false)
     private var labelEditSnapshot by mutableStateOf<Set<OnlineNovelShelfStore.Entry>>(emptySet())
     private var labelDraft by mutableStateOf("")
+    private data class RenameRequest(val from: String, val affected: Set<OnlineNovelShelfStore.Entry>, val labels: Set<String>)
+    private var renameRequest by mutableStateOf<RenameRequest?>(null)
+    private var renameDraft by mutableStateOf("")
     private var smartCollection by mutableStateOf(OnlineSmartShelf.Collection.ALL)
     private var smartClock by mutableStateOf(System.currentTimeMillis() to ZoneId.systemDefault())
     private var editingGroup by mutableStateOf<OnlineNovelShelfStore.Entry?>(null)
@@ -140,6 +143,35 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
             } else {
                 refresh()
                 labelEditSnapshot = emptySet()
+                failed = true
+            }
+        }
+    }
+
+    private fun prepareRename(label: String) {
+        if (busy || selecting || label.isEmpty()) return
+        val snapshot = entries.orEmpty().map { it.entry }
+        val affected = snapshot.filter { label in it.labels }.toSet()
+        if (affected.isEmpty()) return
+        renameDraft = label
+        failed = false
+        renameRequest = RenameRequest(label, affected, snapshot.flatMap { it.labels }.toSet())
+    }
+
+    private fun applyRename() {
+        val request = renameRequest ?: return
+        val target = runCatching { OnlineShelfLabels.normalize(renameDraft) }.getOrNull() ?: return
+        if (busy || target == request.from) return
+        task {
+            val success = withContext(Dispatchers.IO) { shelf.renameLabel(request.from, target, request.affected) }
+            if (success) {
+                if (labelFilter == request.from) labelFilter = target
+                renameRequest = null
+                visibleCount = 30
+                refresh()
+            } else {
+                renameRequest = null
+                refresh()
                 failed = true
             }
         }
@@ -230,6 +262,11 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
             }
         }
         smartClock = System.currentTimeMillis() to ZoneId.systemDefault()
+        val currentLabel = labelFilter
+        if (!currentLabel.isNullOrEmpty() && entries.orEmpty().none { currentLabel in it.entry.labels }) {
+            labelFilter = null
+            visibleCount = 30
+        }
         // Never silently replace a selected snapshot with a changed record.
         selectedEntries = selectedEntries.intersect(entries.orEmpty().map { it.entry }.toSet())
         if (!groupFilter.isNullOrEmpty() && entries.orEmpty().none { it.entry.group == groupFilter }) {
@@ -348,6 +385,12 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
                             "" -> stringResource(R.string.tsubaki_labels_none)
                             else -> stringResource(R.string.tsubaki_labels_filter_value, selectedLabel)
                         })
+                    }
+                    val currentLabel = labelFilter
+                    if (!currentLabel.isNullOrEmpty() && currentLabel in allLabels) {
+                        TextButton(enabled = !busy && !selecting, onClick = { prepareRename(currentLabel) }) {
+                            Text(stringResource(R.string.tsubaki_labels_rename))
+                        }
                     }
                     val activeFilters = (if (status != OnlineNovelShelfQuery.Status.ALL) 1 else 0) +
                         (if (sort != OnlineNovelShelfQuery.Sort.RECENT) 1 else 0) + (if (groupFilter != null) 1 else 0)
@@ -562,6 +605,14 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
                     }
                 }
             }
+        }
+        renameRequest?.let { request ->
+            LabelRenameDialog(
+                from = request.from, count = request.affected.size, labels = request.labels,
+                draft = renameDraft, onDraft = { renameDraft = it },
+                busy = busy, failed = failed, onConfirm = ::applyRename,
+                onDismiss = { if (!busy) renameRequest = null },
+            )
         }
         if (labelEditSnapshot.isNotEmpty()) {
             LabelEditDialog(
