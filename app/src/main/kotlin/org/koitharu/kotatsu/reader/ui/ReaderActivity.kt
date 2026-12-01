@@ -358,7 +358,7 @@ class ReaderActivity :
                             EyeReminderClock.readMs += SystemClock.elapsedRealtime() - start
                         }
                         EyeReminderClock.readMs = 0
-                        isScrollPausedByEyeReminder = scrollTimer.isActive.value
+                        isScrollPausedByEyeReminder = scrollTimer.isActive.value && !scrollTimer.isNovelScroll
                         isTtsPausedByEyeReminder = tts.isPlaying.value
                         scrollTimer.setActive(false)
                         tts.pause()
@@ -393,6 +393,7 @@ class ReaderActivity :
     }
 
     override fun onPause() {
+        if (::scrollTimer.isInitialized && scrollTimer.isNovelScroll) scrollTimer.setActive(false)
         super.onPause()
         viewModel.onPause()
     }
@@ -488,6 +489,7 @@ class ReaderActivity :
             TransitionManager.beginDelayedTransition(viewBinding.root, transition)
             viewBinding.layoutLoading.isVisible = showLoadingLayout
         }
+        if (isLoading && scrollTimer.isNovelScroll) scrollTimer.setActive(false)
         if (isLoading && hasPages) {
             viewBinding.toastView.show(R.string.loading_)
         } else if (viewModel.isHighlightPicking.value) {
@@ -906,6 +908,7 @@ class ReaderActivity :
     }
 
     override fun openMenu() {
+        if (scrollTimer.isNovelScroll) scrollTimer.setActive(false)
         val currentMode = readerManager.currentMode ?: return
         viewBinding.root.post {
             viewModel.saveCurrentState(readerManager.currentReader?.getCurrentState())
@@ -957,6 +960,7 @@ class ReaderActivity :
     }
 
     override fun onTextToSpeechClick() {
+        if (scrollTimer.isNovelScroll) scrollTimer.setActive(false)
         val reader = readerManager.currentReader as? EpubReaderFragment ?: return
         settings.isReaderTtsFabVisible = true
         viewBinding.timerControl.hide()
