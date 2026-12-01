@@ -298,6 +298,13 @@ class AppRouter private constructor(
 
 
 
+    fun showUnifiedLibrary() {
+        val manager = getFragmentManager() ?: return
+        if (manager.isStateSaved || manager.isDestroyed ||
+            manager.fragments.any { it is org.koitharu.kotatsu.local.ui.UnifiedLibraryDialog }) return
+        org.koitharu.kotatsu.local.ui.UnifiedLibraryDialog().showNow(manager, "rc30-unified-library")
+    }
+
     fun openFavorites() = startActivity(FavouritesActivity::class.java)
 
     fun openFavorites(category: FavouriteCategory) {

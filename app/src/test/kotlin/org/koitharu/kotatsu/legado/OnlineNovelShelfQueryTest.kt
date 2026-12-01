@@ -34,6 +34,30 @@ class OnlineNovelShelfQueryTest {
         assertTrue(select("missing").isEmpty())
     }
 
+    @Test fun resumeCacheFilterComposesWithLabelsGroupsAndReadingStatus() {
+        val cached = a.copy(entry = a.entry.copy(labels = listOf("Fantasy")),
+            resumeCache = OnlineNovelShelfQuery.CacheEvidence.PRESENT)
+        val missing = b.copy(resumeCache = OnlineNovelShelfQuery.CacheEvidence.ABSENT)
+        val unknown = c.copy(resumeCache = OnlineNovelShelfQuery.CacheEvidence.UNKNOWN)
+        val items = listOf(cached, missing, unknown)
+        assertEquals(listOf(cached), OnlineNovelShelfQuery.select(items, "alpha",
+            OnlineNovelShelfQuery.Status.HAS_POSITION, OnlineNovelShelfQuery.Sort.TITLE,
+            "轻小说", "Fantasy", OnlineNovelShelfQuery.CacheFilter.PRESENT) { it })
+        assertEquals(listOf(missing), OnlineNovelShelfQuery.select(items, "",
+            OnlineNovelShelfQuery.Status.ALL, OnlineNovelShelfQuery.Sort.TITLE,
+            null, cache = OnlineNovelShelfQuery.CacheFilter.ABSENT) { it })
+        assertEquals(listOf(unknown), OnlineNovelShelfQuery.select(items, "",
+            OnlineNovelShelfQuery.Status.ALL, OnlineNovelShelfQuery.Sort.TITLE,
+            null, cache = OnlineNovelShelfQuery.CacheFilter.UNKNOWN) { it })
+    }
+
+    @Test fun defaultCacheFilterPreservesLegacyQueryResults() {
+        assertEquals(listOf(a, c, b), select())
+        assertTrue(OnlineNovelShelfQuery.select(rows, "",
+            OnlineNovelShelfQuery.Status.ALL, OnlineNovelShelfQuery.Sort.TITLE,
+            null, cache = OnlineNovelShelfQuery.CacheFilter.ABSENT) { it }.isEmpty())
+    }
+
     @Test fun sortsByRecentAddedTitleAndAuthor() {
         assertEquals(listOf(a, c, b), select())
         assertEquals(listOf(b, c, a), select(sort = OnlineNovelShelfQuery.Sort.ADDED))

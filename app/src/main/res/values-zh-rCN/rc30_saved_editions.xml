@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc30_saved_editions">已收藏版本与同名书籍</string>
+    <string name="rc30_editions_notice">仅依据元数据匹配，各版本及阅读进度保持独立。</string>
+    <string name="rc30_editions_stale">原收藏已变化，请重新打开。</string>
+    <string name="rc30_editions_empty">没有其他已收藏的同名书籍。</string>
+    <string name="rc30_editions_count">%1$d 个同名候选</string>
+    <string name="rc30_editions_title_author">书名与作者一致</string>
+    <string name="rc30_editions_title_only">书名一致，作者未知</string>
+    <string name="rc30_editions_author_conflict">书名一致但作者不同，不能确认是同一作品</string>
+</resources>
