@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc22_hue_000">自选色 0°</string>
+    <string name="rc22_hue_015">自选色 15°</string>
+    <string name="rc22_hue_030">自选色 30°</string>
+    <string name="rc22_hue_045">自选色 45°</string>
+    <string name="rc22_hue_060">自选色 60°</string>
+    <string name="rc22_hue_075">自选色 75°</string>
+    <string name="rc22_hue_090">自选色 90°</string>
+    <string name="rc22_hue_105">自选色 105°</string>
+    <string name="rc22_hue_120">自选色 120°</string>
+    <string name="rc22_hue_135">自选色 135°</string>
+    <string name="rc22_hue_150">自选色 150°</string>
+    <string name="rc22_hue_165">自选色 165°</string>
+    <string name="rc22_hue_180">自选色 180°</string>
+    <string name="rc22_hue_195">自选色 195°</string>
+    <string name="rc22_hue_210">自选色 210°</string>
+    <string name="rc22_hue_225">自选色 225°</string>
+    <string name="rc22_hue_240">自选色 240°</string>
+    <string name="rc22_hue_255">自选色 255°</string>
+    <string name="rc22_hue_270">自选色 270°</string>
+    <string name="rc22_hue_285">自选色 285°</string>
+    <string name="rc22_hue_300">自选色 300°</string>
+    <string name="rc22_hue_315">自选色 315°</string>
+    <string name="rc22_hue_330">自选色 330°</string>
+    <string name="rc22_hue_345">自选色 345°</string>
+    <string name="rc22_custom_hue_title">自选主题色</string>
+    <string name="rc22_custom_hue_hint">每15°一档选择色相，自动匹配浅色与深色配色。</string>
+    <string name="rc22_custom_hue_value">色相：%1$d°</string>
+    <string name="rc22_custom_hue_apply">应用颜色</string>
+</resources>
