@@ -1,0 +1,3 @@
+# RC24-D online reader navigation polish
+
+The online reader now uses labeled decorative icons for directory, typography settings, bookmarks and auto-scroll; auto-scroll is a tonal action. Current chapter has a semantic selected state and palette-derived container highlight. Previous/next controls share a themed bottom dock, balanced at normal height and horizontally scrollable at compact height. No gesture mapping, checkpoint format, chapter availability rules or native reader controls changed. No new quick font settings in this patch. Device layout, large font, accessibility, RTL and offline disabled-state checks pending. RC23 branch unchanged.
