@@ -195,6 +195,12 @@ jobs:
         run: ./gradlew :app:assembleGithubDebugAndroidTest --no-daemon --stacktrace --console=plain
 
 
+      - name: Record resolved Preview runtime dependency graph
+        timeout-minutes: 10
+        run: |
+          mkdir -p build
+          ./gradlew :app:dependencies --configuration githubPreviewRuntimeClasspath --no-daemon --console=plain > build/rc20-runtime-dependencies.txt
+
       - name: Build preview APK
         timeout-minutes: 35
         run: ./gradlew :app:assembleGithubPreview --no-daemon --stacktrace --console=plain
@@ -231,9 +237,10 @@ jobs:
           apk="build/rc20-preview/DropSauce-RC20-preview-${CANDIDATE_SHA:0:12}.apk"
           python3 scripts/collect_rc20_build_metadata.py --commit "$CANDIDATE_SHA" --apk "$apk" \
             --aapt "$tools/aapt" --apksigner "$tools/apksigner"
+          cp build/rc20-runtime-dependencies.txt build/rc20-preview/RUNTIME_DEPENDENCIES.txt
           (
             cd build/rc20-preview
-            sha256sum *.apk BUILD_METADATA.json COMMIT.txt > SHA256SUMS.txt
+            sha256sum *.apk BUILD_METADATA.json COMMIT.txt RUNTIME_DEPENDENCIES.txt > SHA256SUMS.txt
             sha256sum -c SHA256SUMS.txt
           )
 
