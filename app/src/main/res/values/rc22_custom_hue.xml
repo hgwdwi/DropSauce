@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc22_hue_000">Hue 0°</string>
+    <string name="rc22_hue_015">Hue 15°</string>
+    <string name="rc22_hue_030">Hue 30°</string>
+    <string name="rc22_hue_045">Hue 45°</string>
+    <string name="rc22_hue_060">Hue 60°</string>
+    <string name="rc22_hue_075">Hue 75°</string>
+    <string name="rc22_hue_090">Hue 90°</string>
+    <string name="rc22_hue_105">Hue 105°</string>
+    <string name="rc22_hue_120">Hue 120°</string>
+    <string name="rc22_hue_135">Hue 135°</string>
+    <string name="rc22_hue_150">Hue 150°</string>
+    <string name="rc22_hue_165">Hue 165°</string>
+    <string name="rc22_hue_180">Hue 180°</string>
+    <string name="rc22_hue_195">Hue 195°</string>
+    <string name="rc22_hue_210">Hue 210°</string>
+    <string name="rc22_hue_225">Hue 225°</string>
+    <string name="rc22_hue_240">Hue 240°</string>
+    <string name="rc22_hue_255">Hue 255°</string>
+    <string name="rc22_hue_270">Hue 270°</string>
+    <string name="rc22_hue_285">Hue 285°</string>
+    <string name="rc22_hue_300">Hue 300°</string>
+    <string name="rc22_hue_315">Hue 315°</string>
+    <string name="rc22_hue_330">Hue 330°</string>
+    <string name="rc22_hue_345">Hue 345°</string>
+    <string name="rc22_custom_hue_title">Choose your own hue</string>
+    <string name="rc22_custom_hue_hint">Select a color in 15° steps. The app derives a matched light/dark palette.</string>
+    <string name="rc22_custom_hue_value">Hue: %1$d°</string>
+    <string name="rc22_custom_hue_apply">Apply color</string>
+</resources>
