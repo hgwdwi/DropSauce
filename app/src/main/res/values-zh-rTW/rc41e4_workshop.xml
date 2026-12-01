@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc41e4_selector">圖片清單 CSS 選擇器</string>
+    <string name="rc41e4_notice">離線分析貼上的搜尋、目錄及圖片清單 HTML。選用 AI 僅接收結構候選，不傳送圖片、標題或網址。套用前請核對候選規則。</string>
+    <string name="rc41e4_analyze">分析並產生漫畫規則</string>
+    <string name="rc41e4_counts">候選：搜尋 %1$d · 目錄 %2$d · 圖片 %3$d</string>
+    <string name="rc41e4_error">轉換、候選產生、API 請求或樣例驗證失敗。原草稿未修改。</string>
+</resources>
