@@ -103,7 +103,6 @@ internal fun ReadingCalendarCard(
             calendar.loading -> LinearProgressIndicator(Modifier.fillMaxWidth())
             calendar.failed -> {
                 Text(stringResource(R.string.tsubaki_stats_load_failed), color = MaterialTheme.colorScheme.error)
-                TextButton(onClick = onRefresh) { Text(stringResource(R.string.tsubaki_stats_refresh)) }
             }
             else -> CalendarGrid(calendar)
         }
@@ -144,13 +143,13 @@ internal fun ReadingCalendarCard(
 private fun CalendarGrid(calendar: ReadingCalendarUiState) {
     val locale = Locale.getDefault()
     val formatter = DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL).withLocale(locale)
-    var selectedDate by remember(calendar.month) { mutableStateOf(calendar.today.takeIf { YearMonth.from(it) == calendar.month } ?: calendar.month.atDay(1)) }
+    var selectedDate by remember(calendar.month, calendar.today) { mutableStateOf(calendar.today.takeIf { YearMonth.from(it) == calendar.month } ?: calendar.month.atDay(1)) }
     val firstOffset = calendar.month.atDay(1).dayOfWeek.value - 1
     val rows = (firstOffset + calendar.month.lengthOfMonth() + 6) / 7
     val byDate = remember(calendar.days) { calendar.days.associateBy { it.date } }
     val colors = MaterialTheme.colorScheme
     Row(Modifier.fillMaxWidth()) {
-        DayOfWeek.entries.forEach { weekday ->
+        DayOfWeek.values().forEach { weekday ->
             Text(weekday.getDisplayName(TextStyle.NARROW, locale), Modifier.weight(1f),
                 textAlign = TextAlign.Center, style = MaterialTheme.typography.labelSmall)
         }
