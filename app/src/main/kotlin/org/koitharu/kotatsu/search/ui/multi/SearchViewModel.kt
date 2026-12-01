@@ -11,6 +11,8 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -30,7 +32,6 @@ import org.koitharu.kotatsu.core.nav.AppRouter
 import org.koitharu.kotatsu.core.prefs.AppSettings
 import org.koitharu.kotatsu.core.prefs.ListMode
 import org.koitharu.kotatsu.core.ui.BaseViewModel
-import org.koitharu.kotatsu.core.util.ext.append
 import org.koitharu.kotatsu.core.util.ext.printStackTraceDebug
 import org.koitharu.kotatsu.explore.data.MangaSourcesRepository
 import org.koitharu.kotatsu.favourites.domain.FavouritesRepository
@@ -54,6 +55,7 @@ import org.koitharu.kotatsu.search.domain.SearchV2Helper
 import javax.inject.Inject
 
 private const val MAX_PARALLELISM = 4
+private const val SOURCE_SEARCH_TIMEOUT_MS = 45_000L
 
 @HiltViewModel
 class SearchViewModel @Inject constructor(
@@ -87,7 +89,7 @@ class SearchViewModel @Inject constructor(
 	private var searchJob: Job? = null
 
 	/** Bumped per search so a cancelled run's cleanup cannot clear the flag of the run replacing it. */
-	private var searchGeneration = 0
+	@Volatile private var searchGeneration = 0
 
 	/** Whether any search filter is on, for the toolbar badge. */
 	val hasActiveFilters: StateFlow<Boolean> = combine(pinnedOnly, localOnly) { pinned, local ->
@@ -142,8 +144,6 @@ class SearchViewModel @Inject constructor(
 	}
 
 	fun retry() {
-		searchJob?.cancel()
-		results.value = emptyList()
 		doSearch()
 	}
 
@@ -185,6 +185,8 @@ class SearchViewModel @Inject constructor(
 		searchJob = launchLoadingJob(Dispatchers.Default) {
 			prevJob?.cancelAndJoin()
 			try {
+				if (generation != searchGeneration) return@launchLoadingJob
+				results.value = emptyList()
 				// Source requests start right away instead of after the local phase (a full storage
 				// scan with many downloads); their results still land below the local sections.
 				val localDone = CompletableDeferred<Unit>()
@@ -201,13 +203,13 @@ class SearchViewModel @Inject constructor(
 						launch {
 							val result = semaphore.withPermit { searchSource(source) }
 							localDone.await()
-							appendResult(result)
+							appendResult(result, generation)
 						}
 					}
 				}
-				appendResult(searchFavorites())
-				appendResult(searchHistory())
-				appendResult(searchLocal())
+				appendResult(searchFavorites(), generation)
+				appendResult(searchHistory(), generation)
+				appendResult(searchLocal(), generation)
 				localDone.complete(Unit)
 				remoteJobs.joinAll()
 			} finally {
@@ -227,7 +229,10 @@ class SearchViewModel @Inject constructor(
 			(SystemClock.elapsedRealtime() - started).coerceAtLeast(0L), System.currentTimeMillis().coerceAtLeast(0L))
 		return runCatchingCancellable {
 		val searchHelper = searchHelperFactory.create(source)
-		searchHelper(query, kind)
+		// Wrap the nullable result so unsupported search is not mistaken for a timeout.
+		val completed = withTimeoutOrNull(SOURCE_SEARCH_TIMEOUT_MS) { Result.success(searchHelper(query, kind)) }
+			?: throw SocketTimeoutException("Search timed out")
+		completed.getOrThrow()
 	}.fold(
 		onSuccess = { result ->
 			// Null also means unsupported search capability; do not count it as a network success.
@@ -360,9 +365,9 @@ class SearchViewModel @Inject constructor(
 		},
 	)
 
-	private fun appendResult(item: SearchResultsListModel?) {
+	private fun appendResult(item: SearchResultsListModel?, generation: Int) {
 		if (item != null) {
-			results.append(item)
+			results.update { current -> if (generation == searchGeneration) current + item else current }
 		}
 	}
 

@@ -38,9 +38,6 @@ class SearchV2Helper @AssistedInject constructor(
 		val listFilter = repository.getFilter(query, kind) ?: return null
 		val sortOrder = repository.getSortOrder(kind)
 		val list = repository.getList(0, sortOrder, listFilter)
-		if (list.isEmpty()) {
-			return null
-		}
 		val result = list.toMutableList()
 		result.postFilter(query, kind)
 		result.sortByRelevance(query, kind)
