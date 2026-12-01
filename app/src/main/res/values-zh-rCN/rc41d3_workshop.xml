@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc41d3_title">授权网页样例获取</string>
+    <string name="rc41d3_notice">输入测试关键词，以及同一 HTTPS 网站下公开可访问的作品详情／目录与章节地址。仅发起三次 GET 请求，不登录、不跟随重定向、不执行脚本、不自动遍历链接。</string>
+    <string name="rc41d3_query">测试关键词</string>
+    <string name="rc41d3_toc">作品详情／目录 URL</string>
+    <string name="rc41d3_chapter">章节 URL</string>
+    <string name="rc41d3_fetch">获取并分析三个页面</string>
+    <string name="rc41d3_confirm">确认获取以下页面？请仅处理有权访问的内容。\n\n搜索：%1$s\n目录：%2$s\n章节：%3$s</string>
+    <string name="rc41d3_invalid">样例配置无效，请检查 HTTPS 同源、搜索模板及三个不同地址。</string>
+    <string name="rc41d3_ready">已获取三个页面，并验证候选规则与指定 URL 链路一致。</string>
+    <string name="rc41d3_no_match">已获取样例，但没有通过验证的自动方案，请人工核对候选。</string>
+    <string name="rc41d3_error">样例获取或分析失败，请检查地址、响应类型、大小及正常访问权限。</string>
+</resources>
