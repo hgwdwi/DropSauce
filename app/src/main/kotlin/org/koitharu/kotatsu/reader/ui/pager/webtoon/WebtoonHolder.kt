@@ -8,6 +8,7 @@ import org.koitharu.kotatsu.databinding.ItemPageWebtoonBinding
 import org.koitharu.kotatsu.reader.domain.PageLoader
 import org.koitharu.kotatsu.reader.ui.config.ReaderSettings
 import org.koitharu.kotatsu.reader.ui.pager.BasePageHolder
+import org.koitharu.kotatsu.reader.ui.pager.ReaderPage
 
 class WebtoonHolder(
 	owner: LifecycleOwner,
@@ -27,35 +28,42 @@ class WebtoonHolder(
 
 	override val ssiv = binding.ssiv
 
-	private var scrollToRestore = 0
+	private val pendingScroll = WebtoonPendingScroll()
 
 	init {
 		bindingInfo.progressBar.setVisibilityAfterHide(View.GONE)
+	}
+
+	override fun onBind(data: ReaderPage) {
+		super.onBind(data)
+		pendingScroll.bind(data.chapterId, data.id)
+	}
+
+	override fun onRecycled() {
+		pendingScroll.clear()
+		super.onRecycled()
 	}
 
 	override fun onReady() {
 		binding.ssiv.colorFilter = settings.colorFilter?.toColorFilter()
 		with(binding.ssiv) {
 			scrollTo(
-				when {
-					scrollToRestore != 0 -> scrollToRestore
+				pendingScroll.take() ?: when {
 					// also re-run on quality/settings changes: a page cut by the top edge must show its bottom
 					itemView.top < 0 -> getScrollRange()
 					itemView.top > 0 -> 0
 					else -> getScroll()
 				},
 			)
-			scrollToRestore = 0
 		}
 	}
 
-	fun getScrollY() = binding.ssiv.getScroll()
+	fun getScrollY() = pendingScroll.peek() ?: binding.ssiv.getScroll()
 
 	fun restoreScroll(scroll: Int) {
+		pendingScroll.set(scroll)
 		if (binding.ssiv.isReady) {
-			binding.ssiv.scrollTo(scroll)
-		} else {
-			scrollToRestore = scroll
+			pendingScroll.take()?.let(binding.ssiv::scrollTo)
 		}
 	}
 }

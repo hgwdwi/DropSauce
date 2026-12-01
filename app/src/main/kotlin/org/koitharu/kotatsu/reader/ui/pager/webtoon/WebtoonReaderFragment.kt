@@ -151,11 +151,14 @@ class WebtoonReaderFragment : BaseReaderFragment<FragmentReaderWebtoonBinding>()
 			if (position != -1) {
 				with(requireViewBinding().recyclerView) {
 					firstVisibleItemPosition = position
-					post {
-						(findViewHolderForAdapterPosition(position) as? WebtoonHolder)
-							?.restoreScroll(pendingState.scroll)
-					}
 					awaitLayout()
+					val holder = findViewHolderForAdapterPosition(position) as? WebtoonHolder
+					if (holder != null && holder.boundData?.let {
+							it.chapterId == pendingState.chapterId && it.index == pendingState.page
+						} == true
+					) {
+						holder.restoreScroll(pendingState.scroll)
+					}
 				}
 				viewModel.onCurrentPageChanged(position, position)
 			} else {
@@ -168,13 +171,16 @@ class WebtoonReaderFragment : BaseReaderFragment<FragmentReaderWebtoonBinding>()
 	}
 
 	override fun getCurrentState(): ReaderState? = viewBinding?.run {
+		if (isRestoringPosition) return@run null
 		val currentItem = recyclerView.findCurrentPagePosition()
 		val adapter = recyclerView.adapter as? BaseReaderAdapter<*>
 		val page = adapter?.getItemOrNull(currentItem) ?: return@run null
+		val holder = recyclerView.findViewHolderForAdapterPosition(currentItem) as? WebtoonHolder ?: return@run null
+		if (holder.boundData != page) return@run null
 		ReaderState(
 			chapterId = page.chapterId,
 			page = page.index,
-			scroll = (recyclerView.findViewHolderForAdapterPosition(currentItem) as? WebtoonHolder)?.getScrollY() ?: 0,
+			scroll = holder.getScrollY(),
 		)
 	}
 
