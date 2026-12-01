@@ -51,6 +51,7 @@ import org.koitharu.kotatsu.core.ui.dialog.ExpressiveDialogCard
 import java.io.File
 import java.text.DateFormat
 import java.util.Date
+import java.time.ZoneId
 
 /** Independent shelf entry point, reusable from the main library. */
 class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
@@ -65,6 +66,8 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
         val record: OnlineNovelProgressStore.Record?,
         val chapter: ChapterLocation?,
     )
+    private fun Item.metadata() = OnlineNovelShelfQuery.Metadata(entry, sourceName, record != null, record?.updatedAt)
+
     private data class ChapterLocation(val number: Int, val total: Int, val title: String)
     private val readerCallbacks = object : FragmentManager.FragmentLifecycleCallbacks() {
         override fun onFragmentDetached(fm: FragmentManager, f: Fragment) {
@@ -94,6 +97,15 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
     private var status by mutableStateOf(OnlineNovelShelfQuery.Status.ALL)
     private var sort by mutableStateOf(OnlineNovelShelfQuery.Sort.RECENT)
     private var groupFilter by mutableStateOf<String?>(null)
+    private var labelFilter by mutableStateOf<String?>(null)
+    private var labelFilterVisible by mutableStateOf(false)
+    private var labelEditSnapshot by mutableStateOf<Set<OnlineNovelShelfStore.Entry>>(emptySet())
+    private var labelDraft by mutableStateOf("")
+    private data class RenameRequest(val from: String, val affected: Set<OnlineNovelShelfStore.Entry>, val labels: Set<String>)
+    private var renameRequest by mutableStateOf<RenameRequest?>(null)
+    private var renameDraft by mutableStateOf("")
+    private var smartCollection by mutableStateOf(OnlineSmartShelf.Collection.ALL)
+    private var smartClock by mutableStateOf(System.currentTimeMillis() to ZoneId.systemDefault())
     private var editingGroup by mutableStateOf<OnlineNovelShelfStore.Entry?>(null)
     private var groupDraft by mutableStateOf("")
     private var groupError by mutableStateOf(false)
@@ -109,6 +121,60 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
     private fun clearSelection() {
         selecting = false
         selectedEntries = emptySet()
+    }
+
+    private fun prepareLabelEdit(snapshot: Set<OnlineNovelShelfStore.Entry>) {
+        if (busy || snapshot.isEmpty()) return
+        labelDraft = ""
+        failed = false
+        labelEditSnapshot = snapshot.toSet()
+    }
+
+    private fun applyLabelEdit(add: Boolean) {
+        if (busy || labelEditSnapshot.isEmpty()) return
+        val snapshot = labelEditSnapshot
+        val label = labelDraft
+        task {
+            val success = withContext(Dispatchers.IO) { shelf.editLabelBatch(snapshot, label, add) }
+            if (success) {
+                labelEditSnapshot = emptySet()
+                clearSelection()
+                refresh()
+            } else {
+                refresh()
+                labelEditSnapshot = emptySet()
+                failed = true
+            }
+        }
+    }
+
+    private fun prepareRename(label: String) {
+        if (busy || selecting || label.isEmpty()) return
+        val snapshot = entries.orEmpty().map { it.entry }
+        val affected = snapshot.filter { label in it.labels }.toSet()
+        if (affected.isEmpty()) return
+        renameDraft = label
+        failed = false
+        renameRequest = RenameRequest(label, affected, snapshot.flatMap { it.labels }.toSet())
+    }
+
+    private fun applyRename() {
+        val request = renameRequest ?: return
+        val target = runCatching { OnlineShelfLabels.normalize(renameDraft) }.getOrNull() ?: return
+        if (busy || target == request.from) return
+        task {
+            val success = withContext(Dispatchers.IO) { shelf.renameLabel(request.from, target, request.affected, target in request.labels) }
+            if (success) {
+                if (labelFilter == request.from) labelFilter = target
+                renameRequest = null
+                visibleCount = 30
+                refresh()
+            } else {
+                renameRequest = null
+                refresh()
+                failed = true
+            }
+        }
     }
 
     private fun prepareBatch(action: BatchAction) {
@@ -139,6 +205,12 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
                 runCatching { OnlineNovelShelfQuery.Sort.valueOf(it) }.getOrNull()
             } ?: OnlineNovelShelfQuery.Sort.RECENT
             groupFilter = saved.getString("shelf_group")?.take(OnlineNovelShelfStore.MAX_GROUP)
+            labelFilter = saved.getString("shelf_label")?.let { value ->
+                if (value.isEmpty()) "" else runCatching { OnlineShelfLabels.normalize(value) }.getOrNull()
+            }
+            smartCollection = saved.getString("shelf_smart_collection")?.let {
+                runCatching { OnlineSmartShelf.Collection.valueOf(it) }.getOrNull()
+            } ?: OnlineSmartShelf.Collection.ALL
             visibleCount = saved.getInt("shelf_count", 30).coerceIn(30, 210)
         }
     }
@@ -149,6 +221,8 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
         outState.putString("shelf_status", status.name)
         outState.putString("shelf_sort", sort.name)
         outState.putString("shelf_group", groupFilter)
+        outState.putString("shelf_smart_collection", smartCollection.name)
+        outState.putString("shelf_label", labelFilter)
         outState.putInt("shelf_count", visibleCount)
         super.onSaveInstanceState(outState)
     }
@@ -187,6 +261,12 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
                 Item(entry, source?.name, record, location)
             }
         }
+        smartClock = System.currentTimeMillis() to ZoneId.systemDefault()
+        val currentLabel = labelFilter
+        if (!currentLabel.isNullOrEmpty() && entries.orEmpty().none { currentLabel in it.entry.labels }) {
+            labelFilter = null
+            visibleCount = 30
+        }
         // Never silently replace a selected snapshot with a changed record.
         selectedEntries = selectedEntries.intersect(entries.orEmpty().map { it.entry }.toSet())
         if (!groupFilter.isNullOrEmpty() && entries.orEmpty().none { it.entry.group == groupFilter }) {
@@ -194,6 +274,17 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
             visibleCount = 30
         }
     }
+
+    @Composable
+    private fun smartLabel(collection: OnlineSmartShelf.Collection): String = stringResource(when (collection) {
+        OnlineSmartShelf.Collection.ALL -> R.string.tsubaki_smart_all
+        OnlineSmartShelf.Collection.CONTINUE -> R.string.tsubaki_smart_continue
+        OnlineSmartShelf.Collection.NOT_STARTED -> R.string.tsubaki_smart_no_position
+        OnlineSmartShelf.Collection.RECENT_7_DAYS -> R.string.tsubaki_smart_recent
+        OnlineSmartShelf.Collection.ADDED_7_DAYS -> R.string.tsubaki_smart_added
+        OnlineSmartShelf.Collection.UNGROUPED -> R.string.tsubaki_smart_ungrouped
+        OnlineSmartShelf.Collection.SOURCE_UNAVAILABLE -> R.string.tsubaki_smart_unavailable
+    })
 
     @Composable
     private fun <T> Choice(selected: T, options: List<Pair<T, String>>, onSelect: (T) -> Unit) {
@@ -256,11 +347,51 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
                         }) { Text(stringResource(R.string.tsubaki_legado_sources)) }
                     }
                     val all = entries
+                    val (snapshotNow, snapshotZone) = smartClock
+                    val smartCounts = remember(all, smartClock) {
+                        OnlineSmartShelf.summarize(all.orEmpty().map { it.metadata() }, snapshotNow, snapshotZone)
+                    }
+                    Text(stringResource(R.string.tsubaki_smart_heading),
+                        style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
+                    if (all != null) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            OnlineSmartShelf.Collection.entries.forEach { collection ->
+                                androidx.compose.material3.FilterChip(
+                                    selected = smartCollection == collection,
+                                    enabled = !busy,
+                                    onClick = {
+                                        smartCollection = collection
+                                        visibleCount = 30
+                                    },
+                                    label = {
+                                        Text(stringResource(R.string.tsubaki_smart_count,
+                                            smartLabel(collection), smartCounts.counts.getValue(collection)))
+                                    },
+                                )
+                            }
+                        }
+                        Text(stringResource(R.string.tsubaki_smart_counts_hint),
+                            style = MaterialTheme.typography.bodySmall)
+                    }
                     OutlinedTextField(value = query, onValueChange = {
                         query = it.take(128)
                         visibleCount = 30
                     }, label = { Text(stringResource(R.string.tsubaki_online_shelf_search)) },
                         singleLine = true, modifier = Modifier.fillMaxWidth())
+                    val allLabels = remember(all) { all.orEmpty().flatMap { it.entry.labels }.distinct().sorted() }
+                    TextButton(enabled = !busy && all != null, onClick = { labelFilterVisible = true }) {
+                        Text(when (val selectedLabel = labelFilter) {
+                            null -> stringResource(R.string.tsubaki_labels_all)
+                            "" -> stringResource(R.string.tsubaki_labels_none)
+                            else -> stringResource(R.string.tsubaki_labels_filter_value, selectedLabel)
+                        })
+                    }
+                    val currentLabel = labelFilter
+                    if (!currentLabel.isNullOrEmpty() && currentLabel in allLabels) {
+                        TextButton(enabled = !busy && !selecting, onClick = { prepareRename(currentLabel) }) {
+                            Text(stringResource(R.string.tsubaki_labels_rename))
+                        }
+                    }
                     val activeFilters = (if (status != OnlineNovelShelfQuery.Status.ALL) 1 else 0) +
                         (if (sort != OnlineNovelShelfQuery.Sort.RECENT) 1 else 0) + (if (groupFilter != null) 1 else 0)
                     TextButton(enabled = !busy, onClick = { filtersExpanded = !filtersExpanded }) {
@@ -290,25 +421,35 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
                         }
                     }
                     if (query.isNotEmpty() || status != OnlineNovelShelfQuery.Status.ALL ||
-                        sort != OnlineNovelShelfQuery.Sort.RECENT || groupFilter != null) {
+                        sort != OnlineNovelShelfQuery.Sort.RECENT || groupFilter != null ||
+                        smartCollection != OnlineSmartShelf.Collection.ALL || labelFilter != null) {
                         TextButton(enabled = !busy, onClick = {
                             query = ""
                             status = OnlineNovelShelfQuery.Status.ALL
                             sort = OnlineNovelShelfQuery.Sort.RECENT
                             groupFilter = null
+                            smartCollection = OnlineSmartShelf.Collection.ALL
+                            labelFilter = null
                             visibleCount = 30
                         }) { Text(stringResource(R.string.tsubaki_library_reset_filters)) }
                     }
-                    val items = remember(all, query, status, sort, groupFilter) {
-                        OnlineNovelShelfQuery.select(all.orEmpty(), query, status, sort, groupFilter) {
-                            OnlineNovelShelfQuery.Metadata(it.entry, it.sourceName, it.record != null, it.record?.updatedAt)
-                        }
+                    val items = remember(all, smartClock, smartCollection, query, status, sort, groupFilter, labelFilter) {
+                        val smartItems = OnlineSmartShelf.select(all.orEmpty(), smartCollection,
+                            snapshotNow, snapshotZone) { it.metadata() }
+                        OnlineNovelShelfQuery.select(smartItems, query, status, sort, groupFilter, labelFilter) { it.metadata() }
                     }
                     if (all != null) {
                         Text(stringResource(R.string.tsubaki_online_shelf_result_count, items.size),
                             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                         if (all.isEmpty()) Text(stringResource(R.string.tsubaki_online_shelf_empty))
                         else if (items.isEmpty()) Text(stringResource(R.string.tsubaki_online_shelf_no_matches))
+                    }
+                    if (labelFilterVisible) {
+                        LabelFilterDialog(allLabels, labelFilter, onSelect = {
+                            labelFilter = it
+                            visibleCount = 30
+                            labelFilterVisible = false
+                        }, onDismiss = { labelFilterVisible = false })
                     }
                     val shown = items.take(visibleCount)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -333,6 +474,9 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
                             Button(enabled = !busy && selectedEntries.isNotEmpty(), onClick = {
                                 prepareBatch(BatchAction.GROUP)
                             }) { Text(stringResource(R.string.tsubaki_online_shelf_batch_group)) }
+                            OutlinedButton(enabled = !busy && selectedEntries.isNotEmpty(), onClick = {
+                                prepareLabelEdit(selectedEntries)
+                            }) { Text(stringResource(R.string.tsubaki_labels_edit)) }
                             OutlinedButton(enabled = !busy && selectedEntries.isNotEmpty(), onClick = {
                                 prepareBatch(BatchAction.REMOVE)
                             }) { Text(stringResource(R.string.tsubaki_online_shelf_batch_remove)) }
@@ -366,6 +510,21 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
                                     entry.group?.let {
                                         Text(stringResource(R.string.tsubaki_online_shelf_group_label, it),
                                             style = MaterialTheme.typography.bodySmall)
+                                    }
+                                    if (entry.labels.isNotEmpty()) {
+                                        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            entry.labels.forEach { label ->
+                                                androidx.compose.material3.FilterChip(
+                                                    selected = labelFilter == label,
+                                                    enabled = !busy,
+                                                    onClick = {
+                                                        labelFilter = if (labelFilter == label) null else label
+                                                        visibleCount = 30
+                                                    },
+                                                    label = { Text(label) },
+                                                )
+                                            }
+                                        }
                                     }
                                     val record = item.record
                                     val chapter = item.chapter
@@ -429,6 +588,8 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
                                                         groupDraft = entry.group.orEmpty()
                                                         groupError = false
                                                     })
+                                                DropdownMenuItem(text = { Text(stringResource(R.string.tsubaki_labels_edit)) },
+                                                    onClick = { menu = false; prepareLabelEdit(setOf(entry)) })
                                                 DropdownMenuItem(text = { Text(stringResource(R.string.tsubaki_online_shelf_remove)) },
                                                     onClick = { menu = false; removing = entry })
                                             }
@@ -444,6 +605,27 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
                     }
                 }
             }
+        }
+        renameRequest?.let { request ->
+            LabelRenameDialog(
+                from = request.from, count = request.affected.size, labels = request.labels,
+                draft = renameDraft, onDraft = { renameDraft = it },
+                busy = busy, failed = failed, onConfirm = ::applyRename,
+                onDismiss = { if (!busy) renameRequest = null },
+            )
+        }
+        if (labelEditSnapshot.isNotEmpty()) {
+            LabelEditDialog(
+                count = labelEditSnapshot.size,
+                existing = labelEditSnapshot.flatMap { it.labels }.distinct().sorted(),
+                draft = labelDraft,
+                onDraft = { labelDraft = it },
+                busy = busy,
+                failed = failed,
+                onAdd = { applyLabelEdit(true) },
+                onRemove = { applyLabelEdit(false) },
+                onDismiss = { if (!busy) labelEditSnapshot = emptySet() },
+            )
         }
         batchAction?.let { action ->
             val grouping = action == BatchAction.GROUP

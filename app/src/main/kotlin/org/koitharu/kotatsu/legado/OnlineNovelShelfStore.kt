@@ -1,6 +1,8 @@
 package org.koitharu.kotatsu.legado
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -28,6 +30,9 @@ internal class OnlineNovelShelfStore(directory: File) {
         val author: String? = null,
         val addedAt: Long,
         val group: String? = null,
+        @OptIn(ExperimentalSerializationApi::class)
+        @EncodeDefault(EncodeDefault.Mode.NEVER)
+        val labels: List<String> = emptyList(),
     ) {
         fun seed() = LegadoCssReader.Book(title, bookUrl, author)
     }
@@ -63,7 +68,7 @@ internal class OnlineNovelShelfStore(directory: File) {
             val entries = read()
             val previous = entries.firstOrNull { it.sourceUrl == source.url && it.bookUrl == seed.url }
             val entry = Entry(source.url, fingerprint(source), seed.url, seed.title.take(MAX_TITLE),
-                seed.author?.take(MAX_TITLE), previous?.addedAt ?: System.currentTimeMillis(), previous?.group)
+                seed.author?.take(MAX_TITLE), previous?.addedAt ?: System.currentTimeMillis(), previous?.group, previous?.labels.orEmpty())
             validate(entry)
             val updated = entries.filterNot { it.sourceUrl == entry.sourceUrl && it.bookUrl == entry.bookUrl } + entry
             require(updated.size <= MAX_BOOKS) { "Online shelf is full" }
@@ -84,7 +89,7 @@ internal class OnlineNovelShelfStore(directory: File) {
             return@synchronized existing
         }
         val alternate = Entry(source.url, fingerprint(source), seed.url, seed.title.take(MAX_TITLE),
-            seed.author?.take(MAX_TITLE), System.currentTimeMillis(), original.group)
+            seed.author?.take(MAX_TITLE), System.currentTimeMillis(), original.group, original.labels)
         validate(alternate)
         require(entries.size < MAX_BOOKS) { "Online shelf is full" }
         write(entries + alternate)
@@ -146,6 +151,36 @@ internal class OnlineNovelShelfStore(directory: File) {
         true
     }
 
+    /** All selected snapshots must still match; validate every result before the atomic write. */
+    fun editLabelBatch(selected: Set<Entry>, raw: String, add: Boolean): Boolean = synchronized(guard) {
+        require(selected.size in 1..MAX_BOOKS)
+        val label = OnlineShelfLabels.normalize(raw)
+        val entries = read()
+        if (!entries.containsAll(selected)) return@synchronized false
+        val updated = entries.map {
+            if (it in selected) it.copy(labels = OnlineShelfLabels.edit(it.labels, label, add)) else it
+        }
+        updated.forEach(::validate)
+        if (updated != entries) write(updated)
+        true
+    }
+
+    /** Global label rename/merge, conditional on the exact confirmed affected set. */
+    fun renameLabel(from: String, to: String, expected: Set<Entry>, targetExists: Boolean): Boolean = synchronized(guard) {
+        val old = OnlineShelfLabels.normalize(from)
+        val target = OnlineShelfLabels.normalize(to)
+        require(old != target && expected.isNotEmpty())
+        val entries = read()
+        val affected = entries.filter { old in it.labels }.toSet()
+        if (affected != expected || entries.any { target in it.labels } != targetExists) return@synchronized false
+        val updated = entries.map {
+            if (it in affected) it.copy(labels = OnlineShelfLabels.rename(it.labels, old, target)) else it
+        }
+        updated.forEach(::validate)
+        write(updated)
+        true
+    }
+
     /** Missing, disabled or changed sources must not be used for a request. */
     fun resolve(entry: Entry, sources: List<LegadoSourcePreflight.Inspection>): LegadoSourcePreflight.Inspection? =
         sources.firstOrNull {
@@ -201,6 +236,7 @@ internal class OnlineNovelShelfStore(directory: File) {
         require((entry.author?.length ?: 0) <= MAX_TITLE)
         require(entry.group == null || (entry.group.isNotBlank() && entry.group == entry.group.trim() &&
             entry.group.length <= MAX_GROUP && entry.group.none { it.isISOControl() }))
+        OnlineShelfLabels.validate(entry.labels)
         require(entry.addedAt >= 0 && FINGERPRINT.matches(entry.sourceFingerprint))
         require(LegadoRedirectPolicy.isSameOrigin(LegadoUrl.parse(entry.sourceUrl),
             LegadoUrl.parse(entry.bookUrl))) { "Cross-origin shelf entry" }

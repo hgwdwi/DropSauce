@@ -9,6 +9,7 @@ data class MangaCategoryItem(
 	val category: FavouriteCategory,
 	@CheckedState val checkedState: Int,
 	val isTrackerEnabled: Boolean,
+	val selectedMemberCount: Int = 0,
 ) : ListModel {
 
 	override fun areItemsTheSame(other: ListModel): Boolean {

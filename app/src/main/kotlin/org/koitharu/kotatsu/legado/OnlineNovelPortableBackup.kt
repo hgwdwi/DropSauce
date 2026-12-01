@@ -27,12 +27,13 @@ internal class OnlineNovelPortableBackup(context: Context) {
         val position = progress.loadRecord(entry.sourceUrl, entry.bookUrl)?.let {
             Checkpoint(it.position.chapterUrl, it.position.characterOffset, it.position.blockIndex, it.updatedAt)
         }?.takeIf { validCheckpoint(entry, it) }
-        Book(entry, marks, position)
+        // Keep the RC14 portable schema unchanged; user labels are local-only for now.
+        Book(entry.copy(labels = emptyList()), marks, position)
     }
 
     /** Restore only against an already reviewed, exact matching source. Never install source rules. */
     suspend fun restore(book: Book) {
-        val entry = book.entry
+        val entry = book.entry.copy(labels = emptyList())
         require(eligible(entry) && book.bookmarks.size <= OnlineNovelBookmarkStore.MAX_PER_BOOK)
         val key = OnlineNovelBookmarkStore.key(entry.sourceUrl, entry.bookUrl, entry.sourceFingerprint)
         require(book.bookmarks.all { it.bookKey == key && safeChapter(entry, it.chapterUrl) })

@@ -247,6 +247,19 @@ class LocalListFragment : MangaListFragment(), FilterCoordinator.Owner {
 		item: MenuItem,
 	): Boolean {
 		return when (item.itemId) {
+			R.id.action_favourite -> {
+				val ids = selectedItemsIds
+				val books = selectedItems
+				// Never silently classify only a subset when the list changed during selection.
+				if (ids.isEmpty() || books.map { it.id }.toSet() != ids) {
+					Snackbar.make(requireViewBinding().recyclerView,
+						R.string.tsubaki_native_batch_selection_changed, Snackbar.LENGTH_SHORT).show()
+				} else {
+					router.showFavoriteDialog(books)
+					mode?.finish()
+				}
+				true
+			}
 			R.id.action_remove -> {
 				showDeletionConfirm(selectedItemsIds, mode)
 				true

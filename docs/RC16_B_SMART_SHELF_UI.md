@@ -1,0 +1,9 @@
+# RC16-B — smart collections in the online shelf
+
+Integrated the existing OnlineSmartShelf domain logic into OnlineNovelShelfDialog. Seven Material 3 filter chips display collection names and counts based on the same refreshed local shelf metadata and captured local time zone. Counts cover the whole shelf, can overlap, and are deliberately independent of query, status, sort and manual group. Results intersect the selected smart collection with all existing filters and use the existing ordering. Changing collection resets the display window to 30; resetting filters also resets the smart collection. Collection selection is restored from saved instance state, with ALL fallback for missing or invalid values. A successful local refresh captures a new clock snapshot; no automatic midnight update or source network request is introduced. Existing selection snapshots, hidden selection counts, batch confirmation, source validation and book storage remain unchanged.
+
+Ten new resource keys in English, Simplified Chinese and Japanese: connector-side static parity check found 10 referenced keys in each language, no missing/unused keys and matching format placeholders. Existing five RC16-A smart collection tests cover metadata predicates and query composition but have not yet been executed on this candidate.
+
+Device acceptance pending: empty shelf, unavailable source, overlapping counts, zero matching results, filters/reset, selection retained across collection switches with correct hidden count, rotation, seven-day rollover after refresh, narrow display and large font. No APK/build verification for RC16 yet. RC15 CI remains a separate gate; reconcile any subsequent upstream fixes before promotion. No migration, source request, backup-format change or main-branch merge.
+
+Next: RC16-C bounded multi-label metadata and safe online shelf editing.
