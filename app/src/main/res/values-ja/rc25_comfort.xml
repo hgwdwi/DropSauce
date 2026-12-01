@@ -4,4 +4,10 @@
     <string name="rc25_auto_theme_hint">端末の時刻に従い、7時から19時前までは紙、その他の時間はダークテーマにします。手動でテーマを選ぶと自動切替は解除されます。</string>
     <string name="rc25_quick_layout">クイック文字設定</string>
     <string name="rc25_quick_layout_hint">変更は即座に保存され、自動スクロールは停止したままになります。</string>
+    <string name="rc25_book_wallpaper_active">この本専用の壁紙を使用中</string>
+    <string name="rc25_book_wallpaper_inherit">共通壁紙を使用（設定済みの場合）</string>
+    <string name="rc25_book_wallpaper_choose">この本の壁紙を選択</string>
+    <string name="rc25_book_wallpaper_clear">共通壁紙に戻す</string>
+    <string name="rc25_global_wallpaper">共通壁紙</string>
+    <string name="rc25_book_wallpaper_hint">最大32冊の専用壁紙を保存できます。ここで共通壁紙を編集する前に専用壁紙を解除してください。不透明度と配置は共通設定です。</string>
 </resources>

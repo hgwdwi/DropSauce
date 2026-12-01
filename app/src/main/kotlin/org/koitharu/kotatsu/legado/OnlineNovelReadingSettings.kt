@@ -103,6 +103,9 @@ internal fun OnlineNovelSettingsDialog(
     wallpaperFailed: Boolean,
     onChooseWallpaper: () -> Unit,
     onClearWallpaper: () -> Unit,
+    bookWallpaperActive: Boolean,
+    onChooseBookWallpaper: () -> Unit,
+    onClearBookWallpaper: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val fontLabels = listOf(R.string.tsubaki_online_font_default, R.string.tsubaki_online_font_serif,
@@ -145,10 +148,20 @@ internal fun OnlineNovelSettingsDialog(
                 }
                 LibrarySectionHeader(stringResource(R.string.rc21_wallpaper_title))
                 Text(stringResource(R.string.rc21_wallpaper_hint), style = MaterialTheme.typography.bodySmall)
+                Text(stringResource(if (bookWallpaperActive) R.string.rc25_book_wallpaper_active
+                    else R.string.rc25_book_wallpaper_inherit), style = MaterialTheme.typography.bodySmall)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    TextButton(enabled = !wallpaperBusy, onClick = onChooseWallpaper) { Text(stringResource(R.string.rc21_wallpaper_choose)) }
-                    TextButton(enabled = !wallpaperBusy && (wallpaper != null || wallpaperFailed), onClick = onClearWallpaper) { Text(stringResource(R.string.rc21_wallpaper_clear)) }
+                    TextButton(enabled = !wallpaperBusy, onClick = onChooseBookWallpaper) { Text(stringResource(R.string.rc25_book_wallpaper_choose)) }
+                    TextButton(enabled = !wallpaperBusy && (bookWallpaperActive || wallpaperFailed), onClick = onClearBookWallpaper) {
+                        Text(stringResource(R.string.rc25_book_wallpaper_clear))
+                    }
                 }
+                Text(stringResource(R.string.rc25_global_wallpaper), style = MaterialTheme.typography.labelMedium)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    TextButton(enabled = !wallpaperBusy && !bookWallpaperActive, onClick = onChooseWallpaper) { Text(stringResource(R.string.rc21_wallpaper_choose)) }
+                    TextButton(enabled = !wallpaperBusy && !bookWallpaperActive && (wallpaper != null || wallpaperFailed), onClick = onClearWallpaper) { Text(stringResource(R.string.rc21_wallpaper_clear)) }
+                }
+                Text(stringResource(R.string.rc25_book_wallpaper_hint), style = MaterialTheme.typography.bodySmall)
                 if (wallpaperBusy) Text(stringResource(R.string.tsubaki_legado_loading))
                 if (wallpaperFailed) Text(stringResource(R.string.rc21_wallpaper_error), color = MaterialTheme.colorScheme.error)
                 if (wallpaper != null) ReaderSlider(stringResource(R.string.rc21_wallpaper_opacity, value.wallpaperPercent), value.wallpaperPercent, 0..15) {

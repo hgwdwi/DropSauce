@@ -113,20 +113,35 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
     private var autoScrolling by mutableStateOf(false)
     private var readerResumed by mutableStateOf(false)
     private val wallpaperStore by lazy { OnlineReaderWallpaperStore(requireContext()) }
+    private val bookWallpaperStore by lazy {
+        OnlineReaderWallpaperStore(requireContext(), bookKey = BookWallpaperKey.of(sourceUrl, bookUrl))
+    }
+    private data class WallpaperSelection(val bitmap: Bitmap?, val bookOverride: Boolean)
+    private fun loadWallpaper(): WallpaperSelection {
+        val local = bookWallpaperStore.load()
+        return if (local != null) WallpaperSelection(local, true)
+        else WallpaperSelection(wallpaperStore.load(), false)
+    }
+    private var bookWallpaperActive by mutableStateOf(false)
     private var wallpaper by mutableStateOf<Bitmap?>(null)
     private var wallpaperBusy by mutableStateOf(true)
     private var wallpaperFailed by mutableStateOf(false)
     private val wallpaperPicker = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) wallpaperTask { wallpaperStore.importImage(uri) }
+        if (uri != null) wallpaperTask { wallpaperStore.importImage(uri); loadWallpaper() }
+    }
+    private val bookWallpaperPicker = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) wallpaperTask { WallpaperSelection(bookWallpaperStore.importImage(uri), true) }
     }
 
-    private fun wallpaperTask(action: () -> Bitmap?) {
+    private fun wallpaperTask(action: () -> WallpaperSelection) {
         if (wallpaperBusy || view == null) return
         wallpaperBusy = true
         wallpaperFailed = false
         viewLifecycleOwner.lifecycleScope.launch {
             try {
-                wallpaper = withContext(Dispatchers.IO) { action() }
+                val selection = withContext(Dispatchers.IO) { action() }
+                wallpaper = selection.bitmap
+                bookWallpaperActive = selection.bookOverride
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -482,7 +497,9 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
             wallpaperBusy = true
             wallpaperFailed = false
             try {
-                wallpaper = withContext(Dispatchers.IO) { wallpaperStore.load() }
+                val selection = withContext(Dispatchers.IO) { loadWallpaper() }
+                wallpaper = selection.bitmap
+                bookWallpaperActive = selection.bookOverride
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -828,7 +845,10 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
         if (settingsVisible) OnlineNovelSettingsDialog(preferences, ::updatePreferences, appScheme, themeHour,
             wallpaper = wallpaper, wallpaperBusy = wallpaperBusy, wallpaperFailed = wallpaperFailed,
             onChooseWallpaper = { wallpaperPicker.launch("image/*") },
-            onClearWallpaper = { wallpaperTask { wallpaperStore.clear(); null } },
+            onClearWallpaper = { wallpaperTask { wallpaperStore.clear(); loadWallpaper() } },
+            bookWallpaperActive = bookWallpaperActive,
+            onChooseBookWallpaper = { bookWallpaperPicker.launch("image/*") },
+            onClearBookWallpaper = { wallpaperTask { bookWallpaperStore.clear(); loadWallpaper() } },
             onDismiss = { settingsVisible = false })
         if (quickLayoutVisible) OnlineQuickLayoutDialog(preferences, ::updatePreferences,
             wallpaperAvailable = wallpaper != null, onDismiss = { quickLayoutVisible = false },

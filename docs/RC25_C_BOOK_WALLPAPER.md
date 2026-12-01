@@ -1,0 +1,3 @@
+# RC25-C per-book wallpaper
+
+Online reader uses a private book wallpaper before its existing global wallpaper. The filename is SHA-256 over length-prefixed source and book identities; no raw URL is used as a path. Separate picker and clear action retain the existing validated local image import, 2048-pixel decode limit and atomic storage. Up to 32 book overrides; no automatic eviction or network fetch. Clear override to inherit global. Global wallpaper editor remains available when no override is active; opacity and placement are still shared. Corrupt override errors can be recovered using clear. No native reader or manga changes, export or backup of images. Unit key tests declared; Android compile, picker lifecycle, storage quota and device checks pending.
