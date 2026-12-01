@@ -9,6 +9,7 @@ import android.view.animation.DecelerateInterpolator
 import android.widget.TextView
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.updateLayoutParams
+import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.snackbar.Snackbar
 import dagger.hilt.android.AndroidEntryPoint
@@ -272,11 +273,18 @@ class WebtoonReaderFragment : BaseReaderFragment<FragmentReaderWebtoonBinding>()
 	private fun RecyclerView.findCurrentPagePosition(): Int {
 		val centerX = width / 2f
 		val centerY = height - resources.getDimension(R.dimen.webtoon_pages_gap)
-		if (centerY <= 0) {
-			return RecyclerView.NO_POSITION
+		val hitPosition = if (centerY > 0f) {
+			findChildViewUnder(centerX, centerY)?.let(::getChildAdapterPosition)
+				?: RecyclerView.NO_POSITION
+		} else {
+			RecyclerView.NO_POSITION
 		}
-		val view = findChildViewUnder(centerX, centerY) ?: return RecyclerView.NO_POSITION
-		return getChildAdapterPosition(view)
+		val manager = layoutManager as? LinearLayoutManager ?: return hitPosition
+		return WebtoonCurrentPagePosition.resolve(
+			hitPosition = hitPosition,
+			firstVisiblePosition = manager.findFirstVisibleItemPosition(),
+			lastVisiblePosition = manager.findLastVisibleItemPosition(),
+		)
 	}
 
 	private fun TextView.updateFeedback(progress: Float) {
