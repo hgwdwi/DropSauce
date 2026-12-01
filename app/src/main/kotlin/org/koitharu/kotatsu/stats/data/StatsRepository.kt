@@ -38,6 +38,11 @@ class StatsRepository @Inject constructor(
 	@ApplicationContext private val context: Context,
 ) {
 
+	internal fun getReadingGoalMinutes(): Int = ReadingGoalStore(context).loadMinutes()
+
+	internal suspend fun setReadingGoalMinutes(minutes: Int): Boolean =
+		ReadingGoalStore(context).saveMinutes(minutes)
+
 	/** Global unified reading calendar, intentionally independent of favourite category filters. */
 	internal suspend fun getReadingCalendar(
 		firstDay: LocalDate,
