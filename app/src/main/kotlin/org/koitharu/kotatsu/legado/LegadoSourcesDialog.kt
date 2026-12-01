@@ -1267,6 +1267,21 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
     @Composable
     private fun MangaWorkshopContent(registered: MangaWorkshopRegistry.Entry? = null) {
         var raw by remember { mutableStateOf(registered?.raw ?: MangaWorkshopSource.template) }
+        var draft by remember { mutableStateOf(MangaWorkshopForm()) }
+        var formMode by remember { mutableStateOf(true) }
+        var step by remember { mutableIntStateOf(0) }
+        var candidates by remember { mutableStateOf<MangaWorkshopAi.Candidates?>(null) }
+        var proposal by remember { mutableStateOf<MangaWorkshopAi.Proposal?>(null) }
+        var response by remember { mutableStateOf("") }
+        var aiError by remember { mutableStateOf(false) }
+        var apiBase by remember { mutableStateOf("") }
+        var apiModel by remember { mutableStateOf("") }
+        var apiKey by remember { mutableStateOf("") }
+        var localHttp by remember { mutableStateOf(false) }
+        var aiConfirm by remember { mutableStateOf(false) }
+        fun clearAssistant() {
+            candidates = null; proposal = null; response = ""; aiError = false
+        }
         var search by remember { mutableStateOf("") }
         var toc by remember { mutableStateOf("") }
         var pages by remember { mutableStateOf("") }
@@ -1302,18 +1317,66 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
             liveImage = null; liveIndex = 0; liveError = false; liveConfirm = null
         }
         fun resetEvidence() {
-            resetLive(); stored = false
+            resetLive(); stored = false; clearAssistant()
             validated = false; preview = null; failed = false
         }
         if (registered == null) {
         Text(stringResource(R.string.rc41e1_notice), style = MaterialTheme.typography.bodySmall)
-        OutlinedTextField(value = raw, onValueChange = {
-            raw = it.take(MangaWorkshopSource.MAX_JSON); resetEvidence()
-        }, enabled = !busy, label = { Text(stringResource(R.string.rc41a_rules)) },
-            minLines = 6, maxLines = 12, modifier = Modifier.fillMaxWidth())
-        TextButton(enabled = !busy, onClick = {
-            raw = MangaWorkshopSource.template; resetEvidence()
-        }) { Text(stringResource(R.string.rc41a_reset)) }
+        fun edit(next: MangaWorkshopForm) {
+            draft = next; raw = next.json(); resetEvidence()
+        }
+        Row {
+            TextButton(enabled = !busy && !formMode, onClick = {
+                val converted = runCatching { MangaWorkshopForm.fromJson(raw) }.getOrNull()
+                if (converted == null) aiError = true
+                else { draft = converted; formMode = true; aiError = false }
+            }) { Text(stringResource(R.string.rc41b_form)) }
+            TextButton(enabled = !busy && formMode, onClick = { formMode = false }) {
+                Text(stringResource(R.string.rc41b_json))
+            }
+        }
+        if (formMode) {
+            Text(stringResource(R.string.rc41b_step, step + 1, 4))
+            when (step) {
+                0 -> {
+                    WorkshopField(draft.name, R.string.rc41b_name, 100) { edit(draft.copy(name = it)) }
+                    WorkshopField(draft.baseUrl, R.string.rc41b_url, 4096) { edit(draft.copy(baseUrl = it)) }
+                    WorkshopField(draft.searchUrl, R.string.rc41b_search_url, 2048) { edit(draft.copy(searchUrl = it)) }
+                }
+                1 -> {
+                    WorkshopField(draft.searchRows, R.string.rc41b_book_list, 240) { edit(draft.copy(searchRows = it)) }
+                    WorkshopField(draft.searchTitle, R.string.rc41b_book_name, 240) { edit(draft.copy(searchTitle = it)) }
+                    WorkshopField(draft.searchLink, R.string.rc41b_book_url, 240) { edit(draft.copy(searchLink = it)) }
+                }
+                2 -> {
+                    WorkshopField(draft.chapterRows, R.string.rc41b_chapter_list, 240) { edit(draft.copy(chapterRows = it)) }
+                    WorkshopField(draft.chapterTitle, R.string.rc41b_chapter_name, 240) { edit(draft.copy(chapterTitle = it)) }
+                    WorkshopField(draft.chapterLink, R.string.rc41b_chapter_url, 240) { edit(draft.copy(chapterLink = it)) }
+                }
+                else -> {
+                    WorkshopField(draft.pageSelector, R.string.rc41e4_selector, 240) { edit(draft.copy(pageSelector = it)) }
+                    Row {
+                        listOf("src", "data-src", "data-original").forEach { attr ->
+                            TextButton(enabled = !busy && attr != draft.pageAttribute,
+                                onClick = { edit(draft.copy(pageAttribute = attr)) }) { Text(attr) }
+                        }
+                    }
+                    Text(draft.pageAttribute, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            Row {
+                TextButton(enabled = !busy && step > 0, onClick = { step-- }) { Text(stringResource(R.string.rc41b_previous)) }
+                TextButton(enabled = !busy && step < 3, onClick = { step++ }) { Text(stringResource(R.string.rc38d_next)) }
+            }
+        } else {
+            OutlinedTextField(value = raw, onValueChange = {
+                raw = it.take(MangaWorkshopSource.MAX_JSON); resetEvidence()
+            }, enabled = !busy, label = { Text(stringResource(R.string.rc41a_rules)) },
+                minLines = 6, maxLines = 12, modifier = Modifier.fillMaxWidth())
+        }
+        TextButton(enabled = !busy, onClick = { edit(MangaWorkshopForm()); step = 0 }) {
+            Text(stringResource(R.string.rc41a_reset))
+        }
         Button(enabled = !busy, onClick = {
             task {
                 validated = withContext(Dispatchers.Default) {
@@ -1324,26 +1387,107 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
         }) { Text(stringResource(R.string.rc41a_validate)) }
         if (validated) Text(stringResource(R.string.rc41e1_valid))
         OutlinedTextField(value = search, onValueChange = {
-            search = it.take(SourceWorkshop.MAX_SAMPLE_CHARS); preview = null; failed = false
+            search = it.take(SourceWorkshop.MAX_SAMPLE_CHARS); preview = null; failed = false; clearAssistant()
         }, enabled = !busy, label = { Text(stringResource(R.string.rc41a_search_sample)) },
             maxLines = 4, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(value = toc, onValueChange = {
-            toc = it.take(SourceWorkshop.MAX_SAMPLE_CHARS); preview = null; failed = false
+            toc = it.take(SourceWorkshop.MAX_SAMPLE_CHARS); preview = null; failed = false; clearAssistant()
         }, enabled = !busy, label = { Text(stringResource(R.string.rc41a_toc_sample)) },
             maxLines = 4, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(value = pages, onValueChange = {
-            pages = it.take(SourceWorkshop.MAX_SAMPLE_CHARS); preview = null; failed = false
+            pages = it.take(SourceWorkshop.MAX_SAMPLE_CHARS); preview = null; failed = false; clearAssistant()
         }, enabled = !busy, label = { Text(stringResource(R.string.rc41e1_pages_sample)) },
             maxLines = 4, modifier = Modifier.fillMaxWidth())
         Button(enabled = !busy && validated && search.isNotBlank() && toc.isNotBlank() && pages.isNotBlank(),
             onClick = {
                 task {
                     preview = withContext(Dispatchers.Default) {
-                        runCatching { MangaWorkshopSource.preview(raw, search, toc, pages) }.getOrNull()
+                        runCatching { MangaWorkshopSource.preview(raw, search, toc, pages, MangaWorkshopSource.cdnOrigin(liveCdn)) }.getOrNull()
                     }
                     failed = preview == null
                 }
             }) { Text(stringResource(R.string.rc41a_test)) }
+        if (formMode) {
+            Text(stringResource(R.string.rc41e4_notice), style = MaterialTheme.typography.bodySmall)
+            WorkshopField(liveCdn, R.string.rc41e2_cdn, 512) { liveCdn = it; resetLive(); clearAssistant(); preview = null; stored = false }
+            Button(enabled = !busy && search.isNotBlank() && toc.isNotBlank() && pages.isNotBlank(), onClick = {
+                task {
+                    clearAssistant()
+                    try {
+                        val cdn = MangaWorkshopSource.cdnOrigin(liveCdn)
+                        val found = withContext(Dispatchers.Default) { MangaWorkshopAi.analyze(draft, search, toc, pages, cdn) }
+                        candidates = found
+                        proposal = withContext(Dispatchers.Default) { MangaWorkshopAi.suggest(found, draft, search, toc, pages, cdn) }
+                        aiError = proposal == null
+                    } catch (e: CancellationException) { throw e }
+                    catch (_: Exception) { aiError = true }
+                }
+            }) { Text(stringResource(R.string.rc41e4_analyze)) }
+            candidates?.let { found ->
+                Text(stringResource(R.string.rc41e4_counts, found.search.size, found.toc.size, found.pages.size))
+                found.pages.forEachIndexed { index, p ->
+                    Text("${index}. ${p.selector} · ${p.attribute} · ${p.count}", style = MaterialTheme.typography.bodySmall)
+                }
+                TextButton(enabled = !busy, onClick = {
+                    val clipboard = requireContext().getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                    clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Manga candidate request",
+                        MangaWorkshopAi.PROMPT + "\n\n" + MangaWorkshopAi.request(found)))
+                }) { Text(stringResource(R.string.rc41d1_copy)) }
+                OutlinedTextField(value = response, onValueChange = {
+                    response = it.take(WorkshopAiProtocol.MAX_RESPONSE); proposal = null; aiError = false
+                }, enabled = !busy, label = { Text(stringResource(R.string.rc41d1_response)) },
+                    maxLines = 4, modifier = Modifier.fillMaxWidth())
+                TextButton(enabled = !busy && response.isNotBlank(), onClick = {
+                    task {
+                        proposal = withContext(Dispatchers.Default) { runCatching {
+                            MangaWorkshopAi.verify(response, found, draft, search, toc, pages, MangaWorkshopSource.cdnOrigin(liveCdn))
+                        }.getOrNull() }
+                        aiError = proposal == null
+                    }
+                }) { Text(stringResource(R.string.rc41d1_verify)) }
+                Text(stringResource(R.string.rc41d2_notice), style = MaterialTheme.typography.bodySmall)
+                WorkshopField(apiBase, R.string.rc41d2_base, 2048) { apiBase = it; apiKey = ""; proposal = null; response = "" }
+                WorkshopField(apiModel, R.string.rc41d2_model, 200) { apiModel = it; proposal = null; response = "" }
+                OutlinedTextField(value = apiKey, onValueChange = { apiKey = it.take(2048); proposal = null; response = "" },
+                    label = { Text(stringResource(R.string.rc41d2_key)) }, singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(), enabled = !busy, modifier = Modifier.fillMaxWidth())
+                Row {
+                    Checkbox(checked = localHttp, enabled = !busy, onCheckedChange = {
+                        localHttp = it; apiKey = ""; proposal = null; response = ""
+                    })
+                    Text(stringResource(R.string.rc41d2_local))
+                }
+                TextButton(enabled = !busy && apiBase.isNotBlank() && apiModel.isNotBlank(), onClick = { aiConfirm = true }) {
+                    Text(stringResource(R.string.rc41d2_generate))
+                }
+                if (aiConfirm) AlertDialog(onDismissRequest = { aiConfirm = false },
+                    title = { Text(stringResource(R.string.rc41d2_title)) },
+                    text = { Text(stringResource(R.string.rc41d2_confirm_generate, apiBase)) },
+                    confirmButton = { TextButton(onClick = {
+                        aiConfirm = false
+                        task {
+                            proposal = null; response = ""; aiError = false
+                            try {
+                                val cfg = WorkshopAiTransport.Config.create(apiBase, apiModel, apiKey, localHttp)
+                                response = WorkshopAiTransport.generateManga(cfg, found)
+                                proposal = withContext(Dispatchers.Default) {
+                                    MangaWorkshopAi.verify(response, found, draft, search, toc, pages, MangaWorkshopSource.cdnOrigin(liveCdn))
+                                }
+                            } catch (e: CancellationException) { throw e }
+                            catch (_: Exception) { aiError = true }
+                        }
+                    }) { Text(stringResource(android.R.string.ok)) } },
+                    dismissButton = { TextButton(onClick = { aiConfirm = false }) { Text(stringResource(android.R.string.cancel)) } })
+            }
+            proposal?.let { verified ->
+                Text(stringResource(R.string.rc41e1_result, verified.preview.works.size, verified.preview.chapters.size, verified.preview.pages.size))
+                Text(verified.form.pageSelector + " · " + verified.form.pageAttribute)
+                TextButton(enabled = !busy, onClick = { edit(verified.form); preview = verified.preview }) {
+                    Text(stringResource(R.string.rc41d1_apply))
+                }
+            }
+        }
+        if (aiError) Text(stringResource(R.string.rc41e4_error), color = MaterialTheme.colorScheme.error)
         if (failed) Text(stringResource(R.string.rc41a_failed), color = MaterialTheme.colorScheme.error)
         preview?.let { report ->
             Text(stringResource(R.string.rc41e1_result, report.works.size, report.chapters.size, report.pages.size))
@@ -1359,8 +1503,8 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
             WorkshopField(liveQuery, R.string.rc41d3_query, 256) {
                 liveQuery = it; resetLive()
             }
-            if (registered == null) WorkshopField(liveCdn, R.string.rc41e2_cdn, 512) {
-                liveCdn = it; resetLive()
+            if (registered == null && !formMode) WorkshopField(liveCdn, R.string.rc41e2_cdn, 512) {
+                liveCdn = it; resetLive(); clearAssistant(); preview = null; stored = false
             }
             Button(enabled = !busy && liveQuery.isNotBlank(), onClick = {
                 val url = runCatching {
