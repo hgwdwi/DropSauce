@@ -52,6 +52,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koitharu.kotatsu.R
+import org.koitharu.kotatsu.opds.OpdsCatalog
+import org.koitharu.kotatsu.opds.OpdsPage
+import kotlinx.coroutines.runInterruptible
 import org.koitharu.kotatsu.core.ui.ComposeAlertDialogFragment
 import org.koitharu.kotatsu.core.ui.dialog.DialogCornerAction
 import org.koitharu.kotatsu.core.ui.dialog.ExpressiveDialogCard
@@ -77,6 +80,16 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
     private var sources by mutableStateOf<List<LegadoSourcePreflight.Inspection>>(emptyList())
     private var sourcePackSummary by mutableStateOf<String?>(null)
     private var showExternalSites by mutableStateOf(false)
+    private var showOpds by mutableStateOf(false)
+    private var opdsUrl by mutableStateOf("")
+    private var opdsPage by mutableStateOf<OpdsPage?>(null)
+    private var opdsVisible by mutableIntStateOf(30)
+    private fun loadOpds(url: String) = task {
+        val page = runInterruptible(Dispatchers.IO) { OpdsCatalog.fetch(url) }
+        opdsUrl = url
+        opdsPage = page
+        opdsVisible = 30
+    }
     private var pending by mutableStateOf<List<LegadoSourcePreflight.Inspection>>(emptyList())
     private var pendingVisibleCount by mutableIntStateOf(100)
     private var savedVisibleCount by mutableIntStateOf(100)
@@ -651,6 +664,52 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                         sourcePackSummary?.let {
                             Text(it, style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        TextButton(enabled = !busy, onClick = { showOpds = !showOpds }) {
+                            Text(stringResource(R.string.rc37_opds_title))
+                        }
+                        if (showOpds) {
+                            Text(stringResource(R.string.rc37_opds_notice),
+                                style = MaterialTheme.typography.bodySmall)
+                            OutlinedTextField(
+                                value = opdsUrl,
+                                onValueChange = { opdsUrl = it; opdsPage = null },
+                                label = { Text(stringResource(R.string.rc37_opds_url)) },
+                                singleLine = true,
+                                enabled = !busy,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            Button(enabled = !busy && opdsUrl.isNotBlank(), onClick = { loadOpds(opdsUrl) }) {
+                                Text(stringResource(R.string.rc37_opds_load))
+                            }
+                            opdsPage?.let { page ->
+                                Text(page.title, style = MaterialTheme.typography.titleMedium)
+                                if (page.entries.isEmpty()) Text(stringResource(R.string.rc37_opds_empty))
+                                page.entries.take(opdsVisible).forEach { entry ->
+                                    Text(entry.title, style = MaterialTheme.typography.titleSmall)
+                                    if (entry.author.isNotBlank()) Text(entry.author, style = MaterialTheme.typography.bodySmall)
+                                    entry.navigation?.let { nav ->
+                                        TextButton(enabled = !busy, onClick = { loadOpds(nav.url) }) {
+                                            Text(stringResource(R.string.rc37_opds_browse))
+                                        }
+                                    }
+                                    entry.acquisitions.forEach { link ->
+                                        TextButton(enabled = !busy, onClick = { openExternalSite(link.url) }) {
+                                            Text(stringResource(R.string.rc37_opds_open, link.title.ifBlank { link.type.ifBlank { "HTTPS" } }))
+                                        }
+                                    }
+                                }
+                                if (page.entries.size > opdsVisible) {
+                                    TextButton(enabled = !busy, onClick = { opdsVisible += 30 }) {
+                                        Text(stringResource(R.string.rc37_opds_more))
+                                    }
+                                }
+                                page.next?.let { next ->
+                                    TextButton(enabled = !busy, onClick = { loadOpds(next.url) }) {
+                                        Text(stringResource(R.string.rc37_opds_next))
+                                    }
+                                }
+                            }
                         }
                         TextButton(enabled = !busy, onClick = {
                             showExternalSites = !showExternalSites
