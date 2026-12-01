@@ -40,4 +40,16 @@ class OnlineNovelShelfQueryTest {
         assertEquals(listOf(a, b, c), select(sort = OnlineNovelShelfQuery.Sort.TITLE))
         assertEquals(listOf(b, a, c), select(sort = OnlineNovelShelfQuery.Sort.AUTHOR))
     }
+
+    @Test fun labelSearchAndFilterComposeWithExistingFilters() {
+        val labeled = a.copy(entry = a.entry.copy(labels = listOf("Fantasy", "Reading")))
+        val other = b.copy(entry = b.entry.copy(labels = listOf("Fantasy")))
+        val items = listOf(labeled, other, c)
+        assertEquals(listOf(labeled, other), OnlineNovelShelfQuery.select(items, "fantasy",
+            OnlineNovelShelfQuery.Status.ALL, OnlineNovelShelfQuery.Sort.TITLE, null) { it })
+        assertEquals(listOf(labeled), OnlineNovelShelfQuery.select(items, "",
+            OnlineNovelShelfQuery.Status.HAS_POSITION, OnlineNovelShelfQuery.Sort.TITLE, "轻小说", "Fantasy") { it })
+        assertEquals(listOf(c), OnlineNovelShelfQuery.select(items, "",
+            OnlineNovelShelfQuery.Status.ALL, OnlineNovelShelfQuery.Sort.TITLE, null, "") { it })
+    }
 }
