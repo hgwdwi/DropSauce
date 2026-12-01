@@ -1294,6 +1294,8 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
         var liveChapters by remember { mutableStateOf<List<MangaWorkshopSource.Item>>(emptyList()) }
         var liveChapter by remember { mutableStateOf<MangaWorkshopOnline.Chapter?>(null) }
         var liveImage by remember { mutableStateOf<MangaWorkshopOnline.ImagePreview?>(null) }
+        var readerConfirm by remember { mutableStateOf(false) }
+        var readerOpen by remember { mutableStateOf(false) }
         var liveIndex by remember { mutableIntStateOf(0) }
         var liveError by remember { mutableStateOf(false) }
         var resumeNotice by remember { mutableStateOf<Int?>(null) }
@@ -1315,6 +1317,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
             selectedBook = null; resumeNotice = null
             liveWorks = emptyList(); liveChapters = emptyList(); liveChapter = null
             liveImage = null; liveIndex = 0; liveError = false; liveConfirm = null
+            readerConfirm = false; readerOpen = false
         }
         fun resetEvidence() {
             resetLive(); stored = false; clearAssistant()
@@ -1575,6 +1578,37 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                 resumeNotice?.let { Text(stringResource(it), style = MaterialTheme.typography.bodySmall) }
                 Text(stringResource(R.string.rc41e2_page, liveIndex + 1, chapter.pages.size))
                 Text(chapter.pages[liveIndex].take(240), style = MaterialTheme.typography.bodySmall)
+                if (registered != null) {
+                    Button(enabled = !busy, onClick = { readerConfirm = true }) {
+                        Text(stringResource(R.string.rc41e5_open))
+                    }
+                    if (readerConfirm) {
+                        val cdn = chapter.cdn?.toString() ?: chapter.source.base.toString()
+                        AlertDialog(onDismissRequest = { readerConfirm = false },
+                            title = { Text(stringResource(R.string.rc41e5_open)) },
+                            text = { Text(stringResource(R.string.rc41e5_consent, chapter.pages.size, chapter.source.base.toString(), cdn)) },
+                            confirmButton = { TextButton(onClick = {
+                                readerConfirm = false
+                                task {
+                                    withContext(Dispatchers.IO) { mangaRegistry.requireEnabled(registered) }
+                                    liveImage = null
+                                    readerOpen = true
+                                }
+                            }) { Text(stringResource(android.R.string.ok)) } },
+                            dismissButton = { TextButton(onClick = { readerConfirm = false }) { Text(stringResource(android.R.string.cancel)) } })
+                    }
+                    if (readerOpen) {
+                        MangaWorkshopReader(chapter, liveIndex, mangaRegistry, registered,
+                            savedBooks.firstOrNull { it.url == selectedBook?.url }) { page ->
+                            readerOpen = false
+                            liveIndex = page
+                            liveImage = null
+                            task {
+                                savedBooks = withContext(Dispatchers.IO) { mangaRegistry.books(registered) }
+                            }
+                        }
+                    }
+                }
                 Row {
                     TextButton(enabled = !busy && liveIndex > 0, onClick = {
                         liveIndex--; liveImage = null
