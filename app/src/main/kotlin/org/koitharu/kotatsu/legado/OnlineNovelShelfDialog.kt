@@ -97,6 +97,10 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
     private var status by mutableStateOf(OnlineNovelShelfQuery.Status.ALL)
     private var sort by mutableStateOf(OnlineNovelShelfQuery.Sort.RECENT)
     private var groupFilter by mutableStateOf<String?>(null)
+    private var labelFilter by mutableStateOf<String?>(null)
+    private var labelFilterVisible by mutableStateOf(false)
+    private var labelEditSnapshot by mutableStateOf<Set<OnlineNovelShelfStore.Entry>>(emptySet())
+    private var labelDraft by mutableStateOf("")
     private var smartCollection by mutableStateOf(OnlineSmartShelf.Collection.ALL)
     private var smartClock by mutableStateOf(System.currentTimeMillis() to ZoneId.systemDefault())
     private var editingGroup by mutableStateOf<OnlineNovelShelfStore.Entry?>(null)
@@ -114,6 +118,31 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
     private fun clearSelection() {
         selecting = false
         selectedEntries = emptySet()
+    }
+
+    private fun prepareLabelEdit(snapshot: Set<OnlineNovelShelfStore.Entry>) {
+        if (busy || snapshot.isEmpty()) return
+        labelDraft = ""
+        failed = false
+        labelEditSnapshot = snapshot.toSet()
+    }
+
+    private fun applyLabelEdit(add: Boolean) {
+        if (busy || labelEditSnapshot.isEmpty()) return
+        val snapshot = labelEditSnapshot
+        val label = labelDraft
+        task {
+            val success = withContext(Dispatchers.IO) { shelf.editLabelBatch(snapshot, label, add) }
+            if (success) {
+                labelEditSnapshot = emptySet()
+                clearSelection()
+                refresh()
+            } else {
+                refresh()
+                labelEditSnapshot = emptySet()
+                failed = true
+            }
+        }
     }
 
     private fun prepareBatch(action: BatchAction) {
@@ -144,6 +173,9 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
                 runCatching { OnlineNovelShelfQuery.Sort.valueOf(it) }.getOrNull()
             } ?: OnlineNovelShelfQuery.Sort.RECENT
             groupFilter = saved.getString("shelf_group")?.take(OnlineNovelShelfStore.MAX_GROUP)
+            labelFilter = saved.getString("shelf_label")?.let { value ->
+                if (value.isEmpty()) "" else runCatching { OnlineShelfLabels.normalize(value) }.getOrNull()
+            }
             smartCollection = saved.getString("shelf_smart_collection")?.let {
                 runCatching { OnlineSmartShelf.Collection.valueOf(it) }.getOrNull()
             } ?: OnlineSmartShelf.Collection.ALL
@@ -158,6 +190,7 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
         outState.putString("shelf_sort", sort.name)
         outState.putString("shelf_group", groupFilter)
         outState.putString("shelf_smart_collection", smartCollection.name)
+        outState.putString("shelf_label", labelFilter)
         outState.putInt("shelf_count", visibleCount)
         super.onSaveInstanceState(outState)
     }
@@ -308,6 +341,14 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
                         visibleCount = 30
                     }, label = { Text(stringResource(R.string.tsubaki_online_shelf_search)) },
                         singleLine = true, modifier = Modifier.fillMaxWidth())
+                    val allLabels = remember(all) { all.orEmpty().flatMap { it.entry.labels }.distinct().sorted() }
+                    TextButton(enabled = !busy && all != null, onClick = { labelFilterVisible = true }) {
+                        Text(when (val selectedLabel = labelFilter) {
+                            null -> stringResource(R.string.tsubaki_labels_all)
+                            "" -> stringResource(R.string.tsubaki_labels_none)
+                            else -> stringResource(R.string.tsubaki_labels_filter_value, selectedLabel)
+                        })
+                    }
                     val activeFilters = (if (status != OnlineNovelShelfQuery.Status.ALL) 1 else 0) +
                         (if (sort != OnlineNovelShelfQuery.Sort.RECENT) 1 else 0) + (if (groupFilter != null) 1 else 0)
                     TextButton(enabled = !busy, onClick = { filtersExpanded = !filtersExpanded }) {
@@ -338,26 +379,34 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
                     }
                     if (query.isNotEmpty() || status != OnlineNovelShelfQuery.Status.ALL ||
                         sort != OnlineNovelShelfQuery.Sort.RECENT || groupFilter != null ||
-                        smartCollection != OnlineSmartShelf.Collection.ALL) {
+                        smartCollection != OnlineSmartShelf.Collection.ALL || labelFilter != null) {
                         TextButton(enabled = !busy, onClick = {
                             query = ""
                             status = OnlineNovelShelfQuery.Status.ALL
                             sort = OnlineNovelShelfQuery.Sort.RECENT
                             groupFilter = null
                             smartCollection = OnlineSmartShelf.Collection.ALL
+                            labelFilter = null
                             visibleCount = 30
                         }) { Text(stringResource(R.string.tsubaki_library_reset_filters)) }
                     }
-                    val items = remember(all, smartClock, smartCollection, query, status, sort, groupFilter) {
+                    val items = remember(all, smartClock, smartCollection, query, status, sort, groupFilter, labelFilter) {
                         val smartItems = OnlineSmartShelf.select(all.orEmpty(), smartCollection,
                             snapshotNow, snapshotZone) { it.metadata() }
-                        OnlineNovelShelfQuery.select(smartItems, query, status, sort, groupFilter) { it.metadata() }
+                        OnlineNovelShelfQuery.select(smartItems, query, status, sort, groupFilter, labelFilter) { it.metadata() }
                     }
                     if (all != null) {
                         Text(stringResource(R.string.tsubaki_online_shelf_result_count, items.size),
                             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                         if (all.isEmpty()) Text(stringResource(R.string.tsubaki_online_shelf_empty))
                         else if (items.isEmpty()) Text(stringResource(R.string.tsubaki_online_shelf_no_matches))
+                    }
+                    if (labelFilterVisible) {
+                        LabelFilterDialog(allLabels, labelFilter, onSelect = {
+                            labelFilter = it
+                            visibleCount = 30
+                            labelFilterVisible = false
+                        }, onDismiss = { labelFilterVisible = false })
                     }
                     val shown = items.take(visibleCount)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -382,6 +431,9 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
                             Button(enabled = !busy && selectedEntries.isNotEmpty(), onClick = {
                                 prepareBatch(BatchAction.GROUP)
                             }) { Text(stringResource(R.string.tsubaki_online_shelf_batch_group)) }
+                            OutlinedButton(enabled = !busy && selectedEntries.isNotEmpty(), onClick = {
+                                prepareLabelEdit(selectedEntries)
+                            }) { Text(stringResource(R.string.tsubaki_labels_edit)) }
                             OutlinedButton(enabled = !busy && selectedEntries.isNotEmpty(), onClick = {
                                 prepareBatch(BatchAction.REMOVE)
                             }) { Text(stringResource(R.string.tsubaki_online_shelf_batch_remove)) }
@@ -415,6 +467,21 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
                                     entry.group?.let {
                                         Text(stringResource(R.string.tsubaki_online_shelf_group_label, it),
                                             style = MaterialTheme.typography.bodySmall)
+                                    }
+                                    if (entry.labels.isNotEmpty()) {
+                                        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            entry.labels.forEach { label ->
+                                                androidx.compose.material3.FilterChip(
+                                                    selected = labelFilter == label,
+                                                    enabled = !busy,
+                                                    onClick = {
+                                                        labelFilter = if (labelFilter == label) null else label
+                                                        visibleCount = 30
+                                                    },
+                                                    label = { Text(label) },
+                                                )
+                                            }
+                                        }
                                     }
                                     val record = item.record
                                     val chapter = item.chapter
@@ -478,6 +545,8 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
                                                         groupDraft = entry.group.orEmpty()
                                                         groupError = false
                                                     })
+                                                DropdownMenuItem(text = { Text(stringResource(R.string.tsubaki_labels_edit)) },
+                                                    onClick = { menu = false; prepareLabelEdit(setOf(entry)) })
                                                 DropdownMenuItem(text = { Text(stringResource(R.string.tsubaki_online_shelf_remove)) },
                                                     onClick = { menu = false; removing = entry })
                                             }
@@ -493,6 +562,19 @@ class OnlineNovelShelfDialog : ComposeAlertDialogFragment() {
                     }
                 }
             }
+        }
+        if (labelEditSnapshot.isNotEmpty()) {
+            LabelEditDialog(
+                count = labelEditSnapshot.size,
+                existing = labelEditSnapshot.flatMap { it.labels }.distinct().sorted(),
+                draft = labelDraft,
+                onDraft = { labelDraft = it },
+                busy = busy,
+                failed = failed,
+                onAdd = { applyLabelEdit(true) },
+                onRemove = { applyLabelEdit(false) },
+                onDismiss = { if (!busy) labelEditSnapshot = emptySet() },
+            )
         }
         batchAction?.let { action ->
             val grouping = action == BatchAction.GROUP
