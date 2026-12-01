@@ -25,9 +25,9 @@ internal object OnlineLibraryNavigation {
         OnlineNovelShelfDialog.newInstance(query).showNow(manager, SHELF_TAG)
     }
 
-    fun openSources(manager: FragmentManager) {
+    fun openSources(manager: FragmentManager, query: String? = null) {
         if (!canOpenReader(manager)) return
         if (manager.fragments.any { it is LegadoSourcesDialog }) return
-        LegadoSourcesDialog().showNow(manager, SOURCES_TAG)
+        LegadoSourcesDialog.newInstance(query).showNow(manager, SOURCES_TAG)
     }
 }

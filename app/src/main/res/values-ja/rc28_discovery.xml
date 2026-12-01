@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc28_discovery_search">小説と漫画を検索</string>
+    <string name="rc28_discovery_choose">検索方法を選択してください。既存のソースとコンテンツのフィルターが適用されます。</string>
+    <string name="rc28_discovery_manga">漫画拡張の検索</string>
+    <string name="rc28_discovery_novel">小説拡張の検索</string>
+    <string name="rc28_discovery_legado">Legado 複数ソース検索</string>
+</resources>

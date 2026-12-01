@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc28_discovery_search">小说与漫画检索</string>
+    <string name="rc28_discovery_choose">请选择检索方式，保留现有书源和内容筛选。</string>
+    <string name="rc28_discovery_manga">漫画扩展检索</string>
+    <string name="rc28_discovery_novel">小说扩展检索</string>
+    <string name="rc28_discovery_legado">Legado 多书源检索</string>
+</resources>
