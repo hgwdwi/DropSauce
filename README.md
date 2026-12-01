@@ -1,160 +1,51 @@
-<p align="center">
-  <img src="assets/app-icon-dark.svg" alt="DropSauce app icon" width="96" />
-</p>
+# 椿阅 · Tsubaki Reader
 
-<h1 align="center">DropSauce</h1>
+基于 [DropSauce](https://github.com/HuzaifaKhalid1311/DropSauce) 的 Android 小说与漫画阅读器分支，面向中文阅读体验、本地藏书、受限在线小说书源及统一书库管理。
 
-<p align="center">
-  A lightweight, modern comic and novel reader for Android with a beautiful Material 3 Expressive design. Supports Mihon and LNReader extensions.
-</p>
+**当前处于 Preview 候选验证阶段，尚未正式发布。** Android 8.0（API 26）及以上；实际设备兼容性仍需验收。
 
-<p align="center">
-  <a href="https://github.com/HuzaifaKhalid1311/DropSauce/releases/download/v1.2.0/DropSauce-v1.2.0.apk"><strong>Download APK</strong></a>
-</p>
+[本项目构建记录](https://github.com/hgwdwi/DropSauce/actions) · [使用指南](docs/USER_GUIDE_ZH.md) · [安装与升级](docs/INSTALL_ZH.md) · [隐私和备份](docs/PRIVACY_BACKUP_ZH.md)
 
-<p align="center">
-  <a href="https://github.com/HuzaifaKhalid1311/DropSauce/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/HuzaifaKhalid1311/DropSauce?style=for-the-badge&logo=github&label=latest"></a>
-  <a href="https://discord.com/channels/1435615296202477581/1435650246163169382/1435651186140119091"><img alt="Discord online users" src="https://img.shields.io/discord/1435615296202477581?style=for-the-badge&logo=discord&logoColor=white&label=discord&color=5865F2"></a>
-  <a href="https://github.com/HuzaifaKhalid1311/DropSauce/releases"><img alt="Total downloads" src="https://img.shields.io/github/downloads/HuzaifaKhalid1311/DropSauce/total?style=for-the-badge&logo=github&label=downloads"></a>
-  <a href="LICENSE"><img alt="GPLv3 license" src="https://img.shields.io/github/license/HuzaifaKhalid1311/DropSauce?style=for-the-badge"></a>
-</p>
+## 功能范围
 
-<p align="center">
-  <a href="https://developer.android.com/"><img alt="Android 8.0+" src="https://img.shields.io/badge/Android-8.0%2B-3DDC84?style=for-the-badge&logo=android&logoColor=white"></a>
-  <a href="https://kotlinlang.org/"><img alt="Kotlin" src="https://img.shields.io/github/languages/top/HuzaifaKhalid1311/DropSauce?style=for-the-badge&logo=kotlin&logoColor=white"></a>
-  <a href="https://developer.android.com/compose"><img alt="Jetpack Compose" src="https://img.shields.io/badge/Jetpack%20Compose-4285F4?style=for-the-badge&logo=jetpackcompose&logoColor=white"></a>
-  <a href="https://m3.material.io/"><img alt="Material 3 Expressive" src="https://img.shields.io/badge/Material%203-Expressive-6750A4?style=for-the-badge&logo=materialdesign&logoColor=white"></a>
-</p>
+- 本地小说：EPUB 导入，TXT 转 EPUB（自动或指定编码），章节目录、位置跳转、书签/高亮及阅读设置。
+- 漫画：本地漫画与受支持扩展的漫画阅读、横向/纵向/Webtoon 布局、页码跳转；PDF 导入转换为 CBZ。
+- 实验性在线小说：导入并审查 Legado JSON 书源，受限规则解析、同源搜索与章节读取、在线收藏、阅读位置、书签和有限离线缓存。不是完整 Legado 兼容实现。
+- 书库：本地与在线入口、书名及作者查询、分类、分组、在线标签、智能书架、批量管理。
+- 阅读统计：阅读日历、目标、原生及匿名在线阅读时长、相关桌面组件。
+- 阅读体验：简体中文、日语及英语资源，阅读主题、排版、目录导航与窄屏适配。
+- 数据管理：原生选择性备份与恢复，明确选择的在线便携备份，恢复前归档审查。
+- 继承自上游的 Mihon/Tsundoku APK 扩展、LNReader JS 插件、跟踪、应用锁、Google Drive 同步（GitHub flavor）等功能，具体第三方兼容性未全部重新验证。
 
-## About
+以上为代码范围，不等于所有功能均已通过真机验收。未集成 GenieReader 或本地自定义 TTS 模型。
 
-DropSauce is a free and open-source comic and novel reader for Android, built to feel quick, clean, and comfortable to use with a lot of features.
+## 安装和下载
 
-⭐Please give the repo a star if you like the project. It helps more people find it.🌟
+请从本分支对应的 GitHub Actions 成功运行记录下载 exact-SHA Preview 构建产物（若尚未过期）。压缩包应包含 APK、COMMIT.txt 和 SHA256SUMS.txt。使用前核对提交和 SHA-256，并检查 APK 签名。CI 通过不等于实际安装或长期运行验证通过。
 
-## Screenshots
+Preview 包名为 `io.github.hgwdwi.tsubakireader.preview`；正式包名计划保留 `io.github.hgwdwi.tsubakireader`。不同包名独立安装；不同签名不可直接覆盖。不要为了安装而卸载仍保存阅读数据的旧版本。
 
-<p align="center">
-  <img src="assets/main_favorites-preview.webp" alt="DropSauce favorites screen" width="31%" />
-  <img src="assets/feed-preview.webp" alt="DropSauce feed screen" width="31%" />
-  <img src="assets/settings-preview.webp" alt="DropSauce settings screen" width="31%" />
-  <img src="assets/extension_page-preview.webp" alt="DropSauce source browsing screen" width="31%" />
-  <img src="assets/manga_details_page-preview.webp" alt="DropSauce details screen" width="31%" />
-  <img src="assets/chapters_list-preview.webp" alt="DropSauce chapter list" width="31%" />
-  <img src="assets/paged_reading_ui-preview.webp" alt="DropSauce manga reading screen" width="31%" />
-  <img src="assets/reading_ui-preview.webp" alt="DropSauce manhwa reading screen" width="31%" />
-  <img src="assets/novel_reading_ui-preview.webp" alt="DropSauce novel reading screen" width="31%" />
-</p>
+本项目的正式签名证书尚未确认。上游项目的 APK 与证书不是本分支的安装或升级凭据。RC20 暂停应用内版本发现，扩展更新不受此项变更影响。
 
-<p align="center">
-  <sub>Favorites | Feed | Settings | Source Browsing | Details | Chapters | Manga Reader | Webtoon Reader | Novel Reader</sub>
-</p>
+## 隐私与限制
 
-## Highlights
-- Full novel reading support alongside manga, including offline EPUB file importing and TXT-to-EPUB conversion with explicit encoding choices.
-- Experimental Legado JSON source import with a restricted rule subset, same-origin requests, chapter preview, and limited offline snapshots; not full Legado compatibility.
-- Multi-source extension engine supporting Mihon and Tsundoku APK extensions and LNReader JS plugins.
-- Lightweight Android-first experience with a modern, polished interface.
-- Rich extension support with library, reading, history, bookmarks, tracking, stats, and settings tools.
-- Google Drive sync, local backup/restore, and in-app updates to keep your setup moving with you.
-- Supports Kotatsu and Mihon backup restoration alongside Google Drive sync.
-- Free and open-source under the GPLv3 license.
+系统备份排除在线书源、Cookie、在线书架、书签和进度；在线匿名统计使用免备份目录。主动便携备份不包含书源规则、Cookie、标签或含查询参数/片段/凭据的 URL；恢复需要预先登记的精确匹配书源。归档不是加密保险箱，恢复不是全局事务。请参阅[隐私与备份说明](docs/PRIVACY_BACKUP_ZH.md)。
 
-<details>
-<summary><strong>Features</strong></summary>
+本应用不内置小说或漫画内容。用户应只导入自己有权访问的文件和来源；扩展、书源及其服务的可用性、隐私政策和内容权利由各自提供方决定。
 
-- Comfortable manga, webtoon and novel reading experience with configurable reader behavior, haptics, and zoom gestures.
-- EPUB novel importing for offline reading.
-- TXT-to-EPUB import with automatic or explicit UTF-8, UTF-16, GB18030, Shift_JIS, and Windows-31J encoding selection.
-- Experimental Legado JSON source import; only the documented static/restricted expression subset is supported, and online source reading is not yet integrated into the main reader.
-- Extensive extension ecosystem supporting Mihon and Tsundoku APK extensions and LNReader JS plugins.
-- Reverse tracking integration with a redesigned tracking menu.
-- Favorites, history, bookmarks, tracking, stats, and categories to keep your library organized.
-- Google Drive sync for library, history, bookmarks, tracking, stats, settings, and covers.
-- Local backup and restore system for moving or protecting your setup.
-- Material 3 Expressive details page for clear and quick overview.
-- New onboarding/welcome flow with sync and restore setup.
-- Android widgets for continue reading, favorites, and reading stats.
-- PDF import support, converting PDFs into readable CBZ chapters.
-- App lock with biometric or device credential support.
-- Downloads for offline reading when a source supports it.
-- In-app updates, with APKs also published through GitHub Releases.
+## 开发与验收
 
-</details>
-
-<details>
-<summary><strong>Recent improvements</strong></summary>
-
-- Full novel support with offline EPUB and TXT file importing.
-- Experimental Legado JSON source import with same-origin-only requests and bounded chapter preview/offline export.
-- LNReader JS plugin and Tsundoku APK extension support.
-- Interactive zoom gestures in novel reading mode.
-- Added reverse tracking and refreshed tracking menu design.
-- New popup animations across app flows.
-- Redesigned list options, filter menu, and progress tracking.
-- Minor UI improvements, edge-case crash fixes, and release build cleanups.
-
-</details>
-
-## Star History
-
-<a href="https://www.star-history.com/?repos=HuzaifaKhalid1311%2FDropSauce&type=date&legend=top-left">
- <picture>
-   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=HuzaifaKhalid1311/DropSauce&type=date&theme=dark&legend=top-left&sealed_token=WCXLPn5xBgloSjmN1d0FVz4b_AhpF7pqchA72IfTFnB7loTdSNmldj4dtjRPvy25mzYWw0HbOjwW5-L3IIKZPiwQNn6MXISsmwmCuCXLybr-2c5ByQ_Ycg" />
-   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=HuzaifaKhalid1311/DropSauce&type=date&legend=top-left&sealed_token=WCXLPn5xBgloSjmN1d0FVz4b_AhpF7pqchA72IfTFnB7loTdSNmldj4dtjRPvy25mzYWw0HbOjwW5-L3IIKZPiwQNn6MXISsmwmCuCXLybr-2c5ByQ_Ycg" />
-   <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=HuzaifaKhalid1311/DropSauce&type=date&legend=top-left&sealed_token=WCXLPn5xBgloSjmN1d0FVz4b_AhpF7pqchA72IfTFnB7loTdSNmldj4dtjRPvy25mzYWw0HbOjwW5-L3IIKZPiwQNn6MXISsmwmCuCXLybr-2c5ByQ_Ycg" />
- </picture>
-</a>
-
-## Contribute
-
-You can send a Pull Request for your patches, fixes, or new features here.
-
-1. Fork the repository.
-2. Create a focused branch for your change.
-3. Fetch the JPEG XL decoder source with `git submodule update --init --recursive`, then build locally with `./gradlew :app:assembleGithubDebug`.
-4. Open a Pull Request with a short explanation of what changed.
-
-Small fixes are welcome. Clear screenshots or short screen recordings are extra helpful for UI changes.
-
-## Credits
-
-DropSauce exists because of the work already done by the open-source Android manga reader community.
-
-Special thanks to the original [Kotatsu](https://github.com/KotatsuApp/Kotatsu) developers, [LNReader](https://github.com/LNReader/lnreader) developers, and the [Mihon](https://github.com/mihonapp/mihon) developers/community for the ideas, code, source ecosystem, and long-running maintenance work that helped shape projects like this.
-
-## Certificate fingerprints
-
-<div align="left">
-
-SHA1:
-
-```plaintext
-9A:11:C9:FC:90:C6:E4:3F:7B:D4:2B:44:A3:37:D0:85:E6:E3:27:27
+```sh
+git submodule update --init --recursive
+./gradlew :app:testGithubDebugUnitTest
+./gradlew :app:lintGithubPreview
+./gradlew :app:assembleGithubPreview
 ```
 
-SHA256:
+Windows 下使用 gradlew.bat。具体 SDK/NDK/CMake/JDK 要求以当前 Gradle 配置与候选 CI 为准。Preview 构建不自动发布。发布范围见 [RC20-A](docs/RC20_A_RELEASE_SCOPE.md)，验收证据规则见 [RC19-F](docs/RC19_F_ACCEPTANCE.md)。
 
-```plaintext
-B8:4B:C7:C7:0A:5C:B0:BF:EA:9D:EA:D9:E0:5F:00:52:CB:A1:38:4C:AE:F5:97:71:3F:27:52:E4:3F:C9:63:18
-```
+## 来源与许可
 
-</div>
+本项目是独立分支，不代表上游官方发布。感谢 [DropSauce](https://github.com/HuzaifaKhalid1311/DropSauce)、[Kotatsu](https://github.com/KotatsuApp/Kotatsu)、[LNReader](https://github.com/LNReader/lnreader) 和 [Mihon](https://github.com/mihonapp/mihon) 开发者及社区。原始代码、资源及其版权声明应保留；上游截图不能当作本分支最新界面证据。
 
-## License
-
-[![GNU GPLv3 Image](https://www.gnu.org/graphics/gplv3-127x51.png)](http://www.gnu.org/licenses/gpl-3.0.en.html)
-
-<div align="left">
-
-All programs from DropSauce™ project are free, open-source programs under the GPL license. You may copy, distribute, and modify the software as long as you keep track of changes/dates in the source files. Any modifications to the software, including code licensed under the GPL (via a compiler), must also be provided under the GPL license.
-
-</div>
-
-## Disclaimer
-
-<div align="left">
-
-The developer(s) of this application do not have any affiliation with the content providers available. If there is any content, it is provided by external libraries added or imported by users; the application itself does not include any built-in content.
-
-</div>
+项目采用 [GNU GPL v3](LICENSE)。第三方依赖及素材可能具有各自的许可，正式分发前须完成对应源码、许可和归属审查。详见[分发与许可清单](docs/DISTRIBUTION_NOTICES.md)。
