@@ -666,13 +666,28 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
                     val matches = remember(chapters, directoryQuery, scope, offlineAvailable) {
                         OnlineNovelDirectoryQuery.select(chapters, directoryQuery, scope, offlineAvailable)
                     }
+                    val volumes = remember(chapters) { OnlineNovelVolumeDirectory.groups(chapters) }
+                    var collapsed by remember(chapters) { mutableStateOf(emptySet<Int>()) }
+                    val searching = directoryQuery.isNotBlank()
+                    val rows = remember(volumes, matches, collapsed, searching) {
+                        OnlineNovelVolumeDirectory.rows(volumes, matches, collapsed, searching)
+                    }
                     val list = rememberLazyListState(initialFirstVisibleItemIndex =
-                        OnlineNovelDirectoryQuery.initialIndex(matches, current?.index))
+                        OnlineNovelVolumeDirectory.initialIndex(rows, current?.index))
+                    // Toggling a group must not scroll back to the current chapter.
                     LaunchedEffect(matches, directoryQuery, current?.index) {
-                        if (matches.isNotEmpty()) list.scrollToItem(
-                            if (directoryQuery.isBlank()) OnlineNovelDirectoryQuery.initialIndex(matches, current?.index) else 0)
+                        if (rows.isNotEmpty()) list.scrollToItem(
+                            if (searching) 0 else OnlineNovelVolumeDirectory.initialIndex(rows, current?.index))
                     }
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        if (!searching && volumes.any { it.title != null }) {
+                            TextButton(enabled = !busy && collapsed.isNotEmpty(), onClick = {
+                                collapsed = emptySet()
+                            }) { Text(stringResource(R.string.rc29_expand_volumes)) }
+                            TextButton(enabled = !busy, onClick = {
+                                collapsed = volumes.filter { it.title != null }.mapTo(HashSet()) { it.start }
+                            }) { Text(stringResource(R.string.rc29_collapse_volumes)) }
+                        }
                         if (cachedOnly) TextButton(enabled = !busy, onClick = {
                             directoryScope = if (directoryScope == OnlineNovelDirectoryQuery.Scope.ALL)
                                 OnlineNovelDirectoryQuery.Scope.CACHED else OnlineNovelDirectoryQuery.Scope.ALL
@@ -688,7 +703,26 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
                         style = MaterialTheme.typography.labelMedium)
                     if (matches.isEmpty()) Text(stringResource(R.string.tsubaki_online_no_chapter))
                     LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list) {
-                        itemsIndexed(matches, key = { _, index -> index }) { _, index ->
+                        itemsIndexed(rows, key = { _, row -> row.key }) { _, row ->
+                            if (row is OnlineNovelVolumeDirectory.Row.Header) {
+                                TextButton(
+                                    enabled = !busy && !searching,
+                                    onClick = {
+                                        collapsed = if (row.start in collapsed) collapsed - row.start else collapsed + row.start
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Column(Modifier.fillMaxWidth()) {
+                                        Text(row.title, style = MaterialTheme.typography.titleSmall,
+                                            maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                        Text(stringResource(if (row.expanded) R.string.rc29_volume_expanded
+                                            else R.string.rc29_volume_collapsed, row.count),
+                                            style = MaterialTheme.typography.labelSmall)
+                                    }
+                                }
+                                return@itemsIndexed
+                            }
+                            val index = (row as OnlineNovelVolumeDirectory.Row.Chapter).index
                             val chapter = chapters[index]
                             val activeChapter = current?.index == index
                             Surface(
@@ -698,10 +732,6 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
                             ) {
                             TextButton(enabled = !busy && (!cachedOnly || chapter.url in offlineAvailable), onClick = { jump(index) }, modifier = Modifier.fillMaxWidth()) {
                                 Column(Modifier.fillMaxWidth().semantics { selected = activeChapter }) {
-                                    chapter.volumeTitle?.let { volume ->
-                                        Text(volume, modifier = Modifier.fillMaxWidth(),
-                                            style = MaterialTheme.typography.labelSmall)
-                                    }
                                     Text("${index + 1}. ${chapter.title}", modifier = Modifier.fillMaxWidth(),
                                         color = if (activeChapter) scheme.onPrimaryContainer
                                         else scheme.onSurface)
