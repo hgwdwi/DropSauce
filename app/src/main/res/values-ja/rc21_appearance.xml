@@ -26,4 +26,12 @@
     <string name="rc21_presets_scope">オンライン文字：%1$d sp · EPUB 文字倍率：%2$d%% · 行間：%3$d%% · 背景：%4$d%% · オンラインカード：%5$d%%</string>
     <string name="rc21_presets_preserve">画像、フォントファイル、読書データ、ライト・ダークモードは保持されます。読書設定を適用すると現在の組版と配色が変わります。</string>
     <string name="rc21_presets_apply">適用</string>
+    <string name="rc21_wallpaper_center">背景画像管理</string>
+    <string name="rc21_wallpaper_center_hint">各画面の背景画像を個別に管理します。変更は既存の設定にすぐ保存され、書籍ファイルや表紙には影響しません。</string>
+    <string name="rc21_slot_online">オンライン小説リーダー</string>
+    <string name="rc21_slot_epub">端末内 EPUB / TXT リーダー</string>
+    <string name="rc21_slot_local_shelf">端末内の本棚</string>
+    <string name="rc21_slot_online_shelf">オンライン小説の本棚</string>
+    <string name="rc21_wallpaper_none">カスタム背景なし</string>
+    <string name="rc21_wallpaper_set">カスタム背景を設定済み</string>
 </resources>
