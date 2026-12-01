@@ -1,6 +1,8 @@
 package org.koitharu.kotatsu.legado
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -28,6 +30,8 @@ internal class OnlineNovelShelfStore(directory: File) {
         val author: String? = null,
         val addedAt: Long,
         val group: String? = null,
+        @OptIn(ExperimentalSerializationApi::class)
+        @EncodeDefault(EncodeDefault.Mode.NEVER)
         val labels: List<String> = emptyList(),
     ) {
         fun seed() = LegadoCssReader.Book(title, bookUrl, author)
