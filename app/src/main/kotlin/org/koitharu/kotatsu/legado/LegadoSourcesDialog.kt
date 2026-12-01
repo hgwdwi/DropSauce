@@ -93,6 +93,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
     private var sources by mutableStateOf<List<LegadoSourcePreflight.Inspection>>(emptyList())
     private var sourcePackSummary by mutableStateOf<String?>(null)
     private var showExternalSites by mutableStateOf(false)
+    private var showWorkshop by mutableStateOf(false)
     private var showOpds by mutableStateOf(false)
     private var webDavMode by mutableStateOf(false)
     private var webDavHistory by mutableStateOf<List<String>>(emptyList())
@@ -878,6 +879,10 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                                 }
                             }
                         }
+                        TextButton(enabled = !busy, onClick = { showWorkshop = !showWorkshop }) {
+                            Text(stringResource(R.string.rc41a_title))
+                        }
+                        if (showWorkshop) WorkshopContent()
                         TextButton(enabled = !busy, onClick = {
                             showExternalSites = !showExternalSites
                         }) {
@@ -1179,6 +1184,85 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
     }
 
     @OptIn(ExperimentalLayoutApi::class)
+    @Composable
+    private fun WorkshopContent() {
+        var raw by remember { mutableStateOf(SourceWorkshop.template) }
+        var searchSample by remember { mutableStateOf("") }
+        var tocSample by remember { mutableStateOf("") }
+        var chapterSample by remember { mutableStateOf("") }
+        var validated by remember { mutableStateOf<LegadoSourcePreflight.Inspection?>(null) }
+        var result by remember { mutableStateOf<SourceWorkshop.FixtureResult?>(null) }
+        var failed by remember { mutableStateOf(false) }
+        var confirm by remember { mutableStateOf(false) }
+        Text(stringResource(R.string.rc41a_notice), style = MaterialTheme.typography.bodySmall)
+        OutlinedTextField(value = raw, onValueChange = {
+            raw = it.take(SourceWorkshop.MAX_RULE_CHARS)
+            validated = null; result = null; failed = false
+        }, label = { Text(stringResource(R.string.rc41a_rules)) }, enabled = !busy,
+            minLines = 6, maxLines = 12, modifier = Modifier.fillMaxWidth())
+        TextButton(enabled = !busy, onClick = {
+            raw = SourceWorkshop.template; validated = null; result = null; failed = false
+        }) { Text(stringResource(R.string.rc41a_reset)) }
+        Button(enabled = !busy, onClick = {
+            task {
+                val checked = withContext(Dispatchers.Default) { runCatching { SourceWorkshop.validate(raw) }.getOrNull() }
+                validated = checked; failed = checked == null; result = null
+            }
+        }) { Text(stringResource(R.string.rc41a_validate)) }
+        validated?.let {
+            Text(stringResource(R.string.rc41a_valid, it.name), style = MaterialTheme.typography.bodySmall)
+            if (!SourceWorkshop.canSave(it)) Text(stringResource(R.string.rc41a_replace_host))
+        }
+        if (failed) Text(stringResource(R.string.rc41a_failed), color = MaterialTheme.colorScheme.error)
+        Text(stringResource(R.string.rc41a_samples), style = MaterialTheme.typography.titleSmall)
+        OutlinedTextField(value = searchSample, onValueChange = {
+            searchSample = it.take(SourceWorkshop.MAX_SAMPLE_CHARS); result = null
+        }, label = { Text(stringResource(R.string.rc41a_search_sample)) }, enabled = !busy,
+            maxLines = 4, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = tocSample, onValueChange = {
+            tocSample = it.take(SourceWorkshop.MAX_SAMPLE_CHARS); result = null
+        }, label = { Text(stringResource(R.string.rc41a_toc_sample)) }, enabled = !busy,
+            maxLines = 4, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = chapterSample, onValueChange = {
+            chapterSample = it.take(SourceWorkshop.MAX_SAMPLE_CHARS); result = null
+        }, label = { Text(stringResource(R.string.rc41a_chapter_sample)) }, enabled = !busy,
+            maxLines = 4, modifier = Modifier.fillMaxWidth())
+        Button(enabled = !busy && validated != null && searchSample.isNotBlank() && tocSample.isNotBlank() && chapterSample.isNotBlank(),
+            onClick = {
+                task {
+                    val tested = withContext(Dispatchers.Default) {
+                        runCatching { SourceWorkshop.test(raw, searchSample, tocSample, chapterSample) }.getOrNull()
+                    }
+                    result = tested; failed = tested == null
+                }
+            }) { Text(stringResource(R.string.rc41a_test)) }
+        result?.let {
+            Text(stringResource(R.string.rc41a_test_result, it.books, it.chapters, it.title))
+            Text(it.preview, style = MaterialTheme.typography.bodySmall)
+        }
+        Button(enabled = !busy && validated?.let(SourceWorkshop::canSave) == true, onClick = { confirm = true }) {
+            Text(stringResource(R.string.rc41a_save))
+        }
+        if (confirm) {
+            AlertDialog(onDismissRequest = { confirm = false },
+                title = { Text(stringResource(R.string.rc41a_save)) },
+                text = { Text(stringResource(R.string.rc41a_confirm)) },
+                confirmButton = {
+                    TextButton(onClick = {
+                        confirm = false
+                        task {
+                            withContext(Dispatchers.IO) { store.createFromWorkshop(raw) }
+                            sources = withContext(Dispatchers.IO) { store.list() }
+                            Toast.makeText(requireContext(), R.string.rc41a_saved, Toast.LENGTH_SHORT).show()
+                            showWorkshop = false
+                        }
+                    }) { Text(stringResource(android.R.string.ok)) }
+                },
+                dismissButton = { TextButton(onClick = { confirm = false }) { Text(stringResource(android.R.string.cancel)) } }
+            )
+        }
+    }
+
     @Composable
     private fun BatchSearchContent() {
         TextButton(enabled = !busy, onClick = { batchOpen = false; batchResult = null }) {
