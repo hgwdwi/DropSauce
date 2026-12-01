@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc38d_open_groups">漫画作品聚合</string>
+    <string name="rc38d_all_languages">全部语言</string>
+    <string name="rc38d_group_title">候选作品（%1$d）</string>
+    <string name="rc38d_filter_summary">语言：%1$s · %2$s</string>
+    <string name="rc38d_multiple">仅多书源作品</string>
+    <string name="rc38d_all_sources">全部书源</string>
+    <string name="rc38d_filters">筛选</string>
+    <string name="rc38d_scope_note">仅展示已完成的远程搜索结果。本地及题材文本回退结果保留在主列表。候选版本可能不同。</string>
+    <string name="rc38d_truncated">仅展示前 500 条不同远程结果。</string>
+    <string name="rc38d_next">下一页</string>
+    <string name="rc38d_first">第一页</string>
+    <string name="rc38d_language_filter">声明语言</string>
+</resources>
