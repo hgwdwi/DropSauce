@@ -325,22 +325,9 @@ class FavouritesRepository @Inject constructor(
 	 * touching any other category, reading history, cache or original local file.
 	 */
 	internal suspend fun setCategoryMembership(categoryId: Long, mangas: Collection<Manga>, add: Boolean) {
-		require(mangas.isNotEmpty())
-		db.withTransaction {
-			check(db.getFavouriteCategoriesDao().findAll().any { it.categoryId.toLong() == categoryId }) {
-				"Category no longer exists"
-			}
-			val unique = mangas.distinctBy { it.id }
-			val dao = db.getFavouritesDao()
-			val changed = unique.filter { manga ->
-				val member = categoryId in dao.findCategoriesIds(manga.id)
-				member != add
-			}
-			if (add) {
-				if (changed.isNotEmpty()) addToCategory(categoryId, changed)
-			} else {
-				for (manga in changed) dao.delete(mangaId = manga.id, categoryId = categoryId)
-			}
+		val byId = mangas.associateBy { it.id }
+		db.editCategoryMembership(categoryId, byId.keys, add) { missing ->
+			addToCategory(categoryId, missing.map { byId.getValue(it) })
 		}
 	}
 
