@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc41b_form">表单编辑</string>
+    <string name="rc41b_json">JSON 编辑</string>
+    <string name="rc41b_conversion_failed">此 JSON 无法无损转换为表单，原始 JSON 已保留。</string>
+    <string name="rc41b_step">第 %1$d / %2$d 步</string>
+    <string name="rc41b_basic">基本信息</string>
+    <string name="rc41b_search">搜索结果</string>
+    <string name="rc41b_toc">章节目录</string>
+    <string name="rc41b_body">章节正文</string>
+    <string name="rc41b_selector_hint">填写普通 CSS 选择器，系统自动生成对应提取类型。</string>
+    <string name="rc41b_name">书源名称</string>
+    <string name="rc41b_url">HTTPS 网站地址</string>
+    <string name="rc41b_search_url">搜索 URL 模板</string>
+    <string name="rc41b_search_hint">使用 {{key}} 表示关键词，例如 /search?q={{key}}。</string>
+    <string name="rc41b_book_list">作品列表选择器</string>
+    <string name="rc41b_book_name">书名选择器</string>
+    <string name="rc41b_book_url">作品链接选择器</string>
+    <string name="rc41b_author">作者选择器（可选）</string>
+    <string name="rc41b_chapter_list">章节列表选择器</string>
+    <string name="rc41b_chapter_name">章节标题选择器</string>
+    <string name="rc41b_chapter_url">章节链接选择器</string>
+    <string name="rc41b_content">正文选择器</string>
+    <string name="rc41b_previous">上一步</string>
+</resources>
