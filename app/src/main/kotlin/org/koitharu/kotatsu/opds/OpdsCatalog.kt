@@ -11,7 +11,7 @@ import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.util.concurrent.TimeUnit
 
-internal data class OpdsLink(val url: String, val title: String, val type: String)
+internal data class OpdsLink(val url: String, val title: String, val type: String, val rel: String = "")
 internal data class OpdsEntry(val title: String, val author: String, val navigation: OpdsLink?, val acquisitions: List<OpdsLink>)
 internal data class OpdsPage(val title: String, val entries: List<OpdsEntry>, val next: OpdsLink?)
 
@@ -72,7 +72,7 @@ internal object OpdsCatalog {
             val url = base.resolve(href) ?: return null
             if (!url.isHttps || url.username.isNotEmpty() || url.password.isNotEmpty()) return null
             if (sameOrigin && (url.host != base.host || url.port != base.port)) return null
-            return OpdsLink(url.toString(), element.attr("title").take(100), element.attr("type").take(160))
+            return OpdsLink(url.toString(), element.attr("title").take(100), element.attr("type").take(160), element.attr("rel").take(160))
         }
         fun isFeed(element: Element): Boolean =
             element.attr("type").substringBefore(';').trim().equals("application/atom+xml", ignoreCase = true)
