@@ -10,7 +10,7 @@ import java.io.IOException
 
 /** Private, bounded, single local wallpaper. No remote requests or retained provider permission. */
 internal class OnlineReaderWallpaperStore(context: Context, private val scope: Scope = Scope.ONLINE) {
-    enum class Scope(val fileName: String) { ONLINE("online_wallpaper.png"), EPUB("epub_wallpaper.png") }
+    enum class Scope(val fileName: String) { ONLINE("online_wallpaper.png"), EPUB("epub_wallpaper.png"), SHELF("shelf_wallpaper.png") }
     private companion object { val storageLock = Any() }
     private val app = context.applicationContext
     private val dir = File(app.noBackupFilesDir, "reader_appearance")
