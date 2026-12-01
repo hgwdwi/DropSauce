@@ -340,6 +340,53 @@ class ExternalExtensionRepoRepositoryTest {
 		assertEquals(4096, ExtensionIndexBytes.read(compressed.inputStream(), 4096).size)
 	}
 
+	@Test
+	fun `known Keiyoushi legacy URL loads the new index directly`() {
+		val requested = mutableListOf<String>()
+		val client = clientReturning { path ->
+			requested += path
+			when {
+				path.endsWith("/index.pb") ->
+					"""{"name":"Keiyoushi","signingKey":"fixture","extensionList":{"extensions":[{"name":"Test Manga","packageName":"example.manga","resources":{"apkUrl":"https://example.com/test.apk"},"sources":[{"id":123,"name":"Test","language":"zh"}]}]}}"""
+				else -> null
+			}
+		}
+		val result = kotlinx.coroutines.runBlocking {
+			ExternalExtensionRepoRepository(client).validateStore(
+				"https://raw.githubusercontent.com/keiyoushi/extensions/repo/index.min.json",
+			)
+		}
+		assertEquals(KEIYOUSHI_INDEX_URL, result.store.indexUrl)
+		assertEquals("example.manga", result.catalog.single().packageName)
+		assertFalse(requested.any { it.endsWith("/index.min.json") })
+	}
+
+	@Test
+	fun `known Keiyoushi aliases are duplicate stores but unrelated hosts are unchanged`() {
+		val legacy = "https://raw.githubusercontent.com/keiyoushi/extensions/repo/index.min.json"
+		val state = ExtensionStoreRegistryState(
+			stores = listOf(ExtensionStoreRecord("old", legacy, "Keiyoushi")),
+		)
+		assertTrue(state.containsStoreUrl(KEIYOUSHI_INDEX_URL))
+		assertTrue(state.add(ExtensionStoreRecord("new", KEIYOUSHI_INDEX_URL, "Keiyoushi")).isFailure)
+		val unrelated = "https://example.com/keiyoushi/extensions/repo/index.min.json"
+		assertEquals(unrelated, canonicalKnownSourceIndex(unrelated))
+	}
+
+	@Test
+	fun `LNReader preset catalog is recognized as novel JS extensions`() {
+		val client = clientReturning { path ->
+			if (path.endsWith("/plugins.min.json"))
+				"""[{"id":"example","name":"Example Novel","site":"https://example.com/","lang":"en","version":"2.4.1","url":"https://example.com/plugin.js"}]"""
+			else null
+		}
+		val result = kotlinx.coroutines.runBlocking {
+			ExternalExtensionRepoRepository(client).validateStore(LNREADER_INDEX_URL)
+		}
+		assertEquals(ExtensionStoreKind.NOVEL, result.catalog.extensionStoreKind())
+		assertTrue(result.catalog.single().isLnPlugin)
+	}
+
 	private fun clientReturning(body: (String) -> String?): OkHttpClient =
 		clientReturningBytes { path -> body(path)?.toByteArray() }
 
