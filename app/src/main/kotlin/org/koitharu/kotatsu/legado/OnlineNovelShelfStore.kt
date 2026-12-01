@@ -166,13 +166,13 @@ internal class OnlineNovelShelfStore(directory: File) {
     }
 
     /** Global label rename/merge, conditional on the exact confirmed affected set. */
-    fun renameLabel(from: String, to: String, expected: Set<Entry>): Boolean = synchronized(guard) {
+    fun renameLabel(from: String, to: String, expected: Set<Entry>, targetExists: Boolean): Boolean = synchronized(guard) {
         val old = OnlineShelfLabels.normalize(from)
         val target = OnlineShelfLabels.normalize(to)
         require(old != target && expected.isNotEmpty())
         val entries = read()
         val affected = entries.filter { old in it.labels }.toSet()
-        if (affected != expected) return@synchronized false
+        if (affected != expected || entries.any { target in it.labels } != targetExists) return@synchronized false
         val updated = entries.map {
             if (it in affected) it.copy(labels = OnlineShelfLabels.rename(it.labels, old, target)) else it
         }
