@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc39b_cancelled">Cancelled</string>
+    <string name="rc39b_timeout">Request timed out. Check connectivity or retry later.</string>
+    <string name="rc39b_dns">DNS resolution failed. Check network and DNS settings.</string>
+    <string name="rc39b_connection">Connection failed. Check network or server status.</string>
+    <string name="rc39b_tls">TLS or certificate error. Check system time and trusted certificates.</string>
+    <string name="rc39b_proxy">Proxy configuration error. Check proxy settings.</string>
+    <string name="rc39b_auth">Authentication required. Sign in using the authorized source.</string>
+    <string name="rc39b_interactive">Interactive verification required. Open the source normally.</string>
+    <string name="rc39b_forbidden">Access forbidden. Check your authorization.</string>
+    <string name="rc39b_rate">Rate limited. Wait before retrying.</string>
+    <string name="rc39b_not_found">Requested resource not found.</string>
+    <string name="rc39b_server">Server returned an error. Retry later.</string>
+    <string name="rc39b_parse">Response parsing failed. Check for source updates.</string>
+    <string name="rc39b_unsupported">Source operation unsupported. Check extension compatibility.</string>
+    <string name="rc39b_io">Input/output error. Check network or storage.</string>
+    <string name="rc39b_unknown">Unclassified error. Inspect source settings.</string>
+    <string name="rc39b_note">A single failure does not establish that a source is permanently unavailable. Alternatives are sources that returned results for this search, not verified equivalent editions.</string>
+    <string name="rc39b_alternatives">Other successful sources</string>
+    <string name="rc39b_candidate">%1$s · %2$d results</string>
+    <string name="rc39b_last_failure">Latest observation: %1$s</string>
+</resources>
