@@ -5,6 +5,8 @@ import androidx.collection.LongSet
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import android.os.SystemClock
+import java.net.SocketTimeoutException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -23,6 +25,7 @@ import org.koitharu.kotatsu.R
 import org.koitharu.kotatsu.core.model.LocalMangaSource
 import org.koitharu.kotatsu.core.model.UnknownMangaSource
 import org.koitharu.kotatsu.core.model.isNovelSource
+import org.koitharu.kotatsu.core.model.unwrap
 import org.koitharu.kotatsu.core.nav.AppRouter
 import org.koitharu.kotatsu.core.prefs.AppSettings
 import org.koitharu.kotatsu.core.prefs.ListMode
@@ -41,6 +44,11 @@ import org.koitharu.kotatsu.list.ui.model.LoadingState
 import org.koitharu.kotatsu.parsers.model.Manga
 import org.koitharu.kotatsu.parsers.model.MangaSource
 import org.koitharu.kotatsu.parsers.util.runCatchingCancellable
+import org.koitharu.kotatsu.search.domain.SearchOutcome
+import org.koitharu.kotatsu.search.domain.SearchSourceHealth
+import org.koitharu.kotatsu.search.domain.SearchSourceIdentity
+import org.koitharu.kotatsu.search.domain.UnifiedSearchAggregation
+import org.koitharu.kotatsu.search.domain.SearchPayload
 import org.koitharu.kotatsu.search.domain.SearchKind
 import org.koitharu.kotatsu.search.domain.SearchV2Helper
 import javax.inject.Inject
@@ -69,6 +77,7 @@ class SearchViewModel @Inject constructor(
 	private val pinnedOnly = MutableStateFlow(settings.isSearchPinnedOnly)
 	private val localOnly = MutableStateFlow(settings.isSearchLocalOnly)
 	private val results = MutableStateFlow<List<SearchResultsListModel>>(emptyList())
+	private val sourceHealth = SearchSourceHealth()
 
 	// Not `isLoading`: that StateFlow can flip true->false before this flow is even subscribed (a search
 	// with no sources finishes in microseconds), and the collector would then wait forever for a `true`
@@ -91,7 +100,7 @@ class SearchViewModel @Inject constructor(
 	) { list, loading ->
 		// Sources with no results are always hidden. In a genre search, extensions that really filtered by
 		// the genre come first; the ones that could only search its name as text go under a header.
-		val (exact, fallback) = list.filter { it.list.isNotEmpty() }.partition { !it.isGenreFallback }
+		val (exact, fallback) = list.filter { it.list.isNotEmpty() || it.error != null }.partition { !it.isGenreFallback }
 		val filteredList: List<ListModel> = if (fallback.isEmpty()) {
 			exact
 		} else {
@@ -211,16 +220,25 @@ class SearchViewModel @Inject constructor(
 
 	// impl
 
-	private suspend fun searchSource(source: MangaSource): SearchResultsListModel? = runCatchingCancellable {
+	private suspend fun searchSource(source: MangaSource): SearchResultsListModel? {
+		val identity = SearchSourceIdentity.from(source.unwrap())
+		val started = SystemClock.elapsedRealtime()
+		fun record(outcome: SearchOutcome) = sourceHealth.record(identity, outcome,
+			(SystemClock.elapsedRealtime() - started).coerceAtLeast(0L), System.currentTimeMillis().coerceAtLeast(0L))
+		return runCatchingCancellable {
 		val searchHelper = searchHelperFactory.create(source)
 		searchHelper(query, kind)
 	}.fold(
 		onSuccess = { result ->
+			// Null also means unsupported search capability; do not count it as a network success.
+			if (result != null) record(if (result.manga.isEmpty()) SearchOutcome.EMPTY else SearchOutcome.RESULTS)
 			if (result == null || result.manga.isEmpty()) {
 				null
 			} else {
 				val list = mangaListMapper.toListModelList(
-					manga = result.manga,
+					manga = UnifiedSearchAggregation.combine(result.manga, null).map {
+						(it.payload as SearchPayload.Native).manga
+					},
 					mode = ListMode.GRID,
 				)
 				SearchResultsListModel(
@@ -235,10 +253,13 @@ class SearchViewModel @Inject constructor(
 			}
 		},
 		onFailure = { error ->
+			record(if (error is SocketTimeoutException) SearchOutcome.TIMEOUT else SearchOutcome.FAILED)
 			error.printStackTraceDebug()
 			SearchResultsListModel(0, source, null, null, emptyList(), error)
 		},
 	)
+
+	}
 
 	private suspend fun searchHistory(): SearchResultsListModel? = runCatchingCancellable {
 		historyRepository.search(query, kind, Int.MAX_VALUE)
