@@ -21,6 +21,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.yield
 import org.koitharu.kotatsu.core.prefs.AppSettings
+import org.koitharu.kotatsu.legado.OnlineAutoScroll
 import org.koitharu.kotatsu.core.prefs.observeAsFlow
 import org.koitharu.kotatsu.core.util.ext.resolveDp
 
@@ -46,7 +47,7 @@ class ScrollTimer @AssistedInject constructor(
 	@Assisted resources: Resources,
 	@Assisted private val listener: ReaderControlDelegate.OnInteractionListener,
 	@Assisted lifecycleOwner: LifecycleOwner,
-	settings: AppSettings,
+	private val settings: AppSettings,
 ) {
 
 	private val coroutineScope = lifecycleOwner.lifecycleScope
@@ -59,6 +60,16 @@ class ScrollTimer @AssistedInject constructor(
 	private var isTouchDown = MutableStateFlow(false)
 	private val isRunning = MutableStateFlow(false)
 	private val maxStepPx = resources.resolveDp(MAX_STEP_DP)
+	private val density = resources.displayMetrics.density
+	private var novelScroll = false
+
+	fun setNovelScroll(value: Boolean) {
+		if (novelScroll == value) return
+		setActive(false)
+		novelScroll = value
+	}
+
+	val isNovelScroll: Boolean get() = novelScroll
 
 	val isActive: StateFlow<Boolean>
 		get() = isRunning
@@ -85,6 +96,7 @@ class ScrollTimer @AssistedInject constructor(
 	}
 
 	fun setActive(value: Boolean) {
+		if (value && novelScroll && !listener.isReaderResumed()) return
 		if (isRunning.value != value) {
 			isRunning.value = value
 			restartJob()
@@ -99,6 +111,7 @@ class ScrollTimer @AssistedInject constructor(
 		when (event.actionMasked) {
 			MotionEvent.ACTION_DOWN -> {
 				isTouchDown.value = true
+				if (novelScroll) setActive(false)
 			}
 
 			MotionEvent.ACTION_UP,
@@ -126,6 +139,27 @@ class ScrollTimer @AssistedInject constructor(
 			return
 		}
 		job = coroutineScope.launch {
+			if (novelScroll) {
+				var previous = SystemClock.elapsedRealtimeNanos()
+				var carry = 0f
+				while (isActive && isRunning.value && novelScroll) {
+					delay(16L)
+					if (!listener.isReaderResumed()) break
+					val now = SystemClock.elapsedRealtimeNanos()
+					carry += OnlineAutoScroll.frameDistance(settings.epubAutoScrollSpeed, now - previous, density)
+					previous = now
+					val step = carry.toInt()
+					if (step > 0) {
+						carry -= step
+						if (!listener.scrollBy(step, false)) break
+					}
+				}
+				if (isActive) {
+					isRunning.value = false
+					job = null
+				}
+				return@launch
+			}
 			var speedFactor = 1f
 			// stepPx is fractional; carry the leftover between ticks so a sub-pixel step still
 			// scrolls at the right average rate on every screen density.
