@@ -58,8 +58,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Slider
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.clipToBounds
@@ -445,16 +443,10 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
                 })
             }
         }
-        val palette = readerPalette(preferences.theme)
-        val scheme = when (preferences.theme) {
-            OnlineNovelReaderPreferences.Theme.APP -> MaterialTheme.colorScheme
-            OnlineNovelReaderPreferences.Theme.PAPER, OnlineNovelReaderPreferences.Theme.GREEN -> lightColorScheme(background = palette.background,
-                onBackground = palette.foreground, surface = palette.background, onSurface = palette.foreground)
-            else -> darkColorScheme(background = palette.background, onBackground = palette.foreground,
-                surface = palette.background, onSurface = palette.foreground)
-        }
+        val appScheme = MaterialTheme.colorScheme
+        val scheme = readerColorScheme(preferences.theme, appScheme)
         MaterialTheme(colorScheme = scheme) {
-        Surface(modifier = Modifier.fillMaxSize(), color = palette.background, contentColor = palette.foreground) {
+        Surface(modifier = Modifier.fillMaxSize(), color = scheme.background, contentColor = scheme.onBackground) {
             Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = preferences.margin.dp)) {
                 val controlsVisible = !preferences.immersive || controlsRevealed || page == null || directoryVisible || busy || failed
                 if (!controlsVisible) {
@@ -682,7 +674,7 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
                 }
             }
         }
-        if (settingsVisible) OnlineNovelSettingsDialog(preferences, ::updatePreferences) { settingsVisible = false }
+        if (settingsVisible) OnlineNovelSettingsDialog(preferences, ::updatePreferences, appScheme) { settingsVisible = false }
         if (bookmarksVisible) BookmarkDialog()
         }
     }
