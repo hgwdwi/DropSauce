@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc39b_cancelled">已取消</string>
+    <string name="rc39b_timeout">請求逾時。檢查網路或稍後重試。</string>
+    <string name="rc39b_dns">DNS 解析失敗。檢查網路及 DNS 設定。</string>
+    <string name="rc39b_connection">連線失敗。檢查網路或服務狀態。</string>
+    <string name="rc39b_tls">TLS 或憑證錯誤。檢查系統時間及受信任憑證。</string>
+    <string name="rc39b_proxy">代理設定錯誤。檢查代理設定。</string>
+    <string name="rc39b_auth">需要驗證身分。請透過已授權書源正常登入。</string>
+    <string name="rc39b_interactive">需要互動驗證。請正常開啟書源。</string>
+    <string name="rc39b_forbidden">存取遭拒。檢查存取權限。</string>
+    <string name="rc39b_rate">請求頻率受限。請稍後重試。</string>
+    <string name="rc39b_not_found">請求的資源不存在。</string>
+    <string name="rc39b_server">伺服器回傳錯誤。請稍後重試。</string>
+    <string name="rc39b_parse">回應解析失敗。檢查書源更新。</string>
+    <string name="rc39b_unsupported">不支援該書源操作。檢查擴充套件相容性。</string>
+    <string name="rc39b_io">輸入輸出錯誤。檢查網路或儲存空間。</string>
+    <string name="rc39b_unknown">未分類錯誤。檢查書源設定。</string>
+    <string name="rc39b_note">單次失敗不能證明書源永久失效。替代候選僅為本次搜尋回傳結果的書源，不代表已驗證的相同版本。</string>
+    <string name="rc39b_alternatives">其他成功書源</string>
+    <string name="rc39b_candidate">%1$s · %2$d 筆結果</string>
+    <string name="rc39b_last_failure">最近一次觀測：%1$s</string>
+</resources>
