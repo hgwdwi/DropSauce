@@ -1,0 +1,107 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="ThemeOverlay.Kotatsu.Rc21Washi" parent="ThemeOverlay.Kotatsu">
+        <item name="colorSurface">#211b16</item>
+        <item name="colorOnSurface">#f2e6d7</item>
+        <item name="colorPrimary">#e7c29e</item>
+        <item name="colorOnPrimary">#382616</item>
+        <item name="colorPrimaryContainer">#583e27</item>
+        <item name="colorOnPrimaryContainer">#ffdfbe</item>
+        <item name="colorSecondary">#d5c0a9</item>
+        <item name="colorOnSecondary">#382b20</item>
+        <item name="colorSecondaryContainer">#504337</item>
+        <item name="colorOnSecondaryContainer">#f4e4d2</item>
+        <item name="colorTertiary">#b7d1bc</item>
+        <item name="colorOnTertiary">#213827</item>
+        <item name="colorTertiaryContainer">#374e3d</item>
+        <item name="colorOnTertiaryContainer">#d3eed8</item>
+        <item name="colorSurfaceDim">#17120e</item>
+        <item name="colorSurfaceBright">#42372e</item>
+        <item name="colorSurfaceContainerLowest">#19140f</item>
+        <item name="colorSurfaceContainerLow">#29221c</item>
+        <item name="colorSurfaceContainer">#30271f</item>
+        <item name="colorSurfaceContainerHigh">#3a3027</item>
+        <item name="colorSurfaceContainerHighest">#44382d</item>
+        <item name="colorSurfaceVariant">#514438</item>
+        <item name="colorOnSurfaceVariant">#d8c7b4</item>
+        <item name="colorOutline">#aa9985</item>
+        <item name="colorOutlineVariant">#67594b</item>
+        <item name="colorSurfaceInverse">#f1e6d5</item>
+        <item name="colorOnSurfaceInverse">#352c23</item>
+        <item name="colorPrimaryInverse">#76583b</item>
+        <item name="colorOnBackground">#f2e6d7</item>
+        <item name="android:colorBackground">#211b16</item>
+        <item name="android:windowBackground">#211b16</item>
+        <item name="colorBackgroundFloating">#30271f</item>
+    </style>
+
+    <style name="ThemeOverlay.Kotatsu.Rc21Matcha" parent="ThemeOverlay.Kotatsu">
+        <item name="colorSurface">#17221b</item>
+        <item name="colorOnSurface">#e3eddf</item>
+        <item name="colorPrimary">#a8d3ac</item>
+        <item name="colorOnPrimary">#173b22</item>
+        <item name="colorPrimaryContainer">#315538</item>
+        <item name="colorOnPrimaryContainer">#ccecc9</item>
+        <item name="colorSecondary">#bacdb6</item>
+        <item name="colorOnSecondary">#293b28</item>
+        <item name="colorSecondaryContainer">#3d5039</item>
+        <item name="colorOnSecondaryContainer">#d9e8d3</item>
+        <item name="colorTertiary">#dfcb8b</item>
+        <item name="colorOnTertiary">#3a300b</item>
+        <item name="colorTertiaryContainer">#53481f</item>
+        <item name="colorOnTertiaryContainer">#f7e6ad</item>
+        <item name="colorSurfaceDim">#101a13</item>
+        <item name="colorSurfaceBright">#38453a</item>
+        <item name="colorSurfaceContainerLowest">#101913</item>
+        <item name="colorSurfaceContainerLow">#1c2a20</item>
+        <item name="colorSurfaceContainer">#243328</item>
+        <item name="colorSurfaceContainerHigh">#2b3b30</item>
+        <item name="colorSurfaceContainerHighest">#344539</item>
+        <item name="colorSurfaceVariant">#435246</item>
+        <item name="colorOnSurfaceVariant">#c3d1c2</item>
+        <item name="colorOutline">#9aac99</item>
+        <item name="colorOutlineVariant">#586858</item>
+        <item name="colorSurfaceInverse">#e5eddf</item>
+        <item name="colorOnSurfaceInverse">#263329</item>
+        <item name="colorPrimaryInverse">#416c49</item>
+        <item name="colorOnBackground">#e3eddf</item>
+        <item name="android:colorBackground">#17221b</item>
+        <item name="android:windowBackground">#17221b</item>
+        <item name="colorBackgroundFloating">#243328</item>
+    </style>
+
+    <style name="ThemeOverlay.Kotatsu.Rc21Ink" parent="ThemeOverlay.Kotatsu">
+        <item name="colorSurface">#1c212c</item>
+        <item name="colorOnSurface">#e3e9f4</item>
+        <item name="colorPrimary">#b5cbef</item>
+        <item name="colorOnPrimary">#233854</item>
+        <item name="colorPrimaryContainer">#3c5274</item>
+        <item name="colorOnPrimaryContainer">#dce8ff</item>
+        <item name="colorSecondary">#c1c9d8</item>
+        <item name="colorOnSecondary">#2d3749</item>
+        <item name="colorSecondaryContainer">#414d60</item>
+        <item name="colorOnSecondaryContainer">#e0e7f5</item>
+        <item name="colorTertiary">#e2b9db</item>
+        <item name="colorOnTertiary">#44243e</item>
+        <item name="colorTertiaryContainer">#5d3d57</item>
+        <item name="colorOnTertiaryContainer">#ffdbf6</item>
+        <item name="colorSurfaceDim">#151a24</item>
+        <item name="colorSurfaceBright">#3d4655</item>
+        <item name="colorSurfaceContainerLowest">#141923</item>
+        <item name="colorSurfaceContainerLow">#232a36</item>
+        <item name="colorSurfaceContainer">#2a3240</item>
+        <item name="colorSurfaceContainerHigh">#333c4b</item>
+        <item name="colorSurfaceContainerHighest">#3b4656</item>
+        <item name="colorSurfaceVariant">#454f60</item>
+        <item name="colorOnSurfaceVariant">#c4cedf</item>
+        <item name="colorOutline">#a2afc3</item>
+        <item name="colorOutlineVariant">#606d80</item>
+        <item name="colorSurfaceInverse">#e4eaf5</item>
+        <item name="colorOnSurfaceInverse">#293340</item>
+        <item name="colorPrimaryInverse">#49638d</item>
+        <item name="colorOnBackground">#e3e9f4</item>
+        <item name="android:colorBackground">#1c212c</item>
+        <item name="android:windowBackground">#1c212c</item>
+        <item name="colorBackgroundFloating">#2a3240</item>
+    </style>
+</resources>
