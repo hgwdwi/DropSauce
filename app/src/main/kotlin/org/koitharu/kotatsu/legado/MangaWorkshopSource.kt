@@ -169,11 +169,11 @@ internal object MangaWorkshopSource {
         return urls
     }
 
-    fun preview(raw: String, searchHtml: String, chapterListHtml: String, pagesHtml: String): Preview {
+    fun preview(raw: String, searchHtml: String, chapterListHtml: String, pagesHtml: String, cdn: HttpUrl? = null): Preview {
         val source = parse(raw)
         val works = items(source, searchHtml, searchUrl(source, "test"), source.search)
         val chapters = items(source, chapterListHtml, works.first().url, source.chapters)
-        val urls = imagePages(source, pagesHtml, chapters.first().url)
+        val urls = imagePages(source, pagesHtml, chapters.first().url, cdn)
         return Preview(works, chapters, urls)
     }
 }
