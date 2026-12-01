@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc41e5_open">打开大屏阅读器</string>
+    <string name="rc41e5_consent">允许按需加载当前章节已提取的 %1$d 张图片，访问已配置书源 %2$s 及图片源站 %3$s？下一页预加载与自动保存进度默认关闭，不会获取其他章节。</string>
+    <string name="rc41e5_close">关闭阅读器</string>
+    <string name="rc41e5_retry">重试图片</string>
+    <string name="rc41e5_prefetch">预加载下一页（可选）</string>
+    <string name="rc41e5_autosave">自动保存阅读进度（可选）</string>
+    <string name="rc41e5_saved">阅读位置已保存。</string>
+    <string name="rc41e5_save_error">无法确认阅读进度保存成功，请检查已有进度。</string>
+</resources>
