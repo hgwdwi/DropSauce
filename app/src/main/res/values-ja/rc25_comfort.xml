@@ -18,4 +18,9 @@
     <string name="rc25_break_message">リーダーを約 %1$d 分使用しました。画面から目を離すか、短い休憩を取りましょう。自動スクロールは停止しました。</string>
     <string name="rc25_break_continue">読書を続ける</string>
     <string name="rc25_break_leave">リーダーを閉じる</string>
+    <string name="rc25_profile_title">読書設定</string>
+    <string name="rc25_profile_switch">この本専用の設定</string>
+    <string name="rc25_profile_local">変更はこの本のみに適用されます。オフにすると専用設定を削除します。</string>
+    <string name="rc25_profile_global">専用設定のないすべての本に変更を適用します。</string>
+    <string name="rc25_profile_limit">設定数の上限（128冊）に達しました。他の本の専用設定を解除してください。</string>
 </resources>

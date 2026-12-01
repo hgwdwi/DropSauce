@@ -107,6 +107,12 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
     private val settings by lazy {
         requireContext().applicationContext.getSharedPreferences("legado_online_reader_settings", android.content.Context.MODE_PRIVATE)
     }
+    private val profileKey by lazy { BookWallpaperKey.of(sourceUrl, bookUrl) }
+    private val bookProfiles by lazy {
+        BookReadingProfiles(requireContext().getSharedPreferences("online_book_reading_profiles", android.content.Context.MODE_PRIVATE))
+    }
+    private var bookProfileActive by mutableStateOf(false)
+    private var bookProfileFailed by mutableStateOf(false)
     private var preferences by mutableStateOf(OnlineNovelReaderPreferences())
     private var settingsVisible by mutableStateOf(false)
     private var quickLayoutVisible by mutableStateOf(false)
@@ -189,7 +195,9 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        preferences = OnlineNovelReaderPreferences.load(settings)
+        val localProfile = bookProfiles.load(profileKey)
+        bookProfileActive = localProfile != null
+        preferences = localProfile ?: OnlineNovelReaderPreferences.load(settings)
         prefetchEnabled = settings.getBoolean("prefetch_next", false)
         directoryQuery = savedInstanceState?.getString("directory_query").orEmpty().take(100)
         controlsRevealed = savedInstanceState?.getBoolean("controls_revealed") ?: false
@@ -487,14 +495,40 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
     private fun restoredBlock(blocks: List<OnlineNovelMixedContent.Block>, anchor: OnlineNovelSession.Position): Int =
         OnlineNovelChapterLocation.restore(blocks, anchor)
 
-    private fun updatePreferences(value: OnlineNovelReaderPreferences) {
-        val normalized = value.normalized()
-        if (preferences.breakMinutes != normalized.breakMinutes) {
+    private fun setEffectivePreferences(value: OnlineNovelReaderPreferences) {
+        if (preferences.breakMinutes != value.breakMinutes) {
             breakElapsedMs = 0L
             breakReminderVisible = false
         }
-        preferences = normalized
-        preferences.save(settings)
+        preferences = value
+    }
+
+    private fun updatePreferences(value: OnlineNovelReaderPreferences) {
+        val normalized = value.normalized()
+        if (bookProfileActive) {
+            if (!bookProfiles.save(profileKey, normalized)) {
+                bookProfileFailed = true
+                return
+            }
+        } else normalized.save(settings)
+        bookProfileFailed = false
+        setEffectivePreferences(normalized)
+    }
+
+    private fun changeBookProfile(enabled: Boolean) {
+        bookProfileFailed = false
+        if (enabled == bookProfileActive) return
+        if (enabled) {
+            if (!bookProfiles.save(profileKey, preferences)) {
+                bookProfileFailed = true
+                return
+            }
+            bookProfileActive = true
+        } else {
+            bookProfiles.clear(profileKey)
+            bookProfileActive = false
+            setEffectivePreferences(OnlineNovelReaderPreferences.load(settings))
+        }
     }
 
     @OptIn(ExperimentalLayoutApi::class)
@@ -875,9 +909,12 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
             bookWallpaperActive = bookWallpaperActive,
             onChooseBookWallpaper = { bookWallpaperPicker.launch("image/*") },
             onClearBookWallpaper = { wallpaperTask { bookWallpaperStore.clear(); loadWallpaper() } },
+            bookProfileActive = bookProfileActive, bookProfileFailed = bookProfileFailed,
+            onBookProfileChange = ::changeBookProfile,
             onDismiss = { settingsVisible = false })
         if (quickLayoutVisible) OnlineQuickLayoutDialog(preferences, ::updatePreferences,
-            wallpaperAvailable = wallpaper != null, onDismiss = { quickLayoutVisible = false },
+            wallpaperAvailable = wallpaper != null, bookProfileActive = bookProfileActive,
+            onDismiss = { quickLayoutVisible = false },
             onFullSettings = { quickLayoutVisible = false; settingsVisible = true })
         if (breakReminderVisible) AlertDialog(
             onDismissRequest = { breakReminderVisible = false },

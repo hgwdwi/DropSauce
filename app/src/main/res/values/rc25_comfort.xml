@@ -18,4 +18,9 @@
     <string name="rc25_break_message">You have spent about %1$d minutes in the reader. Consider looking away from the screen or taking a short break. Auto-scroll is paused.</string>
     <string name="rc25_break_continue">Continue reading</string>
     <string name="rc25_break_leave">Leave reader</string>
+    <string name="rc25_profile_title">Reading preferences</string>
+    <string name="rc25_profile_switch">Separate settings for this book</string>
+    <string name="rc25_profile_local">Changes affect this book only. Turning off removes its profile.</string>
+    <string name="rc25_profile_global">Changes affect all books without a separate profile.</string>
+    <string name="rc25_profile_limit">Profile limit reached (128). Remove another book profile first.</string>
 </resources>

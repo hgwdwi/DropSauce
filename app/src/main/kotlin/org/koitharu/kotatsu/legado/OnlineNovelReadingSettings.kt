@@ -106,6 +106,9 @@ internal fun OnlineNovelSettingsDialog(
     bookWallpaperActive: Boolean,
     onChooseBookWallpaper: () -> Unit,
     onClearBookWallpaper: () -> Unit,
+    bookProfileActive: Boolean,
+    bookProfileFailed: Boolean,
+    onBookProfileChange: (Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val fontLabels = listOf(R.string.tsubaki_online_font_default, R.string.tsubaki_online_font_serif,
@@ -120,6 +123,14 @@ internal fun OnlineNovelSettingsDialog(
         title = { Text(stringResource(R.string.tsubaki_online_settings)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                LibrarySectionHeader(stringResource(R.string.rc25_profile_title))
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.rc25_profile_switch), Modifier.weight(1f))
+                    Switch(bookProfileActive, onCheckedChange = onBookProfileChange)
+                }
+                Text(stringResource(if (bookProfileActive) R.string.rc25_profile_local else R.string.rc25_profile_global),
+                    style = MaterialTheme.typography.bodySmall)
+                if (bookProfileFailed) Text(stringResource(R.string.rc25_profile_limit), color = MaterialTheme.colorScheme.error)
                 LibrarySectionHeader(stringResource(R.string.tsubaki_online_preview_title))
                 Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium,
                     color = palette.background, contentColor = palette.onBackground) {
@@ -310,6 +321,7 @@ internal fun OnlineQuickLayoutDialog(
     value: OnlineNovelReaderPreferences,
     onChange: (OnlineNovelReaderPreferences) -> Unit,
     wallpaperAvailable: Boolean,
+    bookProfileActive: Boolean,
     onDismiss: () -> Unit,
     onFullSettings: () -> Unit,
 ) {
@@ -319,6 +331,8 @@ internal fun OnlineQuickLayoutDialog(
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(if (bookProfileActive) R.string.rc25_profile_local else R.string.rc25_profile_global),
+                    style = MaterialTheme.typography.bodySmall)
                 ReaderSlider(stringResource(R.string.tsubaki_online_font_size, value.fontSize), value.fontSize, 12..36) {
                     onChange(value.copy(fontSize = it))
                 }

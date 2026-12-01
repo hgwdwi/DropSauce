@@ -53,30 +53,30 @@ internal data class OnlineNovelReaderPreferences(
         breakMinutes = ReadingBreakTimer.normalize(breakMinutes),
     )
 
-    fun save(prefs: SharedPreferences) {
+    fun save(prefs: SharedPreferences, prefix: String = "") {
         val value = normalized()
-        prefs.edit().putInt("font_size", value.fontSize)
-            .putInt("line_percent", value.linePercent)
-            .putInt("paragraph_spacing", value.spacing)
-            .putInt("page_margin", value.margin)
-            .putString("font_family", value.font.name)
-            .putString("reading_theme", value.theme.name)
-            .putBoolean("immersive", value.immersive)
-            .putInt("letter_spacing_tenths", value.letterSpacingTenths)
-            .putBoolean("justify_text", value.justify)
-            .putInt("wallpaper_percent", value.wallpaperPercent)
-            .putInt("auto_scroll_speed", value.autoScrollSpeed)
-            .putInt("paper_texture", value.paperTexture)
-            .putInt("paragraph_indent", value.paragraphIndent)
-            .putInt("column_width", value.columnWidth)
-            .putBoolean("automatic_theme", value.automaticTheme)
-            .putInt("reading_break_minutes", value.breakMinutes).apply()
+        prefs.edit().putInt(prefix + "font_size", value.fontSize)
+            .putInt(prefix + "line_percent", value.linePercent)
+            .putInt(prefix + "paragraph_spacing", value.spacing)
+            .putInt(prefix + "page_margin", value.margin)
+            .putString(prefix + "font_family", value.font.name)
+            .putString(prefix + "reading_theme", value.theme.name)
+            .putBoolean(prefix + "immersive", value.immersive)
+            .putInt(prefix + "letter_spacing_tenths", value.letterSpacingTenths)
+            .putBoolean(prefix + "justify_text", value.justify)
+            .putInt(prefix + "wallpaper_percent", value.wallpaperPercent)
+            .putInt(prefix + "auto_scroll_speed", value.autoScrollSpeed)
+            .putInt(prefix + "paper_texture", value.paperTexture)
+            .putInt(prefix + "paragraph_indent", value.paragraphIndent)
+            .putInt(prefix + "column_width", value.columnWidth)
+            .putBoolean(prefix + "automatic_theme", value.automaticTheme)
+            .putInt(prefix + "reading_break_minutes", value.breakMinutes).apply()
     }
 
     companion object {
-        fun load(prefs: SharedPreferences): OnlineNovelReaderPreferences {
-            fun number(key: String, default: Int) = runCatching { prefs.getInt(key, default) }.getOrDefault(default)
-            fun string(key: String) = runCatching { prefs.getString(key, null) }.getOrNull()
+        fun load(prefs: SharedPreferences, prefix: String = ""): OnlineNovelReaderPreferences {
+            fun number(key: String, default: Int) = runCatching { prefs.getInt(prefix + key, default) }.getOrDefault(default)
+            fun string(key: String) = runCatching { prefs.getString(prefix + key, null) }.getOrNull()
             return OnlineNovelReaderPreferences(
                 fontSize = number("font_size", 18),
                 linePercent = number("line_percent", 160),
@@ -84,15 +84,15 @@ internal data class OnlineNovelReaderPreferences(
                 margin = number("page_margin", 16),
                 font = Font.entries.firstOrNull { it.name == string("font_family") } ?: Font.DEFAULT,
                 theme = Theme.entries.firstOrNull { it.name == string("reading_theme") } ?: Theme.APP,
-                immersive = runCatching { prefs.getBoolean("immersive", false) }.getOrDefault(false),
+                immersive = runCatching { prefs.getBoolean(prefix + "immersive", false) }.getOrDefault(false),
                 letterSpacingTenths = number("letter_spacing_tenths", 0),
-                justify = runCatching { prefs.getBoolean("justify_text", false) }.getOrDefault(false),
+                justify = runCatching { prefs.getBoolean(prefix + "justify_text", false) }.getOrDefault(false),
                 wallpaperPercent = number("wallpaper_percent", 8),
                 autoScrollSpeed = number("auto_scroll_speed", OnlineAutoScroll.DEFAULT_SPEED),
                 paperTexture = number("paper_texture", 0),
                 paragraphIndent = number("paragraph_indent", 0),
                 columnWidth = number("column_width", 0),
-                automaticTheme = runCatching { prefs.getBoolean("automatic_theme", false) }.getOrDefault(false),
+                automaticTheme = runCatching { prefs.getBoolean(prefix + "automatic_theme", false) }.getOrDefault(false),
                 breakMinutes = number("reading_break_minutes", 0),
             ).normalized()
         }

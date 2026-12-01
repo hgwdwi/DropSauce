@@ -18,4 +18,9 @@
     <string name="rc25_break_message">已在阅读器中停留约 %1$d 分钟。可以看看远处或短暂休息，自动滚动已暂停。</string>
     <string name="rc25_break_continue">继续阅读</string>
     <string name="rc25_break_leave">退出阅读</string>
+    <string name="rc25_profile_title">阅读配置</string>
+    <string name="rc25_profile_switch">本书独立配置</string>
+    <string name="rc25_profile_local">修改仅影响本书，关闭将删除独立配置。</string>
+    <string name="rc25_profile_global">修改影响所有未设置独立配置的书籍。</string>
+    <string name="rc25_profile_limit">已达到 128 本配置上限，请先清除其他书籍的独立配置。</string>
 </resources>
