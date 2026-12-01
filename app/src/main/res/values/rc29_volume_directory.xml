@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc29_expand_volumes">Expand all volumes</string>
+    <string name="rc29_collapse_volumes">Collapse all volumes</string>
+    <string name="rc29_volume_expanded">%1$d chapters · expanded</string>
+    <string name="rc29_volume_collapsed">%1$d chapters · collapsed</string>
+</resources>

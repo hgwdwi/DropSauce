@@ -9,7 +9,6 @@ import androidx.core.view.ancestors
 import androidx.recyclerview.widget.RecyclerView
 import com.davemorrissey.labs.subscaleview.SubsamplingScaleImageView
 import org.koitharu.kotatsu.core.util.ext.resolveDp
-import kotlin.math.roundToInt
 
 class WebtoonImageView @JvmOverloads constructor(
 	context: Context,
@@ -33,8 +32,7 @@ class WebtoonImageView @JvmOverloads constructor(
 		if (maxScroll == 0) {
 			return
 		}
-		val newScroll = scrollPos + delta
-		scrollToInternal(newScroll.coerceIn(0, maxScroll))
+		scrollToInternal(WebtoonGeometry.scrollBy(scrollPos, delta, maxScroll))
 	}
 
 	fun scrollTo(y: Int) {
@@ -52,8 +50,7 @@ class WebtoonImageView @JvmOverloads constructor(
 		if (!isReady) {
 			return 0
 		}
-		val totalHeight = (sHeight * width / sWidth.toFloat()).roundToInt()
-		return (totalHeight - height).coerceAtLeast(0)
+		return WebtoonGeometry.scrollRange(sWidth, sHeight, width, height)
 	}
 
 	override fun recycle() {
@@ -86,13 +83,15 @@ class WebtoonImageView @JvmOverloads constructor(
 				desiredWidth = sWidth
 				desiredHeight = sHeight
 			} else if (resizeHeight) {
-				desiredHeight = (sHeight.toDouble() / sWidth.toDouble() * desiredWidth).toInt()
+				desiredHeight = WebtoonGeometry.fitHeight(sWidth, sHeight, desiredWidth)
 			} else if (resizeWidth) {
-				desiredWidth = (sWidth.toDouble() / sHeight.toDouble() * desiredHeight).toInt()
+				desiredWidth = WebtoonGeometry.fitHeight(sHeight, sWidth, desiredHeight)
 			}
 		}
 		desiredWidth = desiredWidth.coerceAtLeast(suggestedMinimumWidth)
-		desiredHeight = desiredHeight.coerceAtLeast(suggestedMinimumHeight).coerceAtMost(parentHeight())
+		desiredHeight = desiredHeight.coerceAtLeast(suggestedMinimumHeight)
+		val viewportHeight = parentHeight()
+		if (viewportHeight > 0) desiredHeight = desiredHeight.coerceAtMost(viewportHeight)
 		setMeasuredDimension(desiredWidth, desiredHeight)
 	}
 
@@ -110,6 +109,7 @@ class WebtoonImageView @JvmOverloads constructor(
 	}
 
 	private fun scrollToInternal(pos: Int) {
+		if (width <= 0 || sWidth <= 0 || sHeight <= 0) return
 		minScale = width / sWidth.toFloat()
 		maxScale = minScale
 		scrollPos = pos
@@ -118,6 +118,10 @@ class WebtoonImageView @JvmOverloads constructor(
 	}
 
 	private fun adjustScale() {
+		if (width <= 0 || sWidth <= 0 || sHeight <= 0) {
+			requestLayout()
+			return
+		}
 		minScale = width / sWidth.toFloat()
 		maxScale = minScale
 		minimumScaleType = SCALE_TYPE_CUSTOM

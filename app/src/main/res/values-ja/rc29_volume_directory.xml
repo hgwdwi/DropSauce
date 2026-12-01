@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc29_expand_volumes">すべての巻を展開</string>
+    <string name="rc29_collapse_volumes">すべての巻を折りたたむ</string>
+    <string name="rc29_volume_expanded">%1$d 章・展開中</string>
+    <string name="rc29_volume_collapsed">%1$d 章・折りたたみ中</string>
+</resources>

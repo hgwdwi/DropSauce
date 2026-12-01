@@ -8,8 +8,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.repeatOnLifecycle
 import android.view.ViewGroup
 import androidx.compose.foundation.layout.Arrangement
@@ -68,17 +66,16 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Slider
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.withFrameNanos
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.graphics.graphicsLayer
 import java.io.IOException
 import org.jsoup.Jsoup
 import kotlinx.coroutines.CancellationException
@@ -171,7 +168,10 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
     private var directoryQuery by mutableStateOf("")
     private var directoryScope by mutableStateOf(OnlineNovelDirectoryQuery.Scope.ALL)
     private var controlsRevealed by mutableStateOf(false)
+    private var tapNavigationEnabled by mutableStateOf(false)
     private var prefetchEnabled by mutableStateOf(false)
+    @Volatile private var preferCachedText = false
+    private var weakNetworkMode by mutableStateOf(false)
     private var cachedOnly by mutableStateOf(false)
     private var offlineDisk: OnlineNovelDiskCache? = null
     private var offlineAvailable by mutableStateOf<Set<String>>(emptySet())
@@ -199,6 +199,9 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
         bookProfileActive = localProfile != null
         preferences = localProfile ?: OnlineNovelReaderPreferences.load(settings)
         prefetchEnabled = settings.getBoolean("prefetch_next", false)
+        weakNetworkMode = runCatching { settings.getBoolean("rc29_weak_network", false) }.getOrDefault(false)
+        preferCachedText = weakNetworkMode
+        tapNavigationEnabled = runCatching { settings.getBoolean("rc29_tap_navigation", false) }.getOrDefault(false)
         directoryQuery = savedInstanceState?.getString("directory_query").orEmpty().take(100)
         controlsRevealed = savedInstanceState?.getBoolean("controls_revealed") ?: false
         cachedOnly = savedInstanceState?.getBoolean(STATE_CACHED_ONLY, requireArguments().getBoolean(ARG_CACHED_ONLY))
@@ -329,8 +332,11 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
                 val legacy = withContext(Dispatchers.IO) {
                     runCatching { disk.readChapter(bookUrl, chapter.url) }.getOrNull()
                 }
-                if (offline) {
-                    OnlineNovelMixedContent.plain(legacy ?: throw IOException("Chapter not cached"), fallback = true)
+                val cachedText = OnlineNovelCacheReadPolicy.preferredPlain(legacy, offline, preferCachedText)
+                if (cachedText != null) {
+                    OnlineNovelMixedContent.plain(cachedText, fallback = true)
+                } else if (offline) {
+                    throw IOException("Chapter not cached")
                 } else {
                     val html = try {
                         reader.content(chapter, preserveIllustrations = true)
@@ -396,7 +402,7 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
     private fun schedulePrefetch() {
         prefetchJob?.cancel()
         val active = session ?: return
-        if (!prefetchEnabled || cachedOnly || page?.hasNext != true || view == null ||
+        if (!OnlineNovelCacheReadPolicy.allowPrefetch(prefetchEnabled, cachedOnly, weakNetworkMode) || page?.hasNext != true || view == null ||
             !viewLifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return
         prefetchJob = viewLifecycleOwner.lifecycleScope.launch {
             delay(750)
@@ -534,6 +540,8 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
     @OptIn(ExperimentalLayoutApi::class)
     @Composable
     override fun Content() {
+        var viewedIllustration by remember { mutableStateOf<Bitmap?>(null) }
+        LaunchedEffect(page?.position?.chapterUrl) { viewedIllustration = null }
         LaunchedEffect(Unit) {
             wallpaperBusy = true
             wallpaperFailed = false
@@ -557,7 +565,7 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 trackOnlineReading(context, snapshotFlow {
                     page != null && !busy && !failed && !missing &&
-                        !directoryVisible && !settingsVisible && !quickLayoutVisible && !breakReminderVisible && !bookmarksVisible && !bookmarkBusy
+                        !directoryVisible && !settingsVisible && !quickLayoutVisible && !breakReminderVisible && !bookmarksVisible && !bookmarkBusy && viewedIllustration == null
                 })
             }
         }
@@ -617,7 +625,7 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
                             controlsRevealed = false
                         }) { Text(stringResource(R.string.tsubaki_online_hide_controls)) }
                     }
-                    if (!cachedOnly) {
+                    run {
                         var menu by remember { mutableStateOf(false) }
                         Box {
                             TextButton(enabled = !busy, onClick = { menu = true }) {
@@ -625,6 +633,34 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
                             }
                             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                                 DropdownMenuItem(text = {
+                                    Text(stringResource(R.string.rc29_tap_navigation))
+                                }, trailingIcon = {
+                                    Switch(checked = tapNavigationEnabled, onCheckedChange = null)
+                                }, onClick = {
+                                    menu = false
+                                    autoScrolling = false
+                                    tapNavigationEnabled = !tapNavigationEnabled
+                                    settings.edit().putBoolean("rc29_tap_navigation", tapNavigationEnabled).apply()
+                                })
+                                DropdownMenuItem(text = {
+                                    Text(stringResource(R.string.rc25_quick_layout))
+                                }, enabled = page != null && !directoryVisible && !busy && !failed && !missing,
+                                    onClick = { menu = false; autoScrolling = false; quickLayoutVisible = true })
+                                if (!cachedOnly) DropdownMenuItem(text = {
+                                    Text(stringResource(R.string.rc29_weak_network_mode))
+                                }, trailingIcon = {
+                                    Switch(checked = weakNetworkMode, onCheckedChange = null)
+                                }, onClick = {
+                                    menu = false
+                                    weakNetworkMode = !weakNetworkMode
+                                    preferCachedText = weakNetworkMode
+                                    settings.edit().putBoolean("rc29_weak_network", weakNetworkMode).apply()
+                                    if (weakNetworkMode) {
+                                        prefetchJob?.cancel()
+                                        prefetchJob = null
+                                    } else schedulePrefetch()
+                                })
+                                if (!cachedOnly) DropdownMenuItem(text = {
                                     Text(stringResource(R.string.tsubaki_online_prefetch))
                                 }, trailingIcon = {
                                     Switch(checked = prefetchEnabled, onCheckedChange = null)
@@ -641,6 +677,8 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
                         }
                     }
                 }
+                if (controlsVisible && weakNetworkMode && !cachedOnly)
+                    Text(stringResource(R.string.rc29_weak_network_notice), style = MaterialTheme.typography.labelSmall)
                 if (controlsVisible && cachedOnly) Text(stringResource(R.string.tsubaki_online_cached_only),
                     style = MaterialTheme.typography.labelMedium)
                 if (busy) Row(verticalAlignment = Alignment.CenterVertically) {
@@ -666,13 +704,28 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
                     val matches = remember(chapters, directoryQuery, scope, offlineAvailable) {
                         OnlineNovelDirectoryQuery.select(chapters, directoryQuery, scope, offlineAvailable)
                     }
+                    val volumes = remember(chapters) { OnlineNovelVolumeDirectory.groups(chapters) }
+                    var collapsed by remember(chapters) { mutableStateOf(emptySet<Int>()) }
+                    val searching = directoryQuery.isNotBlank()
+                    val rows = remember(volumes, matches, collapsed, searching) {
+                        OnlineNovelVolumeDirectory.rows(volumes, matches, collapsed, searching)
+                    }
                     val list = rememberLazyListState(initialFirstVisibleItemIndex =
-                        OnlineNovelDirectoryQuery.initialIndex(matches, current?.index))
+                        OnlineNovelVolumeDirectory.initialIndex(rows, current?.index))
+                    // Toggling a group must not scroll back to the current chapter.
                     LaunchedEffect(matches, directoryQuery, current?.index) {
-                        if (matches.isNotEmpty()) list.scrollToItem(
-                            if (directoryQuery.isBlank()) OnlineNovelDirectoryQuery.initialIndex(matches, current?.index) else 0)
+                        if (rows.isNotEmpty()) list.scrollToItem(
+                            if (searching) 0 else OnlineNovelVolumeDirectory.initialIndex(rows, current?.index))
                     }
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        if (!searching && volumes.any { it.title != null }) {
+                            TextButton(enabled = !busy && collapsed.isNotEmpty(), onClick = {
+                                collapsed = emptySet()
+                            }) { Text(stringResource(R.string.rc29_expand_volumes)) }
+                            TextButton(enabled = !busy, onClick = {
+                                collapsed = volumes.filter { it.title != null }.mapTo(HashSet()) { it.start }
+                            }) { Text(stringResource(R.string.rc29_collapse_volumes)) }
+                        }
                         if (cachedOnly) TextButton(enabled = !busy, onClick = {
                             directoryScope = if (directoryScope == OnlineNovelDirectoryQuery.Scope.ALL)
                                 OnlineNovelDirectoryQuery.Scope.CACHED else OnlineNovelDirectoryQuery.Scope.ALL
@@ -688,7 +741,26 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
                         style = MaterialTheme.typography.labelMedium)
                     if (matches.isEmpty()) Text(stringResource(R.string.tsubaki_online_no_chapter))
                     LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list) {
-                        itemsIndexed(matches, key = { _, index -> index }) { _, index ->
+                        itemsIndexed(rows, key = { _, row -> row.key }) { _, row ->
+                            if (row is OnlineNovelVolumeDirectory.Row.Header) {
+                                TextButton(
+                                    enabled = !busy && !searching,
+                                    onClick = {
+                                        collapsed = if (row.start in collapsed) collapsed - row.start else collapsed + row.start
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Column(Modifier.fillMaxWidth()) {
+                                        Text(row.title, style = MaterialTheme.typography.titleSmall,
+                                            maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                        Text(stringResource(if (row.expanded) R.string.rc29_volume_expanded
+                                            else R.string.rc29_volume_collapsed, row.count),
+                                            style = MaterialTheme.typography.labelSmall)
+                                    }
+                                }
+                                return@itemsIndexed
+                            }
+                            val index = (row as OnlineNovelVolumeDirectory.Row.Chapter).index
                             val chapter = chapters[index]
                             val activeChapter = current?.index == index
                             Surface(
@@ -698,10 +770,6 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
                             ) {
                             TextButton(enabled = !busy && (!cachedOnly || chapter.url in offlineAvailable), onClick = { jump(index) }, modifier = Modifier.fillMaxWidth()) {
                                 Column(Modifier.fillMaxWidth().semantics { selected = activeChapter }) {
-                                    chapter.volumeTitle?.let { volume ->
-                                        Text(volume, modifier = Modifier.fillMaxWidth(),
-                                            style = MaterialTheme.typography.labelSmall)
-                                    }
                                     Text("${index + 1}. ${chapter.title}", modifier = Modifier.fillMaxWidth(),
                                         color = if (activeChapter) scheme.onPrimaryContainer
                                         else scheme.onSurface)
@@ -750,7 +818,7 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
                         var seeking by remember { mutableStateOf(false) }
                         val density = LocalDensity.current.density
                         val scrollBlocked = busy || failed || missing || settingsVisible || quickLayoutVisible || breakReminderVisible || bookmarksVisible ||
-                            bookmarkBusy || directoryVisible || locate || seeking
+                            bookmarkBusy || directoryVisible || locate || seeking || viewedIllustration != null
                         LaunchedEffect(scrollBlocked, readerResumed, preferences.breakMinutes) {
                             val minutes = preferences.breakMinutes
                             if (minutes > 0 && readerResumed && !scrollBlocked) {
@@ -816,7 +884,7 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
                         }
                         // Recheck after busy transitions as well as scrolling. Persist only an actual visible block.
                         LaunchedEffect(list, current.position.chapterUrl) {
-                            snapshotFlow { Triple(list.firstVisibleItemIndex, busy || settingsVisible || quickLayoutVisible, seeking) }.collect { (index, loading, moving) ->
+                            snapshotFlow { Triple(list.firstVisibleItemIndex, busy || settingsVisible || quickLayoutVisible || viewedIllustration != null, seeking) }.collect { (index, loading, moving) ->
                                 if (!loading && !moving) OnlineNovelChapterLocation.anchor(
                                     current.position.chapterUrl, displayed, index,
                                 )?.let { checkpoint(it.chapterUrl, it.characterOffset, index) }
@@ -885,9 +953,31 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
                                             fontFamily = readerFont(preferences.font),
                                             letterSpacing = (preferences.letterSpacingTenths / 10f).sp,
                                             textAlign = if (preferences.justify) TextAlign.Justify else TextAlign.Start,
-                                            modifier = Modifier.fillMaxWidth())
+                                            modifier = Modifier.fillMaxWidth().then(
+                                                if (tapNavigationEnabled && !scrollBlocked) Modifier.pointerInput(list, preferences.immersive, controlsRevealed) {
+                                                    detectTapGestures { point ->
+                                                        autoScrolling = false
+                                                        when (OnlineNovelTapNavigation.action(point.x, size.width)) {
+                                                            OnlineNovelTapNavigation.Action.BACK,
+                                                            OnlineNovelTapNavigation.Action.FORWARD -> {
+                                                                val action = OnlineNovelTapNavigation.action(point.x, size.width)
+                                                                val height = list.layoutInfo.viewportEndOffset - list.layoutInfo.viewportStartOffset
+                                                                val distance = OnlineNovelTapNavigation.distance(action, height)
+                                                                if (distance != 0f) scope.launch { list.animateScrollBy(distance) }
+                                                            }
+                                                            OnlineNovelTapNavigation.Action.CENTER -> {
+                                                                if (preferences.immersive) controlsRevealed = !controlsRevealed
+                                                                else quickLayoutVisible = true
+                                                            }
+                                                            OnlineNovelTapNavigation.Action.NONE -> Unit
+                                                        }
+                                                    }
+                                                } else Modifier))
                                     is OnlineNovelMixedContent.Block.Image ->
-                                        illustrations?.let { loader -> IllustrationBlock(loader, block.url) }
+                                        illustrations?.let { loader -> IllustrationBlock(loader, block.url) { image ->
+                                            autoScrolling = false
+                                            viewedIllustration = image
+                                        } }
                                 }
                             }
                         }
@@ -933,6 +1023,7 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
             }) { Text(stringResource(R.string.rc25_break_leave)) } },
         )
         if (bookmarksVisible) BookmarkDialog()
+        viewedIllustration?.let { image -> OnlineIllustrationViewer(image) { viewedIllustration = null } }
         }
     }
 
@@ -1006,11 +1097,10 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
     }
 
     @Composable
-    private fun IllustrationBlock(loader: OnlineNovelIllustrations, url: String) {
+    private fun IllustrationBlock(loader: OnlineNovelIllustrations, url: String, onView: (Bitmap) -> Unit) {
         var bitmap by remember(loader, url) { mutableStateOf<Bitmap?>(null) }
         var error by remember(loader, url) { mutableStateOf(false) }
         var attempt by remember(loader, url) { mutableIntStateOf(0) }
-        var expanded by remember(loader, url) { mutableStateOf(false) }
         val owner = viewLifecycleOwner
         LaunchedEffect(loader, url, attempt, owner) {
             owner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
@@ -1030,41 +1120,8 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
             val description = stringResource(R.string.tsubaki_online_illustration)
             val rendered = remember(image) { image.asImageBitmap() }
             Image(rendered, contentDescription = description,
-                modifier = Modifier.fillMaxWidth().heightIn(max = 600.dp).clickable { expanded = true },
+                modifier = Modifier.fillMaxWidth().heightIn(max = 600.dp).clickable { onView(image) },
                 contentScale = ContentScale.Fit)
-            if (expanded) Dialog(onDismissRequest = { expanded = false },
-                properties = DialogProperties(usePlatformDefaultWidth = false)) {
-                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                    Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-                        TextButton(onClick = { expanded = false }) {
-                            Text(stringResource(R.string.tsubaki_legado_back))
-                        }
-                        var scale by remember { mutableStateOf(1f) }
-                        var translation by remember { mutableStateOf(Offset.Zero) }
-                        TextButton(onClick = { scale = 1f; translation = Offset.Zero }) {
-                            Text(stringResource(R.string.tsubaki_online_reset_zoom))
-                        }
-                        Box(Modifier.weight(1f).fillMaxWidth().clipToBounds().pointerInput(image) {
-                            detectTransformGestures { _, pan, zoom, _ ->
-                                val next = (scale * zoom).coerceIn(1f, 4f)
-                                val maxX = size.width * (next - 1f) / 2f
-                                val maxY = size.height * (next - 1f) / 2f
-                                translation = Offset(
-                                    (translation.x + pan.x).coerceIn(-maxX, maxX),
-                                    (translation.y + pan.y).coerceIn(-maxY, maxY),
-                                )
-                                scale = next
-                            }
-                        }) {
-                            Image(rendered, contentDescription = description, contentScale = ContentScale.Fit,
-                                modifier = Modifier.fillMaxSize().graphicsLayer {
-                                    scaleX = scale; scaleY = scale
-                                    translationX = translation.x; translationY = translation.y
-                                })
-                        }
-                    }
-                }
-            }
         } else if (error) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.tsubaki_online_image_failed), Modifier.weight(1f),

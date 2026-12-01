@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc29_expand_volumes">展开全部分卷</string>
+    <string name="rc29_collapse_volumes">折叠全部分卷</string>
+    <string name="rc29_volume_expanded">%1$d 章 · 已展开</string>
+    <string name="rc29_volume_collapsed">%1$d 章 · 已折叠</string>
+</resources>

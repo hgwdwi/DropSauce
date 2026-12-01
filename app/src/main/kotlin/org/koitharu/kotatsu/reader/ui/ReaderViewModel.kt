@@ -671,6 +671,7 @@ class ReaderViewModel @Inject constructor(
         pageLoader.preload(
             pages = pages,
             current = page,
+            webtoon = readerMode.value == ReaderMode.WEBTOON,
             nextChapter = { loadNextChapterPages(page.chapterId) },
         )
     }
