@@ -35,7 +35,8 @@ internal data class WallpaperPlacement(
         val scale = max(width / sourceWidth, height / sourceHeight) * p.zoom / 100f
         val w = max(width, sourceWidth * scale)
         val h = max(height, sourceHeight * scale)
-        return WallpaperRect(-(w - width) * p.x / 100f, -(h - height) * p.y / 100f, w, h)
+        // Subtract from positive zero to canonicalize zero offsets (including zero overflow).
+        return WallpaperRect(0f - (w - width) * p.x / 100f, 0f - (h - height) * p.y / 100f, w, h)
     }
 }
 
