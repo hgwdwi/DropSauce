@@ -33,6 +33,8 @@ internal object OpdsDownload {
         return "$safe.$extension"
     }
 
+    // Deliberately use currently free space; never request eviction of other apps’ caches.
+    @android.annotation.SuppressLint("UsableSpace")
     fun download(pageUrl: String, link: OpdsLink, destination: File, session: OpdsSession? = null, allowGenericZip: Boolean = false, onCall: (okhttp3.Call?) -> Unit = {}, onProgress: (Long, Long) -> Unit = { _, _ -> }) {
         val ext = requireNotNull(extension(pageUrl, link)) { "Unsupported acquisition link" }
         require(destination.isFile && destination.length() == 0L)
