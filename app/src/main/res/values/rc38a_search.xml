@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc38a_show_legado">Show Legado results only</string>
+    <string name="rc38a_show_combined">Show combined results</string>
+    <string name="rc38a_combined_count">Combined: %1$d results (native %2$d, Legado %3$d)</string>
+    <string name="rc38a_snapshot_notice">Native results are a completed search snapshot. Select Legado sources explicitly; changing the query hides unrelated native results. Source metadata is not a guarantee of content classification.</string>
+    <string name="rc38a_other_engine">Other</string>
+</resources>
