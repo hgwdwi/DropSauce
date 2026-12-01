@@ -11,6 +11,12 @@ from pathlib import Path
 
 PACKAGE = "io.github.hgwdwi.tsubakireader.preview"
 
+def canonical_activity(value):
+    package, sep, name = value.partition("/")
+    if not sep or not package or not name:
+        raise ValueError("Invalid activity")
+    return package + "/" + (package + name if name.startswith(".") else name)
+
 def parse_start(output):
     fields = dict(re.findall(r"(?m)^\s*(Status|LaunchState|Activity|TotalTime|WaitTime):\s*(.*?)\s*$", output))
     if fields.get("Status") != "ok" or not fields.get("Activity"):
@@ -39,6 +45,7 @@ def summarize(values):
 
 def self_test():
     assert parse_start("Status: ok\nLaunchState: COLD\nActivity: a/.Main\nTotalTime: 350\nWaitTime: 365\n") == ("a/.Main", 350, 365, "COLD")
+    assert canonical_activity("a/.Main") == canonical_activity("a/a.Main")
     assert parse_pss("TOTAL PSS: 12345 TOTAL RSS: 20000") == 12345
     assert parse_pss("  TOTAL    54321  100  200\n") == 54321
     assert summarize([5, 1, 3, 2, 4]) == {"min": 1, "median": 3, "p90_nearest_rank": 5, "max": 5, "n": 5}
@@ -103,11 +110,17 @@ def main():
                 raise RuntimeError("App process remains after force-stop")
             output, _ = adb("shell", "am", "start", "-W", "-n", component)
             activity, total, wait, launch_state = parse_start(output)
-            if not activity.startswith(args.package + "/"):
+            if canonical_activity(activity) != canonical_activity(component):
                 raise RuntimeError("Unexpected launched activity")
             time.sleep(args.settle)
-            memory, _ = adb("shell", "dumpsys", "meminfo", args.package)
+            running_pid, _ = adb("shell", "pidof", args.package)
+            if not re.fullmatch(r"\d+", running_pid):
+                raise RuntimeError("Expected a single main process after launch")
+            memory, _ = adb("shell", "dumpsys", "meminfo", running_pid)
             pss = parse_pss(memory)
+            current_pid, _ = adb("shell", "pidof", args.package)
+            if current_pid != running_pid:
+                raise RuntimeError("Process changed during memory sampling")
             report["trials"].append({"trial": trial, "total_ms": total, "wait_ms": wait,
                                      "pss_kib": pss, "launch_state": launch_state})
             print(f"Trial {trial}/{args.trials}: {total} ms, {pss} KiB PSS")
