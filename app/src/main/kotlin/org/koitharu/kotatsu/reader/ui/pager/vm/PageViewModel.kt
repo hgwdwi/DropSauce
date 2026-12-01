@@ -12,6 +12,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.launchIn
@@ -149,21 +150,24 @@ class PageViewModel(
 	}
 
 	@WorkerThread
-	private suspend fun doLoad(data: MangaPage, force: Boolean) = coroutineScope {
-		state.value = PageState.Loading(-1)
-		try {
-			val task = loader.loadPageAsync(data, force)
-			val progressObserver = observeProgress(this, task.progressAsFlow())
-			val uri = task.awaitAndStopProgress(progressObserver)
-			state.value = PageState.Loaded(prepareSource(uri), isConverted = false)
-		} catch (e: CancellationException) {
-			throw e
-		} catch (e: Throwable) {
-			e.printStackTraceDebug()
-			state.value = PageState.Error(e)
-			if (e is IOException && !networkState.value) {
-				networkState.awaitForConnection()
-				retry(data, isFromUser = false)
+	private suspend fun doLoad(data: MangaPage, force: Boolean) {
+		loadWithOneReconnect(
+			initialForce = force,
+			isOffline = { !networkState.value },
+			awaitConnection = { networkState.awaitForConnection() },
+			onFailure = { e ->
+				e.printStackTraceDebug()
+				state.value = PageState.Error(e)
+			},
+		) { forceLoad ->
+			coroutineScope {
+				state.value = PageState.Loading(-1)
+				val task = loader.loadPageAsync(data, forceLoad)
+				val progressObserver = observeProgress(this, task.progressAsFlow())
+				val uri = task.awaitAndStopProgress(progressObserver)
+				val source = prepareSource(uri)
+				ensureActive()
+				state.value = PageState.Loaded(source, isConverted = false)
 			}
 		}
 	}
