@@ -13,14 +13,16 @@ internal class OnlineLibraryOverviewLoader(context: Context) {
     private val sources = LegadoSourceStore(root)
     private val progress = OnlineNovelProgressStore(app)
 
-    suspend fun load(): OnlineLibraryOverview.Summary = withContext(Dispatchers.IO) {
+    suspend fun load(): OnlineLibraryOverview.Summary = OnlineLibraryOverview.summarize(loadItems())
+
+    suspend fun loadItems(): List<OnlineLibraryOverview.Item> = withContext(Dispatchers.IO) {
         val entries = shelf.list()
         val resolved = shelf.resolveSnapshot(entries, sources.list())
-        OnlineLibraryOverview.summarize(entries.mapIndexed { index, entry ->
+        entries.mapIndexed { index, entry ->
             val available = resolved[index] != null
             val record = if (available) progress.loadRecord(entry.sourceUrl, entry.bookUrl) else null
             OnlineLibraryOverview.Item(entry, available, record != null, record?.updatedAt)
-        })
+        }
     }
 
     suspend fun resolve(entry: OnlineNovelShelfStore.Entry): LegadoSourcePreflight.Inspection? =

@@ -295,7 +295,21 @@ class ReaderActivity :
                     )
                 },
                 isEpub = { readerManager.isEpub },
+                isBookTypographyAvailable = { readerManager.isEpub && viewModel.getMangaOrNull()?.isLocal == true },
+                onBookTypography = {
+                    if (scrollTimer.isNovelScroll) scrollTimer.setActive(false)
+                    (readerManager.currentReader as? EpubReaderFragment)?.showBookTypography()
+                },
+                onQuickTypography = {
+                    if (scrollTimer.isNovelScroll) scrollTimer.setActive(false)
+                    (readerManager.currentReader as? EpubReaderFragment)?.showBookTypography(quick = true)
+                },
+                onBookWallpaper = {
+                    if (scrollTimer.isNovelScroll) scrollTimer.setActive(false)
+                    (readerManager.currentReader as? EpubReaderFragment)?.showBookWallpaper()
+                },
                 onComicNavigation = ::openComicNavigation,
+                onComicBookZoom = ::openComicBookZoom,
                 isComicNavigationAvailable = { !readerManager.isEpub && readerManager.currentMode != null && currentPdfFile() == null },
                 onSearchBook = ::openBookSearch,
                 onShowUpscalePreview = ::showUpscalePreview,
@@ -1030,6 +1044,29 @@ class ReaderActivity :
             ).setAnchorView(viewBinding.toolbarDocked)
                 .show()
         }
+    }
+
+    private fun openComicBookZoom() {
+        if (readerManager.isEpub || currentPdfFile() != null) return
+        val id = viewModel.getMangaOrNull()?.id ?: return
+        val modes = listOf(null, org.koitharu.kotatsu.core.model.ZoomMode.FIT_CENTER,
+            org.koitharu.kotatsu.core.model.ZoomMode.FIT_HEIGHT, org.koitharu.kotatsu.core.model.ZoomMode.FIT_WIDTH,
+            org.koitharu.kotatsu.core.model.ZoomMode.KEEP_START)
+        val labels = listOf(R.string.rc26_use_global, R.string.rc26_zoom_center, R.string.rc26_zoom_height,
+            R.string.rc26_zoom_width, R.string.rc26_zoom_start).map { getString(it) }.toTypedArray()
+        var selected = modes.indexOf(settings.comicBookZoom(id)).coerceAtLeast(0)
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.rc26_comic_book_zoom)
+            .setSingleChoiceItems(labels, selected) { _, index -> selected = index }
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                if (!readerManager.isEpub && currentPdfFile() == null && viewModel.getMangaOrNull()?.id == id) {
+                    if (!settings.setComicBookZoom(id, modes[selected])) {
+                        android.widget.Toast.makeText(this, R.string.rc26_profile_limit, android.widget.Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
     }
 
     private fun openComicNavigation() {

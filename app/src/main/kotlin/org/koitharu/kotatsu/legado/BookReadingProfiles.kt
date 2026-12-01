@@ -32,6 +32,13 @@ internal class BookReadingProfiles(private val prefs: SharedPreferences) {
         true
     }
 
+    fun count(): Int = synchronized(lock) {
+        prefs.all.keys.count { it.endsWith("/font_size") && BookWallpaperKey.valid(it.substringBefore('/')) }
+    }
+
+    /** This preference file is dedicated to online book profiles. */
+    fun clearAll(): Boolean = synchronized(lock) { prefs.edit().clear().commit() }
+
     fun clear(key: String) = synchronized(lock) {
         val prefix = prefix(key)
         val editor = prefs.edit()

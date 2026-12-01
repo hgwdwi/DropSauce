@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc26_book_typography">Book typography</string>
+    <string name="rc26_save_for_book">Save for this book</string>
+    <string name="rc26_use_global">Use global settings</string>
+    <string name="rc26_profile_inherit">Currently inherits global typography. Saving creates a separate profile.</string>
+    <string name="rc26_profile_active">Separate profile active. Publisher styling still takes precedence.</string>
+    <string name="rc26_profile_limit">Profile limit reached (128).</string>
+    <string name="rc26_font_scale">Font size: %1$d%%</string>
+    <string name="rc26_line_height">Line height: %1$d%%</string>
+    <string name="rc26_paragraph_spacing">Paragraph spacing: %1$d</string>
+    <string name="rc26_horizontal_padding">Horizontal padding: %1$d</string>
+    <string name="rc26_letter_spacing">Letter spacing: %1$d</string>
+    <string name="rc26_indent">Paragraph indent: %1$d</string>
+    <string name="rc26_book_wallpaper">Book wallpaper</string>
+    <string name="rc26_wallpaper_active">This book has a separate wallpaper. Opacity and placement are shared.</string>
+    <string name="rc26_wallpaper_inherit">Uses the global wallpaper if available. Up to 32 local book wallpapers.</string>
+    <string name="rc26_wallpaper_choose">Choose image</string>
+    <string name="rc26_wallpaper_clear">Use global wallpaper</string>
+    <string name="rc26_wallpaper_failed">Could not change the book wallpaper.</string>
+    <string name="rc26_quick_typography">Quick typography</string>
+    <string name="rc26_quick_hint">Adjust three common settings. Saving creates or updates this book profile; other values are preserved. Opening full settings discards unsaved changes.</string>
+    <string name="rc26_comic_book_zoom">Comic-specific zoom</string>
+    <string name="rc26_zoom_center">Fit page</string>
+    <string name="rc26_zoom_height">Fit height</string>
+    <string name="rc26_zoom_width">Fit width</string>
+    <string name="rc26_zoom_start">Keep page start</string>
+    <string name="rc26_unified_recent">Recent reading across library</string>
+    <string name="rc26_recent_native">Manga / native reader · %1$s</string>
+    <string name="rc26_recent_online">Online shelf · %1$s</string>
+    <string name="rc26_recent_empty">No resumable reading history.</string>
+    <string name="rc26_recent_unavailable">The reading entry is no longer available.</string>
+    <string name="rc26_personalization_center">Book personalization center</string>
+    <string name="rc26_manage_online_profile">Online book profiles</string>
+    <string name="rc26_manage_local_profile">Local book typography</string>
+    <string name="rc26_manage_comic_zoom">Comic zoom profiles</string>
+    <string name="rc26_manage_online_wallpaper">Online book wallpapers</string>
+    <string name="rc26_manage_local_wallpaper">Local book wallpapers</string>
+    <string name="rc26_manage_capacity">%1$d / %2$d used</string>
+    <string name="rc26_manage_clear">Clear category</string>
+    <string name="rc26_manage_confirm">Clear all overrides in %1$s? Books will inherit global settings. This cannot be undone.</string>
+    <string name="rc26_manage_refresh">Refresh</string>
+    <string name="rc26_manage_hint">Only separate book overrides are managed here. Global settings, saved themes, books, and reading history are not removed. Reopen readers to reload preferences.</string>
+    <string name="rc26_manage_failed">Could not complete operation. Refresh and check remaining entries.</string>
+</resources>

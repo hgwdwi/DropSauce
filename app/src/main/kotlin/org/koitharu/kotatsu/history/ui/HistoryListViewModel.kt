@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
@@ -234,6 +235,14 @@ class HistoryListViewModel @Inject constructor(
 	override fun requestAllItems() {
 		limit.value = Int.MAX_VALUE
 	}
+
+    internal fun canIncludeUnclassifiedOnlineHistory(): Boolean = !settings.isNsfwContentDisabled
+
+    internal suspend fun recentNativeHistory(): List<MangaWithHistory> = repository.observeAllWithHistory(
+        ListSortOrder.LAST_READ,
+        if (settings.isNsfwContentDisabled) setOf(ListFilterOption.SFW) else emptySet(),
+        20,
+    ).first()
 
 	private fun observeHistory() = combine(
 		sortOrder,

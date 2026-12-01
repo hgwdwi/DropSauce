@@ -73,6 +73,7 @@ import org.koitharu.kotatsu.parsers.util.names
 import org.koitharu.kotatsu.parsers.util.toTitleCase
 import org.koitharu.kotatsu.settings.appearance.PreviewSettingsFragment
 import org.koitharu.kotatsu.settings.appearance.WallpaperCenterDialog
+import org.koitharu.kotatsu.settings.appearance.BookPersonalizationDialog
 import org.koitharu.kotatsu.settings.appearance.SavedAppearanceDialog
 import org.koitharu.kotatsu.settings.compose.BaseComposeSettingsFragment
 import org.koitharu.kotatsu.settings.compose.AppearancePreset
@@ -186,6 +187,12 @@ class AppearanceSettingsFragment : BaseComposeSettingsFragment(R.string.appearan
 							SavedAppearanceDialog().showNow(manager, SavedAppearanceDialog.TAG)
 						}
 					},
+					onOpenBookPersonalization = {
+						val manager = parentFragmentManager
+						if (!manager.isStateSaved && manager.findFragmentByTag(BookPersonalizationDialog.TAG) == null) {
+							BookPersonalizationDialog().showNow(manager, BookPersonalizationDialog.TAG)
+						}
+					},
 					onOpenWallpaperCenter = {
 						val manager = parentFragmentManager
 						if (!manager.isStateSaved && manager.findFragmentByTag(WallpaperCenterDialog.TAG) == null) {
@@ -287,6 +294,7 @@ private fun AppearanceScreen(
 	onProtectToggle: (Boolean) -> Unit,
 	onApplyPreset: (AppearancePreset, Boolean) -> Unit,
 	onOpenWallpaperCenter: () -> Unit,
+	onOpenBookPersonalization: () -> Unit,
 	onOpenSavedAppearance: () -> Unit,
 ) {
 	val ctx = LocalContext.current
@@ -393,6 +401,11 @@ private fun AppearanceScreen(
 		item {
 			androidx.compose.material3.OutlinedButton(onClick = onOpenWallpaperCenter, modifier = Modifier.fillMaxWidth()) {
 				Text(stringResource(R.string.rc21_wallpaper_center))
+			}
+		}
+		item {
+			androidx.compose.material3.OutlinedButton(onClick = onOpenBookPersonalization, modifier = Modifier.fillMaxWidth()) {
+				Text(stringResource(R.string.rc26_personalization_center))
 			}
 		}
 		item { Spacer(Modifier.height(8.dp).fillMaxWidth()) }

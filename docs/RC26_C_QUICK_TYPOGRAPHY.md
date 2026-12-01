@@ -1,0 +1,3 @@
+# RC26-C local quick typography
+
+Adds a dedicated native reader overflow menu entry using the existing six-field editor in three-field mode (font size, line height, horizontal margin). Hidden fields are retained from the current effective snapshot. Save explicitly creates/updates the current local book override, triggers existing locator-aware reflow once, and never modifies global preferences. Cancel and opening full editor discard unsaved changes. Full editor remains the place to clear a profile. Both editor paths guard stale book identity on save/clear. Existing auto-scroll pause in activity retained. Publisher style continues to override user typography. No live preview, device tests or build yet.

@@ -61,6 +61,30 @@ import javax.inject.Singleton
 class AppSettings @Inject constructor(@ApplicationContext context: Context) {
 
 	private val prefs = PreferenceManager.getDefaultSharedPreferences(context)
+	private val comicZoomPrefs = context.getSharedPreferences("comic_book_zoom", Context.MODE_PRIVATE)
+
+	fun comicBookZoom(id: Long): ZoomMode? = runCatching {
+		val raw = comicZoomPrefs.getString("book_$id", null)
+		ZoomMode.entries.firstOrNull { it.name == raw }
+	}.getOrNull()
+
+	@Synchronized
+	fun setComicBookZoom(id: Long, zoom: ZoomMode?): Boolean {
+		val key = "book_$id"
+		if (zoom != null && !comicZoomPrefs.contains(key) && comicZoomPrefs.all.size >= 128) return false
+		comicZoomPrefs.edit {
+			if (zoom == null) remove(key) else putString(key, zoom.name)
+		}
+		return true
+	}
+
+	fun observeComicBookZoomChanges() = comicZoomPrefs.observeChanges()
+
+	@Synchronized
+	fun countComicBookZoom(): Int = comicZoomPrefs.all.size
+
+	@Synchronized
+	fun clearComicBookZoom(): Boolean = comicZoomPrefs.edit().clear().commit()
 	private val json = Json { ignoreUnknownKeys = true }
 	private val onboardingInstallIdFile = File(context.noBackupFilesDir, "onboarding_install_id")
 	private val connectivityManager = context.connectivityManager

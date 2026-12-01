@@ -4,6 +4,12 @@
 	xmlns:app="http://schemas.android.com/apk/res-auto">
 
 	<item
+		android:id="@+id/action_unified_recent"
+		android:title="@string/rc26_unified_recent"
+		android:orderInCategory="1"
+		app:showAsAction="never" />
+
+	<item
 		android:id="@+id/action_expand_all"
 		android:icon="@drawable/ic_expand_all"
 		android:orderInCategory="5"

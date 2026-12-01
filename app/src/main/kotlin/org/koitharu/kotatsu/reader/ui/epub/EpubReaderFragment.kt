@@ -84,6 +84,8 @@ import okhttp3.OkHttpClient
 import org.jsoup.Jsoup
 import org.koitharu.kotatsu.R
 import org.koitharu.kotatsu.legado.OnlineReaderWallpaperStore
+import org.koitharu.kotatsu.legado.BookWallpaperKey
+import androidx.activity.result.contract.ActivityResultContracts
 import org.koitharu.kotatsu.legado.ReadingParagraphs
 import org.koitharu.kotatsu.bookmarks.domain.Bookmark
 import org.koitharu.kotatsu.bookmarks.domain.BookmarksRepository
@@ -92,6 +94,8 @@ import org.koitharu.kotatsu.bookmarks.domain.epubHighlightUrl
 import eu.kanade.tachiyomi.source.online.HttpSource
 import org.koitharu.kotatsu.core.exceptions.resolve.ExceptionResolver
 import org.koitharu.kotatsu.core.model.isNovelSource
+import org.koitharu.kotatsu.core.model.isLocal
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import org.koitharu.kotatsu.core.model.unwrap
 import org.koitharu.kotatsu.core.nav.router
 import org.koitharu.kotatsu.core.network.BaseHttpClient
@@ -159,6 +163,93 @@ class EpubReaderFragment : BaseReaderFragment<FragmentReaderEpubBinding>() {
 	@Inject
 	lateinit var tts: ReaderTts
 
+	private var localTypography: LocalBookTypography? = null
+	private var typographyBookId: Long? = null
+	private val typographyStore by lazy {
+		LocalBookTypographyStore(requireContext().applicationContext.getSharedPreferences(
+			"local_book_typography", Context.MODE_PRIVATE))
+	}
+	private fun globalTypography() = LocalBookTypography(
+		settings.epubFontSize, settings.epubLineHeight, settings.epubParagraphSpacing,
+		settings.epubHorizontalPadding, settings.epubLetterSpacing, settings.epubParagraphIndent,
+	).normalized()
+	private fun loadBookTypography(manga: Manga) {
+		if (typographyBookId == manga.id) return
+		typographyBookId = manga.id
+		localTypography = if (manga.isLocal) typographyStore.load(manga.id) else null
+	}
+
+	internal fun showBookTypography(quick: Boolean = false) {
+		val manga = viewModel.getMangaOrNull()?.takeIf { it.isLocal } ?: return
+		loadBookTypography(manga)
+		val current = localTypography ?: globalTypography()
+		val labels = listOf(R.string.rc26_font_scale, R.string.rc26_line_height, R.string.rc26_paragraph_spacing,
+			R.string.rc26_horizontal_padding, R.string.rc26_letter_spacing, R.string.rc26_indent)
+		val ranges = listOf(50..200, 100..240, -32..48, 0..64, 0..10, 0..2)
+		val values = intArrayOf(current.fontSize, current.lineHeight, current.paragraphSpacing,
+			current.horizontalPadding, current.letterSpacing, current.paragraphIndent)
+		val context = requireContext()
+		val density = resources.displayMetrics.density
+		val column = android.widget.LinearLayout(context).apply {
+			orientation = android.widget.LinearLayout.VERTICAL
+			setPadding((24 * density).toInt(), (8 * density).toInt(), (24 * density).toInt(), 0)
+		}
+		column.addView(android.widget.TextView(context).apply {
+			text = getString(if (localTypography == null) R.string.rc26_profile_inherit else R.string.rc26_profile_active)
+		})
+		if (quick) column.addView(android.widget.TextView(context).apply {
+			text = getString(R.string.rc26_quick_hint)
+		})
+		val fields = if (quick) listOf(0, 1, 3) else labels.indices.toList()
+		for (i in fields) {
+			val label = android.widget.TextView(context)
+			fun updateLabel() { label.text = getString(labels[i], values[i]) }
+			updateLabel()
+			column.addView(label)
+			column.addView(android.widget.SeekBar(context).apply {
+				max = ranges[i].last - ranges[i].first
+				progress = values[i] - ranges[i].first
+				contentDescription = label.text
+				setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+					override fun onProgressChanged(bar: android.widget.SeekBar?, progress: Int, fromUser: Boolean) {
+						values[i] = progress + ranges[i].first
+						updateLabel()
+						bar?.contentDescription = label.text
+					}
+					override fun onStartTrackingTouch(bar: android.widget.SeekBar?) = Unit
+					override fun onStopTrackingTouch(bar: android.widget.SeekBar?) = Unit
+				})
+			})
+		}
+		val scroll = android.widget.ScrollView(context).apply { addView(column) }
+		val builder = MaterialAlertDialogBuilder(context)
+			.setTitle(if (quick) R.string.rc26_quick_typography else R.string.rc26_book_typography)
+			.setView(scroll)
+			.setPositiveButton(R.string.rc26_save_for_book) { _, _ ->
+				if (currentLocalBookId() != manga.id || view == null) return@setPositiveButton
+				val next = LocalBookTypography(values[0], values[1], values[2], values[3], values[4], values[5]).normalized()
+				if (typographyStore.save(manga.id, next)) {
+					localTypography = next
+					scheduleReflow()
+				} else android.widget.Toast.makeText(context, R.string.rc26_profile_limit, android.widget.Toast.LENGTH_LONG).show()
+			}
+			.setNegativeButton(android.R.string.cancel, null)
+		if (quick) {
+			builder.setNeutralButton(R.string.rc26_book_typography) { _, _ ->
+				if (currentLocalBookId() == manga.id && view != null) showBookTypography()
+			}
+		} else {
+			builder.setNeutralButton(R.string.rc26_use_global) { _, _ ->
+				if (currentLocalBookId() == manga.id && view != null) {
+					typographyStore.clear(manga.id)
+					localTypography = null
+					scheduleReflow()
+				}
+			}
+		}
+		builder.show()
+	}
+
 	private var chapters: List<NativeChapter> = emptyList()
 	private val chapterDividerPaint = Paint(Paint.ANTI_ALIAS_FLAG)
 	private val chapterDividerDecoration = object : RecyclerView.ItemDecoration() {
@@ -191,6 +282,57 @@ class EpubReaderFragment : BaseReaderFragment<FragmentReaderEpubBinding>() {
 	private var wallpaperBitmap: Bitmap? = null
 	private var wallpaperJob: Job? = null
 	private var wallpaperDrawable: EpubWallpaperDrawable? = null
+	private var wallpaperBookId: Long? = null
+	private var wallpaperOverride = false
+	private var wallpaperEditJob: Job? = null
+	private var wallpaperPickerBookId: Long? = null
+	private val bookWallpaperPicker = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+		val id = wallpaperPickerBookId
+		wallpaperPickerBookId = null
+		if (uri != null && id != null && currentLocalBookId() == id && view != null) {
+			editBookWallpaper(id) { it.importImage(uri) }
+		}
+	}
+
+	private fun currentLocalBookId(): Long? = viewModel.getMangaOrNull()?.takeIf { it.isLocal }?.id
+
+	private fun localWallpaperStore(id: Long) = OnlineReaderWallpaperStore(requireContext(),
+		OnlineReaderWallpaperStore.Scope.EPUB, BookWallpaperKey.of("local-epub", id.toString()))
+
+	private fun editBookWallpaper(id: Long, action: (OnlineReaderWallpaperStore) -> Unit) {
+		if (wallpaperEditJob?.isActive == true || view == null || currentLocalBookId() != id) return
+		val store = localWallpaperStore(id)
+		wallpaperJob?.cancel()
+		wallpaperEditJob = viewLifecycleOwner.lifecycleScope.launch {
+			try {
+				withContext(Dispatchers.IO) { action(store) }
+			} catch (e: CancellationException) {
+				throw e
+			} catch (_: Exception) {
+				Toast.makeText(requireContext(), R.string.rc26_wallpaper_failed, Toast.LENGTH_LONG).show()
+			} finally {
+				wallpaperEditJob = null
+				if (view != null && currentLocalBookId() == id) reloadWallpaper()
+			}
+		}
+	}
+
+	internal fun showBookWallpaper() {
+		val id = currentLocalBookId() ?: return
+		if (wallpaperEditJob?.isActive == true) return
+		MaterialAlertDialogBuilder(requireContext())
+			.setTitle(R.string.rc26_book_wallpaper)
+			.setMessage(if (wallpaperOverride) R.string.rc26_wallpaper_active else R.string.rc26_wallpaper_inherit)
+			.setPositiveButton(R.string.rc26_wallpaper_choose) { _, _ ->
+				if (currentLocalBookId() == id) {
+					wallpaperPickerBookId = id
+					bookWallpaperPicker.launch("image/*")
+				}
+			}
+			.setNeutralButton(R.string.rc26_wallpaper_clear) { _, _ -> editBookWallpaper(id) { it.clear() } }
+			.setNegativeButton(android.R.string.cancel, null)
+			.show()
+	}
 
 	private fun updateWallpaperBackground(color: Int = backgroundColor) {
 		val container = viewBinding?.readerContainer ?: return
@@ -204,17 +346,29 @@ class EpubReaderFragment : BaseReaderFragment<FragmentReaderEpubBinding>() {
 	}
 
 	private fun reloadWallpaper() {
+		if (view == null || wallpaperEditJob?.isActive == true) return
 		wallpaperJob?.cancel()
+		val id = currentLocalBookId()
+		wallpaperBookId = id
 		val store = OnlineReaderWallpaperStore(requireContext(), OnlineReaderWallpaperStore.Scope.EPUB)
+		val localStore = id?.let(::localWallpaperStore)
 		wallpaperJob = viewLifecycleOwner.lifecycleScope.launch {
-			wallpaperBitmap = try {
-				withContext(Dispatchers.IO) { store.load() }
-			} catch (e: CancellationException) {
-				throw e
-			} catch (_: Exception) {
-				null
+			val result = withContext(Dispatchers.IO) {
+				val local = try { localStore?.load() } catch (e: CancellationException) {
+					throw e
+				} catch (_: Exception) { null }
+				if (local != null) local to true else {
+					val global = try { store.load() } catch (e: CancellationException) {
+						throw e
+					} catch (_: Exception) { null }
+					global to false
+				}
 			}
-			updateWallpaperBackground()
+			if (currentLocalBookId() == id) {
+				wallpaperBitmap = result.first
+				wallpaperOverride = result.second
+				updateWallpaperBackground()
+			}
 		}
 	}
 	private var scrollTopClipPx = 0
@@ -447,6 +601,10 @@ class EpubReaderFragment : BaseReaderFragment<FragmentReaderEpubBinding>() {
 		colorAnimator = null
 		wallpaperJob?.cancel()
 		wallpaperJob = null
+		wallpaperEditJob?.cancel()
+		wallpaperEditJob = null
+		wallpaperBookId = null
+		wallpaperOverride = false
 		wallpaperBitmap = null
 		wallpaperDrawable = null
 		cachedCustomTypeface = null
@@ -509,6 +667,14 @@ class EpubReaderFragment : BaseReaderFragment<FragmentReaderEpubBinding>() {
 	override suspend fun onPagesChanged(pages: List<ReaderPage>, pendingState: ReaderState?) {
 		val manga = viewModel.getMangaOrNull() ?: return
 		val state = pendingState ?: viewModel.getCurrentState() ?: return
+		loadBookTypography(manga)
+		val localId = manga.takeIf { it.isLocal }?.id
+		if (wallpaperBookId != localId) {
+			wallpaperBitmap = null
+			wallpaperOverride = false
+			updateWallpaperBackground()
+			reloadWallpaper()
+		}
 		observeHighlights(manga)
 		val mangaChapters = manga.chapters.orEmpty()
 		if (mangaChapters.isEmpty()) return
@@ -1119,7 +1285,7 @@ class EpubReaderFragment : BaseReaderFragment<FragmentReaderEpubBinding>() {
 	/** Leave publisher styles and paginated continuation lines untouched. */
 	private fun applyReaderIndent(text: Spannable) {
 		if (isPagedMode || settings.isEpubPublisherStyleEnabled) return
-		val amount = ReadingParagraphs.normalizeIndent(settings.epubParagraphIndent)
+		val amount = ReadingParagraphs.normalizeIndent(localTypography?.paragraphIndent ?: settings.epubParagraphIndent)
 		if (amount == 0) return
 		val pixels = (TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP,
 			16f * effectiveFontSize / 100f, resources.displayMetrics) * amount).toInt()
@@ -1646,13 +1812,13 @@ class EpubReaderFragment : BaseReaderFragment<FragmentReaderEpubBinding>() {
 		isRtlPagedMode && settings.epubTextAlign == "left" -> "right"
 		else -> settings.epubTextAlign
 	}
-	private val effectiveFontSize get() = if (settings.isEpubPublisherStyleEnabled) 100 else settings.epubFontSize
-	private val effectiveLetterSpacing get() = EpubTypography.letterSpacingEm(settings.epubLetterSpacing, settings.isEpubPublisherStyleEnabled)
-	private val effectiveLineHeight get() = if (settings.isEpubPublisherStyleEnabled) 120 else settings.epubLineHeight
+	private val effectiveFontSize get() = if (settings.isEpubPublisherStyleEnabled) 100 else (localTypography?.fontSize ?: settings.epubFontSize)
+	private val effectiveLetterSpacing get() = EpubTypography.letterSpacingEm(localTypography?.letterSpacing ?: settings.epubLetterSpacing, settings.isEpubPublisherStyleEnabled)
+	private val effectiveLineHeight get() = if (settings.isEpubPublisherStyleEnabled) 120 else (localTypography?.lineHeight ?: settings.epubLineHeight)
 	private val effectiveParagraphSpacing get() =
-		if (settings.isEpubPublisherStyleEnabled) 0 else settings.epubParagraphSpacing
+		if (settings.isEpubPublisherStyleEnabled) 0 else (localTypography?.paragraphSpacing ?: settings.epubParagraphSpacing)
 	private val effectiveHorizontalPadding get() =
-		if (settings.isEpubPublisherStyleEnabled) PUBLISHER_HORIZONTAL_PADDING_DP else settings.epubHorizontalPadding
+		if (settings.isEpubPublisherStyleEnabled) PUBLISHER_HORIZONTAL_PADDING_DP else (localTypography?.horizontalPadding ?: settings.epubHorizontalPadding)
 	private val effectiveVerticalPadding get() =
 		if (settings.isEpubPublisherStyleEnabled) VERTICAL_MARGIN_MAX else settings.epubVerticalPadding
 	private val verticalMarginFraction get() = (effectiveVerticalPadding / VERTICAL_MARGIN_MAX.toFloat()).coerceIn(0f, 1f)

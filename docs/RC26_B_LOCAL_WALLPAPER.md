@@ -1,0 +1,3 @@
+# RC26-B local book wallpaper
+
+Local EPUB/TXT reader overflow adds book wallpaper selection and clear-to-global. Uses distinct private no-backup directory for local book IDs hashed with a fixed namespace. Reuses existing bounded content URI import and atomic PNG writes; max 32 local overrides separate from online quota. Global opacity, placement and paper texture remain shared. Invalid/corrupt local images fall back to global. Picker result checks the current book ID and refuses stale targets; rotation/process recreation can discard a pending result, requiring re-selection. I/O on dispatcher; mutation and reload jobs coordinated. Native format identification, picker lifecycle, quota, and visual/device tests pending. No online wallpaper path migration or comic changes.

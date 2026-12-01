@@ -6,6 +6,13 @@ import android.view.MenuInflater
 import android.view.MenuItem
 import androidx.appcompat.view.ActionMode
 import androidx.fragment.app.viewModels
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import org.koitharu.kotatsu.legado.OnlineLibraryOverviewLoader
+import org.koitharu.kotatsu.legado.OnlineLibraryNavigation
+import org.koitharu.kotatsu.legado.OnlineNovelReaderDialog
 import dagger.hilt.android.AndroidEntryPoint
 import org.koitharu.kotatsu.R
 import org.koitharu.kotatsu.core.nav.router
@@ -27,6 +34,8 @@ class HistoryListFragment : MangaListFragment(), HistorySectionListener {
 
 	override val viewModel by viewModels<HistoryListViewModel>()
 	private val selectionState = HistorySelectionState()
+	private var recentHistoryBusy = false
+	private var recentHistoryDialog: androidx.appcompat.app.AlertDialog? = null
 
 	/** A section picked before all of it was loaded; the rest gets picked as it arrives. */
 	private var pendingSection: String? = null
@@ -45,9 +54,79 @@ class HistoryListFragment : MangaListFragment(), HistorySectionListener {
 			onHistoryChanged(currentList)
 		}
 		RecyclerScrollKeeper(binding.recyclerView).attach()
-		addMenuProvider(HistoryListMenuProvider(binding.root.context, router, viewModel))
+		addMenuProvider(HistoryListMenuProvider(binding.root.context, router, viewModel, ::showUnifiedRecentHistory))
 		viewModel.isStatsEnabled.observe(viewLifecycleOwner, MenuInvalidator(requireActivity()))
 	}
+
+    private fun showUnifiedRecentHistory() {
+        if (recentHistoryBusy || recentHistoryDialog?.isShowing == true || view == null) return
+        recentHistoryBusy = true
+        val loader = OnlineLibraryOverviewLoader(requireContext())
+        viewLifecycleOwner.lifecycleScope.launch {
+            try {
+                val native = viewModel.recentNativeHistory().map { UnifiedRecentHistory.Native(it) }
+                val online = if (viewModel.canIncludeUnclassifiedOnlineHistory()) {
+                    loader.loadItems().filter { it.available && it.hasPosition }
+                        .map { UnifiedRecentHistory.Online(it) }
+                } else emptyList()
+                val rows = UnifiedRecentHistory.merge(native, online)
+                if (!isResumed || parentFragmentManager.isStateSaved) return@launch
+                val labels = rows.map { row ->
+                    when (row) {
+                        is UnifiedRecentHistory.Native -> getString(R.string.rc26_recent_native, row.value.manga.title)
+                        is UnifiedRecentHistory.Online -> getString(R.string.rc26_recent_online, row.value.entry.title)
+                    }
+                }.toTypedArray()
+                val builder = MaterialAlertDialogBuilder(requireContext())
+                    .setTitle(R.string.rc26_unified_recent)
+                    .setNegativeButton(android.R.string.cancel, null)
+                if (rows.isEmpty()) builder.setMessage(R.string.rc26_recent_empty)
+                else builder.setItems(labels) { _, index ->
+                    if (recentHistoryBusy) return@setItems
+                    val row = rows.getOrNull(index) ?: return@setItems
+                    recentHistoryBusy = true
+                    viewLifecycleOwner.lifecycleScope.launch {
+                        try {
+                            when (row) {
+                                is UnifiedRecentHistory.Native -> {
+                                    val fresh = viewModel.recentNativeHistory().firstOrNull {
+                                        it.manga.id == row.value.manga.id
+                                    }
+                                    if (fresh != null && isResumed) router.openReader(fresh.manga)
+                                    else showRecentUnavailable()
+                                }
+                                is UnifiedRecentHistory.Online -> {
+                                    val entry = row.value.entry
+                                    val source = if (viewModel.canIncludeUnclassifiedOnlineHistory()) loader.resolve(entry) else null
+                                    if (source != null && isResumed && OnlineLibraryNavigation.canOpenReader(parentFragmentManager)) {
+                                        OnlineNovelReaderDialog.newInstance(source, entry.seed(),
+                                            expectedSourceFingerprint = entry.sourceFingerprint)
+                                            .showNow(parentFragmentManager, OnlineLibraryNavigation.READER_TAG)
+                                    } else showRecentUnavailable()
+                                }
+                            }
+                        } catch (e: CancellationException) { throw e }
+                        catch (_: Exception) { showRecentUnavailable() }
+                        finally { recentHistoryBusy = false }
+                    }
+                }
+                recentHistoryDialog = builder.show()
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) { showRecentUnavailable() }
+            finally { recentHistoryBusy = false }
+        }
+    }
+
+    private fun showRecentUnavailable() {
+        context?.let { android.widget.Toast.makeText(it, R.string.rc26_recent_unavailable, android.widget.Toast.LENGTH_SHORT).show() }
+    }
+
+    override fun onDestroyView() {
+        recentHistoryDialog?.dismiss()
+        recentHistoryDialog = null
+        recentHistoryBusy = false
+        super.onDestroyView()
+    }
 
 	private fun onHistoryChanged(list: List<ListModel>) {
 		val key = pendingSection ?: return
