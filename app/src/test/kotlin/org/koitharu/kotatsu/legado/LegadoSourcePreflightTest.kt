@@ -59,6 +59,33 @@ class LegadoSourcePreflightTest {
         variants.forEach { assertFalse(LegadoSourcePreflight.inspect(it).single().supportedSubset) }
     }
 
+    @Test fun bookUrlPatternIsInertAndDoesNotAuthorizeForeignLinks() {
+        val candidate = source.replace("\"bookSourceName\"",
+            "\"bookUrlPattern\":\"[\",\"bookSourceName\"")
+        val inspection = LegadoSourcePreflight.inspect(candidate).single()
+        assertTrue(inspection.issues.toString(), inspection.supportedSubset)
+        assertTrue("bookUrlPattern" in inspection.inactiveFeatures)
+        assertEquals(inspection, LegadoSourcePreflight.inspect(inspection.original.toString()).single())
+        val reader = LegadoCssReader(inspection)
+        val books = reader.searchResults(
+            "<div class='book'><h2>Local</h2><a href='/book/1'>Book</a></div>" +
+                "<div class='book'><h2>Foreign</h2><a href='https://other.example/book/2'>Book</a></div>" +
+                "<div class='book'><h2>Invalid</h2><a href='javascript:alert(1)'>Book</a></div>",
+            "https://example.com/search",
+        )
+        assertEquals(listOf("https://example.com/book/1"), books.map { it.url })
+    }
+
+    @Test fun bookUrlPatternDoesNotWaiveBlockingFields() {
+        val base = source.replace("\"bookSourceName\"", "\"bookUrlPattern\":\".*\",\"bookSourceName\"")
+        listOf("loginUrl", "jsLib", "concurrentRate").forEach { field ->
+            val candidate = base.replace("\"bookSourceName\"", "\"$field\":\"unsupported\",\"bookSourceName\"")
+            val inspection = LegadoSourcePreflight.inspect(candidate).single()
+            assertFalse(inspection.supportedSubset)
+            assertTrue("Unsupported $field" in inspection.issues)
+        }
+    }
+
     @Test fun volumePredicateRejectsDynamicAndUrlExtractors() {
         listOf("@js:java.ajax('/x')", "@get:{v}", "class.volume@href", "@css:.v@text||text").forEach { marker ->
             val candidate = source.replace("\"chapterList\":", "\"isVolume\":\"$marker\",\"chapterList\":")
