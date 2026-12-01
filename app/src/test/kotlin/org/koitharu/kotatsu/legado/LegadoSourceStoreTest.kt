@@ -21,8 +21,11 @@ class LegadoSourceStoreTest {
             }
         """.trimIndent()).single()
 
-    private fun unsupported(name: String = "Deferred"): LegadoSourcePreflight.Inspection {
-        val json = source(name).original.toString().replace(
+    private fun unsupported(
+        name: String = "Deferred",
+        url: String = "https://example.com",
+    ): LegadoSourcePreflight.Inspection {
+        val json = source(name, url).original.toString().replace(
             "\"bookSourceName\"",
             "\"jsLib\":\"function helper() {}\",\"bookSourceName\"",
         )
@@ -102,5 +105,26 @@ class LegadoSourceStoreTest {
         assertEquals(1, result.saved)
         assertEquals(1, result.duplicatesSkipped)
         assertEquals("Fixture", store.list().single().name)
+    }
+
+    @Test fun seedBundledOnceMergesMissingSourcesWithoutReplacingUserEdits() {
+        val store = LegadoSourceStore(folder.root)
+        store.save(source("User edited"))
+        val pack = kotlinx.serialization.json.JsonArray(listOf(
+            source("Bundled replacement").original,
+            source("New bundled", "https://new.example").original,
+            unsupported("Deferred", "https://deferred.example").original,
+        )).toString()
+
+        val result = store.seedBundledOnce(pack)!!
+        val saved = store.list().associateBy { it.url }
+        assertEquals(2, result.added)
+        assertEquals(1, result.alreadyPresent)
+        assertEquals(1, result.disabled)
+        assertEquals(3, result.total)
+        assertEquals("User edited", saved.getValue("https://example.com").name)
+        assertTrue(saved.getValue("https://new.example").enabled)
+        assertFalse(saved.getValue("https://deferred.example").enabled)
+        assertNull(store.seedBundledOnce(pack))
     }
 }
