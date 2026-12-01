@@ -161,6 +161,18 @@ class AppRouter private constructor(
         )
     }
 
+    /** Explicit initial scope for this search, without changing the global preference on launch. */
+    fun openScopedSearch(query: String, novel: Boolean) {
+        val term = query.trim().take(256)
+        if (term.isEmpty()) return
+        startActivity(
+            Intent(contextOrNull() ?: return, SearchActivity::class.java)
+                .putExtra(KEY_QUERY, term)
+                .putExtra(KEY_KIND, SearchKind.SIMPLE)
+                .putExtra(KEY_INITIAL_NOVEL_SCOPE, novel),
+        )
+    }
+
     fun openSearch(source: MangaSource, query: String) {
         breadcrumb("Search") { "${source.name} search \"$query\"" }
         openList(source, MangaListFilter(query = query), null)
@@ -927,6 +939,7 @@ class AppRouter private constructor(
         const val KEY_PAGES = "pages"
         const val KEY_PREVIEW = "preview"
         const val KEY_QUERY = "query"
+        const val KEY_INITIAL_NOVEL_SCOPE = "initial_novel_scope"
         const val KEY_READER_MODE = "reader_mode"
         const val KEY_SORT_ORDER = "sort_order"
         const val KEY_SOURCE_CATALOG_AUTO_MIGRATE = "source_catalog_auto_migrate"

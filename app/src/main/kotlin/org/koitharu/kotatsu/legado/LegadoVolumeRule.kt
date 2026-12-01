@@ -2,8 +2,8 @@ package org.koitharu.kotatsu.legado
 
 /** Conservative static volume marker. No variables, dynamic evaluation, regex replacement or AJAX. */
 internal class LegadoVolumeRule private constructor(private val rule: LegadoStaticRule) {
-    fun matches(row: Any): Boolean = rule.values(row).any { value ->
-        val marker = value.trim()
+    /** First positive marker; boolean markers identify a volume but have no descriptive label. */
+    fun marker(row: Any): String? = rule.values(row).asSequence().map { it.trim() }.firstOrNull { marker ->
         marker.isNotEmpty() && !marker.equals("false", ignoreCase = true) && marker != "0" &&
             !marker.equals("null", ignoreCase = true)
     }

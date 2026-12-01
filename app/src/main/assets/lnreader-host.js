@@ -12,7 +12,7 @@
   'use strict';
 
   var host = (globalThis.__host = {});
-  var plugins = {};
+  var plugins = Object.create(null);
 
   /* ------------------------------------------------------------------ fetch */
 
@@ -304,8 +304,7 @@
       );
       if (!plugin) throw new Error('plugin did not export a default');
       if (plugin.id && plugin.id !== pluginId) throw new Error('LNReader plugin ID mismatch');
-      plugins[pluginId] = plugin;
-      return JSON.stringify({
+      var result = JSON.stringify({
         ok: {
           id: plugin.id || pluginId,
           name: plugin.name || pluginId,
@@ -320,6 +319,8 @@
           hasResolveUrl: typeof plugin.resolveUrl === 'function',
         },
       });
+      plugins[pluginId] = plugin;
+      return result;
     } catch (e) {
       return JSON.stringify({ err: String((e && e.stack) || e) });
     }
@@ -337,7 +338,13 @@
 
   host.call = function (id, pluginId, fn, argsJson) {
     var reply = function (payload) {
-      try { Native.resolve(String(id), JSON.stringify(payload)); } catch (e) { /* host gone */ }
+      var serialized;
+      try {
+        serialized = JSON.stringify(payload);
+      } catch (e) {
+        serialized = JSON.stringify({ err: 'Plugin returned a non-serializable result' });
+      }
+      try { Native.resolve(String(id), serialized); } catch (e) { /* host gone */ }
     };
     var plugin, args;
     try {

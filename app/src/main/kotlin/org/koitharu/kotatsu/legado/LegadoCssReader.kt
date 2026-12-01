@@ -25,7 +25,10 @@ internal class LegadoCssReader(
 
     data class Book(val title: String, val url: String, val author: String? = null, val intro: String? = null, val lastChapter: String? = null, val kind: String? = null, val wordCount: String? = null, val coverUrl: String? = null, val variables: Map<String, String> = emptyMap())
     data class Details(val book: Book, val tocUrl: String)
-    data class Chapter(val title: String, val url: String, val variables: Map<String, String> = emptyMap())
+    data class Chapter(val title: String, val url: String, val variables: Map<String, String> = emptyMap(),
+                       val volumeTitle: String? = null)
+    /** One instance per directory traversal, never shared between books. */
+    class VolumeContext(var title: String? = null)
 
     fun searchRequest(query: String, page: Int = 1): LegadoRequestRule.Spec =
         LegadoRequestRule.search(source.original, query, page)
@@ -128,7 +131,8 @@ internal class LegadoCssReader(
         return "<p>" + org.jsoup.nodes.Entities.escape(cleaned).replace("\n", "<br>") + "</p>"
     }
 
-    fun chapters(html: String, pageUrl: String, bookVariables: Map<String, String> = emptyMap()): List<Chapter> {
+    fun chapters(html: String, pageUrl: String, bookVariables: Map<String, String> = emptyMap(),
+                 volumeContext: VolumeContext = VolumeContext()): List<Chapter> {
         val doc = document(html, pageUrl)
         val rows = rule("ruleToc", "chapterList", true).elements(doc)
         val names = rule("ruleToc", "chapterName")
@@ -137,11 +141,16 @@ internal class LegadoCssReader(
             ?.takeIf { it.isNotBlank() }?.let(LegadoVolumeRule::parse)
         return rows.asSequence().mapNotNull { row ->
             // Volume markers are metadata, not chapters. Never resolve or request their links.
-            if (volumeRule?.matches(row) == true) return@mapNotNull null
+            val marker = volumeRule?.marker(row)
+            if (marker != null) {
+                volumeContext.title = marker.takeUnless { it.equals("true", ignoreCase = true) || it == "1" }
+                    ?.take(2000)
+                return@mapNotNull null
+            }
             val vars = newVariables(bookVariables)
             val name = first(names, row, vars) ?: return@mapNotNull null
             val url = first(urls, row, vars)?.let { resolve(pageUrl, it) } ?: return@mapNotNull null
-            Chapter(name, url, vars.snapshot())
+            Chapter(name, url, vars.snapshot(), volumeContext.title)
         }.distinctBy { it.url }.take(MAX_ROWS).toList()
     }
 

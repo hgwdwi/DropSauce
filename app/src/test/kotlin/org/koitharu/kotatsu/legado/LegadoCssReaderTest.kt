@@ -89,8 +89,20 @@ class LegadoCssReaderTest {
             <div class="row"><span class="volume">false</span><a href="/chapter/2">Second</a></div>
             <div class="row"><span class="volume">0</span><a href="/chapter/3">Third</a></div>
         """.trimIndent()
-        assertEquals(listOf("First", "Second", "Third"),
-            engine.chapters(html, "https://example.com/toc").map { it.title })
+        val context = LegadoCssReader.VolumeContext()
+        val firstPage = engine.chapters(html, "https://example.com/toc", volumeContext = context)
+        assertEquals(listOf("First", "Second", "Third"), firstPage.map { it.title })
+        assertEquals(listOf("Volume 1", "Volume 1", "Volume 1"), firstPage.map { it.volumeTitle })
+        val secondPage = engine.chapters(
+            "<div class='row'><a href='/chapter/4'>Fourth</a></div>" +
+                "<div class='row'><span class='volume'>true</span><a href='/heading'>Heading</a></div>" +
+                "<div class='row'><a href='/chapter/5'>Fifth</a></div>",
+            "https://example.com/toc/2", volumeContext = context)
+        assertEquals(listOf("Fourth", "Fifth"), secondPage.map { it.title })
+        assertEquals(listOf("Volume 1", null), secondPage.map { it.volumeTitle })
+        val independent = engine.chapters("<div class='row'><a href='/chapter/6'>New</a></div>",
+            "https://example.com/other")
+        assertNull(independent.single().volumeTitle)
     }
 
     @Test fun cleansActiveContentAndKeepsParagraphs() {

@@ -41,12 +41,16 @@ internal object LegadoSourcePreflight {
     )
     private val scriptFields = setOf(
         "jsLib", "loginUrl", "loginUi", "loginCheckJs", "coverDecodeJs",
-        "bookUrlPattern", "concurrentRate",
+        "concurrentRate",
     )
 
     // These fields are never consulted by the current search/TOC/content path.
     // Preserve them verbatim for export; do not evaluate or enable their features.
-    private val inactiveFeatureFields = setOf("exploreUrl", "exploreScreen", "ruleExplore", "ruleReview")
+    // bookUrlPattern is a direct-book URL recognition hint, not our network allowlist.
+    // Direct URL recognition is not implemented. Never compile or execute this regex.
+    private val inactiveFeatureFields = setOf(
+        "exploreUrl", "exploreScreen", "ruleExplore", "ruleReview", "bookUrlPattern",
+    )
 
     private fun present(item: JsonObject, field: String): Boolean =
         item[field]?.toString()?.let { it !in listOf("null", "\"\"", "{}", "[]") } == true

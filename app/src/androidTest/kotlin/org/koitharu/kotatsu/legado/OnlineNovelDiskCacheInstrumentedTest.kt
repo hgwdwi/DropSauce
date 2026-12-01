@@ -40,6 +40,18 @@ class OnlineNovelDiskCacheInstrumentedTest {
         assertFalse(root.listFiles()!!.any { it.readText().contains("DO_NOT_PERSIST") })
     }
 
+    @Test fun directoryVolumeMetadataRoundTripsWithoutRuleVariables() = withRoot { root ->
+        val cache = OnlineNovelDiskCache(root, source, "rules")
+        val labeled = chapters.mapIndexed { index, chapter ->
+            chapter.copy(volumeTitle = if (index < 2) "第一卷" else null)
+        }
+        assertTrue(cache.writeDirectory(book, "Book", labeled))
+        val restored = OnlineNovelDiskCache(root, source, "rules").readDirectory(book)!!.chapters
+        assertEquals(labeled.map { it.volumeTitle }, restored.map { it.volumeTitle })
+        assertEquals(labeled.map { it.url }, restored.map { it.url })
+        assertTrue(restored.all { it.variables.isEmpty() })
+    }
+
     @Test fun isolatesSourcesBooksAndChangedConfigurations() = withRoot { root ->
         val a = OnlineNovelDiskCache(root, source, "rules")
         assertTrue(a.writeDirectory(book, "Book", chapters))

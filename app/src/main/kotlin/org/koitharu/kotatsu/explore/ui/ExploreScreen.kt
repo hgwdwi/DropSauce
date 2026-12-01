@@ -46,6 +46,9 @@ import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
@@ -60,6 +63,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -158,7 +162,10 @@ import androidx.appcompat.R as appcompatR
 /** Height of the suggestions carousel, shared with the details page's related titles. */
 val SUGGESTIONS_CAROUSEL_HEIGHT = 234.dp
 
+enum class DiscoveryRoute { MANGA, NOVEL, LEGADO }
+
 interface ExploreActions {
+	fun onDiscoverSearch(query: String, route: DiscoveryRoute)
 	fun onLocalClick()
 	fun onBookmarksClick()
 	fun onDownloadsClick()
@@ -209,6 +216,7 @@ fun ExploreScreen(
 			.onSizeChanged { containerWidthPx = it.width },
 	) {
 		QuickButtons(isWide = isWide, actions = actions)
+		DiscoverySearchEntry(enabled = selectedIds.isEmpty(), actions = actions)
 		if (suggestions != null) {
 			Spacer(Modifier.height(14.dp))
 			SuggestionsHeader(
@@ -238,6 +246,47 @@ fun ExploreScreen(
 
 @Composable
 private fun topBarIconColor(): Color = themeColor(R.attr.colorTopBarIcon)
+
+@Composable
+private fun DiscoverySearchEntry(enabled: Boolean, actions: ExploreActions) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
+    TextButton(enabled = enabled, onClick = { open = true }) {
+        Text(stringResource(R.string.rc28_discovery_search))
+    }
+    if (open && enabled) {
+        AlertDialog(
+            onDismissRequest = { open = false },
+            title = { Text(stringResource(R.string.rc28_discovery_search)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    OutlinedTextField(value = query, onValueChange = { query = it.take(256) },
+                        modifier = Modifier.fillMaxWidth(), singleLine = true,
+                        label = { Text(stringResource(R.string.tsubaki_legado_query)) })
+                    Text(stringResource(R.string.rc28_discovery_choose), style = MaterialTheme.typography.bodySmall)
+                    DiscoveryRoute.entries.forEach { route ->
+                        TextButton(enabled = query.isNotBlank(), modifier = Modifier.fillMaxWidth(), onClick = {
+                            val term = query.trim()
+                            if (term.isNotEmpty()) {
+                                open = false
+                                actions.onDiscoverSearch(term, route)
+                            }
+                        }) {
+                            Text(stringResource(when (route) {
+                                DiscoveryRoute.MANGA -> R.string.rc28_discovery_manga
+                                DiscoveryRoute.NOVEL -> R.string.rc28_discovery_novel
+                                DiscoveryRoute.LEGADO -> R.string.rc28_discovery_legado
+                            }))
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { open = false }) { Text(stringResource(android.R.string.cancel)) }
+            },
+        )
+    }
+}
 
 /** A theme colour the shared Compose colour scheme doesn't carry over from the app theme. */
 @Composable

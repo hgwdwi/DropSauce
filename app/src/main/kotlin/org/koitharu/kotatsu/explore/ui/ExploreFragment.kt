@@ -107,7 +107,7 @@ class ExploreFragment :
 			}
 		}
 		addMenuProvider(ExploreMenuProvider(router, ::showLanguageFilterDialog) {
-			org.koitharu.kotatsu.legado.LegadoSourcesDialog().show(childFragmentManager, "legado_sources")
+			org.koitharu.kotatsu.legado.OnlineLibraryNavigation.openSources(childFragmentManager)
 		})
 		var seenIds = emptySet<Long>()
 		viewModel.sources.observe(viewLifecycleOwner) { content ->
@@ -145,6 +145,15 @@ class ExploreFragment :
 	}
 
 	// region ExploreActions
+
+	override fun onDiscoverSearch(query: String, route: DiscoveryRoute) {
+		if (!isResumed || childFragmentManager.isStateSaved || selectedIds.value.isNotEmpty()) return
+		when (route) {
+			DiscoveryRoute.MANGA -> router.openScopedSearch(query, novel = false)
+			DiscoveryRoute.NOVEL -> router.openScopedSearch(query, novel = true)
+			DiscoveryRoute.LEGADO -> org.koitharu.kotatsu.legado.OnlineLibraryNavigation.openSources(childFragmentManager, query)
+		}
+	}
 
 	override fun onLocalClick() {
 		router.openList(LocalMangaSource, null, null)

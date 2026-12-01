@@ -19,6 +19,15 @@ class OnlineNovelDirectoryQueryTest {
         assertEquals(emptyList<Int>(), OnlineNovelDirectoryQuery.select(chapters, "0", all, cached))
     }
 
+    @Test fun volumeSearchPreservesChapterIndicesAndCachedScope() {
+        val volumes = chapters.mapIndexed { index, chapter ->
+            chapter.copy(volumeTitle = if (index < 2) "第一卷" else "第二卷")
+        }
+        assertEquals(listOf(0, 1), OnlineNovelDirectoryQuery.select(volumes, "第一卷", all, cached))
+        assertEquals(listOf(0), OnlineNovelDirectoryQuery.select(volumes, "第一卷", offline, cached))
+        assertEquals(listOf(1), OnlineNovelDirectoryQuery.select(volumes, "２", all, cached))
+    }
+
     @Test fun cachedFilterDoesNotRenumberChapters() {
         assertEquals(listOf(0, 2), OnlineNovelDirectoryQuery.select(chapters, "", offline, cached))
         assertEquals(listOf(2), OnlineNovelDirectoryQuery.select(chapters, "3", offline, cached))

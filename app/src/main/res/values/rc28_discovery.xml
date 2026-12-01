@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc28_discovery_search">Search novels and manga</string>
+    <string name="rc28_discovery_choose">Choose a search engine. Existing source and content filters apply.</string>
+    <string name="rc28_discovery_manga">Manga extension search</string>
+    <string name="rc28_discovery_novel">Novel extension search</string>
+    <string name="rc28_discovery_legado">Legado multi-source search</string>
+</resources>

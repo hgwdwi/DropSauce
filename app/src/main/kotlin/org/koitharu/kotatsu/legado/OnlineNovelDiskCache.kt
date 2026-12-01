@@ -114,10 +114,14 @@ internal class OnlineNovelDiskCache(
             val rows = JSONArray()
             var chars = 0L
             for (chapter in chapters) {
-                if (chapter.url.length !in 1..8192 || chapter.title.length > 2000) return@synchronized false
-                chars += chapter.url.length + chapter.title.length
+                val volume = chapter.volumeTitle.orEmpty()
+                if (chapter.url.length !in 1..8192 || chapter.title.length > 2000 || volume.length > 2000)
+                    return@synchronized false
+                chars += chapter.url.length + chapter.title.length + volume.length
                 if (chars > MAX_DIRECTORY_BYTES) return@synchronized false
-                rows.put(JSONObject().put("url", chapter.url).put("title", chapter.title))
+                val row = JSONObject().put("url", chapter.url).put("title", chapter.title)
+                if (volume.isNotBlank()) row.put("volume", volume)
+                rows.put(row)
             }
             val record = JSONObject().put("version", 1).put("book", bookUrl)
                 .put("title", title.take(2000)).put("chapters", rows)
@@ -218,8 +222,9 @@ internal class OnlineNovelDiskCache(
             val row = rows.getJSONObject(index)
             val url = row.getString("url")
             val name = row.getString("title")
-            require(url.length in 1..8192 && name.length <= 2000)
-            LegadoCssReader.Chapter(name, url)
+            val volume = row.optString("volume").takeIf { it.isNotBlank() }
+            require(url.length in 1..8192 && name.length <= 2000 && (volume?.length ?: 0) <= 2000)
+            LegadoCssReader.Chapter(name, url, volumeTitle = volume)
         }
         require(chapters.map { it.url }.toSet().size == chapters.size)
         Directory(book, title, chapters)

@@ -253,12 +253,20 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
             runCatching { LegadoSourceDiscovery.Status.valueOf(it) }.getOrNull()
         } ?: LegadoSourceDiscovery.Status.ALL
         savedVisibleCount = savedInstanceState?.getInt("source_visible", 100)?.coerceIn(100, 2000) ?: 100
+        batchQuery = (savedInstanceState?.getString("batch_query")
+            ?: arguments?.getString(ARG_INITIAL_BATCH_QUERY)).orEmpty().take(256)
+        batchOpen = savedInstanceState?.getBoolean("batch_open") ?: batchQuery.isNotBlank()
+        batchSourceQuery = savedInstanceState?.getString("batch_source_query").orEmpty().take(128)
+        // A recreated dialog deliberately requires explicit source selection again; no requests start.
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putString("source_query", sourceQuery)
         outState.putString("source_status", sourceStatus.name)
         outState.putInt("source_visible", savedVisibleCount)
+        outState.putBoolean("batch_open", batchOpen)
+        outState.putString("batch_query", batchQuery)
+        outState.putString("batch_source_query", batchSourceQuery)
         super.onSaveInstanceState(outState)
     }
 
@@ -1078,5 +1086,10 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
 
     companion object {
         private const val MAX_BYTES = 4 * 1024 * 1024
+        private const val ARG_INITIAL_BATCH_QUERY = "initial_batch_query"
+
+        internal fun newInstance(query: String?) = LegadoSourcesDialog().apply {
+            arguments = Bundle().apply { putString(ARG_INITIAL_BATCH_QUERY, query.orEmpty().trim().take(256)) }
+        }
     }
 }

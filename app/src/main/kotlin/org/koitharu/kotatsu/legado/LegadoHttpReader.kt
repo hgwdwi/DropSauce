@@ -63,8 +63,9 @@ internal class LegadoHttpReader(
         val detailHtml = fetch(book.url)
         val details = reader.details(book, detailHtml, book.url)
         val tocHtml = if (details.tocUrl == book.url) detailHtml else fetch(details.tocUrl)
+        val volumeContext = LegadoCssReader.VolumeContext()
         val pages = LegadoPagination.collect(details.tocUrl, tocHtml, 20, ::fetch,
-            { html, url -> reader.chapters(html, url, details.book.variables) },
+            { html, url -> reader.chapters(html, url, details.book.variables, volumeContext) },
             { html, url -> reader.nextDirectoryUrls(html, url, details.book.variables) })
         val chapters = pages.flatten().distinctBy { it.url }
         require(chapters.size <= 10000) { "Directory exceeds chapter limit" }

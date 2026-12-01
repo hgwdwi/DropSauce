@@ -49,7 +49,7 @@ private const val MAX_PARALLELISM = 4
 
 @HiltViewModel
 class SearchViewModel @Inject constructor(
-	savedStateHandle: SavedStateHandle,
+	private val savedStateHandle: SavedStateHandle,
 	private val mangaListMapper: MangaListMapper,
 	private val searchHelperFactory: SearchV2Helper.Factory,
 	private val sourcesRepository: MangaSourcesRepository,
@@ -61,7 +61,8 @@ class SearchViewModel @Inject constructor(
 	val query = savedStateHandle.get<String>(AppRouter.KEY_QUERY).orEmpty()
 	val kind = savedStateHandle.get<SearchKind>(AppRouter.KEY_KIND) ?: SearchKind.SIMPLE
 	/** Manga vs novel sources. Picked from the chip row on this screen and remembered for next time. */
-	val novelScope = MutableStateFlow(settings.isGlobalSearchNovelScope)
+	val novelScope = MutableStateFlow(savedStateHandle.get<Boolean>(AppRouter.KEY_INITIAL_NOVEL_SCOPE)
+		?: settings.isGlobalSearchNovelScope)
 	private val isNovelScope: Boolean
 		get() = novelScope.value
 
@@ -154,6 +155,7 @@ class SearchViewModel @Inject constructor(
 	fun setNovelScope(value: Boolean) {
 		if (novelScope.value != value) {
 			settings.isGlobalSearchNovelScope = value
+			savedStateHandle[AppRouter.KEY_INITIAL_NOVEL_SCOPE] = value
 			novelScope.value = value
 			retry()
 		}
