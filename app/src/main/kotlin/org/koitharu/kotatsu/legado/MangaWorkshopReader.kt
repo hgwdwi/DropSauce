@@ -1,0 +1,146 @@
+package org.koitharu.kotatsu.legado
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
+import org.koitharu.kotatsu.R
+import kotlin.coroutines.coroutineContext
+
+/** Consent to the exact chapter image list precedes entry. No chapter traversal or disk image cache. */
+@Composable
+internal fun MangaWorkshopReader(
+    chapter: MangaWorkshopOnline.Chapter,
+    initialIndex: Int,
+    registry: MangaWorkshopRegistry,
+    entry: MangaWorkshopRegistry.Entry,
+    savedBook: MangaWorkshopRegistry.Book?,
+    onClose: (Int) -> Unit,
+) {
+    val cache = remember(chapter) {
+        MangaReaderCache<MangaWorkshopOnline.ImagePreview>(24L * 1024 * 1024, 3) {
+            it.bitmap.allocationByteCount.toLong()
+        }
+    }
+    var index by remember(chapter) { mutableIntStateOf(initialIndex.coerceIn(chapter.pages.indices)) }
+    var retry by remember { mutableIntStateOf(0) }
+    var loaded by remember { mutableStateOf<Pair<Int, MangaWorkshopOnline.ImagePreview>?>(null) }
+    var failed by remember { mutableStateOf(false) }
+    var autoSave by remember { mutableStateOf(false) }
+    var prefetch by remember { mutableStateOf(false) }
+    var saving by remember { mutableStateOf(false) }
+    var progressStatus by remember { mutableStateOf<Int?>(null) }
+    var progress by remember { mutableStateOf(savedBook) }
+
+    suspend fun load(page: Int): MangaWorkshopOnline.ImagePreview {
+        withContext(Dispatchers.IO) { registry.requireEnabled(entry) }
+        cache.get(page)?.let { return it }
+        val image = MangaWorkshopOnline.image(chapter, page, maxSide = 2048)
+        coroutineContext.ensureActive()
+        withContext(Dispatchers.IO) { registry.requireEnabled(entry) }
+        cache.put(page, image)
+        return image
+    }
+
+    LaunchedEffect(chapter, index, retry) {
+        loaded = null
+        failed = false
+        progressStatus = null
+        val selected = index
+        try {
+            val image = load(selected)
+            coroutineContext.ensureActive()
+            loaded = selected to image
+        } catch (e: CancellationException) { throw e }
+        catch (_: Exception) { failed = true }
+    }
+
+    // Keep navigation disabled while committing a checkpoint: avoid out-of-order page writes.
+    LaunchedEffect(loaded, autoSave) {
+        val page = loaded?.first ?: return@LaunchedEffect
+        val book = progress ?: return@LaunchedEffect
+        if (!autoSave || page != index) return@LaunchedEffect
+        saving = true
+        try {
+            progress = withContext(Dispatchers.IO) { registry.checkpoint(entry, book, chapter, page) }
+            progressStatus = R.string.rc41e5_saved
+        } catch (e: CancellationException) { throw e }
+        catch (_: Exception) { progressStatus = R.string.rc41e5_save_error }
+        finally { saving = false }
+    }
+
+    LaunchedEffect(chapter, index, loaded, prefetch) {
+        if (!prefetch || loaded?.first != index || index + 1 !in chapter.pages.indices) return@LaunchedEffect
+        try { load(index + 1) }
+        catch (e: CancellationException) { throw e }
+        catch (_: Exception) { /* A failed prefetch never changes displayed-page state. */ }
+    }
+
+    DisposableEffect(cache) {
+        onDispose { cache.clear() }
+    }
+
+    Dialog(onDismissRequest = { if (!saving) onClose(index) },
+        properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false)) {
+        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(stringResource(R.string.rc41e2_page, index + 1, chapter.pages.size))
+                    TextButton(enabled = !saving, onClick = { onClose(index) }) {
+                        Text(stringResource(R.string.rc41e5_close))
+                    }
+                }
+                Box(modifier = Modifier.weight(1f).fillMaxWidth().background(Color.Black),
+                    contentAlignment = Alignment.Center) {
+                    val current = loaded?.takeIf { it.first == index }?.second
+                    when {
+                        current != null -> Image(bitmap = current.bitmap.asImageBitmap(),
+                            contentDescription = stringResource(R.string.rc41e2_page, index + 1, chapter.pages.size),
+                            modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+                        failed -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(stringResource(R.string.rc41e2_error), color = Color.White,
+                                modifier = Modifier.padding(16.dp))
+                            Button(onClick = { retry++ }) { Text(stringResource(R.string.rc41e5_retry)) }
+                        }
+                        else -> CircularProgressIndicator()
+                    }
+                }
+                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = prefetch, onCheckedChange = { prefetch = it }, enabled = !saving)
+                    Text(stringResource(R.string.rc41e5_prefetch), style = MaterialTheme.typography.bodySmall)
+                }
+                if (savedBook != null) Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = autoSave, onCheckedChange = { autoSave = it }, enabled = !saving)
+                    Text(stringResource(R.string.rc41e5_autosave), style = MaterialTheme.typography.bodySmall)
+                }
+                progressStatus?.let { Text(stringResource(it), style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(horizontal = 12.dp)) }
+                Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween) {
+                    TextButton(enabled = !saving && index > 0, onClick = { index-- }) {
+                        Text(stringResource(R.string.rc41b_previous))
+                    }
+                    TextButton(enabled = !saving && index + 1 < chapter.pages.size, onClick = { index++ }) {
+                        Text(stringResource(R.string.rc38d_next))
+                    }
+                }
+            }
+        }
+    }
+}
