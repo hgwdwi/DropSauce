@@ -41,6 +41,11 @@ import androidx.lifecycle.lifecycleScope
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 import org.koitharu.kotatsu.core.nav.AppRouter
+import org.koitharu.kotatsu.core.model.getTitle
+import org.koitharu.kotatsu.parsers.model.Manga
+import org.koitharu.kotatsu.search.domain.UnifiedSearchAggregation
+import org.koitharu.kotatsu.search.domain.SearchPayload
+import org.koitharu.kotatsu.search.domain.SearchEngine
 import org.koitharu.kotatsu.local.data.importer.SingleMangaImporter
 import org.koitharu.kotatsu.local.data.input.TxtNovelConverter
 import org.koitharu.kotatsu.local.data.input.IllustratedNovelEpubWriter
@@ -188,6 +193,10 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
     private var batchSort by mutableStateOf(LegadoSearchAggregation.Sort.RELEVANCE)
     private var batchResult by mutableStateOf<LegadoBatchSearch.Result?>(null)
     private var batchRunning by mutableStateOf(false)
+    private var nativeSearchSnapshot: List<Manga> = emptyList()
+    private var nativeSnapshotQuery: String = ""
+    private var unifiedResults by mutableStateOf(true)
+    private var unifiedVisible by mutableIntStateOf(50)
     private var taskJob: Job? = null
     private var book by mutableStateOf<LegadoCssReader.Book?>(null)
     private var onlineSeed: LegadoCssReader.Book? = null
@@ -1250,6 +1259,60 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                 Text(stringResource(android.R.string.cancel))
             }
         }
+        val combinedNative = if (batchQuery.trim() == nativeSnapshotQuery) nativeSearchSnapshot else emptyList()
+        val combinedReport = batchResult?.takeIf {
+            it.query == batchQuery.trim() && batchSelection == it.probes.map { probe -> probe.source.url }.toSet()
+        }
+        if (combinedNative.isNotEmpty() && !busy) {
+            TextButton(onClick = { unifiedResults = !unifiedResults; unifiedVisible = 50 }) {
+                Text(stringResource(if (unifiedResults) R.string.rc38a_show_legado else R.string.rc38a_show_combined))
+            }
+            if (unifiedResults) {
+                val combined = remember(combinedNative, combinedReport) {
+                    UnifiedSearchAggregation.combine(combinedNative, combinedReport)
+                }
+                Text(stringResource(R.string.rc38a_combined_count, combined.size, combinedNative.size,
+                    combinedReport?.probes?.sumOf { it.books.size } ?: 0),
+                    style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.rc38a_snapshot_notice), style = MaterialTheme.typography.bodySmall)
+                combined.take(unifiedVisible).forEach { entry ->
+                    val payload = entry.payload
+                    val sourceLabel = when (payload) {
+                        is SearchPayload.Native -> payload.manga.source.getTitle(requireContext())
+                        is SearchPayload.Legado -> payload.source.name
+                    }
+                    val engineLabel = when (entry.hit.identity.source.engine) {
+                        SearchEngine.MIHON -> "APK"
+                        SearchEngine.LNREADER -> "LNReader"
+                        SearchEngine.LEGADO -> "Legado"
+                        SearchEngine.OTHER -> stringResource(R.string.rc38a_other_engine)
+                    }
+                    Surface(onClick = {
+                        when (payload) {
+                            is SearchPayload.Native -> AppRouter(this).openDetails(payload.manga)
+                            is SearchPayload.Legado -> openBatchEntry(payload.source, payload.book)
+                        }
+                    }, enabled = !busy, modifier = Modifier.fillMaxWidth(),
+                        shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surface) {
+                        Column(Modifier.padding(12.dp)) {
+                            Text(entry.hit.title, style = MaterialTheme.typography.titleMedium)
+                            entry.hit.author?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                            Text("$engineLabel · $sourceLabel", style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                }
+                if (combined.size > unifiedVisible) {
+                    TextButton(onClick = { unifiedVisible += 50 }) {
+                        Text(stringResource(R.string.tsubaki_legado_show_more, combined.size - unifiedVisible))
+                    }
+                }
+                combinedReport?.probes?.forEach { probe ->
+                    Text(probe.source.name + " · " + stringResource(batchStatusLabel(probe.status)),
+                        style = MaterialTheme.typography.bodySmall)
+                }
+                return
+            }
+        }
         val report = batchResult ?: return
         if (batchQuery.trim() != report.query || batchSelection != report.probes.map { it.source.url }.toSet()) {
             Text(stringResource(R.string.tsubaki_online_discovery_previous),
@@ -1415,7 +1478,9 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
         private const val SOURCE_PACK_ASSET = "legado/novel-source-pack.json"
         private const val ARG_INITIAL_BATCH_QUERY = "initial_batch_query"
 
-        internal fun newInstance(query: String?) = LegadoSourcesDialog().apply {
+        internal fun newInstance(query: String?, native: List<Manga> = emptyList()) = LegadoSourcesDialog().apply {
+            nativeSnapshotQuery = query.orEmpty().trim().take(256)
+            nativeSearchSnapshot = native.take(500).toList()
             arguments = Bundle().apply { putString(ARG_INITIAL_BATCH_QUERY, query.orEmpty().trim().take(256)) }
         }
     }
