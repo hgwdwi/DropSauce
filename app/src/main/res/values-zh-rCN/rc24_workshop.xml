@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc24_preview_app">在线阅读样例 · 当前应用配色 · 不含壁纸图片</string>
+    <string name="rc24_preview_fixed">在线阅读样例 · 已保存的阅读配色 · 不含壁纸图片</string>
+</resources>

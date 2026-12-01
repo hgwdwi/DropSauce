@@ -1,0 +1,3 @@
+# RC24-E comic scrub navigation
+
+Page-number badges expand horizontally for longer numbers. Scrub previews choose the side with available space and clamp their vertical origin to the host root window. If a preview is taller than the window it can still be clipped. Changing the target cancels pending thumbnail work and clears the old image before delayed loading; dismiss disposes requests. Existing swipe gestures, cache fetcher, chapter controls and EPUB scrub behavior are unchanged. Two JVM placement tests added, not yet executed. Device rotation, split-screen, RTL, fast scrubbing and animation interruption remain to be tested. RC23 unchanged.

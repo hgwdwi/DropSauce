@@ -31,6 +31,14 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
+import androidx.compose.ui.res.painterResource
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -527,13 +535,13 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
                     }) { Text(stringResource(R.string.tsubaki_legado_back)) }
                     androidx.compose.material3.FilledTonalButton(enabled = !busy && chapters.isNotEmpty(), onClick = {
                         if (page != null || !directoryVisible) { autoScrolling = false; directoryVisible = !directoryVisible; directoryQuery = "" }
-                    }) { Text(stringResource(R.string.tsubaki_online_directory)) }
+                    }) { OnlineReaderToolLabel(R.drawable.ic_list, R.string.tsubaki_online_directory) }
                     TextButton(onClick = { autoScrolling = false; settingsVisible = true }) {
-                        Text(stringResource(R.string.tsubaki_online_settings))
+                        OnlineReaderToolLabel(R.drawable.ic_tune, R.string.tsubaki_online_settings)
                     }
                     TextButton(enabled = !busy && !bookmarkBusy && bookmarkKey != null && chapters.isNotEmpty(),
                         onClick = { autoScrolling = false; openBookmarks() }) {
-                        Text(stringResource(R.string.tsubaki_online_bookmarks))
+                        OnlineReaderToolLabel(R.drawable.ic_bookmark, R.string.tsubaki_online_bookmarks)
                     }
                     if (page != null && !directoryVisible && !busy && !failed) {
                         TextButton(onClick = {
@@ -614,17 +622,24 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
                     LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list) {
                         itemsIndexed(matches, key = { _, index -> index }) { _, index ->
                             val chapter = chapters[index]
+                            val activeChapter = current?.index == index
+                            Surface(
+                                shape = MaterialTheme.shapes.medium,
+                                color = if (activeChapter) scheme.primaryContainer else scheme.surface,
+                                contentColor = if (activeChapter) scheme.onPrimaryContainer else scheme.onSurface,
+                            ) {
                             TextButton(enabled = !busy && (!cachedOnly || chapter.url in offlineAvailable), onClick = { jump(index) }, modifier = Modifier.fillMaxWidth()) {
-                                Column(Modifier.fillMaxWidth().semantics { selected = current?.index == index }) {
+                                Column(Modifier.fillMaxWidth().semantics { selected = activeChapter }) {
                                     Text("${index + 1}. ${chapter.title}", modifier = Modifier.fillMaxWidth(),
-                                        color = if (current?.index == index) MaterialTheme.colorScheme.primary
-                                        else MaterialTheme.colorScheme.onSurface)
+                                        color = if (activeChapter) scheme.onPrimaryContainer
+                                        else scheme.onSurface)
                                     if (current?.index == index) Text(stringResource(R.string.tsubaki_online_directory_current),
                                         style = MaterialTheme.typography.labelSmall)
                                     if (cachedOnly && chapter.url !in offlineAvailable)
                                         Text(stringResource(R.string.tsubaki_online_directory_not_cached),
                                             style = MaterialTheme.typography.labelSmall)
                                 }
+                            }
                             }
                         }
                     }
@@ -681,7 +696,7 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
                         }
                         // In immersive mode the compact top row retains a pause action.
                         if (controlsVisible) ReaderActionRow(compact = compactHeight) {
-                            TextButton(enabled = autoScrolling || OnlineAutoScroll.eligible(readerResumed, scrollBlocked, list.canScrollForward),
+                            FilledTonalButton(enabled = autoScrolling || OnlineAutoScroll.eligible(readerResumed, scrollBlocked, list.canScrollForward),
                                 onClick = {
                                     val starting = !autoScrolling
                                     if (!starting || OnlineAutoScroll.eligible(readerResumed, scrollBlocked, list.canScrollForward)) {
@@ -691,7 +706,10 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
                                         }
                                     }
                                 }) {
-                                Text(stringResource(if (autoScrolling) R.string.rc23_auto_pause else R.string.rc23_auto_start))
+                                OnlineReaderToolLabel(
+                                    if (autoScrolling) R.drawable.ic_pause else R.drawable.ic_play,
+                                    if (autoScrolling) R.string.rc23_auto_pause else R.string.rc23_auto_start,
+                                )
                             }
                             if (displayed.size > 1) {
                                 TextButton(enabled = !busy && !seeking, onClick = {
@@ -780,14 +798,13 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
                         }
                         }
                     }
-                    if (controlsVisible) ReaderActionRow(compact = compactHeight) {
-                        androidx.compose.material3.OutlinedButton(enabled = !busy && current.hasPrevious && (!cachedOnly || chapters.getOrNull(current.index - 1)?.url in offlineAvailable), onClick = { jump(current.index - 1) }) {
-                            Text(stringResource(R.string.tsubaki_online_previous))
-                        }
-                        Button(enabled = !busy && current.hasNext && (!cachedOnly || chapters.getOrNull(current.index + 1)?.url in offlineAvailable), onClick = { jump(current.index + 1) }) {
-                            Text(stringResource(R.string.tsubaki_online_next))
-                        }
-                    }
+                    if (controlsVisible) OnlineChapterDock(
+                        compact = compactHeight,
+                        previousEnabled = !busy && current.hasPrevious && (!cachedOnly || chapters.getOrNull(current.index - 1)?.url in offlineAvailable),
+                        nextEnabled = !busy && current.hasNext && (!cachedOnly || chapters.getOrNull(current.index + 1)?.url in offlineAvailable),
+                        onPrevious = { jump(current.index - 1) },
+                        onNext = { jump(current.index + 1) },
+                    )
                 } else {
                     Box(Modifier.weight(1f).fillMaxWidth())
                 }
@@ -971,6 +988,50 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
                     putBundle(ARG_VARIABLES, Bundle().apply {
                         seed.variables.forEach { (key, value) -> putString(key, value) }
                     })
+                }
+            }
+        }
+    }
+}
+
+/** Labeled icons remain understandable without relying on glyph recognition. */
+@Composable
+private fun OnlineReaderToolLabel(@DrawableRes icon: Int, @StringRes label: Int) {
+    Icon(painterResource(icon), contentDescription = null)
+    Spacer(Modifier.width(6.dp))
+    Text(stringResource(label))
+}
+
+@Composable
+private fun OnlineChapterDock(
+    compact: Boolean,
+    previousEnabled: Boolean,
+    nextEnabled: Boolean,
+    onPrevious: () -> Unit,
+    onNext: () -> Unit,
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        if (compact) {
+            ReaderActionRow(compact = true) {
+                OutlinedButton(enabled = previousEnabled, onClick = onPrevious) {
+                    Text(stringResource(R.string.tsubaki_online_previous))
+                }
+                Button(enabled = nextEnabled, onClick = onNext) {
+                    Text(stringResource(R.string.tsubaki_online_next))
+                }
+            }
+        } else {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(modifier = Modifier.weight(1f), enabled = previousEnabled, onClick = onPrevious) {
+                    Text(stringResource(R.string.tsubaki_online_previous), textAlign = TextAlign.Center)
+                }
+                Button(modifier = Modifier.weight(1f), enabled = nextEnabled, onClick = onNext) {
+                    Text(stringResource(R.string.tsubaki_online_next), textAlign = TextAlign.Center)
                 }
             }
         }

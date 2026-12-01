@@ -35,8 +35,10 @@
 
 		<TextView
 			android:id="@+id/textView_number"
-			android:layout_width="@dimen/card_indicator_size"
+			android:layout_width="wrap_content"
 			android:layout_height="@dimen/card_indicator_size"
+			android:minWidth="@dimen/card_indicator_size"
+			android:paddingHorizontal="8dp"
 			android:layout_gravity="bottom|end"
 			android:layout_margin="@dimen/card_indicator_offset"
 			android:background="@drawable/bg_badge_accent"

@@ -1,0 +1,3 @@
+# RC24-C shelf polish
+
+Online novel cards add a local decorative book icon, title/author grouping, theme outline and spacing. Cached chapter number/total also drives a decorative directory-position indicator (not completed chapters); invalid or missing directories do not produce a bar. Selection, labels, source availability, actions and wallpaper opacity remain intact. No cover URLs or new network calls. Manga grid title scrim expands to fit measured text while capped by cover height; existing image sizing, title options and progress badges are retained. Unit policy tests added; large-font, dark/light wallpaper, accessibility and recycling checks pending. RC23 branch unchanged.

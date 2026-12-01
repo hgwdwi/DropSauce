@@ -1,0 +1,3 @@
+# RC24-B theme workshop cards
+
+Saved themes now use outlined cards with names, global scheme labels, bounded online reader samples and stored layout summaries. Fixed reader themes use their actual palette; APP uses the current app colors and is explicitly labeled. No wallpaper image is implied. Import confirmation includes the same sample. Restore remains confirmed; import never applies automatically; removal remains confirmed. Action rows wrap for narrow windows and capacity is shown as a progress bar. Device, large-font, TalkBack, localization and import/restore tests pending. RC23 candidate unchanged.

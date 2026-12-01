@@ -1,0 +1,3 @@
+# RC24-A portable reading layout
+
+New snapshots capture online paper texture, paragraph indentation, column width and native EPUB/TXT paper texture and indentation. Optional readingLayout is strictly validated; snapshots without it preserve existing values. Playback speed, auto-scroll state, wallpaper image files and reading history are not transferred. The version-1 envelope remains readable by this version; older strict decoders may reject the additional field, so forward compatibility is not claimed. Two JVM tests cover round trip, missing field and invalid values. Device restore and import remain pending. RC23 candidate branch remains untouched.

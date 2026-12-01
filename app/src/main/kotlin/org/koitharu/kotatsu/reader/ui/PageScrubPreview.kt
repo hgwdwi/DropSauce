@@ -49,6 +49,7 @@ class PageScrubPreview(private val slider: Slider) {
 
 	private val loadRunnable = Runnable {
 		val page = pendingPage ?: return@Runnable
+		pendingPage = null
 		loadedPageId = page.id
 		binding.imageViewThumb.setImageAsync(page)
 	}
@@ -67,11 +68,16 @@ class PageScrubPreview(private val slider: Slider) {
 	/** Shows the preview for [page], or moves the already-visible one onto it. */
 	fun show(page: ReaderPage) {
 		binding.textViewNumber.text = (page.index + 1).toString()
-		if (page.id != loadedPageId) {
-			pendingPage = page
+		if (page.id != (pendingPage?.id ?: loadedPageId)) {
 			binding.root.removeCallbacks(loadRunnable)
-			// A scrub crosses a lot of pages - only fetch the one the thumb actually settles on.
-			binding.root.postDelayed(loadRunnable, LOAD_DELAY)
+			pendingPage = null
+			if (page.id != loadedPageId) {
+				// Never pair a newly selected page number with a stale thumbnail.
+				binding.imageViewThumb.disposeImage()
+				loadedPageId = null
+				pendingPage = page
+				binding.root.postDelayed(loadRunnable, LOAD_DELAY)
+			}
 		}
 		if (popup.isShowing) {
 			popup.update(computeX(), computeY(), -1, -1)
@@ -95,6 +101,7 @@ class PageScrubPreview(private val slider: Slider) {
 			return
 		}
 		binding.root.removeCallbacks(loadRunnable)
+		pendingPage = null
 		animator?.cancel()
 		if (!context.isAnimationsEnabled) {
 			dismiss()
@@ -121,9 +128,12 @@ class PageScrubPreview(private val slider: Slider) {
 	/** Tears the window down immediately — call it when the host view leaves the window. */
 	fun dismiss() {
 		binding.root.removeCallbacks(loadRunnable)
+		pendingPage = null
+		isHiding = false
 		animator?.cancel()
 		animator = null
-		isHiding = false
+		binding.imageViewThumb.disposeImage()
+		loadedPageId = null
 		popup.dismiss()
 	}
 
@@ -171,13 +181,12 @@ class PageScrubPreview(private val slider: Slider) {
 		val root = slider.rootView
 		val rootLocation = IntArray(2)
 		root.getLocationOnScreen(rootLocation)
-		// Tablets dock the reader bar inside the top app bar, so the preview has to drop below it.
-		showsBelow = location[1] + slider.height / 2 < rootLocation[1] + root.height / 2
-		return if (showsBelow) {
-			location[1] + slider.height + gap
-		} else {
-			location[1] - binding.root.measuredHeight - gap
-		}
+		val placement = ScrubPreviewPlacement.vertical(
+			rootLocation[1], root.height, location[1], slider.height,
+			binding.root.measuredHeight, gap,
+		)
+		showsBelow = placement.below
+		return placement.y
 	}
 
 	private companion object {
