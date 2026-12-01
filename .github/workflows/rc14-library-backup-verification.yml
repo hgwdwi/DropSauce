@@ -1,0 +1,165 @@
+name: RC14 library backup verification
+
+# Verify the exact RC14 candidate. Same-repository draft PRs may run read-only checks.
+on:
+  workflow_dispatch:
+  pull_request:
+    branches:
+      - feat/rc13-local-reader-experience
+    types: [opened, synchronize, reopened]
+  push:
+    branches:
+      - feat/rc14-library-backup
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rc14-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: Localization, tests, strict lint and instrumentation compile
+    if: >-
+      (github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.head_ref == 'feat/rc14-library-backup' &&
+      github.base_ref == 'feat/rc13-local-reader-experience') ||
+      (github.event_name != 'pull_request' && github.actor == github.repository_owner &&
+      github.ref == 'refs/heads/feat/rc14-library-backup')
+    runs-on: ubuntu-latest
+    timeout-minutes: 115
+    env:
+      CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.CANDIDATE_SHA }}
+          persist-credentials: false
+
+      - name: Verify exact candidate
+        run: test "$(git rev-parse HEAD)" = "$CANDIDATE_SHA"
+
+      - name: Audit Chinese localization resources
+        run: python3 scripts/audit_zh_localization.py --strict-resources --out build/zh-audit.json
+
+      - name: Audit online reader and shelf resources
+        run: python3 scripts/audit_rc5_reader.py
+
+      - name: Audit unified library resources
+        run: python3 scripts/audit_rc8_library.py
+
+      - name: Audit native reader and import resources
+        run: python3 scripts/audit_rc13_reader_import.py
+
+      - name: Upload localization audit
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: zh-localization-audit-${{ env.CANDIDATE_SHA }}
+          path: |
+            build/zh-audit.json
+            build/rc5-reader-audit.json
+            build/rc8-library-audit.json
+            build/rc13-reader-import-audit.json
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Fetch libjxl source
+        run: |
+          git submodule update --init --depth 1 app/src/main/cpp/libjxl
+          git -C app/src/main/cpp/libjxl submodule update --init --depth 1 \
+            third_party/highway third_party/brotli third_party/skcms
+
+      - name: Set up JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Install Android NDK and CMake
+        run: |
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMANAGER" --licenses >/dev/null
+          "$SDKMANAGER" --install "ndk;28.2.13676358" "cmake;3.31.6"
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      - name: Run unit tests
+        timeout-minutes: 15
+        run: ./gradlew :app:testGithubDebugUnitTest --no-daemon --stacktrace --console=plain --info
+
+      - name: Upload unit test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-reports-${{ env.CANDIDATE_SHA }}
+          path: |
+            app/build/reports/tests/testGithubDebugUnitTest/
+            app/build/test-results/testGithubDebugUnitTest/
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Run strict Android Lint
+        if: always() && !cancelled()
+        timeout-minutes: 20
+        run: ./gradlew :app:lintGithubPreview --no-daemon --stacktrace --console=plain
+
+      - name: Upload lint reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rc14-lint-reports-${{ env.CANDIDATE_SHA }}
+          path: app/build/reports/lint-results-*
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Compile Android instrumentation
+        timeout-minutes: 25
+        run: ./gradlew :app:assembleGithubDebugAndroidTest --no-daemon --stacktrace --console=plain
+
+
+      - name: Build preview APK
+        timeout-minutes: 35
+        run: ./gradlew :app:assembleGithubPreview --no-daemon --stacktrace --console=plain
+
+      - name: Collect exact-commit preview artifact
+        run: |
+          set -euo pipefail
+          mapfile -t apks < <(find app/build/outputs/apk/github/preview -type f -name '*.apk' | sort)
+          if [ "${#apks[@]}" -ne 1 ]; then
+            echo "::error::Expected exactly one universal preview APK"
+            exit 1
+          fi
+          mkdir -p build/rc14-preview
+          dest="DropSauce-RC14-preview-${CANDIDATE_SHA:0:12}.apk"
+          cp "${apks[0]}" "build/rc14-preview/$dest"
+          (
+            cd build/rc14-preview
+            sha256sum "$dest" > SHA256SUMS.txt
+            printf '%s\n' "$CANDIDATE_SHA" > COMMIT.txt
+          )
+
+      - name: Upload preview for device acceptance (not a release)
+        uses: actions/upload-artifact@v4
+        with:
+          name: rc14-preview-${{ env.CANDIDATE_SHA }}
+          path: build/rc14-preview/
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload build diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rc14-build-diagnostics-${{ env.CANDIDATE_SHA }}
+          path: |
+            app/build/reports/
+            app/build/test-results/
+            ~/.gradle/daemon/*/daemon-*.out.log
+          if-no-files-found: warn
+          retention-days: 14
