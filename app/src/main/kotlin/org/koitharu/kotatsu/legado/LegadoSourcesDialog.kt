@@ -44,6 +44,7 @@ import org.koitharu.kotatsu.core.nav.AppRouter
 import org.koitharu.kotatsu.core.model.getTitle
 import org.koitharu.kotatsu.parsers.model.Manga
 import org.koitharu.kotatsu.search.domain.UnifiedSearchAggregation
+import org.koitharu.kotatsu.search.domain.UnifiedSearchSession
 import org.koitharu.kotatsu.search.domain.SearchPayload
 import org.koitharu.kotatsu.search.domain.SearchEngine
 import org.koitharu.kotatsu.local.data.importer.SingleMangaImporter
@@ -1259,17 +1260,17 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                 Text(stringResource(android.R.string.cancel))
             }
         }
-        val combinedNative = if (batchQuery.trim() == nativeSnapshotQuery) nativeSearchSnapshot else emptyList()
+        val combinedNative = if (UnifiedSearchSession.matchesQuery(nativeSnapshotQuery, batchQuery)) nativeSearchSnapshot else emptyList()
         val combinedReport = batchResult?.takeIf {
-            it.query == batchQuery.trim() && batchSelection == it.probes.map { probe -> probe.source.url }.toSet()
+            UnifiedSearchSession.matchesReport(it, batchQuery, batchSelection)
         }
         if (combinedNative.isNotEmpty() && !busy) {
             TextButton(onClick = { unifiedResults = !unifiedResults; unifiedVisible = 50 }) {
                 Text(stringResource(if (unifiedResults) R.string.rc38a_show_legado else R.string.rc38a_show_combined))
             }
             if (unifiedResults) {
-                val combined = remember(combinedNative, combinedReport) {
-                    UnifiedSearchAggregation.combine(combinedNative, combinedReport)
+                val combined = remember(combinedNative, combinedReport, batchQuery) {
+                    UnifiedSearchSession.rank(batchQuery, UnifiedSearchAggregation.combine(combinedNative, combinedReport))
                 }
                 Text(stringResource(R.string.rc38a_combined_count, combined.size, combinedNative.size,
                     combinedReport?.probes?.sumOf { it.books.size } ?: 0),
