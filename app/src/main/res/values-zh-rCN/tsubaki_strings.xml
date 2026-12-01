@@ -330,4 +330,14 @@
     <string name="tsubaki_stats_under_minute">不足 1 分钟</string>
     <string name="tsubaki_stats_duration">%1$d 小时 %2$d 分钟</string>
     <string name="tsubaki_stats_native_details">原生阅读详细统计</string>
+    <string name="tsubaki_smart_heading">智能书架</string>
+    <string name="tsubaki_smart_all">全部收藏</string>
+    <string name="tsubaki_smart_continue">继续阅读</string>
+    <string name="tsubaki_smart_no_position">无保存进度</string>
+    <string name="tsubaki_smart_recent">近七天保存进度</string>
+    <string name="tsubaki_smart_added">近七天添加</string>
+    <string name="tsubaki_smart_ungrouped">未分组</string>
+    <string name="tsubaki_smart_unavailable">书源不可用</string>
+    <string name="tsubaki_smart_count">%1$s（%2$d）</string>
+    <string name="tsubaki_smart_counts_hint">数量按整个收藏书架计算，智能分类可以重叠；其他筛选会进一步缩小结果。</string>
 </resources>
