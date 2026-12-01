@@ -20,7 +20,15 @@ internal class LegadoSourceStore(private val directory: File) {
         val duplicatesSkipped: Int,
     )
 
+    data class SeedResult(
+        val added: Int,
+        val alreadyPresent: Int,
+        val disabled: Int,
+        val total: Int,
+    )
+
     private val registry = File(directory, "legado-sources.json")
+    private val bundledSeedMarker = File(directory, "legado-source-pack-v1.imported")
 
     fun list(): List<LegadoSourcePreflight.Inspection> = synchronized(guard) {
         if (!registry.exists()) return@synchronized emptyList()
@@ -28,6 +36,41 @@ internal class LegadoSourceStore(private val directory: File) {
         val data = registry.readText(Charsets.UTF_8)
         if (data == "[]") return@synchronized emptyList()
         LegadoSourcePreflight.inspect(data)
+    }
+
+    /**
+     * Merge the packaged user-provided source pack once. Existing user edits always win.
+     * Unsupported entries are retained disabled; no source JavaScript is evaluated.
+     */
+    fun seedBundledOnce(input: String): SeedResult? = synchronized(guard) {
+        if (bundledSeedMarker.exists()) return@synchronized null
+        val candidates = LegadoSourcePreflight.inspect(input)
+        require(candidates.size <= MAX_SOURCES) { "Too many bundled sources" }
+
+        val merged = list().associateBy { it.url }.toMutableMap()
+        val additions = LinkedHashMap<String, LegadoSourcePreflight.Inspection>()
+        var alreadyPresent = 0
+        for (candidate in candidates) {
+            val validated = LegadoSourcePreflight.inspect(candidate.original.toString()).single()
+            if (validated.url in merged || validated.url in additions) {
+                alreadyPresent++
+            } else {
+                additions[validated.url] = safeForStorage(validated)
+            }
+        }
+        require(merged.size + additions.size <= MAX_SOURCES) { "Source registry exceeds count limit" }
+        merged.putAll(additions)
+        write(merged.values.toList())
+
+        // Write the marker only after the registry replacement succeeds. If marker creation
+        // fails, the next launch safely retries and skips every URL already present.
+        bundledSeedMarker.writeText("v1\n", Charsets.UTF_8)
+        SeedResult(
+            added = additions.size,
+            alreadyPresent = alreadyPresent,
+            disabled = additions.values.count { !it.enabled || !it.supportedSubset },
+            total = merged.size,
+        )
     }
 
     /** Save only a source that the current reader can execute. */
