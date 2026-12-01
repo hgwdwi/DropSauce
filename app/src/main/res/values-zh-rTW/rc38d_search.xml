@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc38d_open_groups">漫畫作品聚合</string>
+    <string name="rc38d_all_languages">全部語言</string>
+    <string name="rc38d_group_title">候選作品（%1$d）</string>
+    <string name="rc38d_filter_summary">語言：%1$s · %2$s</string>
+    <string name="rc38d_multiple">僅多書源作品</string>
+    <string name="rc38d_all_sources">全部書源</string>
+    <string name="rc38d_filters">篩選</string>
+    <string name="rc38d_scope_note">僅顯示已完成的遠端搜尋結果。本機及題材文字回退結果保留於主清單。候選版本可能不同。</string>
+    <string name="rc38d_truncated">僅顯示前 500 筆不同遠端結果。</string>
+    <string name="rc38d_next">下一頁</string>
+    <string name="rc38d_first">第一頁</string>
+    <string name="rc38d_language_filter">宣告語言</string>
+</resources>
