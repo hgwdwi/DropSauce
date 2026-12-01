@@ -1208,12 +1208,19 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
         var tocCandidates by remember { mutableStateOf<List<WorkshopHtmlAnalyzer.ListCandidate>>(emptyList()) }
         var contentCandidates by remember { mutableStateOf<List<WorkshopHtmlAnalyzer.ContentCandidate>>(emptyList()) }
         var analyzed by remember { mutableStateOf(false) }
+        var aiRequest by remember { mutableStateOf("") }
+        var aiResponse by remember { mutableStateOf("") }
+        var aiProposal by remember { mutableStateOf<WorkshopAiProtocol.Proposal?>(null) }
+        var aiFailed by remember { mutableStateOf(false) }
+        fun clearAi() {
+            aiRequest = ""; aiResponse = ""; aiProposal = null; aiFailed = false
+        }
         fun clearCandidates() {
             searchCandidates = emptyList(); tocCandidates = emptyList(); contentCandidates = emptyList()
-            analyzed = false
+            analyzed = false; clearAi()
         }
         fun invalidate() {
-            validated = null; result = null; failed = false; conversionFailed = false
+            validated = null; result = null; failed = false; conversionFailed = false; clearAi()
         }
         fun change(next: WorkshopForm) {
             if (next.url != form.url) clearCandidates()
@@ -1364,6 +1371,51 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                     TextButton(enabled = !busy, onClick = {
                         change(form.copy(content = candidate.selector))
                     }) { Text(stringResource(R.string.rc41c_apply_body)) }
+                }
+            }
+        }
+        if (formMode && searchCandidates.isNotEmpty() && tocCandidates.isNotEmpty() && contentCandidates.isNotEmpty()) {
+            val candidates = remember(searchCandidates, tocCandidates, contentCandidates) {
+                WorkshopAiProtocol.Candidates(searchCandidates.toList(), tocCandidates.toList(), contentCandidates.toList())
+            }
+            Text(stringResource(R.string.rc41d1_title), style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.rc41d1_notice), style = MaterialTheme.typography.bodySmall)
+            TextButton(enabled = !busy, onClick = {
+                clearAi()
+                aiRequest = WorkshopAiProtocol.SYSTEM_PROMPT + "\n\n" + WorkshopAiProtocol.request(candidates)
+            }) { Text(stringResource(R.string.rc41d1_prepare)) }
+            if (aiRequest.isNotEmpty()) {
+                OutlinedTextField(value = aiRequest, onValueChange = {}, readOnly = true,
+                    label = { Text(stringResource(R.string.rc41d1_request)) }, maxLines = 8,
+                    modifier = Modifier.fillMaxWidth())
+                TextButton(enabled = !busy, onClick = {
+                    val clipboard = requireContext().getSystemService(android.content.Context.CLIPBOARD_SERVICE)
+                        as android.content.ClipboardManager
+                    clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Source candidate request", aiRequest))
+                }) { Text(stringResource(R.string.rc41d1_copy)) }
+                OutlinedTextField(value = aiResponse, onValueChange = {
+                    aiResponse = it.take(WorkshopAiProtocol.MAX_RESPONSE)
+                    aiProposal = null; aiFailed = false
+                }, enabled = !busy, label = { Text(stringResource(R.string.rc41d1_response)) },
+                    maxLines = 4, modifier = Modifier.fillMaxWidth())
+                Button(enabled = !busy && aiResponse.isNotBlank(), onClick = {
+                    task {
+                        val verified = withContext(Dispatchers.Default) {
+                            runCatching { WorkshopAiProtocol.verify(aiResponse, candidates, form,
+                                searchSample, tocSample, chapterSample) }.getOrNull()
+                        }
+                        aiProposal = verified; aiFailed = verified == null
+                    }
+                }) { Text(stringResource(R.string.rc41d1_verify)) }
+                if (aiFailed) Text(stringResource(R.string.rc41d1_rejected), color = MaterialTheme.colorScheme.error)
+                aiProposal?.let { proposal ->
+                    Text(stringResource(R.string.rc41a_test_result, proposal.result.books,
+                        proposal.result.chapters, proposal.result.title))
+                    Text(proposal.result.preview, style = MaterialTheme.typography.bodySmall)
+                    TextButton(enabled = !busy, onClick = {
+                        change(proposal.form)
+                        result = proposal.result
+                    }) { Text(stringResource(R.string.rc41d1_apply)) }
                 }
             }
         }
