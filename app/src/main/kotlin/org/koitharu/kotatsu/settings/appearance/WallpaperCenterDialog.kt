@@ -61,10 +61,11 @@ class WallpaperCenterDialog : ComposeAlertDialogFragment() {
     private val picker = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         val target = pendingPick
         pendingPick = null
-        if (target != null && uri != null && view != null) {
+        if (target != null && view != null) {
             selected = target
             readOpacity()
-            change(target, true) { it.importImage(uri) }
+            if (uri != null) change(target, true) { it.importImage(uri) }
+            else change(target, false) { it.load() }
         }
     }
 
@@ -180,7 +181,9 @@ class WallpaperCenterDialog : ComposeAlertDialogFragment() {
                         } else Text(stringResource(R.string.rc21_theme_preview))
                     }
                 }
-                Text(stringResource(if (image == null) R.string.rc21_wallpaper_none else R.string.rc21_wallpaper_set))
+                if (!busy && !failed && pendingPick == null) {
+                    Text(stringResource(if (image == null) R.string.rc21_wallpaper_none else R.string.rc21_wallpaper_set))
+                }
                 TextButton(enabled = unlocked, onClick = {
                     pendingPick = selected
                     try {
