@@ -31,4 +31,10 @@
 		android:title="@string/directories"
 		app:showAsAction="never" />
 
+	<item
+		android:id="@+id/action_shelf_appearance"
+		android:orderInCategory="70"
+		android:title="@string/rc21_shelf_appearance"
+		app:showAsAction="never" />
+
 </menu>
