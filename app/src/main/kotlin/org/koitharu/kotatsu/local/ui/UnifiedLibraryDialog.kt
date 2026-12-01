@@ -89,8 +89,11 @@ class UnifiedLibraryDialog : ComposeAlertDialogFragment() {
         ExpressiveDialogCard(
             icon = null,
             title = stringResource(R.string.rc30_unified_library),
-            cornerAction = DialogCornerAction(painterResource(R.drawable.ic_close),
-                stringResource(android.R.string.cancel), ::dismiss),
+            cornerAction = DialogCornerAction(
+                icon = painterResource(R.drawable.ic_close),
+                label = stringResource(android.R.string.cancel),
+                onClick = { dismiss() },
+            ),
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(stringResource(R.string.rc30_inventory_notice), style = MaterialTheme.typography.bodySmall)
