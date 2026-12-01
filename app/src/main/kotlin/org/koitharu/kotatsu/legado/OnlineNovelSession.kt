@@ -1,5 +1,7 @@
 package org.koitharu.kotatsu.legado
 
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.jsoup.Jsoup
@@ -82,6 +84,7 @@ internal class OnlineNovelSession(
         require(index in directory.indices)
         val chapter = directory[index]
         val content = textLocked(index)
+        currentCoroutineContext().ensureActive()
         return Page(index, directory.size, chapter.title, content.text,
             Position(chapter.url, offset.coerceIn(0, content.text.length),
                 blockIndex?.takeIf { content.blocks.getOrNull(it)?.start == offset }), content.blocks,
@@ -92,6 +95,7 @@ internal class OnlineNovelSession(
         val chapter = directory[index]
         cache[chapter.url]?.let { return it }
         val content = loadMixed?.invoke(chapter) ?: OnlineNovelMixedContent.plain(loadText(chapter))
+        currentCoroutineContext().ensureActive()
         require(content.text.length <= MAX_CHAPTER_CHARS &&
             (content.text.isNotBlank() || content.blocks.any { it is OnlineNovelMixedContent.Block.Image })) {
             "Empty or oversized online chapter"
