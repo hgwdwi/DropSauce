@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc38a_show_legado">仅显示 Legado 结果</string>
+    <string name="rc38a_show_combined">显示聚合结果</string>
+    <string name="rc38a_combined_count">聚合：%1$d 条（原生 %2$d，Legado %3$d）</string>
+    <string name="rc38a_snapshot_notice">原生结果来自已完成的搜索快照。请明确选择 Legado 书源；修改关键词后不显示无关原生结果。书源元数据不保证内容分类准确。</string>
+    <string name="rc38a_other_engine">其他引擎</string>
+</resources>
