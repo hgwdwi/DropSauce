@@ -1379,4 +1379,12 @@
     <string name="rc30_health_empty">当前范围内没有书源。</string>
     <string name="rc30_health_row">%1$s · %2$s\n请求：%3$d · 成功率：%4$s\n平均耗时（毫秒）：%5$s · 超时：%6$d · 连续失败：%7$d</string>
     <string name="rc30_legado_search">搜索 Legado 小说书源</string>
+    <string name="rc31_queue_filter">筛选下载任务</string>
+    <string name="rc31_queue_all">全部任务</string>
+    <string name="rc31_queue_waiting">等待中</string>
+    <string name="rc31_queue_running">下载中</string>
+    <string name="rc31_queue_paused">已暂停</string>
+    <string name="rc31_queue_failed">失败</string>
+    <string name="rc31_queue_completed">已完成</string>
+    <string name="rc31_queue_cancelled">已取消</string>
 </resources>

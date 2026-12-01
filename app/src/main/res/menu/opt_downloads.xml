@@ -42,4 +42,5 @@
 		android:title="@string/settings"
 		app:showAsAction="never" />
 
+    <item android:id="@+id/action_rc31_queue_filter" android:title="@string/rc31_queue_filter" />
 </menu>

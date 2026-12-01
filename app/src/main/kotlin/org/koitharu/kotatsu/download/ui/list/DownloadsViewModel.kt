@@ -72,8 +72,10 @@ class DownloadsViewModel @Inject constructor(
 
 	val onActionDone = MutableEventFlow<ReversibleAction>()
 
-	val items = works.map {
-		it?.toUiList() ?: listOf(LoadingState)
+	internal val queueFilter = MutableStateFlow(DownloadQueueFilter.ALL)
+
+	val items = combine(works, queueFilter) { list, filter ->
+		list?.filter { filter.accepts(it.workState, it.isPaused) }?.toUiList() ?: listOf(LoadingState)
 	}.stateIn(viewModelScope + Dispatchers.Default, SharingStarted.Eagerly, listOf(LoadingState))
 
 	val hasPausedWorks = works.map {
@@ -206,7 +208,7 @@ class DownloadsViewModel @Inject constructor(
 		return works.value?.filterTo(ArrayList(ids.size)) { x -> x.id.mostSignificantBits in ids }.orEmpty()
 	}
 
-	fun allIds(): Set<Long> = works.value?.mapToSet {
+	fun allIds(): Set<Long> = works.value?.filter { queueFilter.value.accepts(it.workState, it.isPaused) }?.mapToSet {
 		it.id.mostSignificantBits
 	} ?: emptySet()
 

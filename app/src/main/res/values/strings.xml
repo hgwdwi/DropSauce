@@ -1431,4 +1431,12 @@
     <string name="rc30_health_empty">No sources in the current scope.</string>
     <string name="rc30_health_row">%1$s · %2$s\nRequests: %3$d · Success: %4$s\nMean latency (ms): %5$s · Timeouts: %6$d · Consecutive failures: %7$d</string>
     <string name="rc30_legado_search">Search Legado sources</string>
+    <string name="rc31_queue_filter">Filter downloads</string>
+    <string name="rc31_queue_all">All tasks</string>
+    <string name="rc31_queue_waiting">Waiting</string>
+    <string name="rc31_queue_running">Downloading</string>
+    <string name="rc31_queue_paused">Paused</string>
+    <string name="rc31_queue_failed">Failed</string>
+    <string name="rc31_queue_completed">Completed</string>
+    <string name="rc31_queue_cancelled">Cancelled</string>
 </resources>
