@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc30_saved_editions">Saved editions and same-title books</string>
+    <string name="rc30_editions_notice">Metadata matches only. Editions and reading positions stay independent.</string>
+    <string name="rc30_editions_stale">Original entry changed. Reopen this view.</string>
+    <string name="rc30_editions_empty">No other saved entry with this title.</string>
+    <string name="rc30_editions_count">%1$d same-title candidates</string>
+    <string name="rc30_editions_title_author">Title and author match</string>
+    <string name="rc30_editions_title_only">Title matches; author unknown</string>
+    <string name="rc30_editions_author_conflict">Same title; different author — not a confirmed edition</string>
+</resources>

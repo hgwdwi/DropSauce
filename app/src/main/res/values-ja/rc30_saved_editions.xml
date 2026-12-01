@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc30_saved_editions">保存済みの版と同名作品</string>
+    <string name="rc30_editions_notice">メタデータのみの一致です。版と読書位置は個別に保持します。</string>
+    <string name="rc30_editions_stale">元の項目が変更されました。開き直してください。</string>
+    <string name="rc30_editions_empty">同名の保存済み作品はありません。</string>
+    <string name="rc30_editions_count">同名の候補 %1$d 件</string>
+    <string name="rc30_editions_title_author">題名と著者が一致</string>
+    <string name="rc30_editions_title_only">題名が一致・著者不明</string>
+    <string name="rc30_editions_author_conflict">同名で著者が異なり、同一作品とは確認できません</string>
+</resources>

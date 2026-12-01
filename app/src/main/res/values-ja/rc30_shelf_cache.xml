@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc30_resume_cache_all">続きのキャッシュ：すべて</string>
+    <string name="rc30_resume_cache_present">続きの章：キャッシュあり</string>
+    <string name="rc30_resume_cache_absent">続きの章：キャッシュなし</string>
+    <string name="rc30_resume_cache_unknown">続きのキャッシュ：不明</string>
+    <string name="rc30_resume_cache_hint">ファイルの存在のみ確認し、本文や画像の完全性は検証していません。</string>
+</resources>

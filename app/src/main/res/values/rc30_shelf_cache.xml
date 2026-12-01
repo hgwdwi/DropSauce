@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc30_resume_cache_all">Resume cache: all</string>
+    <string name="rc30_resume_cache_present">Resume chapter: cache file present</string>
+    <string name="rc30_resume_cache_absent">Resume chapter: no cache file</string>
+    <string name="rc30_resume_cache_unknown">Resume cache: unknown</string>
+    <string name="rc30_resume_cache_hint">Cache file presence only; offline content and images are not verified.</string>
+</resources>

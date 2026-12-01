@@ -9,4 +9,9 @@
 		android:title="@string/manage_categories"
 		android:titleCondensed="@string/categories" />
 
+	<item
+		android:id="@+id/action_unified_library"
+		android:orderInCategory="49"
+		android:title="@string/rc30_unified_library" />
+
 </menu>
