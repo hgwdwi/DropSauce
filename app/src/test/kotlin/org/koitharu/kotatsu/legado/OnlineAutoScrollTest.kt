@@ -36,6 +36,17 @@ class OnlineAutoScrollTest {
     }
 
     @Test
+    fun compactViewportUsesAvailableHeight() {
+        assertTrue(OnlineReaderViewport.compact(320f))
+        assertTrue(OnlineReaderViewport.compact(479f))
+        assertFalse(OnlineReaderViewport.compact(480f))
+        assertFalse(OnlineReaderViewport.compact(800f))
+        assertFalse(OnlineReaderViewport.compact(Float.POSITIVE_INFINITY))
+        assertFalse(OnlineReaderViewport.compact(Float.NaN))
+        assertFalse(OnlineReaderViewport.compact(-1f))
+    }
+
+    @Test
     fun collapseOnlyOnExplicitImmersiveStart() {
         assertTrue(OnlineImmersiveControls.collapseOnStart(true, true))
         assertFalse(OnlineImmersiveControls.collapseOnStart(true, false))

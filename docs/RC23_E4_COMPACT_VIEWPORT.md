@@ -1,0 +1,3 @@
+# RC23-E4 compact online reader viewport
+
+Use available height after safe drawing insets. Below 480 dp, omit redundant book heading during chapter reading, present chapter index/progress/title in a single line and use horizontally scrollable action rows instead of wrapped rows. Automatic scroll and seek actions share a row in both layouts. Existing text width, lazy list state, chapter anchors and wallpaper remain independent of viewport mode. No forced orientation or device-specific APIs. The 480 dp threshold is provisional pending device checks; horizontal controls may require swiping. Test rotation, split screen, folded/unfolded windows, large font scales, TalkBack, short/long chapters and error recovery. JVM threshold test added; not a release approval.

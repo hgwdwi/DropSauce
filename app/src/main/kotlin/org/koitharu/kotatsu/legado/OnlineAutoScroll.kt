@@ -39,3 +39,10 @@ internal object OnlineImmersiveControls {
 
     fun collapseOnStart(immersive: Boolean, starting: Boolean): Boolean = immersive && starting
 }
+
+/** Compact controls depend on usable window height, not device orientation. */
+internal object OnlineReaderViewport {
+    const val COMPACT_HEIGHT_DP = 480f
+
+    fun compact(heightDp: Float): Boolean = heightDp.isFinite() && heightDp >= 0f && heightDp < COMPACT_HEIGHT_DP
+}

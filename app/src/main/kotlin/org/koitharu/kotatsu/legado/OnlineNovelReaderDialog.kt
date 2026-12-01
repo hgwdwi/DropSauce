@@ -20,6 +20,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -497,7 +498,9 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
         val scheme = readerColorScheme(preferences.theme, appScheme)
         MaterialTheme(colorScheme = scheme) {
         Surface(modifier = Modifier.fillMaxSize(), color = scheme.background, contentColor = scheme.onBackground) {
-            Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = preferences.margin.dp)) {
+            BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
+            val compactHeight = OnlineReaderViewport.compact(maxHeight.value)
+            Column(Modifier.fillMaxSize().padding(horizontal = preferences.margin.dp)) {
                 val controlsVisible = OnlineImmersiveControls.visible(
                     preferences.immersive, controlsRevealed, page == null || directoryVisible || busy || failed || missing,
                 )
@@ -515,10 +518,10 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
                             Text(stringResource(R.string.tsubaki_online_show_controls))
                         }
                     }
-                } else {
-                    ReaderPositionHeader(bookTitle)
+                } else if (!compactHeight || page == null || directoryVisible) {
+                    ReaderPositionHeader(bookTitle, maxTitleLines = if (compactHeight) 1 else 2)
                 }
-                if (controlsVisible) ReaderActionRow {
+                if (controlsVisible) ReaderActionRow(compact = compactHeight) {
                     TextButton(onClick = {
                         if (busy) dismiss() else task { flushCheckpoint(); dismiss() }
                     }) { Text(stringResource(R.string.tsubaki_legado_back)) }
@@ -627,12 +630,22 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
                     }
                 } else if (current != null) {
                     if (controlsVisible) {
-                        ReaderPositionHeader(current.title,
-                            stringResource(R.string.tsubaki_online_chapter_index, current.index + 1, current.count))
                         val fraction = OnlineNovelChapterLocation.fraction(visibleBlock, current.blocks.size)
-                        LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
-                        Text(stringResource(R.string.tsubaki_online_block_progress, (fraction * 100).toInt()),
-                            style = MaterialTheme.typography.labelSmall)
+                        if (compactHeight) {
+                            Text(
+                                stringResource(R.string.tsubaki_online_chapter_index, current.index + 1, current.count) +
+                                    " · " + stringResource(R.string.tsubaki_online_block_progress, (fraction * 100).toInt()) +
+                                    " · " + current.title,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.labelMedium,
+                            )
+                        } else {
+                            ReaderPositionHeader(current.title,
+                                stringResource(R.string.tsubaki_online_chapter_index, current.index + 1, current.count))
+                            LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
+                            Text(stringResource(R.string.tsubaki_online_block_progress, (fraction * 100).toInt()),
+                                style = MaterialTheme.typography.labelSmall)
+                        }
                     }
                     if (current.textOnlyFallback) Text(stringResource(R.string.tsubaki_online_text_fallback),
                         style = MaterialTheme.typography.labelMedium)
@@ -667,7 +680,7 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
                             autoScrolling = false
                         }
                         // In immersive mode the compact top row retains a pause action.
-                        if (controlsVisible) {
+                        if (controlsVisible) ReaderActionRow(compact = compactHeight) {
                             TextButton(enabled = autoScrolling || OnlineAutoScroll.eligible(readerResumed, scrollBlocked, list.canScrollForward),
                                 onClick = {
                                     val starting = !autoScrolling
@@ -680,6 +693,13 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
                                 }) {
                                 Text(stringResource(if (autoScrolling) R.string.rc23_auto_pause else R.string.rc23_auto_start))
                             }
+                            if (displayed.size > 1) {
+                                TextButton(enabled = !busy && !seeking, onClick = {
+                                    target = list.firstVisibleItemIndex.coerceIn(0, displayed.lastIndex)
+                                    autoScrolling = false
+                                    locate = true
+                                }) { Text(stringResource(R.string.tsubaki_online_locate)) }
+                            }
                         }
                         // Recheck after busy transitions as well as scrolling. Persist only an actual visible block.
                         LaunchedEffect(list, current.position.chapterUrl) {
@@ -688,13 +708,6 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
                                     current.position.chapterUrl, displayed, index,
                                 )?.let { checkpoint(it.chapterUrl, it.characterOffset, index) }
                             }
-                        }
-                        if (controlsVisible && displayed.size > 1) {
-                            TextButton(enabled = !busy && !seeking, onClick = {
-                                target = list.firstVisibleItemIndex.coerceIn(0, displayed.lastIndex)
-                                autoScrolling = false
-                                locate = true
-                            }) { Text(stringResource(R.string.tsubaki_online_locate)) }
                         }
                         if (locate && !busy) {
                             AlertDialog(
@@ -767,7 +780,7 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
                         }
                         }
                     }
-                    if (controlsVisible) ReaderActionRow {
+                    if (controlsVisible) ReaderActionRow(compact = compactHeight) {
                         androidx.compose.material3.OutlinedButton(enabled = !busy && current.hasPrevious && (!cachedOnly || chapters.getOrNull(current.index - 1)?.url in offlineAvailable), onClick = { jump(current.index - 1) }) {
                             Text(stringResource(R.string.tsubaki_online_previous))
                         }
@@ -778,6 +791,7 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
                 } else {
                     Box(Modifier.weight(1f).fillMaxWidth())
                 }
+            }
             }
         }
         if (settingsVisible) OnlineNovelSettingsDialog(preferences, ::updatePreferences, appScheme,
