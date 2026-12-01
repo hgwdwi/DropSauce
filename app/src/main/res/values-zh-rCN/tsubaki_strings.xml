@@ -366,4 +366,5 @@
     <string name="tsubaki_labels_rename_notice">其他标签、分组、作品和阅读记录保持不变。</string>
     <string name="tsubaki_labels_merge">合并标签</string>
     <string name="tsubaki_ui_shelf_tools">书架工具</string>
+    <string name="tsubaki_ui_preview_paragraph">这是第二段文字。调整段落间距与行高，找到适合自己的阅读排版。</string>
 </resources>
