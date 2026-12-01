@@ -61,6 +61,38 @@ class ReaderPreloadBudgetTest {
     }
 
     @Test
+    fun fastMotionExpandsOnlyTheTravelWindow() {
+        val base = ReaderPreloadBudget.forMode(true, false)
+        val fastForward = base.withScrollMotion(ReaderScrollDirection.FORWARD, 2.0f)
+        val fastBackward = base.withScrollMotion(ReaderScrollDirection.BACKWARD, 2.0f)
+
+        assertEquals(6, fastForward.pagesAhead)
+        assertEquals(0, fastForward.pagesBehind)
+        assertEquals(fastForward, fastBackward)
+        assertEquals(base, base.withScrollMotion(ReaderScrollDirection.IDLE, 3.0f))
+    }
+
+    @Test
+    fun veryFastMotionIsCappedForLowRamAndMeteredProfiles() {
+        val lowRam = ReaderPreloadBudget.forMode(true, true)
+            .withScrollMotion(ReaderScrollDirection.FORWARD, 3.0f)
+        val metered = ReaderPreloadBudget.forMode(true, false, ReaderPreloadNetwork.METERED)
+            .withScrollMotion(ReaderScrollDirection.FORWARD, 3.0f)
+
+        assertEquals(4, lowRam.pagesAhead)
+        assertEquals(4, metered.pagesAhead)
+    }
+
+    @Test
+    fun motionNeverOverridesRestrictedOrOfflineNetworkBudgets() {
+        for (network in listOf(ReaderPreloadNetwork.RESTRICTED, ReaderPreloadNetwork.OFFLINE)) {
+            val base = ReaderPreloadBudget.forMode(true, false, network)
+            assertEquals(base, base.withScrollMotion(ReaderScrollDirection.FORWARD, 4.0f))
+            assertFalse(base.withScrollMotion(ReaderScrollDirection.FORWARD, 4.0f).allowFullChapterPrefetch)
+        }
+    }
+
+    @Test
     fun meteredStandardReaderUsesSmallerChunksWithoutChangingUnmeteredDefaults() {
         assertEquals(
             ReaderPreloadBudget(3, 2, 2, 3),

@@ -28,11 +28,13 @@ import org.koitharu.kotatsu.core.util.ext.observe
 import org.koitharu.kotatsu.core.util.ext.removeItemDecoration
 import org.koitharu.kotatsu.databinding.FragmentReaderWebtoonBinding
 import org.koitharu.kotatsu.reader.domain.PageLoader
+import org.koitharu.kotatsu.reader.domain.ReaderScrollDirection
 import org.koitharu.kotatsu.reader.ui.ReaderState
 import org.koitharu.kotatsu.reader.ui.pager.BaseReaderAdapter
 import org.koitharu.kotatsu.reader.ui.pager.BaseReaderFragment
 import org.koitharu.kotatsu.reader.ui.pager.ReaderPage
 import javax.inject.Inject
+import kotlin.math.abs
 
 @AndroidEntryPoint
 class WebtoonReaderFragment : BaseReaderFragment<FragmentReaderWebtoonBinding>(),
@@ -128,11 +130,18 @@ class WebtoonReaderFragment : BaseReaderFragment<FragmentReaderWebtoonBinding>()
 	override fun onScrollChanged(
 		recyclerView: WebtoonRecyclerView,
 		dy: Int,
+		velocityScreensPerSecond: Float,
 		firstVisiblePosition: Int,
 		lastVisiblePosition: Int,
 	) {
 		if (!isRestoringPosition) {
-			viewModel.onCurrentPageChanged(firstVisiblePosition, lastVisiblePosition)
+			val direction = ReaderScrollDirection.fromVelocity(velocityScreensPerSecond)
+			viewModel.onCurrentPageChanged(
+				firstVisiblePosition,
+				lastVisiblePosition,
+				direction,
+				abs(velocityScreensPerSecond),
+			)
 		}
 	}
 

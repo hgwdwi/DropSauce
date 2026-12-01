@@ -85,6 +85,7 @@ import org.koitharu.kotatsu.parsers.util.sizeOrZero
 import org.koitharu.kotatsu.reader.domain.ChaptersLoader
 import org.koitharu.kotatsu.reader.domain.DetectReaderModeUseCase
 import org.koitharu.kotatsu.reader.domain.PageLoader
+import org.koitharu.kotatsu.reader.domain.ReaderScrollDirection
 import org.koitharu.kotatsu.reader.ui.config.ReaderSettings
 import org.koitharu.kotatsu.reader.ui.pager.ReaderPage
 import org.koitharu.kotatsu.reader.ui.pager.ReaderUiState
@@ -425,7 +426,12 @@ class ReaderViewModel @Inject constructor(
     }
 
     @MainThread
-    fun onCurrentPageChanged(lowerPos: Int, upperPos: Int) {
+    fun onCurrentPageChanged(
+        lowerPos: Int,
+        upperPos: Int,
+        scrollDirection: ReaderScrollDirection = ReaderScrollDirection.IDLE,
+        scrollSpeedScreensPerSecond: Float = 0f,
+    ) {
         val prevJob = stateChangeJob
         val pages = content.value.pages // capture immediately
         stateChangeJob = launchJob(Dispatchers.Default) {
@@ -433,7 +439,7 @@ class ReaderViewModel @Inject constructor(
             val centerPos = (lowerPos + upperPos) / 2
             // Before the loadingJob wait, so preloading never waits for a chapter list refresh
             pages.getOrNull(centerPos)?.let { page ->
-                preloadPage(pages, page)
+                preloadPage(pages, page, scrollDirection, scrollSpeedScreensPerSecond)
             }
             loadingJob?.join()
             if (pages.size != content.value.pages.size) {
@@ -667,12 +673,19 @@ class ReaderViewModel @Inject constructor(
         preloadPage(pages, page)
     }
 
-    private fun preloadPage(pages: List<ReaderPage>, page: ReaderPage) {
+    private fun preloadPage(
+        pages: List<ReaderPage>,
+        page: ReaderPage,
+        scrollDirection: ReaderScrollDirection = ReaderScrollDirection.IDLE,
+        scrollSpeedScreensPerSecond: Float = 0f,
+    ) {
         pageLoader.preload(
             pages = pages,
             current = page,
             webtoon = readerMode.value == ReaderMode.WEBTOON,
             nextChapter = { loadNextChapterPages(page.chapterId) },
+            scrollDirection = scrollDirection,
+            scrollSpeedScreensPerSecond = scrollSpeedScreensPerSecond,
         )
     }
 

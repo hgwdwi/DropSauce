@@ -1,5 +1,20 @@
 package org.koitharu.kotatsu.reader.domain
 
+/** Direction through the chapter's page indices, as reported by the Webtoon scroller. */
+internal enum class ReaderScrollDirection {
+    BACKWARD,
+    IDLE,
+    FORWARD;
+
+    companion object {
+        fun fromVelocity(screensPerSecond: Float): ReaderScrollDirection = when {
+            screensPerSecond >= 0.25f -> FORWARD
+            screensPerSecond <= -0.25f -> BACKWARD
+            else -> IDLE
+        }
+    }
+}
+
 /** Network conditions relevant to background page downloads. */
 internal enum class ReaderPreloadNetwork {
     OFFLINE,
@@ -18,6 +33,31 @@ internal data class ReaderPreloadBudget(
     val allowFullChapterPrefetch: Boolean = true,
     val allowNextChapterPrefetch: Boolean = true,
 ) {
+    /**
+     * Expands only the active travel direction. Network/Data Saver restrictions remain authoritative.
+     * Speed is measured in viewport-heights per second, so thresholds are density independent.
+     */
+    fun withScrollMotion(
+        direction: ReaderScrollDirection,
+        screensPerSecond: Float,
+    ): ReaderPreloadBudget {
+        if (direction == ReaderScrollDirection.IDLE || !allowFullChapterPrefetch || pagesAhead == 0) {
+            return this
+        }
+        val speed = screensPerSecond.coerceAtLeast(0f)
+        val extraPages = when {
+            speed >= 2.5f -> 4
+            speed >= 1.2f -> 2
+            else -> 0
+        }
+        if (extraPages == 0) return this
+        val maxAhead = if (maxChunk <= 2) 4 else 8
+        return copy(
+            pagesAhead = (pagesAhead + extraPages).coerceAtMost(maxAhead),
+            pagesBehind = if (speed >= 1.8f) 0 else pagesBehind.coerceAtMost(1),
+        )
+    }
+
     companion object {
         fun forMode(
             webtoon: Boolean,

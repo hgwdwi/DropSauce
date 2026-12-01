@@ -103,6 +103,7 @@ class PageLoader @Inject constructor(
 	private var preloadLoadAhead = false
 	private var preloadWebtoon = false
 	private var preloadBudget: ReaderPreloadBudget? = null
+	private var preloadScrollDirection = ReaderScrollDirection.IDLE
 	// The next chapter's online pages, looked up once per chapter id like Mihon does
 	private var nextChapterPages: Pair<Long, List<ReaderPage>?>? = null
 	private val convertLock = Mutex()
@@ -118,21 +119,31 @@ class PageLoader @Inject constructor(
 	 * next chapter's first pages near the end.
 	 */
 	@AnyThread
-	fun preload(pages: List<ReaderPage>, current: ReaderPage, webtoon: Boolean = false, nextChapter: suspend () -> List<ReaderPage>?) {
+	fun preload(
+		pages: List<ReaderPage>,
+		current: ReaderPage,
+		webtoon: Boolean = false,
+		nextChapter: suspend () -> List<ReaderPage>?,
+		scrollDirection: ReaderScrollDirection = ReaderScrollDirection.IDLE,
+		scrollSpeedScreensPerSecond: Float = 0f,
+	) {
 		val network = when {
 			!networkState.value -> ReaderPreloadNetwork.OFFLINE
 			networkState.isRestricted() -> ReaderPreloadNetwork.RESTRICTED
 			networkState.isMetered() -> ReaderPreloadNetwork.METERED
 			else -> ReaderPreloadNetwork.UNMETERED
 		}
-		val budget = ReaderPreloadBudget.forMode(webtoon, context.isLowRamDevice(), network)
-		val loadAhead = settings.isContentPrefetchEnabled && budget.allowFullChapterPrefetch
+		val baseBudget = ReaderPreloadBudget.forMode(webtoon, context.isLowRamDevice(), network)
+		val direction = if (webtoon) scrollDirection else ReaderScrollDirection.IDLE
+		val budget = baseBudget.withScrollMotion(direction, scrollSpeedScreensPerSecond)
+		val loadAhead = settings.isContentPrefetchEnabled && baseBudget.allowFullChapterPrefetch
 		synchronized(tasks) {
-			if (current.id == preloadPageId && loadAhead == preloadLoadAhead && webtoon == preloadWebtoon && budget == preloadBudget) return
+			if (current.id == preloadPageId && loadAhead == preloadLoadAhead && webtoon == preloadWebtoon && budget == preloadBudget && direction == preloadScrollDirection) return
 			preloadPageId = current.id
 			preloadLoadAhead = loadAhead
 			preloadWebtoon = webtoon
 			preloadBudget = budget
+			preloadScrollDirection = direction
 			preloadJob?.cancel()
 			preloadJob = loaderScope.launch {
 				val chapter = pages.filter { it.chapterId == current.chapterId }
@@ -140,14 +151,14 @@ class PageLoader @Inject constructor(
 				val index = current.index
 				val nearEnd = index >= chapter.size - NEXT_CHAPTER_RANGE
 				val online = chapter.isOnline()
-				val window = if (loadAhead) chapter.indices else (index - budget.pagesBehind)..(index + budget.pagesAhead)
+				val pagesBefore = if (direction == ReaderScrollDirection.BACKWARD) budget.pagesAhead else budget.pagesBehind
+				val pagesAfter = if (direction == ReaderScrollDirection.BACKWARD) budget.pagesBehind else budget.pagesAhead
+				val window = if (loadAhead) chapter.indices else (index - pagesBefore)..(index + pagesAfter)
 				val forwardChunks = if (online) {
-					buildList {
-						chapter.getOrNull(index)?.let(::add)
-						chapter.getOrNull(index - 1)?.let(::add)
-						chapter.getOrNull(index + 1)?.let(::add)
-						if (index < chapter.lastIndex - 1) addAll(chapter.subList(index + 2, chapter.size))
-					}.filter { it.index in window }.rollingChunked(budget.forwardStart, budget.maxChunk)
+					ReaderPreloadOrder.indices(chapter.size, index, direction)
+						.mapNotNull(chapter::getOrNull)
+						.filter { it.index in window }
+						.rollingChunked(budget.forwardStart, budget.maxChunk)
 				} else {
 					emptyList()
 				}
@@ -168,7 +179,7 @@ class PageLoader @Inject constructor(
 						.mapToSet { it.id }
 					val nextKeep = if (budget.allowNextChapterPrefetch && (loadAhead || nearEnd)) {
 						val next = nextChapterPages?.takeIf { it.first == current.chapterId }?.second.orEmpty()
-						(if (loadAhead) next else next.take(budget.pagesAhead + 1)).map { it.id }
+						(if (loadAhead) next else next.take(baseBudget.pagesAhead + 1)).map { it.id }
 					} else {
 						emptyList()
 					}
@@ -193,7 +204,7 @@ class PageLoader @Inject constructor(
 				}
 				if (nearEnd && budget.allowNextChapterPrefetch) {
 					val next = getNextChapterPages(current.chapterId, nextChapter).orEmpty()
-					next.take(budget.pagesAhead + 1).forEach {
+					next.take(baseBudget.pagesAhead + 1).forEach {
 						preloadOnce(it, pace = true, checkDisk = true)?.join()
 					}
 				}
@@ -202,7 +213,7 @@ class PageLoader @Inject constructor(
 						chunk.mapNotNull { preloadOnce(it, pace = true, checkDisk = false) }.joinAll()
 					}
 					val next = getNextChapterPages(current.chapterId, nextChapter).orEmpty()
-					val remaining = if (nearEnd) next.drop(budget.pagesAhead + 1) else next
+					val remaining = if (nearEnd) next.drop(baseBudget.pagesAhead + 1) else next
 					remaining.forEach { preloadOnce(it, pace = true, checkDisk = false)?.join() }
 				}
 			}

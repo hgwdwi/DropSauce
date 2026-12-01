@@ -2,6 +2,7 @@ package org.koitharu.kotatsu.reader.ui.pager.webtoon
 
 import android.content.Context
 import android.graphics.Canvas
+import android.os.SystemClock
 import android.util.AttributeSet
 import android.view.View
 import android.widget.EdgeEffect
@@ -24,6 +25,7 @@ class WebtoonRecyclerView @JvmOverloads constructor(
 
 	private var onPageScrollListeners = LinkedList<OnWebtoonScrollListener>()
 	private val scrollDispatcher = WebtoonScrollDispatcher()
+	private val scrollVelocityTracker = WebtoonScrollVelocityTracker()
 	private val detachedViews = Collections.newSetFromMap(WeakHashMap<View, Boolean>())
 	private var isFixingScroll = false
 
@@ -102,7 +104,7 @@ class WebtoonRecyclerView @JvmOverloads constructor(
 			offsetInWindow[0] = 0
 			offsetInWindow[1] = 0
 		}
-		notifyScrollChanged(dy)
+		notifyScrollChanged(consumedY)
 		return consumedY != 0 || dy == 0
 	}
 
@@ -159,7 +161,9 @@ class WebtoonRecyclerView @JvmOverloads constructor(
 		if (listeners.isEmpty()) {
 			return
 		}
-		scrollDispatcher.dispatchScroll(this, dy)
+		val velocityPixelsPerSecond = scrollVelocityTracker.add(dy, SystemClock.elapsedRealtime())
+		val velocityScreensPerSecond = velocityPixelsPerSecond / height.coerceAtLeast(1)
+		scrollDispatcher.dispatchScroll(this, dy, velocityScreensPerSecond)
 	}
 
 	fun relayoutChildren() {
@@ -206,7 +210,7 @@ class WebtoonRecyclerView @JvmOverloads constructor(
 		private var firstPos = NO_POSITION
 		private var lastPos = NO_POSITION
 
-		fun dispatchScroll(rv: WebtoonRecyclerView, dy: Int) {
+		fun dispatchScroll(rv: WebtoonRecyclerView, dy: Int, velocityScreensPerSecond: Float) {
 			val lm = rv.layoutManager as? LinearLayoutManager
 			if (lm == null) {
 				firstPos = NO_POSITION
@@ -219,7 +223,7 @@ class WebtoonRecyclerView @JvmOverloads constructor(
 				firstPos = newFirstPos
 				lastPos = newLastPos
 				if (newFirstPos != NO_POSITION && newLastPos != NO_POSITION) {
-					rv.onPageScrollListeners.forEach { it.onScrollChanged(rv, dy, newFirstPos, newLastPos) }
+					rv.onPageScrollListeners.forEach { it.onScrollChanged(rv, dy, velocityScreensPerSecond, newFirstPos, newLastPos) }
 				}
 			}
 		}
@@ -294,6 +298,7 @@ class WebtoonRecyclerView @JvmOverloads constructor(
 		fun onScrollChanged(
 			recyclerView: WebtoonRecyclerView,
 			dy: Int,
+			velocityScreensPerSecond: Float,
 			firstVisiblePosition: Int,
 			lastVisiblePosition: Int,
 		)
