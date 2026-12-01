@@ -5,6 +5,7 @@ import androidx.collection.set
 import dagger.hilt.android.ViewModelLifecycle
 import dagger.hilt.android.scopes.ViewModelScoped
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import org.koitharu.kotatsu.core.db.MangaDatabase
 import org.koitharu.kotatsu.core.prefs.AppSettings
@@ -13,6 +14,7 @@ import org.koitharu.kotatsu.core.util.ext.printStackTraceDebug
 import org.koitharu.kotatsu.parsers.util.runCatchingCancellable
 import org.koitharu.kotatsu.reader.ui.ReaderState
 import org.koitharu.kotatsu.stats.data.StatsEntity
+import org.koitharu.kotatsu.stats.data.NativeStatsWriteGate
 import javax.inject.Inject
 
 @ViewModelScoped
@@ -24,17 +26,21 @@ class StatsCollector @Inject constructor(
 
 	private val viewModelScope = RetainedLifecycleCoroutineScope(lifecycle)
 	private val stats = LongSparseArray<Entry>(1)
+	private var pendingWrite: Job? = null
 
 	@Synchronized
 	fun onStateChanged(mangaId: Long, state: ReaderState, totalPages: Int) {
-		if (!settings.isStatsEnabled) {
+		if (!settings.isStatsEnabled || settings.isIncognitoModeEnabled) {
+			stats.remove(mangaId)
 			return
 		}
 		val now = System.currentTimeMillis()
-		val entry = stats[mangaId]
+		val token = NativeStatsWriteGate.token()
+		val entry = stats[mangaId]?.takeIf { it.generation == token }
 		val pagesCount = totalPages.coerceAtLeast(0)
 		if (entry == null) {
 			stats[mangaId] = Entry(
+				generation = token,
 				state = state,
 				totalPages = pagesCount,
 				stats = StatsEntity(
@@ -54,32 +60,41 @@ class StatsCollector @Inject constructor(
 			stats = StatsEntity(
 				mangaId = mangaId,
 				startedAt = entry.stats.startedAt,
-				duration = now - entry.stats.startedAt,
+				duration = (now - entry.stats.startedAt).coerceAtLeast(0L),
 				pages = entry.stats.pages + pagesDelta,
 				chapters = entry.stats.chapters + chaptersDelta,
 			),
 		)
 		stats[mangaId] = newEntry
-		commit(newEntry.stats)
+		commit(newEntry.stats, newEntry.generation)
 	}
 
 	@Synchronized
 	fun onPause(mangaId: Long) {
 		val entry = stats[mangaId]
-		if (entry != null) {
+		if (entry != null && settings.isStatsEnabled && !settings.isIncognitoModeEnabled) {
 			commit(
 				entry.stats.copy(
-					duration = System.currentTimeMillis() - entry.stats.startedAt,
-				),
+					duration = (System.currentTimeMillis() - entry.stats.startedAt).coerceAtLeast(0L),
+				), entry.generation,
 			)
 		}
 		stats.remove(mangaId)
 	}
 
-	private fun commit(entity: StatsEntity) {
-		viewModelScope.launch(Dispatchers.Default) {
+	@Synchronized
+	fun discard(mangaId: Long) {
+		stats.remove(mangaId)
+	}
+
+	private fun commit(entity: StatsEntity, generation: Long) {
+		val previous = pendingWrite
+		pendingWrite = viewModelScope.launch(Dispatchers.Default) {
+			previous?.join()
 			runCatchingCancellable {
-				db.getStatsDao().upsert(entity)
+				NativeStatsWriteGate.write(generation) {
+					if (settings.isStatsEnabled && !settings.isIncognitoModeEnabled) db.getStatsDao().upsert(entity)
+				}
 			}.onFailure { e ->
 				e.printStackTraceDebug()
 			}
@@ -87,6 +102,7 @@ class StatsCollector @Inject constructor(
 	}
 
 	private data class Entry(
+		val generation: Long,
 		val state: ReaderState,
 		val totalPages: Int,
 		val stats: StatsEntity,
