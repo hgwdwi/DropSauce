@@ -32,7 +32,7 @@ class ExternalExtensionRepoRepository @Inject constructor(
 	 */
 	suspend fun getExtensions(repoUrl: String, forceRefresh: Boolean = false): List<ExternalExtensionRepoEntry> =
 		withContext(Dispatchers.IO) {
-			loadEntries(buildIndexUrl(repoUrl), forceRefresh, cacheOnly = false, depth = 0)
+			loadEntries(canonicalKnownSourceIndex(buildIndexUrl(repoUrl)), forceRefresh, cacheOnly = false, depth = 0)
 				.filterNot { it.lang in MihonExtensionLoader.HIDDEN_LANGUAGES }
 		}
 
@@ -43,7 +43,7 @@ class ExternalExtensionRepoRepository @Inject constructor(
 		}
 
 	suspend fun validateStore(repoUrl: String, forceRefresh: Boolean = true): ValidatedExtensionStore {
-		val normalizedUrl = normalizeExtensionStoreUrl(repoUrl)
+		val normalizedUrl = canonicalKnownSourceIndex(normalizeExtensionStoreUrl(repoUrl))
 		require(normalizedUrl.startsWith("https://")) { "Store index URL must use HTTPS" }
 		val isLegacy = normalizedUrl.endsWith("/index.min.json", ignoreCase = true)
 		val repoJson = if (isLegacy) fetchRepoJson(normalizedUrl, forceRefresh) else null
@@ -52,6 +52,9 @@ class ExternalExtensionRepoRepository @Inject constructor(
 		// added under the old link switch over on their own, keeping their id.
 		val indexUrl = repoJson?.let(::parseIndexV2) ?: normalizedUrl
 		val catalog = getExtensions(indexUrl, forceRefresh)
+		if (indexUrl == KEIYOUSHI_INDEX_URL) {
+			require(catalog.isNotEmpty()) { "Keiyoushi catalog is empty" }
+		}
 		val info = fetchIndexRepoInfo(indexUrl, forceRefresh)
 			?: (if (isLegacy) repoJson else fetchRepoJson(normalizedUrl, forceRefresh))
 				?.let { parseRepoInfo(normalizedUrl, it) }
