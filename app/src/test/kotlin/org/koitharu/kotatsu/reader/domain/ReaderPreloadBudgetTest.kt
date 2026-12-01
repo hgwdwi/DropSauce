@@ -61,6 +61,14 @@ class ReaderPreloadBudgetTest {
     }
 
     @Test
+    fun scrollDirectionUsesSignedVelocityWithAnIdleDeadZone() {
+        assertEquals(ReaderScrollDirection.FORWARD, ReaderScrollDirection.fromVelocity(0.5f))
+        assertEquals(ReaderScrollDirection.BACKWARD, ReaderScrollDirection.fromVelocity(-0.5f))
+        assertEquals(ReaderScrollDirection.IDLE, ReaderScrollDirection.fromVelocity(0.1f))
+        assertEquals(ReaderScrollDirection.IDLE, ReaderScrollDirection.fromVelocity(-0.1f))
+    }
+
+    @Test
     fun fastMotionExpandsOnlyTheTravelWindow() {
         val base = ReaderPreloadBudget.forMode(true, false)
         val fastForward = base.withScrollMotion(ReaderScrollDirection.FORWARD, 2.0f)
