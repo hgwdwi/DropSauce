@@ -1183,7 +1183,6 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
         }
     }
 
-    @OptIn(ExperimentalLayoutApi::class)
     @Composable
     private fun WorkshopContent() {
         var raw by remember { mutableStateOf(SourceWorkshop.template) }
@@ -1263,6 +1262,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
         }
     }
 
+    @OptIn(ExperimentalLayoutApi::class)
     @Composable
     private fun BatchSearchContent() {
         TextButton(enabled = !busy, onClick = { batchOpen = false; batchResult = null }) {
