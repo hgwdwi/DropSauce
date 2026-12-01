@@ -15,6 +15,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -30,15 +37,42 @@ import org.koitharu.kotatsu.R
 import org.koitharu.kotatsu.core.ui.dialog.LibrarySectionHeader
 import kotlin.math.roundToInt
 
-internal data class OnlineNovelPalette(val background: Color, val foreground: Color)
-
+/** App mode inherits the active application theme; fixed modes override coherent semantic pairs. */
 @Composable
-internal fun readerPalette(theme: OnlineNovelReaderPreferences.Theme): OnlineNovelPalette = when (theme) {
-    OnlineNovelReaderPreferences.Theme.APP -> OnlineNovelPalette(MaterialTheme.colorScheme.background, MaterialTheme.colorScheme.onBackground)
-    OnlineNovelReaderPreferences.Theme.PAPER -> OnlineNovelPalette(Color(0xFFF5EEDD), Color(0xFF302B23))
-    OnlineNovelReaderPreferences.Theme.DARK -> OnlineNovelPalette(Color(0xFF22252A), Color(0xFFE5E7EB))
-    OnlineNovelReaderPreferences.Theme.OLED -> OnlineNovelPalette(Color.Black, Color(0xFFD8D8D8))
-    OnlineNovelReaderPreferences.Theme.GREEN -> OnlineNovelPalette(Color(0xFFE5EFDC), Color(0xFF26362B))
+internal fun readerColorScheme(theme: OnlineNovelReaderPreferences.Theme): ColorScheme {
+    val roles = when (theme) {
+        OnlineNovelReaderPreferences.Theme.APP -> return MaterialTheme.colorScheme
+        OnlineNovelReaderPreferences.Theme.PAPER -> OnlineReaderColorRoles.paper
+        OnlineNovelReaderPreferences.Theme.DARK -> OnlineReaderColorRoles.dark
+        OnlineNovelReaderPreferences.Theme.OLED -> OnlineReaderColorRoles.oled
+        OnlineNovelReaderPreferences.Theme.GREEN -> OnlineReaderColorRoles.green
+    }
+    val base = if (roles.dark) darkColorScheme() else lightColorScheme()
+    val background = Color(roles.background)
+    val foreground = Color(roles.foreground)
+    val muted = Color(roles.muted)
+    val accent = Color(roles.accent)
+    val onAccent = Color(roles.onAccent)
+    val container = Color(roles.container)
+    val outline = Color(roles.outline)
+    return base.copy(
+        primary = accent, onPrimary = onAccent,
+        primaryContainer = container, onPrimaryContainer = foreground,
+        secondary = accent, onSecondary = onAccent,
+        secondaryContainer = container, onSecondaryContainer = foreground,
+        tertiary = accent, onTertiary = onAccent,
+        tertiaryContainer = container, onTertiaryContainer = foreground,
+        background = background, onBackground = foreground,
+        surface = background, onSurface = foreground,
+        surfaceVariant = container, onSurfaceVariant = muted,
+        surfaceTint = accent, outline = outline, outlineVariant = outline,
+        surfaceDim = background, surfaceBright = container,
+        surfaceContainerLowest = background, surfaceContainerLow = background,
+        surfaceContainer = container, surfaceContainerHigh = container, surfaceContainerHighest = container,
+        inverseSurface = foreground, inverseOnSurface = background, inversePrimary = background,
+        error = Color(roles.error), onError = Color(roles.onError),
+        errorContainer = Color(roles.errorContainer), onErrorContainer = foreground,
+    )
 }
 
 internal fun readerFont(font: OnlineNovelReaderPreferences.Font): FontFamily = when (font) {
@@ -61,7 +95,7 @@ internal fun OnlineNovelSettingsDialog(
         R.string.tsubaki_online_theme_dark, R.string.tsubaki_online_theme_oled, R.string.tsubaki_online_theme_green)
     val presetLabels = listOf(R.string.tsubaki_online_preset_compact, R.string.tsubaki_online_preset_balanced,
         R.string.tsubaki_online_preset_large)
-    val palette = readerPalette(value.theme)
+    val palette = readerColorScheme(value.theme)
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.tsubaki_online_settings)) },
@@ -69,21 +103,28 @@ internal fun OnlineNovelSettingsDialog(
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 LibrarySectionHeader(stringResource(R.string.tsubaki_online_preview_title))
                 Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium,
-                    color = palette.background, contentColor = palette.foreground) {
-                    Text(stringResource(R.string.tsubaki_online_preview_text),
-                        fontSize = value.fontSize.sp,
-                        lineHeight = (value.fontSize * value.linePercent / 100f).sp,
-                        fontFamily = readerFont(value.font),
-                        letterSpacing = (value.letterSpacingTenths / 10f).sp,
-                        textAlign = if (value.justify) TextAlign.Justify else TextAlign.Start,
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = value.margin.dp, vertical = 12.dp))
+                    color = palette.background, contentColor = palette.onBackground) {
+                    Column(
+                        Modifier.fillMaxWidth().padding(horizontal = value.margin.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(value.spacing.dp),
+                    ) {
+                        listOf(R.string.tsubaki_online_preview_text, R.string.tsubaki_ui_preview_paragraph).forEach { sample ->
+                            Text(stringResource(sample),
+                                fontSize = value.fontSize.sp,
+                                lineHeight = (value.fontSize * value.linePercent / 100f).sp,
+                                fontFamily = readerFont(value.font),
+                                letterSpacing = (value.letterSpacingTenths / 10f).sp,
+                                textAlign = if (value.justify) TextAlign.Justify else TextAlign.Start,
+                                modifier = Modifier.fillMaxWidth())
+                        }
+                    }
                 }
                 LibrarySectionHeader(stringResource(R.string.tsubaki_online_presets))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     OnlineNovelReaderPreferences.Preset.entries.forEachIndexed { index, preset ->
-                        TextButton(onClick = { onChange(value.applyPreset(preset)) }) {
-                            Text(stringResource(presetLabels[index]))
-                        }
+                        FilterChip(selected = value.applyPreset(preset) == value,
+                            onClick = { onChange(value.applyPreset(preset)) },
+                            label = { Text(stringResource(presetLabels[index])) })
                     }
                 }
                 ReaderSlider(stringResource(R.string.tsubaki_online_font_size, value.fontSize), value.fontSize, 12..36) {
@@ -108,8 +149,21 @@ internal fun OnlineNovelSettingsDialog(
                 LibrarySectionHeader(stringResource(R.string.tsubaki_online_theme))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     OnlineNovelReaderPreferences.Theme.entries.forEachIndexed { index, theme ->
+                        val swatch = readerColorScheme(theme)
                         FilterChip(selected = value.theme == theme, onClick = { onChange(value.copy(theme = theme)) },
-                            label = { Text(stringResource(themeLabels[index])) })
+                            label = { Text(stringResource(themeLabels[index])) },
+                            leadingIcon = {
+                                Surface(
+                                    modifier = Modifier.size(24.dp).border(1.dp, swatch.outline, CircleShape),
+                                    shape = CircleShape,
+                                    color = swatch.background,
+                                    contentColor = swatch.onBackground,
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Text("A", style = MaterialTheme.typography.labelSmall)
+                                    }
+                                }
+                            })
                     }
                 }
                 ReaderSlider(stringResource(R.string.tsubaki_online_letter_spacing, value.letterSpacingTenths),
