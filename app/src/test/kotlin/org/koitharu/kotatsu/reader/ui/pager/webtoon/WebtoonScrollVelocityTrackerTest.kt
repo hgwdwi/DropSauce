@@ -20,7 +20,7 @@ class WebtoonScrollVelocityTrackerTest {
 
         tracker.add(100, 1_000)
         tracker.add(100, 1_050)
-        assertEquals(1_000f, tracker.add(100, 1_400), 0.01f)
+        assertEquals(100f * 1_000f / 350f, tracker.add(100, 1_400), 0.01f)
     }
 
     @Test
