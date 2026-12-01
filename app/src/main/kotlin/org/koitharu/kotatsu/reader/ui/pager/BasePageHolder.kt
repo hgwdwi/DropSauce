@@ -24,6 +24,7 @@ import kotlinx.coroutines.launch
 import org.koitharu.kotatsu.BuildConfig
 import org.koitharu.kotatsu.R
 import org.koitharu.kotatsu.core.exceptions.resolve.ExceptionResolver
+import org.koitharu.kotatsu.core.image.AvifCapableRegionDecoder
 import org.koitharu.kotatsu.core.os.NetworkState
 import org.koitharu.kotatsu.core.ui.list.lifecycle.LifecycleAwareViewHolder
 import org.koitharu.kotatsu.core.util.ext.findActivity
@@ -190,6 +191,10 @@ abstract class BasePageHolder<B : ViewBinding>(
 	}
 
 	override fun onTrimMemory(level: Int) {
+		val clearBundledBitmaps = org.koitharu.kotatsu.core.image.BundledBitmapCachePolicy.shouldClear(level)
+		if (clearBundledBitmaps) {
+			AvifCapableRegionDecoder.onTrimMemory(level)
+		}
 		if (!PageMemoryTrimPolicy.shouldRecycle(level, isResumed())) return
 		if (!ssiv.isReady || viewModel.state.value !is PageState.Shown) return
 
@@ -200,6 +205,11 @@ abstract class BasePageHolder<B : ViewBinding>(
 		onBeforeMemoryTrim()
 		clearUpscale()
 		ssiv.recycle()
+		if (clearBundledBitmaps) {
+			// Recycling an AVIF/JXL region decoder may return its full bitmap to the shared stash.
+			// Clear again after recycling so memory pressure actually releases those pixels.
+			AvifCapableRegionDecoder.onTrimMemory(level)
+		}
 		isTrimmedForMemory = true
 	}
 

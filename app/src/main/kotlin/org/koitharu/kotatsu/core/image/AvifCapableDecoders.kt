@@ -1,6 +1,7 @@
 package org.koitharu.kotatsu.core.image
 
 import android.content.Context
+import android.content.ComponentCallbacks2
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
@@ -84,26 +85,63 @@ private fun Uri.sniffBundledFormat(context: Context): MimeType? = runCatching {
 	}
 }.getOrNull()
 
+internal object BundledBitmapCachePolicy {
+	const val MAX_CACHED_BYTES = 24L * 1024L * 1024L
+
+	fun shouldCache(bytes: Long): Boolean = bytes in 1..MAX_CACHED_BYTES
+
+	fun shouldClear(level: Int): Boolean =
+		level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW
+}
+
 private object BundledBitmapStash {
 	private const val MAX_ENTRIES = 2
 	private val entries = LinkedHashMap<Uri, Bitmap>(4, 0.75f, true)
+	private var cachedBytes = 0L
+	private var isMemoryConstrained = false
 
 	@Synchronized
-	fun take(uri: Uri): Bitmap? = entries.remove(uri)?.takeUnless { it.isRecycled }
+	fun take(uri: Uri): Bitmap? {
+		val bitmap = entries.remove(uri) ?: return null
+		if (!bitmap.isRecycled) {
+			cachedBytes = (cachedBytes - bitmap.allocationByteCount).coerceAtLeast(0L)
+		}
+		return bitmap.takeUnless { it.isRecycled }
+	}
 
 	@Synchronized
 	fun put(uri: Uri, bitmap: Bitmap) {
 		if (bitmap.isRecycled) return
-		val prev = entries.put(uri, bitmap)
-		if (prev != null && prev !== bitmap && !prev.isRecycled) {
-			prev.recycle()
+		if (isMemoryConstrained || !BundledBitmapCachePolicy.shouldCache(bitmap.allocationByteCount.toLong())) {
+			bitmap.recycle()
+			return
 		}
-		while (entries.size > MAX_ENTRIES) {
+		val prev = entries.put(uri, bitmap)
+		if (prev === bitmap) return
+		if (prev != null) {
+			if (!prev.isRecycled) {
+				cachedBytes = (cachedBytes - prev.allocationByteCount).coerceAtLeast(0L)
+				prev.recycle()
+			}
+		}
+		cachedBytes += bitmap.allocationByteCount.toLong()
+		while (entries.size > MAX_ENTRIES || cachedBytes > BundledBitmapCachePolicy.MAX_CACHED_BYTES) {
 			val eldest = entries.entries.iterator().next()
 			entries.remove(eldest.key)
+			cachedBytes = (cachedBytes - eldest.value.allocationByteCount).coerceAtLeast(0L)
 			if (!eldest.value.isRecycled) {
 				eldest.value.recycle()
 			}
+		}
+	}
+
+	@Synchronized
+	fun trimMemory(level: Int) {
+		isMemoryConstrained = BundledBitmapCachePolicy.shouldClear(level)
+		if (isMemoryConstrained) {
+			entries.values.forEach { if (!it.isRecycled) it.recycle() }
+			entries.clear()
+			cachedBytes = 0L
 		}
 	}
 }
@@ -160,6 +198,11 @@ class AvifCapableRegionDecoder(
 	private val bitmapConfig: Bitmap.Config,
 	private val lowRam: Boolean,
 ) : ImageRegionDecoder {
+
+	companion object {
+		/** Drop reusable full-frame bitmaps when Android reports sustained memory pressure. */
+		fun onTrimMemory(level: Int) = BundledBitmapStash.trimMemory(level)
+	}
 
 	private var delegate: ImageRegionDecoder? = null
 	private var appContext: Context? = null
