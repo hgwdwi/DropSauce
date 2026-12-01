@@ -360,4 +360,9 @@
     <string name="tsubaki_native_category_count">已归入 %1$d / %2$d 本</string>
     <string name="tsubaki_native_category_remove">移除</string>
     <string name="tsubaki_native_batch_selection_changed">选择内容已变化，请重新选择作品。</string>
+    <string name="tsubaki_labels_rename">重命名标签</string>
+    <string name="tsubaki_labels_rename_scope">将修改整个在线书架中带有标签「%1$s」的 %2$d 本作品。</string>
+    <string name="tsubaki_labels_merge_notice">目标标签已经存在，将合并标签并自动去重。</string>
+    <string name="tsubaki_labels_rename_notice">其他标签、分组、作品和阅读记录保持不变。</string>
+    <string name="tsubaki_labels_merge">合并标签</string>
 </resources>
