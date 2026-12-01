@@ -1281,6 +1281,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
         var liveImage by remember { mutableStateOf<MangaWorkshopOnline.ImagePreview?>(null) }
         var liveIndex by remember { mutableIntStateOf(0) }
         var liveError by remember { mutableStateOf(false) }
+        var resumeNotice by remember { mutableStateOf<Int?>(null) }
         var liveConfirm by remember { mutableStateOf<Pair<String, String>?>(null) }
         var registerConfirm by remember { mutableStateOf(false) }
         var stored by remember { mutableStateOf(false) }
@@ -1296,7 +1297,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
             }
         }
         fun resetLive() {
-            selectedBook = null
+            selectedBook = null; resumeNotice = null
             liveWorks = emptyList(); liveChapters = emptyList(); liveChapter = null
             liveImage = null; liveIndex = 0; liveError = false; liveConfirm = null
         }
@@ -1414,11 +1415,20 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
             }
             if (liveChapters.isNotEmpty()) {
                 Text(stringResource(R.string.rc41e2_chapters, liveChapters.size))
+                val checkpoint = savedBooks.firstOrNull { it.url == selectedBook?.url }?.chapterUrl
+                if (checkpoint != null) {
+                    val match = liveChapters.firstOrNull { it.url == checkpoint }
+                    if (match == null) Text(stringResource(R.string.rc41e3_chapter_missing), style = MaterialTheme.typography.bodySmall)
+                    else TextButton(enabled = !busy, onClick = { liveConfirm = "chapter" to match.url }) {
+                        Text(stringResource(R.string.rc41e3_resume, match.title))
+                    }
+                }
                 liveChapters.take(20).forEach { item ->
                     TextButton(enabled = !busy, onClick = { liveConfirm = "chapter" to item.url }) { Text(item.title) }
                 }
             }
             liveChapter?.let { chapter ->
+                resumeNotice?.let { Text(stringResource(it), style = MaterialTheme.typography.bodySmall) }
                 Text(stringResource(R.string.rc41e2_page, liveIndex + 1, chapter.pages.size))
                 Text(chapter.pages[liveIndex].take(240), style = MaterialTheme.typography.bodySmall)
                 Row {
@@ -1472,19 +1482,25 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                                             val item = liveWorks.firstOrNull { it.url == pending.second }
                                                 ?: savedBooks.firstOrNull { it.url == pending.second }?.let { MangaWorkshopSource.Item(it.title, it.url) }
                                                 ?: error("Work no longer selected")
-                                            selectedBook = null
+                                            selectedBook = null; resumeNotice = null
                                             liveChapters = emptyList(); liveChapter = null; liveImage = null
                                             liveChapters = MangaWorkshopOnline.directory(source, pending.second)
                                             selectedBook = item
                                         }
                                         "chapter" -> {
                                             require(liveChapters.any { it.url == pending.second })
-                                            liveChapter = null; liveImage = null; liveIndex = 0
+                                            liveChapter = null; liveImage = null; liveIndex = 0; resumeNotice = null
                                             liveChapter = MangaWorkshopOnline.chapter(source, pending.second,
                                                 MangaWorkshopSource.cdnOrigin(liveCdn))
                                             val book = savedBooks.firstOrNull { it.url == selectedBook?.url }
                                             val loaded = requireNotNull(liveChapter)
-                                            if (book != null) liveIndex = mangaRegistry.resumeIndex(book, loaded) ?: 0
+                                            if (book != null && book.chapterUrl == loaded.url) {
+                                                val index = mangaRegistry.resumeIndex(book, loaded)
+                                                if (index != null) {
+                                                    liveIndex = index
+                                                    resumeNotice = R.string.rc41e3_resume_ok
+                                                } else resumeNotice = R.string.rc41e3_page_missing
+                                            }
                                         }
                                         "image" -> {
                                             val chapter = requireNotNull(liveChapter)
