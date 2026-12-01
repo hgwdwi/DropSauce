@@ -27,4 +27,49 @@ class OnlineNovelPortableBackupTest {
             dir.deleteRecursively()
         }
     }
+
+    @Test fun retryAfterShelfOnlyRestorePreservesLocalLabelsAndMergesBookmarksOnce() {
+        val dir = java.nio.file.Files.createTempDirectory("restore-retry").toFile()
+        try {
+            val shelf = OnlineNovelShelfStore(dir)
+            val entry = OnlineNovelShelfStore.Entry("https://example.org", "a".repeat(64),
+                "https://example.org/book", "Book", null, 1L, "Original")
+            // Simulate interruption after the shelf store has been committed.
+            shelf.restoreMissing(entry)
+            assertTrue(shelf.editLabelBatch(shelf.list().toSet(), "Local", true))
+            val marks = OnlineNovelBookmarkStore(dir)
+            val key = OnlineNovelBookmarkStore.key(entry.sourceUrl, entry.bookUrl, entry.sourceFingerprint)
+            val position = OnlineNovelSession.Position("https://example.org/chapter/1", 10, 1)
+            val local = marks.add(key, "Local title", position)
+            val incoming = listOf(local.copy(id = java.util.UUID.randomUUID().toString(), chapterTitle = "Incoming"),
+                local.copy(id = java.util.UUID.randomUUID().toString(), offset = 20))
+            repeat(2) {
+                shelf.restoreMissing(entry.copy(group = "Backup group"))
+                marks.restoreMissing(key, incoming)
+            }
+            assertEquals("Original", shelf.list().single().group)
+            assertEquals(listOf("Local"), shelf.list().single().labels)
+            assertEquals(setOf(local, incoming[1]), marks.list(key).toSet())
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test fun rejectedBookmarkBatchDoesNotPartiallyWrite() {
+        val dir = java.nio.file.Files.createTempDirectory("restore-invalid").toFile()
+        try {
+            val marks = OnlineNovelBookmarkStore(dir)
+            val key = "a".repeat(64)
+            val local = marks.add(key, "Local", OnlineNovelSession.Position("https://example.org/chapter/1", 10, 1))
+            val file = java.io.File(dir, "online-bookmarks-v1.json")
+            val before = file.readBytes()
+            val valid = local.copy(id = java.util.UUID.randomUUID().toString(), offset = 20)
+            val invalid = valid.copy(id = java.util.UUID.randomUUID().toString(), offset = -1)
+            assertTrue(runCatching { marks.restoreMissing(key, listOf(valid, invalid)) }.isFailure)
+            assertArrayEquals(before, file.readBytes())
+            assertEquals(listOf(local), marks.list(key))
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
 }
