@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc41d2_title">Model API</string>
+    <string name="rc41d2_notice">OpenAI-compatible base URL, for example https://api.openai.com/v1. Settings and key are temporary. HTTPS is required for credentials. Local HTTP sends selectors without encryption; use only a trusted network.</string>
+    <string name="rc41d2_base">API base URL</string>
+    <string name="rc41d2_model">Model ID</string>
+    <string name="rc41d2_key">API key (optional)</string>
+    <string name="rc41d2_local">Allow local IP HTTP without API key</string>
+    <string name="rc41d2_test">Test model list</string>
+    <string name="rc41d2_generate">Generate with API</string>
+    <string name="rc41d2_confirm_test">Connect to %1$s to request the model list? Your key, if entered, will be sent to this endpoint.</string>
+    <string name="rc41d2_confirm_generate">Send candidate selectors and counts to %1$s? No raw HTML or preview text is included. The service may charge for the request.</string>
+    <string name="rc41d2_test_ok">Connection succeeded; configured model was listed.</string>
+    <string name="rc41d2_model_missing">Connection succeeded, but the configured model was not listed.</string>
+    <string name="rc41d2_generated">Model proposal passed local fixture verification.</string>
+    <string name="rc41d2_error">API request or response validation failed. Check endpoint, model, credentials and network.</string>
+</resources>
