@@ -47,4 +47,45 @@ class BackupStagingTest {
         assertFalse(first.exists())
         assertFalse(second.exists())
     }
+
+    @Test fun failedProviderReadLeavesOnlyOwnedStageForCleanup() {
+        val stage = BackupStaging.create(folder.root, "restore")
+        val original = File(folder.root, "original.zip").apply { writeText("keep") }
+        val input = object : java.io.InputStream() {
+            private var read = false
+            override fun read(): Int {
+                if (read) throw IOException("fixture provider disconnected")
+                read = true
+                return 1
+            }
+            override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+                if (read) throw IOException("fixture provider disconnected")
+                read = true
+                buffer[offset] = 1
+                return 1
+            }
+        }
+        try {
+            assertThrows(IOException::class.java) { BackupPreflight.stage(input, stage) }
+            assertTrue(stage.exists())
+        } finally {
+            BackupStaging.release(stage)
+        }
+        assertFalse(stage.exists())
+        assertEquals("keep", original.readText())
+    }
+
+    @Test fun interruptedCopyFailsAndOwnedStageIsReleased() {
+        val stage = BackupStaging.create(folder.root, "restore")
+        try {
+            Thread.currentThread().interrupt()
+            assertThrows(java.io.InterruptedIOException::class.java) {
+                BackupPreflight.stage(java.io.ByteArrayInputStream(byteArrayOf(1, 2)), stage)
+            }
+        } finally {
+            Thread.interrupted()
+            BackupStaging.release(stage)
+        }
+        assertFalse(stage.exists())
+    }
 }
