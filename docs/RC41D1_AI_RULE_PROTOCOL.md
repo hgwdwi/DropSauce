@@ -1,0 +1,7 @@
+# RC41-D1 AI rule proposal protocol
+
+The model is a candidate ranker, not a rule execution engine. Local HTML analysis produces up to eight candidate selectors in each of three stages. The prompt exports only selectors, IDs and structural counts, with no raw HTML, URL, result title or body preview; selector identifiers may still reveal site-specific information. The user reviews and copies the request to a model of their choice, and pastes a response containing exactly three integer IDs: search, toc, content. No arbitrary CSS, endpoint, request options, credentials, or scripts are accepted from the model. Invalid JSON, duplicate or extra keys, out-of-range IDs, and insufficient evidence are rejected.
+
+A proposal is checked with the actual existing SourceWorkshop fixture runner. Applying a successful proposal changes only the corresponding seven selectors and invalidates the prior static validation. Explicit validation and confirmation are still required to save. Candidate metadata and fixture previews are transient; changing samples or rules invalidates the AI request/proposal. No automated website fetching, API transport, background requests, or model calls are implemented in this stage. Fixture success does not establish live website compatibility or semantic correctness.
+
+Five JVM tests added. Full CI and device validation remain pending. Next stage: optional local/cloud API transport with explicit consent and the same candidate-only response contract.
