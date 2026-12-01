@@ -158,9 +158,7 @@ abstract class BasePageHolder<B : ViewBinding>(
 		if (isTrimmedForMemory) {
 			reloadImage()
 		}
-		if (viewModel.state.value is PageState.Error && !viewModel.isLoading()) {
-			boundData?.let { viewModel.retry(it.toMangaPage(), isFromUser = false) }
-		}
+		boundData?.let { viewModel.retryOnResume(it.toMangaPage()) }
 	}
 
 	override fun onPause() {

@@ -24,6 +24,8 @@ sealed class PageState {
 
 	data class Error(
 		val error: Throwable,
+		/** Only transient page-download failures may be retried automatically on the next resume. */
+		val canRetryOnResume: Boolean = false,
 	) : PageState()
 
 	fun isFinalState(): Boolean = this is Error || this is Shown

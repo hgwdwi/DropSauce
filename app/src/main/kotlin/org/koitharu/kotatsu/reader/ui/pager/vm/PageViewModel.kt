@@ -70,7 +70,7 @@ class PageViewModel(
 		val prevJob = job
 		job = scope.launch(Dispatchers.Default) {
 			prevJob?.cancelAndJoin()
-			doLoad(page, force = false)
+			doLoad(page, force = false, canRetryOnResumeOnFailure = true)
 		}
 	}
 
@@ -85,9 +85,15 @@ class PageViewModel(
 				}
 			}
 			withContext(Dispatchers.Default) {
-				doLoad(page, force = true)
+				doLoad(page, force = true, canRetryOnResumeOnFailure = false)
 			}
 		}
+	}
+
+	fun retryOnResume(page: MangaPage) {
+		if (isLoading()) return
+		val error = state.value as? PageState.Error ?: return
+		if (error.canRetryOnResume) retry(page, isFromUser = false)
 	}
 
 	fun copyErrorToClipboard(context: Context) {
@@ -123,7 +129,7 @@ class PageViewModel(
 					tryConvert(uri, e)
 					PageState.Converting()
 				} else {
-					PageState.Error(e)
+					PageState.Error(e, canRetryOnResume = false)
 				}
 			} else {
 				currentState
@@ -144,20 +150,28 @@ class PageViewModel(
 			} catch (e2: Throwable) {
 				e2.printStackTrace()
 				e.addSuppressed(e2)
-				state.value = PageState.Error(e)
+				state.value = PageState.Error(e, canRetryOnResume = false)
 			}
 		}
 	}
 
 	@WorkerThread
-	private suspend fun doLoad(data: MangaPage, force: Boolean) {
+	private suspend fun doLoad(
+		data: MangaPage,
+		force: Boolean,
+		canRetryOnResumeOnFailure: Boolean,
+	) {
 		loadWithOneReconnect(
 			initialForce = force,
 			isOffline = { !networkState.value },
 			awaitConnection = { networkState.awaitForConnection() },
 			onFailure = { e ->
 				e.printStackTraceDebug()
-				state.value = PageState.Error(e)
+				state.value = PageState.Error(
+					error = e,
+					canRetryOnResume = canRetryOnResumeOnFailure &&
+						PageRetryPolicy.canRetryOnResume(e, ExceptionResolver.canResolve(e)),
+				)
 			},
 		) { forceLoad ->
 			coroutineScope {
