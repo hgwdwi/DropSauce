@@ -197,7 +197,8 @@ class EpubReaderFragment : BaseReaderFragment<FragmentReaderEpubBinding>() {
 			container.background = it
 		}
 		drawable.update(color, wallpaperBitmap, settings.epubWallpaperOpacity,
-			org.koitharu.kotatsu.legado.WallpaperPlacementStore.load(requireContext(), OnlineReaderWallpaperStore.Scope.EPUB))
+			org.koitharu.kotatsu.legado.WallpaperPlacementStore.load(requireContext(), OnlineReaderWallpaperStore.Scope.EPUB),
+			paperTexture = settings.epubPaperTexture)
 	}
 
 	private fun reloadWallpaper() {
@@ -241,6 +242,8 @@ class EpubReaderFragment : BaseReaderFragment<FragmentReaderEpubBinding>() {
 		settings.observeAsFlow(AppSettings.KEY_EPUB_WALLPAPER_REVISION) { epubWallpaperRevision }
 			.observe(viewLifecycleOwner) { reloadWallpaper() }
 		settings.observeAsFlow(AppSettings.KEY_EPUB_WALLPAPER_OPACITY) { epubWallpaperOpacity }
+			.observe(viewLifecycleOwner) { updateWallpaperBackground() }
+		settings.observeAsFlow(AppSettings.KEY_EPUB_PAPER_TEXTURE) { epubPaperTexture }
 			.observe(viewLifecycleOwner) { updateWallpaperBackground() }
 		settings.observeAsFlow(AppSettings.KEY_EPUB_THEME) { epubTheme }
 			.observe(viewLifecycleOwner) {
