@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
+import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -42,6 +44,7 @@ import org.koitharu.kotatsu.legado.OnlineReaderWallpaperStore
 import org.koitharu.kotatsu.legado.OnlineReaderWallpaperStore.Scope
 import org.koitharu.kotatsu.legado.OnlineShelfAppearance
 import org.koitharu.kotatsu.legado.WallpaperPlacement
+import org.koitharu.kotatsu.legado.WallpaperEffect
 import org.koitharu.kotatsu.legado.WallpaperPlacementStore
 import org.koitharu.kotatsu.local.ui.ShelfWallpaperPreferences
 import javax.inject.Inject
@@ -160,6 +163,7 @@ class WallpaperCenterDialog : ComposeAlertDialogFragment() {
     override fun Content() {
         LaunchedEffect(Unit) { if (pendingPick == null) change(selected, false) { it.load() } }
         val unlocked = !busy && pendingPick == null
+        val shelf = selected == Scope.SHELF || selected == Scope.ONLINE_SHELF
         ExpressiveDialogCard(
             icon = null,
             title = stringResource(R.string.rc21_wallpaper_center),
@@ -228,9 +232,40 @@ class WallpaperCenterDialog : ComposeAlertDialogFragment() {
                     Slider(value = placement.y.toFloat(), valueRange = 0f..100f, enabled = unlocked,
                         onValueChange = { savePlacement(placement.copy(y = it.roundToInt())) },
                         onValueChangeFinished = ::placementFinished)
-                    TextButton(enabled = unlocked, onClick = { savePlacement(WallpaperPlacement()); placementFinished() }) {
+                    TextButton(enabled = unlocked, onClick = { savePlacement(placement.copy(zoom = 100, x = 50, y = 50)); placementFinished() }) {
                         Text(stringResource(R.string.rc22_wallpaper_crop_reset))
                     }
+                    Text(stringResource(R.string.rc22_effect_title), style = MaterialTheme.typography.titleMedium)
+                    WallpaperEffect.entries.forEach { effect ->
+                        OutlinedButton(enabled = unlocked && placement.effect != effect,
+                            onClick = { savePlacement(placement.copy(effect = effect)); placementFinished() },
+                            modifier = Modifier.fillMaxWidth()) {
+                            Text(stringResource(when (effect) {
+                                WallpaperEffect.ORIGINAL -> R.string.rc22_effect_original
+                                WallpaperEffect.MUTED -> R.string.rc22_effect_muted
+                                WallpaperEffect.MONOCHROME -> R.string.rc22_effect_mono
+                            }))
+                        }
+                    }
+                    Text(stringResource(R.string.rc22_effect_veil, placement.veil))
+                    Slider(value = placement.veil.toFloat(), valueRange = 0f..80f, enabled = unlocked,
+                        onValueChange = { savePlacement(placement.copy(veil = it.roundToInt())) },
+                        onValueChangeFinished = ::placementFinished)
+                    if (shelf) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(stringResource(R.string.rc22_effect_enhanced), Modifier.weight(1f))
+                            Switch(checked = placement.enhanced, enabled = unlocked,
+                                onCheckedChange = { savePlacement(placement.copy(enhanced = it)); placementFinished() })
+                        }
+                    }
+                    Text(stringResource(R.string.rc22_effect_actual,
+                        (placement.effectiveOpacity(opacity, shelf) * 100f).roundToInt()),
+                        style = MaterialTheme.typography.bodySmall)
+                    Text(stringResource(R.string.rc22_effect_hint), style = MaterialTheme.typography.bodySmall)
+                    TextButton(enabled = unlocked, onClick = {
+                        savePlacement(placement.copy(effect = WallpaperEffect.ORIGINAL, veil = 0, enhanced = false))
+                        placementFinished()
+                    }) { Text(stringResource(R.string.rc22_effect_reset)) }
                 }
                 if (selected == Scope.ONLINE_SHELF) {
                     Text(stringResource(R.string.rc21_card_opacity, cardOpacity))
