@@ -172,6 +172,15 @@ class LnPluginManager @Inject constructor(
 		 * manager into a main-thread caller (e.g. WorkScheduleManager during app startup) would build
 		 * JsHost and its OkHttp client there, which the network module asserts against.
 		 */
+		/** Read-only manifest inventory; does not initialize the JS runtime. */
+		internal fun countInstalledMetadata(context: Context): Int =
+			File(context.filesDir, DIR_PLUGINS).listFiles()?.count { dir ->
+				val manifest = File(dir, FILE_MANIFEST)
+				dir.isDirectory && LnPluginIdentity.valid(dir.name) && File(dir, FILE_CODE).isFile &&
+					manifest.isFile && manifest.length() in 1L..(1024L * 1024L) &&
+					runCatching { JSONObject(manifest.readText()).getString("id") == dir.name }.getOrDefault(false)
+			} ?: 0
+
 		fun hasInstalledPlugins(context: Context): Boolean =
 			File(context.filesDir, DIR_PLUGINS).listFiles { file: File -> file.isDirectory }
 				?.any { File(it, FILE_CODE).isFile } == true
