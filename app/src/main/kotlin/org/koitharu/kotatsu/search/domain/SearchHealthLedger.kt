@@ -6,23 +6,24 @@ import java.security.MessageDigest
 /** No queries, URLs, credentials, result titles or error messages are retained. */
 internal class SearchHealthLedger {
     @Serializable
-    data class Sample(val outcome: String, val durationMs: Long, val epochMs: Long)
+    data class Sample(val outcome: String, val durationMs: Long, val epochMs: Long, val failure: String? = null)
     @Serializable
     data class Entry(val key: String, val samples: List<Sample>)
     @Serializable
     data class Disk(val version: Int = 1, val entries: List<Entry> = emptyList())
     data class Summary(val health: SourceHealthSnapshot, val empty: Int, val failed: Int,
-        val medianMs: Long?, val p95Ms: Long?, val lastObservedMs: Long?)
+        val medianMs: Long?, val p95Ms: Long?, val lastObservedMs: Long?, val lastFailure: SearchFailure? = null)
 
     private val histories = linkedMapOf<String, MutableList<Sample>>()
 
     @Synchronized
-    fun record(source: SearchSourceIdentity, outcome: SearchOutcome, duration: Long, now: Long) {
-        if (outcome == SearchOutcome.CANCELLED || now < 0 || duration < 0) return
+    fun record(source: SearchSourceIdentity, outcome: SearchOutcome, duration: Long, now: Long, failure: SearchFailure? = null) {
+        if (outcome == SearchOutcome.CANCELLED || failure == SearchFailure.CANCELLED || now < 0 || duration < 0) return
         prune(now)
         val key = key(source)
         val list = histories.remove(key) ?: mutableListOf()
-        list.add(Sample(outcome.name, duration.coerceAtMost(600_000L), now))
+        list.add(Sample(outcome.name, duration.coerceAtMost(600_000L), now,
+            failure?.name?.takeIf { outcome == SearchOutcome.FAILED || outcome == SearchOutcome.TIMEOUT }))
         histories[key] = list.takeLast(WINDOW).toMutableList()
         while (histories.size > MAX_SOURCES) histories.remove(histories.keys.first())
     }
@@ -39,7 +40,8 @@ internal class SearchHealthLedger {
         fun percentile(p: Double): Long? = if (times.isEmpty()) null
             else times[(kotlin.math.ceil(p * times.size).toInt() - 1).coerceIn(times.indices)]
         return Summary(health.snapshot(source), samples.count { it.outcome == "EMPTY" },
-            samples.count { it.outcome == "FAILED" }, percentile(0.5), percentile(0.95), samples.lastOrNull()?.epochMs)
+            samples.count { it.outcome == "FAILED" }, percentile(0.5), percentile(0.95), samples.lastOrNull()?.epochMs,
+            samples.lastOrNull()?.failure?.let { SearchFailure.valueOf(it) })
     }
 
     @Synchronized
@@ -54,7 +56,9 @@ internal class SearchHealthLedger {
         require(disk.entries.map { it.key }.distinct().size == disk.entries.size)
         disk.entries.forEach { entry ->
             require(entry.key.matches(Regex("[0-9a-f]{64}")) && entry.samples.size <= WINDOW)
-            require(entry.samples.all { it.outcome in OUTCOMES && it.durationMs in 0..600_000L && it.epochMs >= 0 })
+            require(entry.samples.all { it.outcome in OUTCOMES && it.durationMs in 0..600_000L && it.epochMs >= 0 &&
+                (it.failure == null || (it.outcome in setOf("FAILED", "TIMEOUT") &&
+                    SearchFailure.entries.any { kind -> kind.name == it.failure && kind != SearchFailure.CANCELLED })) })
         }
         histories.clear()
         disk.entries.forEach { histories[it.key] = it.samples.toMutableList() }
