@@ -83,11 +83,11 @@ import org.koitharu.kotatsu.parsers.util.runCatchingCancellable
 import org.koitharu.kotatsu.parsers.util.sizeOrZero
 import org.koitharu.kotatsu.settings.work.PeriodicWorkScheduler
 import org.koitharu.kotatsu.suggestions.domain.MangaSuggestion
+import org.koitharu.kotatsu.suggestions.domain.RecommendationRanking
 import org.koitharu.kotatsu.suggestions.domain.SuggestionRepository
 import org.koitharu.kotatsu.suggestions.domain.TagsBlacklist
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
-import kotlin.math.pow
 import kotlin.random.Random
 import androidx.appcompat.R as appcompatR
 
@@ -205,7 +205,8 @@ class SuggestionsWorker @AssistedInject constructor(
 				}
 			}
 		}
-		val suggestions = producer
+		val excludedIds = seed.mapTo(HashSet()) { it.id }
+		val candidates = producer
 			.flatten()
 			.take(MAX_RAW_RESULTS)
 			.map { manga ->
@@ -214,10 +215,15 @@ class SuggestionsWorker @AssistedInject constructor(
 					relevance = computeRelevance(manga.tags, tags),
 				)
 			}.toList()
-			.sortedByDescending { it.relevance }
-			.take(MAX_RESULTS)
-			// Without the hidden titles, so they're never notified about either
-			.let { suggestionRepository.replace(it) }
+		val suggestions = RecommendationRanking.select(
+			candidates = candidates,
+			excluded = excludedIds,
+			limit = MAX_RESULTS,
+			sourceQuota = 20,
+			identity = { it.manga.id },
+			source = { it.manga.source.name },
+			score = { it.relevance },
+		).let { suggestionRepository.replace(it) }
 		if (appSettings.isSuggestionsNotificationAvailable
 			&& applicationContext.checkNotificationPermission(MANGA_CHANNEL_ID)
 			&& suggestions.size >= 3
@@ -419,16 +425,11 @@ class SuggestionsWorker @AssistedInject constructor(
 
 	@FloatRange(from = 0.0, to = 1.0)
 	private fun computeRelevance(mangaTags: Set<MangaTag>, allTags: List<String>): Float {
-		if (mangaTags.isEmpty() || allTags.isEmpty()) return 0f
-		// a manga can have more tags than the user's tag list: cap the count so maxWeight stays the real top score
-		val count = mangaTags.size.coerceAtMost(allTags.size)
-		val maxWeight = (allTags.size + allTags.size + 1 - count) * count / 2.0
-		if (maxWeight <= 0.0) return 0f
-		val weight = mangaTags.sumOf { tag ->
-			val index = allTags.inexactIndexOf(tag.title, TAG_EQ_THRESHOLD)
-			if (index < 0) 0 else allTags.size - index
-		}
-		return (weight / maxWeight).pow(2.0).toFloat().coerceIn(0f, 1f)
+		return RecommendationRanking.relevance(
+			preferenceCount = allTags.size,
+			matchedIndices = mangaTags.map { allTags.inexactIndexOf(it.title, TAG_EQ_THRESHOLD) },
+			candidateTagCount = mangaTags.size,
+		)
 	}
 
 	private fun Iterable<String>.inexactIndexOf(element: String, threshold: Float): Int {
