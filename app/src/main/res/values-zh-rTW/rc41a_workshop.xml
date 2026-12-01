@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc41a_title">書源工坊</string>
+    <string name="rc41a_notice">使用受限 HTTPS GET 與 CSS 範本建立小說書源。修改網站網址、搜尋 URL 及選擇器。驗證及貼上 HTML 測試皆離線執行。</string>
+    <string name="rc41a_rules">書源 JSON</string>
+    <string name="rc41a_reset">還原範本</string>
+    <string name="rc41a_validate">驗證規則</string>
+    <string name="rc41a_valid">規則驗證通過：%1$s</string>
+    <string name="rc41a_replace_host">儲存前請替換範例網站網址。</string>
+    <string name="rc41a_failed">規則驗證或樣例測試失敗，請檢查範本欄位、CSS 規則及 HTML 樣例。</string>
+    <string name="rc41a_samples">選用離線 HTML 樣例</string>
+    <string name="rc41a_search_sample">搜尋結果 HTML</string>
+    <string name="rc41a_toc_sample">作品詳情／目錄 HTML</string>
+    <string name="rc41a_chapter_sample">章節正文 HTML</string>
+    <string name="rc41a_test">測試樣例流程</string>
+    <string name="rc41a_test_result">找到 %1$d 本書、%2$d 個章節，首本：%3$s</string>
+    <string name="rc41a_save">儲存並啟用新書源</string>
+    <string name="rc41a_confirm">確認儲存新書源？靜態驗證不代表真實網站相容。之後搜尋將存取設定的網站。此處不會覆寫既有書源。</string>
+    <string name="rc41a_saved">新書源已儲存</string>
+</resources>
