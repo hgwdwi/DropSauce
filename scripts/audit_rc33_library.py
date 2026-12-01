@@ -30,6 +30,8 @@ EXPECTED_TESTS = {
     "legado.OnlineNovelShelfQueryTest": [
         "searchMatchesTitleAuthorSourceAndGroup",
         "combinesGroupStatusAndSearch",
+        "resumeCacheFilterComposesWithLabelsGroupsAndReadingStatus",
+        "defaultCacheFilterPreservesLegacyQueryResults",
         "sortsByRecentAddedTitleAndAuthor",
         "labelSearchAndFilterComposeWithExistingFilters",
     ],
@@ -66,6 +68,8 @@ def audit_resources(out: Path) -> None:
         "app/src/main/kotlin/org/koitharu/kotatsu/local/ui/UnifiedLibraryCounts.kt",
         "app/src/main/kotlin/org/koitharu/kotatsu/legado/OnlineNovelShelfQuery.kt",
         "app/src/main/kotlin/org/koitharu/kotatsu/legado/OnlineNovelSavedEditions.kt",
+        "app/src/main/kotlin/org/koitharu/kotatsu/legado/OnlineNovelShelfDialog.kt",
+        "app/src/main/kotlin/org/koitharu/kotatsu/legado/OnlineLibraryOverviewLoader.kt",
         "app/src/main/kotlin/org/koitharu/kotatsu/legado/OnlineLibraryOverview.kt",
         "app/src/main/kotlin/org/koitharu/kotatsu/legado/OnlineLibraryNavigation.kt",
     )
@@ -76,6 +80,8 @@ def audit_resources(out: Path) -> None:
     dialog = (ROOT / required_files[0]).read_text(encoding="utf-8")
     query = (ROOT / required_files[2]).read_text(encoding="utf-8")
     editions = (ROOT / required_files[3]).read_text(encoding="utf-8")
+    shelf_dialog = (ROOT / required_files[4]).read_text(encoding="utf-8")
+    loader = (ROOT / required_files[5]).read_text(encoding="utf-8")
     contracts = {
         "read_only_snapshot": all(token in dialog for token in (
             "CancellationException", "Dispatchers.IO", "OnlineLibraryOverviewLoader",
@@ -84,6 +90,12 @@ def audit_resources(out: Path) -> None:
         "cache_evidence_filter": all(token in query for token in (
             "CacheFilter", "resumeCache", "CacheEvidence.PRESENT",
             "CacheEvidence.ABSENT", "CacheEvidence.UNKNOWN",
+        )),
+        "cache_ui_uses_local_file_evidence": all(token in shelf_dialog for token in (
+            "disk.cachedChapterUrls", "CacheEvidence.UNKNOWN", "cacheFilter",
+        )),
+        "online_inventory_io_snapshot": all(token in loader for token in (
+            "withContext(Dispatchers.IO)", "shelf.resolveSnapshot", "progress.loadRecord",
         )),
         "conservative_edition_matching": all(token in editions for token in (
             "TITLE_AND_AUTHOR", "TITLE_ONLY", "AUTHOR_CONFLICT", "distinctBy",
