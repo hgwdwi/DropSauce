@@ -25,6 +25,7 @@ import org.koitharu.kotatsu.BuildConfig
 import org.koitharu.kotatsu.R
 import org.koitharu.kotatsu.core.exceptions.resolve.ExceptionResolver
 import org.koitharu.kotatsu.core.image.AvifCapableRegionDecoder
+import org.koitharu.kotatsu.core.image.BundledBitmapCachePolicy
 import org.koitharu.kotatsu.core.os.NetworkState
 import org.koitharu.kotatsu.core.ui.list.lifecycle.LifecycleAwareViewHolder
 import org.koitharu.kotatsu.core.util.ext.findActivity
@@ -193,7 +194,7 @@ abstract class BasePageHolder<B : ViewBinding>(
 	override fun onTrimMemory(level: Int) {
 		// Also deliver lower levels so the shared stash can resume caching after pressure subsides.
 		AvifCapableRegionDecoder.onTrimMemory(level)
-		val clearBundledBitmaps = org.koitharu.kotatsu.core.image.BundledBitmapCachePolicy.shouldClear(level)
+		val clearBundledBitmaps = BundledBitmapCachePolicy.shouldClear(level)
 		if (!PageMemoryTrimPolicy.shouldRecycle(level, isResumed())) return
 		if (!ssiv.isReady || viewModel.state.value !is PageState.Shown) return
 

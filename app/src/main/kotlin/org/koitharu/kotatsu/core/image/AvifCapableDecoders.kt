@@ -1,7 +1,7 @@
 package org.koitharu.kotatsu.core.image
 
-import android.content.Context
 import android.content.ComponentCallbacks2
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
