@@ -1,9 +1,11 @@
 package org.koitharu.kotatsu.legado
 
 import android.graphics.Bitmap
-import androidx.compose.foundation.Image
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.runtime.remember
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.FlowRow
@@ -224,9 +226,20 @@ private fun ReaderSlider(label: String, value: Int, range: IntRange, onChange: (
 
 /** Draw only a restrained, fixed local backdrop, leaving text and controls independent. */
 @Composable
-internal fun OnlineReaderWallpaper(bitmap: Bitmap?, percent: Int, modifier: Modifier) {
+internal fun OnlineReaderWallpaper(
+    bitmap: Bitmap?, percent: Int, modifier: Modifier,
+    scope: OnlineReaderWallpaperStore.Scope = OnlineReaderWallpaperStore.Scope.ONLINE,
+) {
     if (bitmap == null || percent <= 0) return
     val image = remember(bitmap) { bitmap.asImageBitmap() }
-    Image(image, contentDescription = null, modifier = modifier, contentScale = ContentScale.Crop,
-        alpha = percent.coerceIn(0, 15) / 100f)
+    val placement = rememberWallpaperPlacement(scope)
+    Canvas(modifier) {
+        if (size.width <= 0f || size.height <= 0f) return@Canvas
+        val rect = placement.destination(image.width, image.height, size.width, size.height)
+        clipRect {
+            drawImage(image, dstOffset = IntOffset(rect.left.roundToInt(), rect.top.roundToInt()),
+                dstSize = IntSize(rect.width.roundToInt(), rect.height.roundToInt()),
+                alpha = percent.coerceIn(0, 15) / 100f)
+        }
+    }
 }
