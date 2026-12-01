@@ -1327,9 +1327,7 @@ class EpubReaderFragment : BaseReaderFragment<FragmentReaderEpubBinding>() {
 		setLineSpacing(0f, effectiveLineHeight / 100f)
 		includeFontPadding = true
 		// Use the same line-break policy as the pagination layout and compat drawing.
-		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-			breakStrategy = android.graphics.text.LineBreaker.BREAK_STRATEGY_SIMPLE
-		}
+		breakStrategy = Layout.BREAK_STRATEGY_SIMPLE
 		hyphenationFrequency = Layout.HYPHENATION_FREQUENCY_NONE
 		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) isFallbackLineSpacing = true
 		applyTextAlignment(this)
