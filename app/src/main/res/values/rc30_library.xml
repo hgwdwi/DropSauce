@@ -8,7 +8,7 @@
     <string name="rc30_local_inventory_counts">%1$d entries · %2$d comics · %3$d novels · %4$d other</string>
     <string name="rc30_open_local_inventory">Open local library</string>
     <string name="rc30_favourites_inventory">Saved favourites</string>
-    <string name="rc30_favourites_inventory_counts">%1$d titles · %2$d comics · %3$d novels</string>
+    <string name="rc30_favourites_inventory_counts">%1$d titles · %2$d comics · %3$d novels · %4$d unknown</string>
     <string name="rc30_open_favourites_inventory">Open favourites</string>
     <string name="rc30_online_inventory">Legado online shelf</string>
     <string name="rc30_open_online_inventory">Open online shelf</string>
