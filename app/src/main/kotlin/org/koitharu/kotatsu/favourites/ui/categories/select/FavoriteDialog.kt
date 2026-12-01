@@ -20,6 +20,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TriStateCheckbox
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -72,6 +75,8 @@ class FavoriteDialog : ComposeAlertDialogFragment() {
 	override fun Content() {
 		val context = LocalContext.current
 		val content by viewModel.content.collectAsState()
+		val editing by viewModel.editing.collectAsState()
+		var query by rememberSaveable { mutableStateOf("") }
 		val mangaTitles = remember { viewModel.manga.joinToStringWithLimit(context, 92) { it.title } }
 		ExpressiveDialogCard(
 			icon = painterResource(R.drawable.ic_heart_outline),
@@ -80,7 +85,7 @@ class FavoriteDialog : ComposeAlertDialogFragment() {
 			cornerAction = DialogCornerAction(
 				icon = painterResource(R.drawable.ic_check),
 				label = stringResource(R.string.done),
-				onClick = ::dismiss,
+				onClick = { if (!editing) dismiss() },
 			),
 			footer = {
 				ExpressivePillButton(
@@ -93,8 +98,25 @@ class FavoriteDialog : ComposeAlertDialogFragment() {
 				}
 			},
 		) {
-			val categories = content.filterIsInstance<MangaCategoryItem>()
-			categories.forEachIndexed { index, item -> CategoryRow(item, index, categories.size) }
+			val allCategories = content.filterIsInstance<MangaCategoryItem>()
+			if (viewModel.manga.size > 1) {
+				Text(stringResource(R.string.tsubaki_native_batch_count, viewModel.manga.size),
+					style = MaterialTheme.typography.titleSmall)
+				Text(stringResource(R.string.tsubaki_native_batch_notice),
+					style = MaterialTheme.typography.bodySmall)
+			}
+			if (allCategories.isNotEmpty()) {
+				OutlinedTextField(value = query, onValueChange = { query = it.take(128) },
+					singleLine = true, label = { Text(stringResource(R.string.tsubaki_native_category_search)) },
+					modifier = Modifier.fillMaxWidth())
+			}
+			val categories = allCategories.filter { it.category.title.contains(query.trim(), ignoreCase = true) }
+			if (allCategories.isNotEmpty() && categories.isEmpty()) {
+				Text(stringResource(R.string.tsubaki_native_category_empty))
+			}
+			categories.forEachIndexed { index, item ->
+				CategoryRow(item, index, categories.size, editing)
+			}
 			QuickAddNote()
 			content.forEach { model ->
 				when (model) {
@@ -124,7 +146,7 @@ class FavoriteDialog : ComposeAlertDialogFragment() {
 
 	/** Ticked = holds every picked manga; a dash marks a category that holds only some of them. */
 	@Composable
-	private fun CategoryRow(item: MangaCategoryItem, index: Int, count: Int) {
+	private fun CategoryRow(item: MangaCategoryItem, index: Int, count: Int, editing: Boolean) {
 		val colors = MaterialTheme.colorScheme
 		val isTracked = item.isTrackerEnabled && item.category.isTrackingEnabled
 		val isHidden = !item.category.isVisibleInLibrary
@@ -132,7 +154,7 @@ class FavoriteDialog : ComposeAlertDialogFragment() {
 		ExpressiveOptionGroupItem(
 			index = index,
 			count = count,
-			onClick = { viewModel.setChecked(item.category.id, !checked) },
+			onClick = { if (!editing) viewModel.setChecked(item.category.id, !checked) },
 		) {
 			TriStateCheckbox(
 				state = when (item.checkedState) {
@@ -143,13 +165,24 @@ class FavoriteDialog : ComposeAlertDialogFragment() {
 				onClick = null,
 			)
 			Spacer(Modifier.width(12.dp))
-			Text(
-				text = item.category.title,
-				style = MaterialTheme.typography.bodyLarge,
-				fontWeight = if (checked) FontWeight.Medium else FontWeight.Normal,
-				color = if (checked) colors.primary else colors.onSurface,
-				modifier = Modifier.weight(1f),
-			)
+			androidx.compose.foundation.layout.Column(Modifier.weight(1f)) {
+				Text(
+					text = item.category.title,
+					style = MaterialTheme.typography.bodyLarge,
+					fontWeight = if (checked) FontWeight.Medium else FontWeight.Normal,
+					color = if (checked) colors.primary else colors.onSurface,
+				)
+				if (viewModel.manga.size > 1) {
+					Text(stringResource(R.string.tsubaki_native_category_count,
+						item.selectedMemberCount, viewModel.manga.size),
+						style = MaterialTheme.typography.bodySmall)
+				}
+			}
+			if (item.checkedState == MaterialCheckBox.STATE_INDETERMINATE) {
+				TextButton(enabled = !editing, onClick = { viewModel.setChecked(item.category.id, false) }) {
+					Text(stringResource(R.string.tsubaki_native_category_remove))
+				}
+			}
 			if (isTracked) RowIcon(R.drawable.ic_notification)
 			if (isHidden) RowIcon(R.drawable.ic_eye_off)
 		}
