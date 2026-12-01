@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc23_auto_scroll">自動スクロール</string>
+    <string name="rc23_auto_speed">速度：%1$d dp/秒</string>
+    <string name="rc23_auto_hint">自動スクロールを選ぶと開始します。本文へのタッチ、設定の表示、読書画面からの離脱、章の末尾で停止します。</string>
+    <string name="rc23_auto_start">自動スクロール</string>
+    <string name="rc23_auto_pause">スクロール停止</string>
+</resources>
