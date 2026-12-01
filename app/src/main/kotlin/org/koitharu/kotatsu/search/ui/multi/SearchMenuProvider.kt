@@ -40,7 +40,7 @@ class SearchMenuProvider(
 			R.id.action_rc30_legado_search -> {
 				if (viewModel.canOpenLegadoSearch && !activity.supportFragmentManager.isStateSaved &&
 					activity.supportFragmentManager.findFragmentByTag("rc30_legado_search") == null) {
-					LegadoSourcesDialog.newInstance(viewModel.query)
+					LegadoSourcesDialog.newInstance(viewModel.query, viewModel.nativeNovelSnapshot())
 						.show(activity.supportFragmentManager, "rc30_legado_search")
 				}
 				return true
