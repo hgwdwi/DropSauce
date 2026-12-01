@@ -33,7 +33,7 @@ internal object OpdsDownload {
         return "$safe.$extension"
     }
 
-    fun download(pageUrl: String, link: OpdsLink, destination: File, session: OpdsSession? = null, onCall: (okhttp3.Call?) -> Unit = {}, onProgress: (Long, Long) -> Unit = { _, _ -> }) {
+    fun download(pageUrl: String, link: OpdsLink, destination: File, session: OpdsSession? = null, allowGenericZip: Boolean = false, onCall: (okhttp3.Call?) -> Unit = {}, onProgress: (Long, Long) -> Unit = { _, _ -> }) {
         val ext = requireNotNull(extension(pageUrl, link)) { "Unsupported acquisition link" }
         require(destination.isFile && destination.length() == 0L)
         try {
@@ -43,12 +43,13 @@ internal object OpdsDownload {
             val call = client.newCall(request)
             onCall(call)
             call.execute().use { response ->
-                check(response.isSuccessful) { "Download HTTP ${response.code}" }
+                check(response.code == 200 && response.header("Content-Range") == null) { "Download HTTP ${response.code}" }
                 val body = response.body
                 require(body.contentLength() <= MAX_BYTES) { "Book too large" }
                 val actual = body.contentType()?.let { "${it.type}/${it.subtype}" }
                 require(actual == null || actual == "application/octet-stream" ||
-                    extension(pageUrl, link.copy(type = actual)) == ext) { "Unexpected book content type" }
+                    extension(pageUrl, link.copy(type = actual)) == ext ||
+                    (allowGenericZip && ext in setOf("epub", "cbz") && actual in setOf("application/zip", "application/x-zip-compressed"))) { "Unexpected book content type" }
                 body.byteStream().use { input ->
                     destination.outputStream().use { output ->
                         val length = body.contentLength()
