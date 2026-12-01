@@ -231,7 +231,7 @@ class StatsRepository @Inject constructor(
 	}
 
 	suspend fun clearStats() {
-		db.getStatsDao().clear()
+		NativeStatsWriteGate.clear { db.getStatsDao().clear() }
 		withContext(Dispatchers.IO) { OnlineReadingStore(context).clear() }
 	}
 
