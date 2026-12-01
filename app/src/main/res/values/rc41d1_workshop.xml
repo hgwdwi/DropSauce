@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc41d1_title">AI candidate selection</string>
+    <string name="rc41d1_notice">Prepare a request for a model of your choice. Only structural selectors and counts are included; identifiers may still contain site-specific information. Review before sharing. This step does not connect to an AI service.</string>
+    <string name="rc41d1_prepare">Prepare AI request</string>
+    <string name="rc41d1_request">Request to copy</string>
+    <string name="rc41d1_copy">Copy request</string>
+    <string name="rc41d1_response">Paste model JSON response</string>
+    <string name="rc41d1_verify">Verify proposal with samples</string>
+    <string name="rc41d1_rejected">Proposal rejected. Use only valid candidate IDs; all three sample stages must pass.</string>
+    <string name="rc41d1_apply">Apply verified proposal</string>
+</resources>
