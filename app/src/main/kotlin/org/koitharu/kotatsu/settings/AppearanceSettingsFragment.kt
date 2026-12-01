@@ -72,6 +72,7 @@ import org.koitharu.kotatsu.core.util.ext.toList
 import org.koitharu.kotatsu.parsers.util.names
 import org.koitharu.kotatsu.parsers.util.toTitleCase
 import org.koitharu.kotatsu.settings.appearance.PreviewSettingsFragment
+import org.koitharu.kotatsu.settings.appearance.WallpaperCenterDialog
 import org.koitharu.kotatsu.settings.compose.BaseComposeSettingsFragment
 import org.koitharu.kotatsu.settings.compose.AppearancePreset
 import org.koitharu.kotatsu.settings.compose.AppearancePresetPicker
@@ -177,6 +178,12 @@ class AppearanceSettingsFragment : BaseComposeSettingsFragment(R.string.appearan
 					},
 					onProtectToggle = ::onProtectToggle,
 					onApplyPreset = { preset, includeReading -> preset.apply(requireContext(), settings, includeReading) },
+					onOpenWallpaperCenter = {
+						val manager = parentFragmentManager
+						if (!manager.isStateSaved && manager.findFragmentByTag(WallpaperCenterDialog.TAG) == null) {
+							WallpaperCenterDialog().showNow(manager, WallpaperCenterDialog.TAG)
+						}
+					},
 				)
 			}
 		}
@@ -271,6 +278,7 @@ private fun AppearanceScreen(
 	onOpenNavConfig: () -> Unit,
 	onProtectToggle: (Boolean) -> Unit,
 	onApplyPreset: (AppearancePreset, Boolean) -> Unit,
+	onOpenWallpaperCenter: () -> Unit,
 ) {
 	val ctx = LocalContext.current
 	val resources = LocalResources.current
@@ -367,6 +375,11 @@ private fun AppearanceScreen(
 		}
 		item { Spacer(Modifier.height(8.dp).fillMaxWidth()) }
 		item { AppearancePresetPicker(onApply = onApplyPreset) }
+		item {
+			androidx.compose.material3.OutlinedButton(onClick = onOpenWallpaperCenter, modifier = Modifier.fillMaxWidth()) {
+				Text(stringResource(R.string.rc21_wallpaper_center))
+			}
+		}
 		item { Spacer(Modifier.height(8.dp).fillMaxWidth()) }
 		item {
 			SettingsGroup(title = stringResource(R.string.theme_settings_group)) {
