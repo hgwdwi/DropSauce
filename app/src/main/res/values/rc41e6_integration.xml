@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc41e6_search">Search custom manga sources</string>
+    <string name="rc41e6_shelf">Custom manga bookshelf</string>
+    <string name="rc41e6_notice">Choose up to four enabled sources. Search sends the keyword only to the explicitly selected sources after confirmation. Results remain separate from native search.</string>
+    <string name="rc41e6_shelf_notice">Saved manga across custom sources. Disabled sources remain listed but cannot be opened here.</string>
+    <string name="rc41e6_restricted">Custom manga integration is unavailable in incognito or content-filtered mode because custom sources have no verified content classification.</string>
+    <string name="rc41e6_no_enabled">No enabled custom manga sources. Register and enable a source in the source workshop first.</string>
+    <string name="rc41e6_confirm">Send the search request to these exact URLs?\n\n%1$s</string>
+    <string name="rc41e6_failed">Search failed for this source.</string>
+    <string name="rc41e6_count">Found %1$d works; showing at most 20.</string>
+    <string name="rc41e6_empty">No saved custom manga.</string>
+    <string name="rc41e6_disabled">Source disabled</string>
+</resources>
