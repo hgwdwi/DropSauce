@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc41e1_title">漫画书源工坊</string>
+    <string name="rc41e1_notice">新建独立的第 1 版漫画书源草稿。使用简单 CSS 选择器及同源 HTTPS 链接。离线样例仅提取图片地址，不下载页面或图片，当前还不能启用为正式阅读书源。</string>
+    <string name="rc41e1_valid">漫画书源格式校验通过。</string>
+    <string name="rc41e1_pages_sample">漫画章节 HTML（图片列表）</string>
+    <string name="rc41e1_result">提取 %1$d 部作品、%2$d 个章节及 %3$d 个按顺序排列的图片地址。</string>
+    <string name="rc41e1_copy">复制已校验草稿 JSON</string>
+</resources>
