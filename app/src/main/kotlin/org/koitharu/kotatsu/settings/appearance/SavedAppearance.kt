@@ -1,7 +1,6 @@
 package org.koitharu.kotatsu.settings.appearance
 
 import android.content.Context
-import androidx.appcompat.app.AppCompatDelegate
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import org.koitharu.kotatsu.core.prefs.AppSettings
@@ -15,8 +14,6 @@ import org.koitharu.kotatsu.local.ui.ShelfWallpaperPreferences
 internal data class SavedAppearance(
     val name: String,
     val scheme: String,
-    val nightMode: Int,
-    val amoled: Boolean,
     val onlineFontSize: Int,
     val onlineLine: Int,
     val onlineSpacing: Int,
@@ -37,9 +34,6 @@ internal data class SavedAppearance(
         name.isNotBlank() && name.length <= 40 && name == name.trim() &&
             name.none { it.isISOControl() } &&
             ColorScheme.entries.any { it.name == scheme } &&
-            nightMode in setOf(AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM,
-                AppCompatDelegate.MODE_NIGHT_NO, AppCompatDelegate.MODE_NIGHT_YES,
-                AppCompatDelegate.MODE_NIGHT_AUTO_BATTERY, AppCompatDelegate.MODE_NIGHT_AUTO_TIME) &&
             onlineFontSize in 12..36 && onlineLine in 120..220 && onlineSpacing in 0..24 && onlineMargin in 8..40 &&
             OnlineNovelReaderPreferences.Theme.entries.any { it.name == onlineTheme } &&
             epubFontSize in 50..200 && epubLine in 100..240 && epubSpacing in -32..48 && epubMargin in 0..64 &&
@@ -62,7 +56,7 @@ internal data class SavedAppearance(
         settings.epubWallpaperOpacity = epubWallpaper
         ShelfWallpaperPreferences.save(context, shelfWallpaper)
         OnlineShelfAppearance(onlineShelfWallpaper, cardOpacity).save(context)
-        settings.applySavedAppearanceTheme(color, nightMode, amoled)
+        settings.setColorScheme(color)
     }
 
     companion object {
@@ -71,7 +65,7 @@ internal data class SavedAppearance(
         fun capture(name: String, context: Context, settings: AppSettings): SavedAppearance {
             val online = OnlineNovelReaderPreferences.load(onlinePrefs(context))
             val shelf = OnlineShelfAppearance.load(context)
-            return SavedAppearance(name.trim(), settings.colorScheme.name, settings.theme, settings.isAmoledTheme,
+            return SavedAppearance(name.trim(), settings.colorScheme.name,
                 online.fontSize, online.linePercent, online.spacing, online.margin, online.theme.name,
                 online.wallpaperPercent, settings.epubFontSize.coerceIn(50, 200),
                 settings.epubLineHeight.coerceIn(100, 240), settings.epubParagraphSpacing.coerceIn(-32, 48),
