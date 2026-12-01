@@ -478,6 +478,14 @@ class AppSettings @Inject constructor(@ApplicationContext context: Context) {
 		get() = prefs.getString(KEY_EPUB_CUSTOM_FONT_NAME, "").orEmpty()
 		set(value) = prefs.edit { putString(KEY_EPUB_CUSTOM_FONT_NAME, value) }
 
+	var epubWallpaperOpacity: Int
+		get() = prefs.getInt(KEY_EPUB_WALLPAPER_OPACITY, 8).coerceIn(0, 15)
+		set(value) = prefs.edit { putInt(KEY_EPUB_WALLPAPER_OPACITY, value.coerceIn(0, 15)) }
+
+	var epubWallpaperRevision: Int
+		get() = prefs.getInt(KEY_EPUB_WALLPAPER_REVISION, 0)
+		set(value) = prefs.edit { putInt(KEY_EPUB_WALLPAPER_REVISION, value) }
+
 	var epubCustomFontRevision: Int
 		get() = prefs.getInt(KEY_EPUB_CUSTOM_FONT_REVISION, 0)
 		set(value) = prefs.edit { putInt(KEY_EPUB_CUSTOM_FONT_REVISION, value) }
@@ -1493,6 +1501,8 @@ class AppSettings @Inject constructor(@ApplicationContext context: Context) {
 		const val KEY_EPUB_CUSTOM_HIGHLIGHT_COLOR = "epub_custom_highlight_color"
 		const val KEY_EPUB_CUSTOM_FONT_NAME = "epub_custom_font_name"
 		const val KEY_EPUB_CUSTOM_FONT_REVISION = "epub_custom_font_revision"
+		const val KEY_EPUB_WALLPAPER_OPACITY = "epub_wallpaper_opacity"
+		const val KEY_EPUB_WALLPAPER_REVISION = "epub_wallpaper_revision"
 		const val EPUB_CUSTOM_FONT_FILE = "epub_custom_font"
 		const val KEY_READER_MODE_DETECT = "reader_mode_detect"
 		const val KEY_READER_CROP = "reader_crop"
@@ -1672,6 +1682,7 @@ class AppSettings @Inject constructor(@ApplicationContext context: Context) {
 			KEY_PAGES_SAVE_DIR,
 			KEY_EPUB_CUSTOM_FONT_NAME,
 			KEY_EPUB_CUSTOM_FONT_REVISION,
+			KEY_EPUB_WALLPAPER_REVISION,
 			KEY_BACKUP_PERIODICAL_ENABLED,
 			KEY_BACKUP_PERIODICAL_OUTPUT,
 			KEY_SHIZUKU_INSTALLER,
@@ -1698,6 +1709,7 @@ class AppSettings @Inject constructor(@ApplicationContext context: Context) {
 			KEY_PAGES_SAVE_DIR,
 			KEY_EPUB_CUSTOM_FONT_NAME,
 			KEY_EPUB_CUSTOM_FONT_REVISION,
+			KEY_EPUB_WALLPAPER_REVISION,
 			KEY_BACKUP_PERIODICAL_ENABLED,
 			KEY_BACKUP_PERIODICAL_OUTPUT,
 			KEY_BACKUP_PERIODICAL_FREQ,
