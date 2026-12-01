@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc41d2_title">模型 API</string>
+    <string name="rc41d2_notice">填寫 OpenAI 相容介面基礎網址，例如 https://api.openai.com/v1。設定及金鑰僅暫存。憑證必須使用 HTTPS。本機網路 HTTP 不加密選擇器資料，請僅於可信網路使用。</string>
+    <string name="rc41d2_base">API 基礎網址</string>
+    <string name="rc41d2_model">模型 ID</string>
+    <string name="rc41d2_key">API Key（選填）</string>
+    <string name="rc41d2_local">允許本機 IP 使用無金鑰 HTTP</string>
+    <string name="rc41d2_test">測試模型清單</string>
+    <string name="rc41d2_generate">透過 API 產生</string>
+    <string name="rc41d2_confirm_test">連線至 %1$s 取得模型清單？若已填寫金鑰，將傳送至該介面。</string>
+    <string name="rc41d2_confirm_generate">將候選選擇器及統計數量傳送至 %1$s？不包含完整 HTML 或預覽正文，服務可能產生費用。</string>
+    <string name="rc41d2_test_ok">連線成功，已於清單中找到設定的模型。</string>
+    <string name="rc41d2_model_missing">連線成功，但清單中沒有設定的模型。</string>
+    <string name="rc41d2_generated">模型方案已通過本機樣例驗證。</string>
+    <string name="rc41d2_error">API 請求或回應驗證失敗，請檢查介面、模型、憑證及網路。</string>
+</resources>
