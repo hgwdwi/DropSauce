@@ -353,4 +353,11 @@
     <string name="tsubaki_labels_error">无法修改标签，请检查数量限制或刷新书架。</string>
     <string name="tsubaki_labels_add">添加标签</string>
     <string name="tsubaki_labels_remove">移除标签</string>
+    <string name="tsubaki_native_batch_count">已选作品：%1$d 本</string>
+    <string name="tsubaki_native_batch_notice">仅修改所选收藏分类，保留原始文件及阅读历史。</string>
+    <string name="tsubaki_native_category_search">搜索收藏分类</string>
+    <string name="tsubaki_native_category_empty">没有匹配的分类</string>
+    <string name="tsubaki_native_category_count">已归入 %1$d / %2$d 本</string>
+    <string name="tsubaki_native_category_remove">移除</string>
+    <string name="tsubaki_native_batch_selection_changed">选择内容已变化，请重新选择作品。</string>
 </resources>
