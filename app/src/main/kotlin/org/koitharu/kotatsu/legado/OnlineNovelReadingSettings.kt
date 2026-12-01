@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -123,7 +124,10 @@ internal fun OnlineNovelSettingsDialog(
                     OnlineReaderWallpaper(wallpaper, value.wallpaperPercent, Modifier.matchParentSize())
                     PaperTextureLayer(value.paperTexture, palette.background, Modifier.matchParentSize())
                     Column(
-                        Modifier.fillMaxWidth().padding(horizontal = value.margin.dp, vertical = 12.dp),
+                        Modifier.align(Alignment.TopCenter)
+                            .then(if (value.columnWidth > 0) Modifier.widthIn(max = value.columnWidth.dp) else Modifier)
+                            .fillMaxWidth()
+                            .padding(horizontal = value.margin.dp, vertical = 12.dp),
                         verticalArrangement = Arrangement.spacedBy(value.spacing.dp),
                     ) {
                         listOf(R.string.tsubaki_online_preview_text, R.string.tsubaki_ui_preview_paragraph).forEach { sample ->
