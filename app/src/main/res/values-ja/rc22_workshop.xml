@@ -16,4 +16,13 @@
     <string name="rc22_wallpaper_x">横位置：%1$d%%</string>
     <string name="rc22_wallpaper_y">縦位置：%1$d%%</string>
     <string name="rc22_wallpaper_crop_reset">切り抜きをリセット</string>
+    <string name="rc22_effect_title">背景効果</string>
+    <string name="rc22_effect_original">元の色</string>
+    <string name="rc22_effect_muted">落ち着いた色</string>
+    <string name="rc22_effect_mono">モノクロ</string>
+    <string name="rc22_effect_veil">下地のベール：%1$d%%</string>
+    <string name="rc22_effect_enhanced">本棚の背景を強調</string>
+    <string name="rc22_effect_actual">実効背景不透明度：%1$d%%</string>
+    <string name="rc22_effect_hint" formatted="false">強調は本棚のみ（最大30%）。読書画面は15%以下です。文字が読みにくい場合は濃度を下げてください。</string>
+    <string name="rc22_effect_reset">背景効果をリセット</string>
 </resources>
