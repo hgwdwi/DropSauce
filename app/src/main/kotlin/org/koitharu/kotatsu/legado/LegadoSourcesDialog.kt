@@ -1218,6 +1218,16 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
         var apiLocalHttp by remember { mutableStateOf(false) }
         var apiStatus by remember { mutableStateOf<Int?>(null) }
         var apiConfirm by remember { mutableStateOf<String?>(null) }
+        var liveQuery by remember { mutableStateOf("") }
+        var liveToc by remember { mutableStateOf("") }
+        var liveChapter by remember { mutableStateOf("") }
+        var livePath by remember { mutableStateOf<WorkshopLiveSamples.Path?>(null) }
+        var livePending by remember { mutableStateOf<WorkshopLiveSamples.Path?>(null) }
+        var liveProposal by remember { mutableStateOf<WorkshopAiProtocol.Proposal?>(null) }
+        var liveStatus by remember { mutableStateOf<Int?>(null) }
+        fun clearLive() {
+            livePath = null; livePending = null; liveProposal = null; liveStatus = null
+        }
         fun clearApiResult() {
             apiStatus = null; aiResponse = ""; aiProposal = null; aiFailed = false
         }
@@ -1226,13 +1236,13 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
         }
         fun clearCandidates() {
             searchCandidates = emptyList(); tocCandidates = emptyList(); contentCandidates = emptyList()
-            analyzed = false; clearAi()
+            analyzed = false; clearAi(); liveProposal = null
         }
         fun invalidate() {
-            validated = null; result = null; failed = false; conversionFailed = false; clearAi()
+            validated = null; result = null; failed = false; conversionFailed = false; clearAi(); liveProposal = null
         }
         fun change(next: WorkshopForm) {
-            if (next.url != form.url) clearCandidates()
+            if (next.url != form.url || next.searchUrl != form.searchUrl) { clearCandidates(); clearLive() }
             form = next
             raw = next.json()
             invalidate()
@@ -1296,7 +1306,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
             }
         } else {
             OutlinedTextField(value = raw, onValueChange = {
-                raw = it.take(SourceWorkshop.MAX_RULE_CHARS); invalidate(); clearCandidates()
+                raw = it.take(SourceWorkshop.MAX_RULE_CHARS); invalidate(); clearCandidates(); clearLive()
             }, label = { Text(stringResource(R.string.rc41a_rules)) }, enabled = !busy,
                 minLines = 6, maxLines = 12, modifier = Modifier.fillMaxWidth())
         }
@@ -1314,17 +1324,80 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
             if (!SourceWorkshop.canSave(it)) Text(stringResource(R.string.rc41a_replace_host))
         }
         if (failed) Text(stringResource(R.string.rc41a_failed), color = MaterialTheme.colorScheme.error)
+        if (formMode) {
+            Text(stringResource(R.string.rc41d3_title), style = MaterialTheme.typography.titleSmall)
+            Text(stringResource(R.string.rc41d3_notice), style = MaterialTheme.typography.bodySmall)
+            WorkshopField(liveQuery, R.string.rc41d3_query, 200) { liveQuery = it; clearLive(); clearCandidates(); result = null }
+            WorkshopField(liveToc, R.string.rc41d3_toc, 2048) { liveToc = it; clearLive(); clearCandidates(); result = null }
+            WorkshopField(liveChapter, R.string.rc41d3_chapter, 2048) { liveChapter = it; clearLive(); clearCandidates(); result = null }
+            Button(enabled = !busy && liveQuery.isNotBlank() && liveToc.isNotBlank() && liveChapter.isNotBlank(),
+                onClick = {
+                    val planned = runCatching { WorkshopLiveSamples.plan(form, liveQuery, liveToc, liveChapter) }.getOrNull()
+                    if (planned == null) liveStatus = R.string.rc41d3_invalid
+                    else livePending = planned
+                }) { Text(stringResource(R.string.rc41d3_fetch)) }
+            livePending?.let { planned ->
+                AlertDialog(onDismissRequest = { livePending = null },
+                    title = { Text(stringResource(R.string.rc41d3_title)) },
+                    text = { Text(stringResource(R.string.rc41d3_confirm, planned.search, planned.toc, planned.chapter)) },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            livePending = null
+                            task {
+                                clearLive(); clearCandidates(); result = null
+                                try {
+                                    val samples = WorkshopLiveSamples.fetch(planned)
+                                    val analysis = withContext(Dispatchers.Default) {
+                                        Triple(WorkshopHtmlAnalyzer.lists(samples.searchHtml, planned.search),
+                                            WorkshopHtmlAnalyzer.lists(samples.tocHtml, planned.toc),
+                                            WorkshopHtmlAnalyzer.content(samples.chapterHtml))
+                                    }
+                                    val proposal = withContext(Dispatchers.Default) {
+                                        if (analysis.first.isNotEmpty() && analysis.second.isNotEmpty() && analysis.third.isNotEmpty())
+                                            WorkshopLiveSamples.suggest(form, samples, WorkshopAiProtocol.Candidates(
+                                                analysis.first, analysis.second, analysis.third))
+                                        else null
+                                    }
+                                    searchSample = samples.searchHtml; tocSample = samples.tocHtml; chapterSample = samples.chapterHtml
+                                    livePath = planned
+                                    searchCandidates = analysis.first; tocCandidates = analysis.second
+                                    contentCandidates = analysis.third; analyzed = true
+                                    liveProposal = proposal
+                                    liveStatus = if (proposal == null) R.string.rc41d3_no_match else R.string.rc41d3_ready
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (_: Exception) {
+                                    liveStatus = R.string.rc41d3_error
+                                }
+                            }
+                        }) { Text(stringResource(android.R.string.ok)) }
+                    },
+                    dismissButton = { TextButton(onClick = { livePending = null }) {
+                        Text(stringResource(android.R.string.cancel))
+                    } }
+                )
+            }
+            liveStatus?.let { Text(stringResource(it), style = MaterialTheme.typography.bodySmall) }
+            liveProposal?.let { proposal ->
+                Text(stringResource(R.string.rc41a_test_result, proposal.result.books, proposal.result.chapters, proposal.result.title))
+                Text(proposal.result.preview, style = MaterialTheme.typography.bodySmall)
+                TextButton(enabled = !busy, onClick = {
+                    change(proposal.form)
+                    result = proposal.result
+                }) { Text(stringResource(R.string.rc41d1_apply)) }
+            }
+        }
         Text(stringResource(R.string.rc41a_samples), style = MaterialTheme.typography.titleSmall)
         OutlinedTextField(value = searchSample, onValueChange = {
-            searchSample = it.take(SourceWorkshop.MAX_SAMPLE_CHARS); result = null; clearCandidates()
+            searchSample = it.take(SourceWorkshop.MAX_SAMPLE_CHARS); result = null; clearCandidates(); clearLive()
         }, label = { Text(stringResource(R.string.rc41a_search_sample)) }, enabled = !busy,
             maxLines = 4, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(value = tocSample, onValueChange = {
-            tocSample = it.take(SourceWorkshop.MAX_SAMPLE_CHARS); result = null; clearCandidates()
+            tocSample = it.take(SourceWorkshop.MAX_SAMPLE_CHARS); result = null; clearCandidates(); clearLive()
         }, label = { Text(stringResource(R.string.rc41a_toc_sample)) }, enabled = !busy,
             maxLines = 4, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(value = chapterSample, onValueChange = {
-            chapterSample = it.take(SourceWorkshop.MAX_SAMPLE_CHARS); result = null; clearCandidates()
+            chapterSample = it.take(SourceWorkshop.MAX_SAMPLE_CHARS); result = null; clearCandidates(); clearLive()
         }, label = { Text(stringResource(R.string.rc41a_chapter_sample)) }, enabled = !busy,
             maxLines = 4, modifier = Modifier.fillMaxWidth())
         if (formMode) {
@@ -1337,10 +1410,10 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                         val candidates = withContext(Dispatchers.Default) {
                             Triple(
                                 if (searchSample.isBlank()) emptyList() else runCatching {
-                                    WorkshopHtmlAnalyzer.lists(searchSample, origin)
+                                    WorkshopHtmlAnalyzer.lists(searchSample, livePath?.search ?: origin)
                                 }.getOrDefault(emptyList()),
                                 if (tocSample.isBlank()) emptyList() else runCatching {
-                                    WorkshopHtmlAnalyzer.lists(tocSample, origin)
+                                    WorkshopHtmlAnalyzer.lists(tocSample, livePath?.toc ?: origin)
                                 }.getOrDefault(emptyList()),
                                 if (chapterSample.isBlank()) emptyList() else runCatching {
                                     WorkshopHtmlAnalyzer.content(chapterSample)
@@ -1448,7 +1521,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                                             aiResponse = response
                                             val verified = withContext(Dispatchers.Default) {
                                                 runCatching { WorkshopAiProtocol.verify(response, candidates, form,
-                                                    searchSample, tocSample, chapterSample) }.getOrNull()
+                                                    searchSample, tocSample, chapterSample, livePath) }.getOrNull()
                                             }
                                             aiProposal = verified
                                             aiFailed = verified == null
