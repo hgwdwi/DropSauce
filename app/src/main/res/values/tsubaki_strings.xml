@@ -371,4 +371,8 @@
     <string name="tsubaki_ui_previous_day">Previous day</string>
     <string name="tsubaki_ui_choose_day">Choose date</string>
     <string name="tsubaki_ui_next_day">Next day</string>
+    <string name="tsubaki_legado_batch_summary">Compatible now: %1$d · Saved disabled for later: %2$d. Unsupported entries are retained but never executed.</string>
+    <string name="tsubaki_legado_save_all">Save all %1$d sources</string>
+    <string name="tsubaki_legado_save_disabled">Save disabled for later</string>
+    <string name="tsubaki_legado_batch_result">Saved %1$d sources; %2$d unsupported entries disabled; %3$d duplicate URLs skipped.</string>
 </resources>
