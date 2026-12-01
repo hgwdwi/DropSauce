@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc39a_metrics">空结果 %1$d · 失败 %2$d\n成功请求耗时 P50：%3$s ms · P95：%4$s ms\n最近成功：%5$s</string>
+    <string name="rc39a_note">被动搜索统计：每个书源最近 30 天内最多 20 次请求。空结果视为成功，少于 3 次观测时不作判断。并非服务可用性主动检测。</string>
+    <string name="rc39a_persistent">已启用历史保存</string>
+    <string name="rc39a_memory">仅内存统计</string>
+    <string name="rc39a_storage_error">健康统计存储失败，请检查存储后重新打开诊断。</string>
+    <string name="rc39a_page">书源 %1$d–%2$d / %3$d</string>
+    <string name="rc39a_manage">管理健康统计</string>
+    <string name="rc39a_privacy">历史保存可选。仅在本地非备份目录记录书源标识哈希、结果类别、耗时和时间戳，不保存搜索词或搜索结果。隐私模式搜索不参与统计。关闭历史保存会清除已记录统计。</string>
+    <string name="rc39a_disable">关闭历史保存</string>
+    <string name="rc39a_enable">启用历史保存</string>
+    <string name="rc39a_clear">清除统计</string>
+    <string name="rc39a_confirm_clear">清除全部书源的健康统计记录？</string>
+</resources>
