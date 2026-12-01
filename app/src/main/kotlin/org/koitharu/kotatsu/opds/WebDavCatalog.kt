@@ -93,6 +93,7 @@ internal object WebDavCatalog {
             if (resourceType.davChildren("collection").isNotEmpty()) {
                 OpdsEntry(title, "", OpdsLink(directory(url.toString()).toString(), title, "application/xml"), emptyList())
             } else {
+                if (resourceType.children().isNotEmpty()) return@mapNotNull null
                 val type = when (title.substringAfterLast('.', "").lowercase()) {
                     "epub" -> "application/epub+zip"
                     "cbz" -> "application/vnd.comicbook+zip"
