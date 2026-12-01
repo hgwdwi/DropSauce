@@ -12,4 +12,8 @@
     <string name="rc23_texture_grain_strong">Fine grain · strong</string>
     <string name="rc23_texture_fiber_soft">Fibers · soft</string>
     <string name="rc23_texture_fiber_strong">Fibers · strong</string>
+    <string name="rc23_indent_value">First-line indent: %1$d em</string>
+    <string name="rc23_indent_native">First-line indent (scroll mode)</string>
+    <string name="rc23_column_width">Reading column width</string>
+    <string name="rc23_width_full">Full width</string>
 </resources>
