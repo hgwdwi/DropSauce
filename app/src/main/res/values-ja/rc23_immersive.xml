@@ -5,4 +5,5 @@
     <string name="rc23_auto_hint">自動スクロールを選ぶと開始します。本文へのタッチ、設定の表示、読書画面からの離脱、章の末尾で停止します。</string>
     <string name="rc23_auto_start">自動スクロール</string>
     <string name="rc23_auto_pause">スクロール停止</string>
+    <string name="rc23_native_auto_hint">本文に触れたとき、読書画面から離れたとき、文書の末尾で停止します。ページモードはページタイマーを使用します。</string>
 </resources>
