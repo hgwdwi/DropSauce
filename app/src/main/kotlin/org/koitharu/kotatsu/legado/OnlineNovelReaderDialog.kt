@@ -109,6 +109,7 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
     }
     private var preferences by mutableStateOf(OnlineNovelReaderPreferences())
     private var settingsVisible by mutableStateOf(false)
+    private var quickLayoutVisible by mutableStateOf(false)
     private var autoScrolling by mutableStateOf(false)
     private var readerResumed by mutableStateOf(false)
     private val wallpaperStore by lazy { OnlineReaderWallpaperStore(requireContext()) }
@@ -436,7 +437,7 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
     }
 
     private fun checkpoint(url: String, offset: Int, index: Int) {
-        if (busy || settingsVisible || page?.position?.chapterUrl != url || directoryVisible) return
+        if (busy || settingsVisible || quickLayoutVisible || page?.position?.chapterUrl != url || directoryVisible) return
         visibleBlock = index
         val position = OnlineNovelSession.Position(url, offset, index)
         if (position == latest) return
@@ -498,7 +499,7 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 trackOnlineReading(context, snapshotFlow {
                     page != null && !busy && !failed && !missing &&
-                        !directoryVisible && !settingsVisible && !bookmarksVisible && !bookmarkBusy
+                        !directoryVisible && !settingsVisible && !quickLayoutVisible && !bookmarksVisible && !bookmarkBusy
                 })
             }
         }
@@ -686,7 +687,7 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
                         var target by remember { mutableIntStateOf(initial) }
                         var seeking by remember { mutableStateOf(false) }
                         val density = LocalDensity.current.density
-                        val scrollBlocked = busy || failed || missing || settingsVisible || bookmarksVisible ||
+                        val scrollBlocked = busy || failed || missing || settingsVisible || quickLayoutVisible || bookmarksVisible ||
                             bookmarkBusy || directoryVisible || locate || seeking
                         LaunchedEffect(scrollBlocked, readerResumed) {
                             if (scrollBlocked || !readerResumed) autoScrolling = false
@@ -720,6 +721,10 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
                                     if (autoScrolling) R.string.rc23_auto_pause else R.string.rc23_auto_start,
                                 )
                             }
+                            TextButton(enabled = !busy && !failed && !missing && !seeking, onClick = {
+                                autoScrolling = false
+                                quickLayoutVisible = true
+                            }) { Text(stringResource(R.string.rc25_quick_layout)) }
                             if (displayed.size > 1) {
                                 TextButton(enabled = !busy && !seeking, onClick = {
                                     target = list.firstVisibleItemIndex.coerceIn(0, displayed.lastIndex)
@@ -730,7 +735,7 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
                         }
                         // Recheck after busy transitions as well as scrolling. Persist only an actual visible block.
                         LaunchedEffect(list, current.position.chapterUrl) {
-                            snapshotFlow { Triple(list.firstVisibleItemIndex, busy || settingsVisible, seeking) }.collect { (index, loading, moving) ->
+                            snapshotFlow { Triple(list.firstVisibleItemIndex, busy || settingsVisible || quickLayoutVisible, seeking) }.collect { (index, loading, moving) ->
                                 if (!loading && !moving) OnlineNovelChapterLocation.anchor(
                                     current.position.chapterUrl, displayed, index,
                                 )?.let { checkpoint(it.chapterUrl, it.characterOffset, index) }
@@ -825,6 +830,9 @@ class OnlineNovelReaderDialog : ComposeAlertDialogFragment() {
             onChooseWallpaper = { wallpaperPicker.launch("image/*") },
             onClearWallpaper = { wallpaperTask { wallpaperStore.clear(); null } },
             onDismiss = { settingsVisible = false })
+        if (quickLayoutVisible) OnlineQuickLayoutDialog(preferences, ::updatePreferences,
+            wallpaperAvailable = wallpaper != null, onDismiss = { quickLayoutVisible = false },
+            onFullSettings = { quickLayoutVisible = false; settingsVisible = true })
         if (bookmarksVisible) BookmarkDialog()
         }
     }

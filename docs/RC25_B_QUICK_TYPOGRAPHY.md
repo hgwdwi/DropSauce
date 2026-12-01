@@ -1,0 +1,3 @@
+# RC25-B quick typography
+
+Online reader exposes a short live-edit dialog beside auto-scroll and chapter locate. Font size 12–36 sp, line spacing 120–220%, wallpaper opacity 0–15% (only with an available wallpaper) reuse existing controls and normalized persistence. Opens only when chapter is available; blocks auto-scroll, reading-time tracking and checkpoint capture while visible; returns to full settings or dismisses without restarting scroll. No system brightness change or new permission. Existing saved block checkpoint design retained; exact pixel/line restoration across reflow is not guaranteed. No native EPUB/TXT quick panel. Device and integration verification pending.

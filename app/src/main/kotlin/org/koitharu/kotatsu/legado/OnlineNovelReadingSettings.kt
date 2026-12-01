@@ -280,3 +280,37 @@ internal fun OnlineReaderWallpaper(
         }
     }
 }
+
+/** Short live-edit panel; the same bounded preferences drive the actual reader. */
+@Composable
+internal fun OnlineQuickLayoutDialog(
+    value: OnlineNovelReaderPreferences,
+    onChange: (OnlineNovelReaderPreferences) -> Unit,
+    wallpaperAvailable: Boolean,
+    onDismiss: () -> Unit,
+    onFullSettings: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.rc25_quick_layout)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                ReaderSlider(stringResource(R.string.tsubaki_online_font_size, value.fontSize), value.fontSize, 12..36) {
+                    onChange(value.copy(fontSize = it))
+                }
+                ReaderSlider(stringResource(R.string.tsubaki_online_line_height, value.linePercent), value.linePercent, 120..220) {
+                    onChange(value.copy(linePercent = it))
+                }
+                if (wallpaperAvailable) {
+                    ReaderSlider(stringResource(R.string.rc21_wallpaper_opacity, value.wallpaperPercent), value.wallpaperPercent, 0..15) {
+                        onChange(value.copy(wallpaperPercent = it))
+                    }
+                }
+                Text(stringResource(R.string.rc25_quick_layout_hint), style = MaterialTheme.typography.bodySmall)
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(android.R.string.ok)) } },
+        dismissButton = { TextButton(onClick = onFullSettings) { Text(stringResource(R.string.tsubaki_online_settings)) } },
+    )
+}

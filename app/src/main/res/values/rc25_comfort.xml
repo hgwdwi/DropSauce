@@ -2,4 +2,6 @@
 <resources>
     <string name="rc25_auto_theme">Automatic day/night reading theme</string>
     <string name="rc25_auto_theme_hint">Uses paper from 07:00 to 19:00 (exclusive) and dark at night, by the device clock. Selecting a theme manually turns this off.</string>
+    <string name="rc25_quick_layout">Quick typography</string>
+    <string name="rc25_quick_layout_hint">Changes are saved immediately. Automatic scrolling stays paused.</string>
 </resources>
