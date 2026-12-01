@@ -48,9 +48,9 @@ class SearchHealthStore @Inject constructor(@ApplicationContext context: Context
     }
 
     @Synchronized
-    internal fun record(source: SearchSourceIdentity, outcome: SearchOutcome, duration: Long, now: Long) {
+    internal fun record(source: SearchSourceIdentity, outcome: SearchOutcome, duration: Long, now: Long, failure: SearchFailure? = null) {
         initialize()
-        ledger.record(source, outcome, duration, now)
+        ledger.record(source, outcome, duration, now, failure)
         if (persistent && outcome != SearchOutcome.CANCELLED) write(now)
     }
 
