@@ -10,7 +10,6 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
-import org.koitharu.kotatsu.BuildConfig
 import org.koitharu.kotatsu.R
 import org.koitharu.kotatsu.core.network.BaseHttpClient
 import org.koitharu.kotatsu.core.util.ext.asArrayList
@@ -48,6 +47,7 @@ class AppUpdateRepository @Inject constructor(
 	fun observeAvailableUpdate() = availableUpdate.asStateFlow()
 
 	suspend fun getAvailableVersions(): List<AppVersion> {
+		if (!isUpdateSupported()) return emptyList()
 		val request = Request.Builder()
 			.get()
 			.url(releasesUrl)
@@ -69,6 +69,7 @@ class AppUpdateRepository @Inject constructor(
 
 	suspend fun fetchUpdate(): AppVersion? = withContext(Dispatchers.Default) {
 		if (!isUpdateSupported()) {
+			availableUpdate.value = null
 			return@withContext null
 		}
 		runCatchingCancellable {
@@ -87,8 +88,9 @@ class AppUpdateRepository @Inject constructor(
 		}.getOrNull()
 	}
 
-	// The F-Droid version is updated by F-Droid only (F-Droid policy).
-	fun isUpdateSupported(): Boolean = BuildConfig.FLAVOR != "fdroid"
+	// Fork distribution has no verified signing/update channel yet. Fail closed on every flavor.
+	// Re-enable only after endpoint, package and certificate validation are implemented and tested.
+	fun isUpdateSupported(): Boolean = false
 
 	private inline fun JSONArray.find(predicate: (JSONObject) -> Boolean): JSONObject? {
 		val size = length()
