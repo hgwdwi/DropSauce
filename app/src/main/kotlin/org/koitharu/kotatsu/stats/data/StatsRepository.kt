@@ -1,5 +1,9 @@
 package org.koitharu.kotatsu.stats.data
 
+import android.content.Context
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.room.withTransaction
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -31,15 +35,16 @@ import javax.inject.Inject
 class StatsRepository @Inject constructor(
 	private val settings: AppSettings,
 	private val db: MangaDatabase,
+	@ApplicationContext private val context: Context,
 ) {
 
-	/** Global native reading calendar, intentionally independent of favourite category filters. */
+	/** Global unified reading calendar, intentionally independent of favourite category filters. */
 	internal suspend fun getReadingCalendar(
 		firstDay: LocalDate,
 		lastDay: LocalDate,
 		zone: ZoneId = ZoneId.systemDefault(),
 		nowMillis: Long = System.currentTimeMillis(),
-	): List<ReadingDay> = db.loadNativeReadingDays(firstDay, lastDay, zone, nowMillis)
+	): List<ReadingDay> = db.loadUnifiedReadingDays(context, firstDay, lastDay, zone, nowMillis)
 
 	/**
 	 * One-pass snapshot for the statistics screen: the per-title breakdown, the activity chart
@@ -222,6 +227,7 @@ class StatsRepository @Inject constructor(
 
 	suspend fun clearStats() {
 		db.getStatsDao().clear()
+		withContext(Dispatchers.IO) { OnlineReadingStore(context).clear() }
 	}
 
 	fun observeHasStats(mangaId: Long): Flow<Boolean> = settings.observeAsFlow(AppSettings.KEY_STATS_ENABLED) {
