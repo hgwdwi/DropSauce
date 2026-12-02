@@ -104,6 +104,44 @@ class ComicOfflineChapterStoreTest {
     }
 
     @Test
+    fun boundedChapterCountEvictsTheOldestOtherChapter() {
+        val bounded = ComicOfflineChapterStore(
+            root = directory.root,
+            maxTotalBytes = 1024 * 1024,
+            maxChapterBytes = 512 * 1024,
+            maxChapters = 1,
+        )
+        val other = firstPage.copy(
+            sourceId = "custom-css:other-work",
+            chapterUrl = "https://library.example/chapter/other",
+            url = "https://cdn.example/other.jpg",
+        )
+        bounded.putPage(firstPage, 1, scope, "image/jpeg", jpegOne)
+        bounded.putPage(other, 1, scope, "image/jpeg", jpegTwo)
+
+        assertNull(bounded.readPage(firstPage, 1, scope))
+        assertArrayEquals(jpegTwo, bounded.readPage(other, 1, scope)?.bytes)
+        assertEquals(1, bounded.chapterCount())
+    }
+
+    @Test
+    fun perChapterBudgetIncludesTheManifestAndRejectsOversizedChapter() {
+        val bounded = ComicOfflineChapterStore(
+            root = directory.root,
+            maxTotalBytes = 1024 * 1024,
+            maxChapterBytes = 128,
+            maxChapters = 10,
+        )
+
+        val failure = runCatching {
+            bounded.putPage(firstPage, 1, scope, "image/jpeg", jpegOne)
+        }.exceptionOrNull()
+
+        assertTrue(failure is IllegalArgumentException)
+        assertNull(bounded.readPage(firstPage, 1, scope))
+    }
+
+    @Test
     fun rejectsUnorderedAndDuplicatePageLists() {
         val failure = runCatching {
             store().snapshot(listOf(secondPage, firstPage), scope)
