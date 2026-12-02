@@ -64,6 +64,8 @@ internal class ComicOfflineChapterStore(
 
         val prior = readManifest(directory)
         val manifest = if (prior?.pageCount == pageCount) prior else Manifest(chapterKey, pageCount, emptyMap())
+        // Remove crash leftovers before calculating the exact budget delta.
+        cleanOrphans(directory, manifest)
         val pageKey = ComicPageCacheKey.create(page, sourceScope)
         val digest = sha256(bytes)
         val extension = if (mime == MIME_JPEG) "jpg" else "png"
@@ -76,7 +78,13 @@ internal class ComicOfflineChapterStore(
             readBounded(target, bytes.size.toLong())?.let(::sha256) == digest
         val addedBytes = if (existingTargetValid) 0L else bytes.size.toLong()
         val removedBytes = previousFile?.takeIf { it != target && it.isFile }?.length() ?: 0L
-        val delta = addedBytes - removedBytes
+        val entry = PageEntry(pageKey, fileName, mime, bytes.size.toLong(), digest)
+        val updated = manifest.copy(pages = manifest.pages + (page.index to entry))
+        val manifestFile = File(directory, MANIFEST_FILE)
+        val oldManifestBytes = manifestFile.takeIf(File::isFile)?.length() ?: 0L
+        val encodedManifest = encodeManifest(updated)
+        val manifestDelta = encodedManifest.size.toLong() - oldManifestBytes
+        val delta = addedBytes - removedBytes + manifestDelta
 
         require(directoryBytes(directory) + delta <= maxChapterBytes) {
             "Offline chapter storage limit reached"
@@ -89,9 +97,7 @@ internal class ComicOfflineChapterStore(
                 writeAtomically(target, bytes)
                 createdTarget = true
             }
-            val entry = PageEntry(pageKey, fileName, mime, bytes.size.toLong(), digest)
-            val updated = manifest.copy(pages = manifest.pages + (page.index to entry))
-            writeManifest(directory, updated)
+            writeManifest(directory, updated, encodedManifest)
             previousFile?.takeIf { it != target }?.delete()
             cleanOrphans(directory, updated)
             directory.setLastModified(System.currentTimeMillis())
@@ -205,7 +211,7 @@ internal class ComicOfflineChapterStore(
         Manifest(key, count, entries)
     }.getOrNull()
 
-    private fun writeManifest(directory: File, manifest: Manifest) {
+    private fun encodeManifest(manifest: Manifest): ByteArray {
         val pages = JSONArray()
         manifest.pages.toSortedMap().forEach { (index, entry) ->
             pages.put(
@@ -226,7 +232,16 @@ internal class ComicOfflineChapterStore(
             .toString()
             .toByteArray(Charsets.UTF_8)
         require(json.size <= MAX_MANIFEST_BYTES)
-        writeAtomically(File(directory, MANIFEST_FILE), json)
+        return json
+    }
+
+    private fun writeManifest(directory: File, manifest: Manifest) {
+        writeManifest(directory, manifest, encodeManifest(manifest))
+    }
+
+    private fun writeManifest(directory: File, manifest: Manifest, encoded: ByteArray) {
+        require(encoded.size <= MAX_MANIFEST_BYTES)
+        writeAtomically(File(directory, MANIFEST_FILE), encoded)
     }
 
     private fun pageFile(directory: File, entry: PageEntry): File? {
