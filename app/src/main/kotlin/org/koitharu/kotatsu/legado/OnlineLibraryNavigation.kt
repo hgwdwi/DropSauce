@@ -6,6 +6,7 @@ import androidx.fragment.app.FragmentManager
 internal object OnlineLibraryNavigation {
     const val SHELF_TAG = "online-novel-shelf"
     const val SOURCES_TAG = "online-library-sources"
+    const val MANGA_TAG = "online-manga-sources"
     const val READER_TAG = "online-novel-reader"
     const val OFFLINE_TAG = "online-novel-offline-library"
 
@@ -29,5 +30,12 @@ internal object OnlineLibraryNavigation {
         if (!canOpenReader(manager)) return
         if (manager.fragments.any { it is LegadoSourcesDialog }) return
         LegadoSourcesDialog.newInstance(query).showNow(manager, SOURCES_TAG)
+    }
+
+    /** Manga discovery is deliberately separate from the Legado novel-source catalogue. */
+    fun openMangaSources(manager: FragmentManager, query: String? = null) {
+        if (!canOpenReader(manager)) return
+        if (manager.fragments.any { it is LegadoSourcesDialog }) return
+        LegadoSourcesDialog.newMangaInstance(query).showNow(manager, MANGA_TAG)
     }
 }
