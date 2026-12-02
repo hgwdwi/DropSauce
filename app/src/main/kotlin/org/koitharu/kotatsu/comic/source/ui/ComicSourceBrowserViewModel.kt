@@ -270,7 +270,7 @@ internal class ComicSourceBrowserViewModel @Inject constructor(
             val request = Request.Builder()
                 .url(content.url)
                 .get()
-                .apply { content.headers?.let(::headers) }
+                .apply { content.headers?.let { headers(it) } }
                 .build()
             fallbackClient.newCall(request).execute()
         }
@@ -286,7 +286,7 @@ internal class ComicSourceBrowserViewModel @Inject constructor(
             val declaredLength = body.contentLength()
             if (declaredLength > MAX_PAGE_BYTES) throw IOException("Image exceeds the page size limit")
             val output = ByteArrayOutputStream(
-                if (declaredLength in 1..MAX_PAGE_BYTES) declaredLength.toInt() else 8 * 1024,
+                if (declaredLength > 0L && declaredLength <= MAX_PAGE_BYTES) declaredLength.toInt() else 8 * 1024,
             )
             body.byteStream().use { input ->
                 val buffer = ByteArray(8 * 1024)
