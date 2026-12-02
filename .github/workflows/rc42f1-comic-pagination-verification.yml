@@ -5,6 +5,9 @@ on:
   push:
     branches:
       - feat/rc42f-comic-search-pagination
+  pull_request:
+    branches:
+      - feat/rc42e-unified-comic-discovery
 
 permissions:
   contents: read
