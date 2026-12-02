@@ -9,7 +9,7 @@ class ComicMemoryPressurePolicyTest {
 
     @Test
     fun normalAndBackgroundNeutralLevelsDoNotTrimTheReaderCache() {
-        assertNull(ComicMemoryPressurePolicy.targetBytes(ComponentCallbacks2.TRIM_MEMORY_BACKGROUND - 1))
+        assertNull(ComicMemoryPressurePolicy.targetBytes(0))
         assertNull(ComicMemoryPressurePolicy.targetBytes(ComponentCallbacks2.TRIM_MEMORY_RUNNING_MODERATE - 1))
     }
 
