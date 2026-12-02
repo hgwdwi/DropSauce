@@ -18,6 +18,7 @@ Allow a reader to move directly between adjacent chapters without returning to t
 - Chapter loading reuses the currently selected source engine and validates that the registered source is still enabled.
 - Before switching, the reader closes and reloads the selected chapter's page list. If a saved checkpoint exists, the exact page URL is restored; otherwise the chapter starts at page 1.
 - Registry progress is refreshed before resolving the next chapter, so the latest page checkpoint is not lost between transitions.
+- Reading direction and the auto-save opt-out are retained across adjacent chapter transitions.
 - A failed chapter load reopens the current chapter instead of leaving the reader blank.
 
 ## Automated coverage
