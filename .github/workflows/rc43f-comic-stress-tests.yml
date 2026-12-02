@@ -1,0 +1,150 @@
+name: RC43-F comic stress and lifecycle verification
+
+on:
+  push:
+    branches:
+      - feat/rc43f-comic-stress-tests
+  pull_request:
+    branches:
+      - feat/rc43e-comic-strip-tiles
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rc43f-comic-stress-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: JVM stress tests, strict lint, emulator lifecycle test and Preview APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      CANDIDATE_SHA: ${{ github.sha }}
+
+    steps:
+      - name: Checkout exact candidate
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.CANDIDATE_SHA }}
+          persist-credentials: false
+
+      - name: Verify candidate SHA
+        run: test "$(git rev-parse HEAD)" = "$CANDIDATE_SHA"
+
+      - name: Fetch libjxl source
+        run: |
+          git submodule update --init --depth 1 app/src/main/cpp/libjxl
+          git -C app/src/main/cpp/libjxl submodule update --init --depth 1 \
+            third_party/highway third_party/brotli third_party/skcms
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Install Android NDK and CMake
+        run: |
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMANAGER" --licenses >/dev/null
+          "$SDKMANAGER" --install "ndk;28.2.13676358" "cmake;3.31.6"
+
+      - name: Verify Gradle wrapper
+        run: test -x gradlew
+
+      - name: Run complete JVM unit suite including stress tests
+        timeout-minutes: 60
+        run: ./gradlew :app:testGithubDebugUnitTest --no-daemon --stacktrace --console=plain
+
+      - name: Run strict Android Preview lint
+        timeout-minutes: 30
+        run: ./gradlew :app:lintGithubPreview --no-daemon --stacktrace --console=plain
+
+      - name: Compile Android instrumentation tests
+        timeout-minutes: 30
+        run: ./gradlew :app:assembleGithubDebugAndroidTest --no-daemon --stacktrace --console=plain
+
+      - name: Enable KVM access for hardware-accelerated emulator
+        run: |
+          if [ ! -c /dev/kvm ]; then
+            echo "::error::KVM device is not present on this runner."
+            exit 1
+          fi
+          sudo chmod 666 /dev/kvm
+          test -r /dev/kvm && test -w /dev/kvm
+          ls -l /dev/kvm
+
+      - name: Run comic bitmap lifecycle stress tests on Android emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        timeout-minutes: 80
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          disable-linux-hw-accel: false
+          emulator-boot-timeout: 600
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -camera-back none
+          script: |
+            mkdir -p build/rc43f
+            adb wait-for-device
+            adb logcat -c
+            if ./gradlew :app:connectedGithubDebugAndroidTest \
+              -Pandroid.testInstrumentationRunnerArguments.class=org.koitharu.kotatsu.legado.ComicPageStressInstrumentedTest \
+              --no-daemon --stacktrace --console=plain; then
+              result=0
+            else
+              result=$?
+            fi
+            adb logcat -d > build/rc43f/emulator-logcat.txt 2>&1
+            adb shell dumpsys meminfo io.github.hgwdwi.tsubakireader.debug > build/rc43f/meminfo.txt 2>&1 || true
+            exit "$result"
+
+      - name: Build Preview APK
+        timeout-minutes: 40
+        run: ./gradlew :app:assembleGithubPreview --no-daemon --stacktrace --console=plain
+
+      - name: Collect exact-commit Preview APK
+        run: |
+          set -euo pipefail
+          mapfile -t apks < <(find app/build/outputs/apk/github/preview -type f -name '*.apk' | sort)
+          if [ "${#apks[@]}" -ne 1 ]; then
+            echo "::error::Expected exactly one universal Preview APK"
+            exit 1
+          fi
+          mkdir -p build/rc43f-preview
+          dest="DropSauce-RC43F-preview-${CANDIDATE_SHA:0:12}.apk"
+          cp "${apks[0]}" "build/rc43f-preview/$dest"
+          printf '%s\n' "$CANDIDATE_SHA" > build/rc43f-preview/COMMIT.txt
+          (
+            cd build/rc43f-preview
+            sha256sum *.apk COMMIT.txt > SHA256SUMS.txt
+            sha256sum -c SHA256SUMS.txt
+          )
+
+      - name: Upload Preview APK and provenance
+        uses: actions/upload-artifact@v4
+        with:
+          name: rc43f-preview-${{ env.CANDIDATE_SHA }}
+          path: build/rc43f-preview/
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload JVM, emulator and instrumentation diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rc43f-diagnostics-${{ env.CANDIDATE_SHA }}
+          path: |
+            app/build/reports/tests/testGithubDebugUnitTest/
+            app/build/test-results/testGithubDebugUnitTest/
+            app/build/reports/lint-results-*
+            app/build/reports/androidTests/connected/
+            app/build/outputs/androidTest-results/connected/
+            build/rc43f/
+          if-no-files-found: warn
+          retention-days: 14
