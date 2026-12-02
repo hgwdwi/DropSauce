@@ -26,13 +26,19 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koitharu.kotatsu.R
 import org.koitharu.kotatsu.comic.source.ComicPage
 import org.koitharu.kotatsu.comic.source.ComicPageContentLoader
 import org.koitharu.kotatsu.comic.source.cache.ComicPageCacheKey
 import org.koitharu.kotatsu.comic.source.cache.ComicPageDiskCache
+import org.koitharu.kotatsu.comic.source.cache.ComicOfflineChapterStore
+import org.koitharu.kotatsu.comic.source.cache.ComicOfflineDownloadCoordinator
+import org.koitharu.kotatsu.comic.source.cache.ComicOfflineDownloadProgress
 import kotlin.coroutines.coroutineContext
 
 /** Consent to the exact chapter image list precedes entry; validated encoded pages use the bounded shared disk LRU. */
@@ -42,6 +48,7 @@ internal fun MangaWorkshopReader(
     comicPages: List<ComicPage>,
     pageContentLoader: ComicPageContentLoader,
     diskCache: ComicPageDiskCache,
+    offlineStore: ComicOfflineChapterStore,
     initialIndex: Int,
     registry: MangaWorkshopRegistry,
     entry: MangaWorkshopRegistry.Entry,
@@ -80,6 +87,24 @@ internal fun MangaWorkshopReader(
     var saving by remember { mutableStateOf(false) }
     var progressStatus by remember { mutableStateOf<Int?>(null) }
     var progress by remember { mutableStateOf(savedBook) }
+    val offlineJob = remember { mutableStateOf<Job?>(null) }
+    val readerScope = rememberCoroutineScope()
+    var offlineSnapshot by remember(chapter, cacheScope) {
+        mutableStateOf<org.koitharu.kotatsu.comic.source.cache.ComicOfflineChapterSnapshot?>(null)
+    }
+    var offlineProgress by remember(chapter, cacheScope) {
+        mutableStateOf<ComicOfflineDownloadProgress?>(null)
+    }
+    var offlineDownloading by remember(chapter, cacheScope) { mutableStateOf(false) }
+    var offlineError by remember(chapter, cacheScope) { mutableStateOf(false) }
+    var offlineDeleteConfirm by remember(chapter, cacheScope) { mutableStateOf(false) }
+
+    LaunchedEffect(chapter, cacheScope) {
+        offlineSnapshot = withContext(Dispatchers.IO) { offlineStore.snapshot(comicPages, cacheScope) }
+    }
+    DisposableEffect(chapter, cacheScope) {
+        onDispose { offlineJob.value?.cancel() }
+    }
 
     suspend fun load(page: Int): MangaWorkshopOnline.PagePreview {
         val comicPage = comicPages.getOrNull(page) ?: error("Comic page is no longer available")
@@ -93,6 +118,24 @@ internal fun MangaWorkshopReader(
 
             var image: MangaWorkshopOnline.PagePreview? = null
             try {
+                val offline = withContext(Dispatchers.IO) {
+                    offlineStore.readPage(comicPage, comicPages.size, cacheScope)
+                }
+                if (offline != null) {
+                    val asset = withContext(Dispatchers.Default) {
+                        ComicPageAsset.fromBytes(offline.mime, offline.bytes)
+                    }
+                    image = requestGate.withDecodePermit {
+                        MangaWorkshopOnline.decodePagePreview(asset, maxSide = 2048)
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // A damaged offline file is a miss; the verified disk/network path remains available.
+            }
+
+            if (image == null) try {
                 val cached = diskCache.get(comicPage, cacheScope)
                 if (cached != null) {
                     val asset = withContext(Dispatchers.Default) {
@@ -320,6 +363,141 @@ internal fun MangaWorkshopReader(
                     style = MaterialTheme.typography.labelSmall,
                     modifier = Modifier.padding(horizontal = 12.dp),
                 )
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    val completed = if (offlineDownloading) {
+                        offlineProgress?.downloadedPages ?: offlineSnapshot?.downloadedPages ?: 0
+                    } else offlineSnapshot?.downloadedPages ?: 0
+                    val total = offlineSnapshot?.totalPages ?: comicPages.size
+                    Text(
+                        if (offlineSnapshot?.isComplete == true) {
+                            stringResource(R.string.rc43j_offline_ready)
+                        } else {
+                            stringResource(
+                                R.string.rc43j_offline_status,
+                                completed,
+                                total,
+                                (offlineProgress?.downloadedBytes ?: offlineSnapshot?.totalBytes ?: 0L) / (1024L * 1024L),
+                            )
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (offlineDownloading) {
+                        TextButton(onClick = { offlineJob.value?.cancel() }) {
+                            Text(stringResource(R.string.rc43j_pause_download))
+                        }
+                    } else if (offlineSnapshot?.isComplete == true) {
+                        TextButton(onClick = { offlineDeleteConfirm = true }) {
+                            Text(stringResource(R.string.rc43j_delete_download))
+                        }
+                    } else {
+                        Button(
+                            enabled = !saving && offlineSnapshot != null,
+                            onClick = {
+                                offlineJob.value = readerScope.launch {
+                                    offlineDownloading = true
+                                    offlineError = false
+                                    offlineProgress = null
+                                    try {
+                                        val result = ComicOfflineDownloadCoordinator(offlineStore).downloadChapter(
+                                            pages = comicPages,
+                                            sourceScope = cacheScope,
+                                            ensurePage = { page ->
+                                                val pageKey = ComicPageCacheKey.create(page, cacheScope)
+                                                requestGate.withKey(pageKey) {
+                                                    val existing = withContext(Dispatchers.IO) {
+                                                        offlineStore.readPage(page, comicPages.size, cacheScope)
+                                                    }
+                                                    if (existing == null) {
+                                                        withContext(Dispatchers.IO) { registry.requireEnabled(entry) }
+                                                        val content = requireNotNull(pageContentLoader.load(page)) {
+                                                            "Comic source cannot provide an offline page response"
+                                                        }
+                                                        val asset = MangaWorkshopOnline.readComicPageAsset(content)
+                                                        withContext(Dispatchers.IO) {
+                                                            registry.requireEnabled(entry)
+                                                            offlineStore.putPage(
+                                                                page = page,
+                                                                pageCount = comicPages.size,
+                                                                sourceScope = cacheScope,
+                                                                mime = asset.mime,
+                                                                bytes = asset.bytes,
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                            },
+                                            onProgress = { offlineProgress = it },
+                                        )
+                                        offlineSnapshot = result
+                                    } catch (e: CancellationException) {
+                                        offlineSnapshot = withContext(NonCancellable + Dispatchers.IO) {
+                                            offlineStore.snapshot(comicPages, cacheScope)
+                                        }
+                                        throw e
+                                    } catch (_: Exception) {
+                                        offlineError = true
+                                        offlineSnapshot = withContext(Dispatchers.IO) {
+                                            offlineStore.snapshot(comicPages, cacheScope)
+                                        }
+                                    } finally {
+                                        offlineDownloading = false
+                                        offlineJob.value = null
+                                    }
+                                }
+                            },
+                        ) {
+                            Text(
+                                stringResource(
+                                    if ((offlineSnapshot?.downloadedPages ?: 0) > 0) {
+                                        R.string.rc43j_resume_download
+                                    } else R.string.rc43j_download_chapter,
+                                ),
+                            )
+                        }
+                    }
+                }
+                if (offlineError) {
+                    Text(
+                        stringResource(R.string.rc43j_download_error),
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(horizontal = 12.dp),
+                    )
+                }
+                if (offlineDeleteConfirm) {
+                    AlertDialog(
+                        onDismissRequest = { offlineDeleteConfirm = false },
+                        title = { Text(stringResource(R.string.rc43j_delete_title)) },
+                        text = { Text(stringResource(R.string.rc43j_delete_message)) },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                offlineDeleteConfirm = false
+                                readerScope.launch {
+                                    withContext(Dispatchers.IO) {
+                                        offlineStore.deleteChapter(
+                                            sourceId = comicPages.first().sourceId,
+                                            chapterUrl = chapter.url,
+                                            sourceScope = cacheScope,
+                                        )
+                                    }
+                                    offlineSnapshot = withContext(Dispatchers.IO) {
+                                        offlineStore.snapshot(comicPages, cacheScope)
+                                    }
+                                    offlineProgress = null
+                                }
+                            }) { Text(stringResource(android.R.string.ok)) }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { offlineDeleteConfirm = false }) {
+                                Text(stringResource(android.R.string.cancel))
+                            }
+                        },
+                    )
+                }
                 if (savedBook != null) Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(checked = autoSave, onCheckedChange = onAutoSaveChange, enabled = !saving)
                     Text(stringResource(R.string.rc41e5_autosave), style = MaterialTheme.typography.bodySmall)

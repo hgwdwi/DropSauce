@@ -3,6 +3,7 @@ package org.koitharu.kotatsu.legado
 import android.graphics.Bitmap
 import android.graphics.Color
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.runBlocking
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Protocol
@@ -13,12 +14,15 @@ import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.koitharu.kotatsu.comic.source.ComicChapter
+import org.koitharu.kotatsu.comic.source.ComicPage
 import org.koitharu.kotatsu.comic.source.ComicPageContent
 import org.koitharu.kotatsu.comic.source.ComicPageContentLoader
 import org.koitharu.kotatsu.comic.source.ComicSourceEngine
 import org.koitharu.kotatsu.comic.source.ComicWork
 import org.koitharu.kotatsu.comic.source.adapter.customcss.MangaWorkshopCssAdapter
+import org.koitharu.kotatsu.comic.source.cache.ComicOfflineChapterStore
 import java.io.ByteArrayOutputStream
+import java.io.File
 
 /** Exercises the custom CSS source -> neutral page loader -> Android bitmap decoder path. */
 @RunWith(AndroidJUnit4::class)
@@ -79,6 +83,38 @@ class MangaWorkshopComicImagePipelineInstrumentedTest {
             assertEquals(bytes.size, preview.bytes)
         } finally {
             preview.bitmap.recycle()
+        }
+    }
+
+    @Test
+    fun verifiedOfflinePageCanBeDecodedWithoutCallingTheSourceLoader() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val root = File(context.cacheDir, "comic-offline-pipeline-test").apply {
+            deleteRecursively()
+            mkdirs()
+        }
+        val store = ComicOfflineChapterStore(root)
+        val page = ComicPage(
+            sourceId = "custom-css:offline-instrumented",
+            chapterUrl = "https://library.example/offline-chapter",
+            url = "https://library.example/offline-page.png",
+            index = 0,
+        )
+        val bytes = pngFixture()
+        try {
+            store.putPage(page, 1, "offline-test-source-scope", "image/png", bytes)
+
+            val cached = requireNotNull(store.readPage(page, 1, "offline-test-source-scope"))
+            val asset = ComicPageAsset.fromBytes(cached.mime, cached.bytes)
+            val decoded = MangaWorkshopOnline.decodePagePreview(asset, maxSide = 1024)
+
+            assertTrue(decoded is MangaWorkshopOnline.PagePreview.BitmapPage)
+            val image = (decoded as MangaWorkshopOnline.PagePreview.BitmapPage).image
+            assertEquals(37, image.bitmap.width)
+            assertEquals(23, image.bitmap.height)
+            assertTrue(store.snapshot(listOf(page), "offline-test-source-scope").isComplete)
+        } finally {
+            store.clearAll()
         }
     }
 
