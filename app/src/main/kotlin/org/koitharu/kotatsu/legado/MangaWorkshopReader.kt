@@ -46,6 +46,13 @@ internal fun MangaWorkshopReader(
     registry: MangaWorkshopRegistry,
     entry: MangaWorkshopRegistry.Entry,
     savedBook: MangaWorkshopRegistry.Book?,
+    rightToLeft: Boolean,
+    onRightToLeftChange: (Boolean) -> Unit,
+    autoSave: Boolean,
+    onAutoSaveChange: (Boolean) -> Unit,
+    canOpenPreviousChapter: Boolean = false,
+    canOpenNextChapter: Boolean = false,
+    onChapterBoundary: (Int) -> Unit = {},
     onClose: (Int) -> Unit,
 ) {
     require(comicPages.size == chapter.pages.size) { "Comic page metadata is out of sync" }
@@ -64,12 +71,9 @@ internal fun MangaWorkshopReader(
     var index by remember(chapter, savedBook, initialIndex) {
         mutableIntStateOf(registry.initialPageIndex(savedBook, chapter, initialIndex))
     }
-    var rightToLeft by remember(chapter) { mutableStateOf(true) }
     var retry by remember { mutableIntStateOf(0) }
     var loaded by remember { mutableStateOf<Pair<Int, MangaWorkshopOnline.PagePreview>?>(null) }
     var failed by remember { mutableStateOf(false) }
-    // Persist each successfully displayed page by default; the reader keeps an explicit opt-out.
-    var autoSave by remember { mutableStateOf(true) }
     var prefetch by remember(chapter) { mutableStateOf(false) }
     var prefetchPrevious by remember(chapter) { mutableStateOf(false) }
     var prefetchDepth by remember(chapter) { mutableIntStateOf(1) }
@@ -206,7 +210,7 @@ internal fun MangaWorkshopReader(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween) {
                     Text(stringResource(R.string.rc41e2_page, index + 1, chapter.pages.size))
-                    TextButton(enabled = !saving, onClick = { rightToLeft = !rightToLeft }) {
+                    TextButton(enabled = !saving, onClick = { onRightToLeftChange(!rightToLeft) }) {
                         Text(
                             stringResource(
                                 R.string.rc43g_direction_toggle,
@@ -223,20 +227,36 @@ internal fun MangaWorkshopReader(
                 }
                 Box(
                     modifier = Modifier.weight(1f).fillMaxWidth().background(Color.Black)
-                        .pointerInput(index, saving, rightToLeft, chapter.pages.size, swipeThresholdPx) {
+                        .pointerInput(index, saving, rightToLeft, chapter.pages.size, swipeThresholdPx,
+                            canOpenPreviousChapter, canOpenNextChapter, onChapterBoundary) {
                             var dragDistance = 0f
                             detectHorizontalDragGestures(
                                 onDragStart = { _ -> dragDistance = 0f },
                                 onHorizontalDrag = { _, dragAmount -> dragDistance += dragAmount },
                                 onDragEnd = {
                                     if (!saving) {
-                                        ComicPageNavigation.targetIndex(
+                                        val target = ComicPageNavigation.targetIndex(
                                             currentIndex = index,
                                             pageCount = chapter.pages.size,
                                             dragDistancePx = dragDistance,
                                             thresholdPx = swipeThresholdPx,
                                             rightToLeft = rightToLeft,
-                                        )?.let { index = it }
+                                        )
+                                        if (target != null) {
+                                            index = target
+                                        } else {
+                                            val chapterDelta = ComicPageNavigation.chapterDelta(
+                                                currentIndex = index,
+                                                pageCount = chapter.pages.size,
+                                                dragDistancePx = dragDistance,
+                                                thresholdPx = swipeThresholdPx,
+                                                rightToLeft = rightToLeft,
+                                            )
+                                            if (chapterDelta == -1 && canOpenPreviousChapter ||
+                                                chapterDelta == 1 && canOpenNextChapter) {
+                                                onChapterBoundary(chapterDelta)
+                                            }
+                                        }
                                     }
                                 },
                                 onDragCancel = { dragDistance = 0f },
@@ -301,18 +321,35 @@ internal fun MangaWorkshopReader(
                     modifier = Modifier.padding(horizontal = 12.dp),
                 )
                 if (savedBook != null) Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(checked = autoSave, onCheckedChange = { autoSave = it }, enabled = !saving)
+                    Checkbox(checked = autoSave, onCheckedChange = onAutoSaveChange, enabled = !saving)
                     Text(stringResource(R.string.rc41e5_autosave), style = MaterialTheme.typography.bodySmall)
                 }
                 progressStatus?.let { Text(stringResource(it), style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.padding(horizontal = 12.dp)) }
                 Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
                     horizontalArrangement = Arrangement.SpaceBetween) {
-                    TextButton(enabled = !saving && index > 0, onClick = { index-- }) {
-                        Text(stringResource(R.string.rc41b_previous))
+                    TextButton(
+                        enabled = !saving && (index > 0 || canOpenPreviousChapter),
+                        onClick = {
+                            if (index > 0) index-- else if (canOpenPreviousChapter) onChapterBoundary(-1)
+                        },
+                    ) {
+                        Text(stringResource(
+                            if (index == 0 && canOpenPreviousChapter) R.string.rc43i_previous_chapter
+                            else R.string.rc41b_previous,
+                        ))
                     }
-                    TextButton(enabled = !saving && index + 1 < chapter.pages.size, onClick = { index++ }) {
-                        Text(stringResource(R.string.rc38d_next))
+                    TextButton(
+                        enabled = !saving && (index + 1 < chapter.pages.size || canOpenNextChapter),
+                        onClick = {
+                            if (index + 1 < chapter.pages.size) index++
+                            else if (canOpenNextChapter) onChapterBoundary(1)
+                        },
+                    ) {
+                        Text(stringResource(
+                            if (index + 1 == chapter.pages.size && canOpenNextChapter) R.string.rc43i_next_chapter
+                            else R.string.rc38d_next,
+                        ))
                     }
                 }
             }
