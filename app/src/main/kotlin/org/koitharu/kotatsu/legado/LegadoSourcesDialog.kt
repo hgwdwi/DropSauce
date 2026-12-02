@@ -1968,7 +1968,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                                                 ?: savedBooks.firstOrNull { it.url == pending.second }?.let { MangaWorkshopSource.Item(it.title, it.url) }
                                                 ?: error("Work no longer selected")
                                             selectedBook = null; resumeNotice = null
-                                            liveChapters = emptyList(); liveChapter = null; liveImage = null
+                                            liveChapters = emptyList(); liveChapter = null; liveComicPages = emptyList(); liveImage = null
                                             val work = ComicWork(sourceId, item.title, item.url)
                                             liveChapters = engine.chapters(work).map { MangaWorkshopSource.Item(it.title, it.url) }
                                             selectedBook = item
