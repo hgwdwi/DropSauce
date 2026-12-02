@@ -44,7 +44,13 @@ import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 import org.koitharu.kotatsu.core.nav.AppRouter
 import org.koitharu.kotatsu.comic.source.ComicChapter
+import org.koitharu.kotatsu.comic.source.ComicSourceCapability
+import org.koitharu.kotatsu.comic.source.ComicSourceDescriptor
 import org.koitharu.kotatsu.comic.source.ComicSourceEngine
+import org.koitharu.kotatsu.comic.source.ComicSourceFailure
+import org.koitharu.kotatsu.comic.source.ComicSourceKind
+import org.koitharu.kotatsu.comic.source.ComicSourceRegistry
+import org.koitharu.kotatsu.comic.source.ComicSourceSearchSection
 import org.koitharu.kotatsu.comic.source.ComicWork
 import org.koitharu.kotatsu.comic.source.adapter.customcss.MangaWorkshopCssAdapter
 import org.koitharu.kotatsu.core.model.getTitle
@@ -87,6 +93,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
 
     @Inject lateinit var importer: SingleMangaImporter
     @Inject lateinit var settings: org.koitharu.kotatsu.core.prefs.AppSettings
+    @Inject lateinit var comicSourceRegistry: ComicSourceRegistry
 
     private val cookieDirectory by lazy { File(requireContext().applicationContext.filesDir, "legado/cookies") }
     private fun httpReader(source: LegadoSourcePreflight.Inspection) = LegadoHttpReader(source, cookieDirectory)
@@ -1233,18 +1240,33 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
         var query by remember { mutableStateOf(arguments?.getString(ARG_MANGA_QUERY).orEmpty()) }
         var entries by remember { mutableStateOf<List<MangaWorkshopRegistry.Entry>>(emptyList()) }
         var shelf by remember { mutableStateOf<List<MangaWorkshopRegistry.ShelfRow>>(emptyList()) }
+        var descriptors by remember { mutableStateOf<List<ComicSourceDescriptor>>(emptyList()) }
+        var engine by remember { mutableStateOf<ComicSourceEngine?>(null) }
         var selected by remember { mutableStateOf<Set<String>>(emptySet()) }
-        var sections by remember { mutableStateOf<List<MangaWorkshopBatch.Section>>(emptyList()) }
+        var sections by remember { mutableStateOf<List<ComicSourceSearchSection>>(emptyList()) }
         var target by remember { mutableStateOf<MangaWorkshopBatch.Hit?>(null) }
         var confirm by remember { mutableStateOf(false) }
         var reload by remember { mutableIntStateOf(0) }
         var error by remember { mutableStateOf(false) }
         val allowed = integratedMangaAllowed()
         LaunchedEffect(reload, allowed) {
-            entries = emptyList(); shelf = emptyList(); sections = emptyList(); selected = emptySet()
+            entries = emptyList()
+            shelf = emptyList()
+            descriptors = emptyList()
+            engine = null
+            sections = emptyList()
+            selected = emptySet()
             if (allowed) try {
+                // The unified registry combines active Mihon manga sources with registered CSS rules.
+                val loadedEngine = withContext(Dispatchers.Default) {
+                    comicSourceRegistry.createEngine(::integratedMangaAllowed)
+                }
                 val data = withContext(Dispatchers.IO) { mangaRegistry.list() to mangaRegistry.shelf() }
-                entries = data.first; shelf = data.second; error = false
+                engine = loadedEngine
+                descriptors = loadedEngine.sources().sortedBy { it.name.lowercase() }
+                entries = data.first
+                shelf = data.second
+                error = false
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) { error = true }
         }
@@ -1270,45 +1292,116 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                     } else {
                         TextButton(enabled = !busy, onClick = { reload++ }) { Text(stringResource(R.string.rc41e3_refresh)) }
                         if (searchMode) {
-                            Text(stringResource(R.string.rc41e6_notice), style = MaterialTheme.typography.bodySmall)
+                            Text(stringResource(R.string.rc42e_notice), style = MaterialTheme.typography.bodySmall)
                             WorkshopField(query, R.string.rc41d3_query, 256) { query = it; sections = emptyList() }
-                            val eligible = entries.filter { it.enabled }
+                            val eligible = descriptors.filter { ComicSourceCapability.SEARCH in it.capabilities }
                             if (eligible.isEmpty()) Text(stringResource(R.string.rc41e6_no_enabled))
-                            eligible.forEach { entry ->
+                            eligible.forEach { source ->
+                                val checked = source.id in selected
+                                val kindLabel = stringResource(
+                                    if (source.kind == ComicSourceKind.MIHON_EXTENSION) {
+                                        R.string.rc42e_source_mihon
+                                    } else {
+                                        R.string.rc42e_source_custom
+                                    },
+                                )
+                                val subtitle = buildString {
+                                    append(kindLabel)
+                                    source.language?.takeIf { it.isNotBlank() }?.let {
+                                        append(" · ").append(it.uppercase())
+                                    }
+                                    if (!source.enabled) append(" · ").append(
+                                        stringResource(R.string.rc41e6_disabled),
+                                    )
+                                }
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Checkbox(checked = entry.id in selected,
-                                        enabled = !busy && (entry.id in selected || selected.size < MangaWorkshopBatch.MAX_SOURCES),
-                                        onCheckedChange = {
-                                            selected = if (it) selected + entry.id else selected - entry.id
+                                    Checkbox(
+                                        checked = checked,
+                                        enabled = !busy && source.enabled &&
+                                            (checked || selected.size < MAX_SELECTED_COMIC_SOURCES),
+                                        onCheckedChange = { isChecked ->
+                                            selected = if (isChecked) selected + source.id else selected - source.id
                                             sections = emptyList()
-                                        })
-                                    Text(entry.source().name)
+                                        },
+                                    )
+                                    Column(Modifier.weight(1f)) {
+                                        Text(source.name, style = MaterialTheme.typography.bodyMedium)
+                                        Text(
+                                            subtitle,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
                                 }
                             }
-                            val chosen = eligible.filter { it.id in selected }
-                            Button(enabled = !busy && chosen.isNotEmpty() && query.isNotBlank(),
-                                onClick = { confirm = true }) { Text(stringResource(R.string.rc41e2_search)) }
+                            val chosen = eligible.filter { it.enabled && it.id in selected }
+                            Button(
+                                enabled = !busy && engine != null && chosen.isNotEmpty() && query.isNotBlank(),
+                                onClick = { confirm = true },
+                            ) { Text(stringResource(R.string.rc41e2_search)) }
                             if (confirm) {
-                                val urls = runCatching { MangaWorkshopBatch.plan(chosen, query.trim()) }.getOrNull()
-                                AlertDialog(onDismissRequest = { confirm = false },
+                                AlertDialog(
+                                    onDismissRequest = { confirm = false },
                                     title = { Text(stringResource(R.string.rc41e6_search)) },
-                                    text = { Text(if (urls == null) stringResource(R.string.rc41e2_error)
-                                        else stringResource(R.string.rc41e6_confirm, urls.joinToString("\n"))) },
-                                    confirmButton = { TextButton(enabled = urls != null, onClick = {
-                                        confirm = false
-                                        task {
-                                            sections = emptyList()
-                                            sections = MangaWorkshopBatch.search(chosen, query.trim(), mangaRegistry, ::integratedMangaAllowed)
+                                    text = {
+                                        Text(
+                                            stringResource(
+                                                R.string.rc42e_confirm_search,
+                                                chosen.size,
+                                                chosen.joinToString { it.name },
+                                                query.trim(),
+                                            ),
+                                        )
+                                    },
+                                    confirmButton = {
+                                        TextButton(enabled = chosen.isNotEmpty(), onClick = {
+                                            confirm = false
+                                            task {
+                                                sections = emptyList()
+                                                val activeEngine = requireNotNull(engine)
+                                                sections = activeEngine.search(
+                                                    query.trim(),
+                                                    chosen.map { it.id },
+                                                )
+                                            }
+                                        }) { Text(stringResource(android.R.string.ok)) }
+                                    },
+                                    dismissButton = {
+                                        TextButton(onClick = { confirm = false }) {
+                                            Text(stringResource(android.R.string.cancel))
                                         }
-                                    }) { Text(stringResource(android.R.string.ok)) } },
-                                    dismissButton = { TextButton(onClick = { confirm = false }) { Text(stringResource(android.R.string.cancel)) } })
+                                    },
+                                )
                             }
                             sections.forEach { section ->
-                                Text(section.entry.source().name, style = MaterialTheme.typography.titleSmall)
-                                Text(if (section.failed) stringResource(R.string.rc41e6_failed)
-                                    else stringResource(R.string.rc41e6_count, section.total))
-                                section.hits.forEach { hit ->
-                                    TextButton(enabled = !busy, onClick = { target = hit }) { Text(hit.item.title) }
+                                Text(section.source.name, style = MaterialTheme.typography.titleSmall)
+                                val status = when (section.failure) {
+                                    null -> getString(R.string.rc41e6_count, section.totalCount)
+                                    ComicSourceFailure.DISABLED -> getString(R.string.rc41e6_disabled)
+                                    ComicSourceFailure.TIMEOUT -> getString(R.string.rc42e_timeout)
+                                    ComicSourceFailure.REQUEST_FAILED -> getString(R.string.rc41e6_failed)
+                                }
+                                Text(status, style = MaterialTheme.typography.bodySmall)
+                                section.works.forEach { work ->
+                                    TextButton(enabled = !busy, onClick = {
+                                        val native = engine?.nativeManga(work)
+                                        if (native != null) {
+                                            AppRouter(this@LegadoSourcesDialog).openDetails(native)
+                                            dismiss()
+                                        } else {
+                                            val entry = entries.firstOrNull {
+                                                "custom-css:${it.id}" == work.sourceId && it.enabled
+                                            }
+                                            if (entry != null) {
+                                                target = MangaWorkshopBatch.Hit(
+                                                    entry,
+                                                    MangaWorkshopSource.Item(work.title, work.url),
+                                                )
+                                            } else {
+                                                message = getString(R.string.rc42e_stale_result)
+                                            }
+                                        }
+                                    }) { Text(work.title) }
                                 }
                             }
                         } else {
@@ -1319,8 +1412,13 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                                 Text(row.source.source().name, style = MaterialTheme.typography.bodySmall)
                                 if (row.book.pageUrl != null) Text(stringResource(R.string.rc41e3_checkpoint_exists))
                                 TextButton(enabled = !busy && row.source.enabled, onClick = {
-                                    target = MangaWorkshopBatch.Hit(row.source, MangaWorkshopSource.Item(row.book.title, row.book.url))
-                                }) { Text(stringResource(if (row.source.enabled) R.string.rc41e3_open else R.string.rc41e6_disabled)) }
+                                    target = MangaWorkshopBatch.Hit(
+                                        row.source,
+                                        MangaWorkshopSource.Item(row.book.title, row.book.url),
+                                    )
+                                }) {
+                                    Text(stringResource(if (row.source.enabled) R.string.rc41e3_open else R.string.rc41e6_disabled))
+                                }
                             }
                         }
                     }
@@ -2625,6 +2723,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
         private const val ARG_INITIAL_BATCH_QUERY = "initial_batch_query"
         private const val ARG_MANGA_MODE = "manga_mode"
         private const val ARG_MANGA_QUERY = "manga_query"
+        private const val MAX_SELECTED_COMIC_SOURCES = 4
 
         internal fun newMangaInstance(query: String? = null) = LegadoSourcesDialog().apply {
             arguments = Bundle().apply {
