@@ -9,7 +9,7 @@ import okhttp3.ResponseBody.Companion.toResponseBody
 import okio.Buffer
 import okio.BufferedSource
 import okio.ForwardingSource
-import okio.Okio
+import okio.buffer
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -161,7 +161,7 @@ class MangaWorkshopCssAdapterTest {
                 super.close()
             }
         }
-        private val buffered: BufferedSource = Okio.buffer(source)
+        private val buffered: BufferedSource = source.buffer()
 
         override fun contentType() = "image/jpeg".toMediaType()
         override fun contentLength() = upstream.size
