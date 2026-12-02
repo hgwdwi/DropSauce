@@ -1574,6 +1574,8 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
         var liveImage by remember { mutableStateOf<MangaWorkshopOnline.ImagePreview?>(null) }
         var readerConfirm by remember { mutableStateOf(false) }
         var readerOpen by remember { mutableStateOf(false) }
+        var comicReaderRightToLeft by remember { mutableStateOf(true) }
+        var comicReaderAutoSave by remember { mutableStateOf(true) }
         var liveIndex by remember { mutableIntStateOf(0) }
         var liveError by remember { mutableStateOf(false) }
         var resumeNotice by remember { mutableStateOf<Int?>(null) }
@@ -1888,6 +1890,10 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                             registry = mangaRegistry,
                             entry = registered,
                             savedBook = savedBooks.firstOrNull { it.url == selectedBook?.url },
+                            rightToLeft = comicReaderRightToLeft,
+                            onRightToLeftChange = { comicReaderRightToLeft = it },
+                            autoSave = comicReaderAutoSave,
+                            onAutoSaveChange = { comicReaderAutoSave = it },
                             canOpenPreviousChapter = currentDirectoryIndex > 0,
                             canOpenNextChapter = currentDirectoryIndex >= 0 &&
                                 currentDirectoryIndex < liveChapters.lastIndex,
