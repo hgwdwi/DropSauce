@@ -1256,6 +1256,8 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
             engine = null
             sections = emptyList()
             selected = emptySet()
+            confirm = false
+            message = null
             if (allowed) try {
                 // The unified registry combines active Mihon manga sources with registered CSS rules.
                 val loadedEngine = withContext(Dispatchers.Default) {
@@ -1295,7 +1297,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                             Text(stringResource(R.string.rc42e_notice), style = MaterialTheme.typography.bodySmall)
                             WorkshopField(query, R.string.rc41d3_query, 256) { query = it; sections = emptyList() }
                             val eligible = descriptors.filter { ComicSourceCapability.SEARCH in it.capabilities }
-                            if (eligible.isEmpty()) Text(stringResource(R.string.rc41e6_no_enabled))
+                            if (eligible.none { it.enabled }) Text(stringResource(R.string.rc41e6_no_enabled))
                             eligible.forEach { source ->
                                 val checked = source.id in selected
                                 val kindLabel = stringResource(
