@@ -12,7 +12,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 import okhttp3.OkHttpClient
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Request
@@ -227,28 +226,32 @@ internal class ComicSourceBrowserViewModel @Inject constructor(
         }
         launchJob(Dispatchers.IO) {
             try {
-                pageLoadSemaphore.withPermit {
-                    if (state.value.selectedChapter != chapter) return@withPermit
-                    val engine = session.currentEngine()
-                    val content = ComicPageContentLoader(engine).load(page)
-                        ?: ComicPageContent(url = page.url)
-                    val bytes = readImageBytes(content)
-                    validateImageDimensions(bytes)
-                    mutableState.update { current ->
-                        if (current.selectedChapter != chapter) current
-                        else {
-                            val cache = LinkedHashMap(current.pageImages)
-                            cache[index] = bytes
-                            while (cache.size > MAX_CACHED_PAGE_IMAGES) {
-                                cache.remove(cache.keys.first())
+                pageLoadSemaphore.acquire()
+                try {
+                    if (state.value.selectedChapter == chapter) {
+                        val engine = session.currentEngine()
+                        val content = ComicPageContentLoader(engine).load(page)
+                            ?: ComicPageContent(url = page.url)
+                        val bytes = readImageBytes(content)
+                        validateImageDimensions(bytes)
+                        mutableState.update { current ->
+                            if (current.selectedChapter != chapter) current
+                            else {
+                                val cache = LinkedHashMap(current.pageImages)
+                                cache[index] = bytes
+                                while (cache.size > MAX_CACHED_PAGE_IMAGES) {
+                                    cache.remove(cache.keys.first())
+                                }
+                                current.copy(
+                                    pageImages = cache,
+                                    loadingPageIndices = current.loadingPageIndices - index,
+                                    pageErrors = current.pageErrors - index,
+                                )
                             }
-                            current.copy(
-                                pageImages = cache,
-                                loadingPageIndices = current.loadingPageIndices - index,
-                                pageErrors = current.pageErrors - index,
-                            )
                         }
                     }
+                } finally {
+                    pageLoadSemaphore.release()
                 }
             } catch (e: CancellationException) {
                 mutableState.update { it.copy(loadingPageIndices = it.loadingPageIndices - index) }
