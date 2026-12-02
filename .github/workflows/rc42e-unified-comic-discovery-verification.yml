@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches:
-      - feat/rc42e-parallel-comic-search
+      - feat/rc42e-unified-comic-discovery
 
 permissions:
   contents: read
