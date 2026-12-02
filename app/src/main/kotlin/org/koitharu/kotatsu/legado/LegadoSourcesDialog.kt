@@ -951,47 +951,10 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                                 onOpen = { selectedOfflineComic = it },
                             )
                             selectedOfflineComic?.let { record ->
-                                val offlineChapter = remember(record.id) {
-                                    MangaWorkshopOnline.Chapter(
-                                        source = MangaWorkshopSource.parse(MangaWorkshopSource.template),
-                                        url = "offline://${record.id}",
-                                        cdn = null,
-                                        pages = record.pages.map { it.url },
-                                    )
-                                }
-                                val sameWork = offlineComicRecords
-                                    .filter {
-                                        it.workKey == record.workKey &&
-                                            it.sourceId == record.sourceId &&
-                                            it.sourceScopeHash == record.sourceScopeHash &&
-                                            it.isComplete
-                                    }
-                                    .sortedBy { it.chapterOrdinal }
-                                val currentOfflineIndex = sameWork.indexOfFirst { it.id == record.id }
-                                MangaWorkshopReader(
-                                    chapter = offlineChapter,
-                                    comicPages = record.pages,
-                                    pageContentLoader = null,
-                                    diskCache = comicPageDiskCache,
-                                    offlineStore = comicOfflineChapterStore,
-                                    initialIndex = record.lastPageIndex,
-                                    registry = null,
-                                    entry = null,
-                                    savedBook = null,
-                                    rightToLeft = comicReaderRightToLeft,
-                                    onRightToLeftChange = { comicReaderRightToLeft = it },
-                                    autoSave = false,
-                                    onAutoSaveChange = {},
-                                    canOpenPreviousChapter = currentOfflineIndex > 0,
-                                    canOpenNextChapter = currentOfflineIndex >= 0 &&
-                                        currentOfflineIndex < sameWork.lastIndex,
-                                    onChapterBoundary = { direction ->
-                                        sameWork.getOrNull(currentOfflineIndex + direction)?.let {
-                                            selectedOfflineComic = it
-                                        }
-                                    },
-                                    offlineOnly = true,
-                                    offlineChapterId = record.id,
+                                ComicOfflineReaderContent(
+                                    record = record,
+                                    records = offlineComicRecords,
+                                    onRecordChange = { selectedOfflineComic = it },
                                     onClose = { page ->
                                         selectedOfflineComic = null
                                         lifecycleScope.launch {
@@ -1560,6 +1523,53 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                 }
             }
         }
+    }
+
+    @Composable
+    private fun ComicOfflineReaderContent(
+        record: ComicOfflineChapterRecord,
+        records: List<ComicOfflineChapterRecord>,
+        onRecordChange: (ComicOfflineChapterRecord) -> Unit,
+        onClose: (Int) -> Unit,
+    ) {
+        val offlineChapter = remember(record.id) {
+            MangaWorkshopOnline.Chapter(
+                source = MangaWorkshopSource.parse(MangaWorkshopSource.template),
+                url = "offline://${record.id}",
+                cdn = null,
+                pages = record.pages.map { it.url },
+            )
+        }
+        val sameWork = records.filter {
+            it.workKey == record.workKey &&
+                it.sourceId == record.sourceId &&
+                it.sourceScopeHash == record.sourceScopeHash &&
+                it.isComplete
+        }.sortedBy { it.chapterOrdinal }
+        val currentOfflineIndex = sameWork.indexOfFirst { it.id == record.id }
+        MangaWorkshopReader(
+            chapter = offlineChapter,
+            comicPages = record.pages,
+            pageContentLoader = null,
+            diskCache = comicPageDiskCache,
+            offlineStore = comicOfflineChapterStore,
+            initialIndex = record.lastPageIndex,
+            registry = null,
+            entry = null,
+            savedBook = null,
+            rightToLeft = comicReaderRightToLeft,
+            onRightToLeftChange = { comicReaderRightToLeft = it },
+            autoSave = false,
+            onAutoSaveChange = {},
+            canOpenPreviousChapter = currentOfflineIndex > 0,
+            canOpenNextChapter = currentOfflineIndex >= 0 && currentOfflineIndex < sameWork.lastIndex,
+            onChapterBoundary = { direction ->
+                sameWork.getOrNull(currentOfflineIndex + direction)?.let(onRecordChange)
+            },
+            offlineOnly = true,
+            offlineChapterId = record.id,
+            onClose = onClose,
+        )
     }
 
     @Composable
