@@ -1,8 +1,6 @@
 package org.koitharu.kotatsu.legado
 
 import android.os.Bundle
-import android.content.Intent
-import android.net.Uri
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
@@ -249,7 +247,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
 
     private fun openExternalSite(url: String) {
         try {
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE))
+            startActivity(AppRouter.browserIntent(requireContext(), url, null, null))
         } catch (_: Exception) {
             Toast.makeText(requireContext(),
                 R.string.tsubaki_legado_external_open_failed, Toast.LENGTH_SHORT).show()
