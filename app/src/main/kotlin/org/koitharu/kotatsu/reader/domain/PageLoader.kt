@@ -258,6 +258,7 @@ class PageLoader @Inject constructor(
 	}
 
 	fun loadPageAsync(page: MangaPage, force: Boolean): ProgressDeferred<Uri, Float> {
+		preloadStats.onPageLoadRequested()
 		synchronized(tasks) {
 			val task = tasks[page.id]
 			val reuse = when {
@@ -267,7 +268,11 @@ class PageLoader @Inject constructor(
 				else -> !force && task.isValid()
 			}
 			if (reuse) {
-				preloadStats.onTaskReused()
+				if (task?.isActive == true) {
+					preloadStats.onActiveTaskJoined()
+				} else {
+					preloadStats.onCompletedTaskReused()
+				}
 				return checkNotNull(task)
 			}
 			task?.cancel()
@@ -369,6 +374,7 @@ class PageLoader @Inject constructor(
 		maxConcurrentPrefetches: Int,
 	): Deferred<Uri>? {
 		val preloadContext = currentCoroutineContext()
+		preloadStats.onPageLoadRequested()
 		return synchronized(tasks) {
 			preloadContext.ensureActive()
 			val task = tasks[page.id]
@@ -379,7 +385,7 @@ class PageLoader @Inject constructor(
 			}
 			when {
 				task != null && task.isActive -> {
-					preloadStats.onTaskReused()
+					preloadStats.onActiveTaskJoined()
 					task
 				}
 				isLoaded -> {
@@ -500,10 +506,9 @@ class PageLoader @Inject constructor(
 		// a PDF page is drawn straight from the file at the zoom shown, see PdfRegionDecoder
 		if (uri.isPdfUri()) return uri
 		if (!skipCache) {
-			cache.get(pageUrl)?.let {
-				preloadStats.onCacheHit()
-				return it.toUri()
-			}
+			val cached = cache.get(pageUrl)
+			preloadStats.onCacheLookup(hit = cached != null)
+			cached?.let { return it.toUri() }
 		}
 		return when {
 			uri.isZipUri() -> if (uri.scheme == URI_SCHEME_ZIP) {

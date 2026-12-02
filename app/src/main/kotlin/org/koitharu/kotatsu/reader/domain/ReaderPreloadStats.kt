@@ -18,10 +18,21 @@ internal data class ReaderPreloadStatsSnapshot(
 	val completedForegroundLoads: Long,
 	val failedForegroundLoads: Long,
 	val cancelledForegroundLoads: Long,
+	val pageLoadRequests: Long,
+	val activeTaskJoins: Long,
+	val completedTaskReuses: Long,
+	val cacheLookups: Long,
 	val cacheHits: Long,
-	val reusedTasks: Long,
+	val cacheMisses: Long,
 	val skippedLoadedPages: Long,
-)
+) {
+	val cacheHitRate: Float
+		get() = if (cacheLookups == 0L) 0f else cacheHits.toFloat() / cacheLookups
+
+	/** Fraction of page requests that joined an already active load instead of starting another. */
+	val duplicateRequestAvoidanceRate: Float
+		get() = if (pageLoadRequests == 0L) 0f else activeTaskJoins.toFloat() / pageLoadRequests
+}
 
 /**
  * Thread-safe counters for distinguishing visible work from speculative downloads.
@@ -39,8 +50,12 @@ internal class ReaderPreloadStats {
 	private var completedForegroundLoads = 0L
 	private var failedForegroundLoads = 0L
 	private var cancelledForegroundLoads = 0L
+	private var pageLoadRequests = 0L
+	private var activeTaskJoins = 0L
+	private var completedTaskReuses = 0L
+	private var cacheLookups = 0L
 	private var cacheHits = 0L
-	private var reusedTasks = 0L
+	private var cacheMisses = 0L
 	private var skippedLoadedPages = 0L
 
 	@Synchronized
@@ -73,13 +88,28 @@ internal class ReaderPreloadStats {
 	}
 
 	@Synchronized
-	fun onCacheHit() {
-		cacheHits++
+	fun onPageLoadRequested() {
+		pageLoadRequests++
 	}
 
 	@Synchronized
-	fun onTaskReused() {
-		reusedTasks++
+	fun onActiveTaskJoined() {
+		activeTaskJoins++
+	}
+
+	@Synchronized
+	fun onCompletedTaskReused() {
+		completedTaskReuses++
+	}
+
+	@Synchronized
+	fun onCacheLookup(hit: Boolean) {
+		cacheLookups++
+		if (hit) {
+			cacheHits++
+		} else {
+			cacheMisses++
+		}
 	}
 
 	@Synchronized
@@ -99,8 +129,12 @@ internal class ReaderPreloadStats {
 		completedForegroundLoads = completedForegroundLoads,
 		failedForegroundLoads = failedForegroundLoads,
 		cancelledForegroundLoads = cancelledForegroundLoads,
+		pageLoadRequests = pageLoadRequests,
+		activeTaskJoins = activeTaskJoins,
+		completedTaskReuses = completedTaskReuses,
+		cacheLookups = cacheLookups,
 		cacheHits = cacheHits,
-		reusedTasks = reusedTasks,
+		cacheMisses = cacheMisses,
 		skippedLoadedPages = skippedLoadedPages,
 	)
 }
