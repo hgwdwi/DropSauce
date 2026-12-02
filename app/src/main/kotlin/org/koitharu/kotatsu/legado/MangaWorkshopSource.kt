@@ -109,7 +109,7 @@ internal object MangaWorkshopSource {
         val expanded = source.searchUrl
             .replace("{{key}}", java.net.URLEncoder.encode(query, "UTF-8").replace("+", "%20"))
             .replace("{{page}}", pageNumber.toString())
-        require(expanded.none { it in "{}<>\\r\\n" })
+        require(expanded.none { it == '{' || it == '}' || it == '<' || it == '>' || it == '\r' || it == '\n' })
         return target(source, source.base, expanded)
     }
 
