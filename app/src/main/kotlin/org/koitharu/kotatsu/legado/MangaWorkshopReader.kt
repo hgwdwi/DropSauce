@@ -111,7 +111,9 @@ internal fun MangaWorkshopReader(
     var offlineError by remember(chapter, cacheScope) { mutableStateOf(false) }
     var offlineDeleteConfirm by remember(chapter, cacheScope) { mutableStateOf(false) }
 
-    LaunchedEffect(chapter, cacheScope, offlineOnly, offlineWorkUrl, offlineWorkTitle, offlineChapterTitle) {
+    LaunchedEffect(
+        chapter, cacheScope, offlineOnly, offlineWorkUrl, offlineWorkTitle, offlineChapterTitle, offlineChapterOrdinal,
+    ) {
         if (offlineOnly) {
             offlineSnapshot = null
             return@LaunchedEffect
