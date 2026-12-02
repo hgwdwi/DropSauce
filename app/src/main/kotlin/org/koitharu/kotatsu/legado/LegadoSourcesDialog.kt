@@ -1558,6 +1558,97 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
     }
 
     @Composable
+    private fun ComicOfflineLibraryContent(
+        onRecordsChanged: (List<ComicOfflineChapterRecord>) -> Unit,
+        onOpen: (ComicOfflineChapterRecord) -> Unit,
+    ) {
+        val scope = rememberCoroutineScope()
+        var records by remember { mutableStateOf<List<ComicOfflineChapterRecord>>(emptyList()) }
+        var totalBytes by remember { mutableStateOf(0L) }
+        var reload by remember { mutableIntStateOf(0) }
+        var loadError by remember { mutableStateOf(false) }
+        var removal by remember { mutableStateOf<ComicOfflineChapterRecord?>(null) }
+
+        LaunchedEffect(reload) {
+            try {
+                val snapshot = withContext(Dispatchers.IO) {
+                    comicOfflineChapterStore.listChapters() to comicOfflineChapterStore.totalBytes()
+                }
+                records = snapshot.first
+                totalBytes = snapshot.second
+                onRecordsChanged(snapshot.first)
+                loadError = false
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                loadError = true
+            }
+        }
+
+        val totalMb = String.format(java.util.Locale.ROOT, "%.1f", totalBytes / (1024f * 1024f))
+        Text(stringResource(R.string.rc43k_offline_summary, records.size, totalMb),
+            style = MaterialTheme.typography.bodySmall)
+        TextButton(enabled = !loadError, onClick = { reload++ }) {
+            Text(stringResource(R.string.rc43k_offline_refresh))
+        }
+        if (loadError) {
+            Text(stringResource(R.string.rc43k_offline_load_error), color = MaterialTheme.colorScheme.error)
+        } else if (records.isEmpty()) {
+            Text(stringResource(R.string.rc43k_offline_empty), style = MaterialTheme.typography.bodySmall)
+        }
+
+        records.forEach { record ->
+            Column(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
+                Text(record.workTitle, style = MaterialTheme.typography.titleSmall)
+                Text(record.chapterTitle, style = MaterialTheme.typography.bodyMedium)
+                val chapterMb = String.format(java.util.Locale.ROOT, "%.1f", record.totalBytes / (1024f * 1024f))
+                Text(
+                    stringResource(
+                        R.string.rc43k_offline_pages,
+                        record.downloadedPages,
+                        record.pages.size,
+                        chapterMb,
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(enabled = record.isComplete, onClick = { onOpen(record) }) {
+                        Text(stringResource(R.string.rc43k_offline_open))
+                    }
+                    TextButton(onClick = { removal = record }) {
+                        Text(stringResource(R.string.rc43k_offline_delete))
+                    }
+                }
+            }
+        }
+
+        removal?.let { record ->
+            AlertDialog(
+                onDismissRequest = { removal = null },
+                title = { Text(stringResource(R.string.rc43k_offline_delete_title)) },
+                text = { Text(stringResource(R.string.rc43k_offline_delete_message, record.workTitle, record.chapterTitle)) },
+                confirmButton = {
+                    TextButton(onClick = {
+                        removal = null
+                        scope.launch {
+                            val deleted = withContext(Dispatchers.IO) {
+                                comicOfflineChapterStore.deleteOfflineChapter(record.id)
+                            }
+                            if (deleted) reload++ else loadError = true
+                        }
+                    }) { Text(stringResource(android.R.string.ok)) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { removal = null }) {
+                        Text(stringResource(android.R.string.cancel))
+                    }
+                },
+            )
+        }
+    }
+
+    @Composable
     private fun MangaRegistryContent() {
         var entries by remember { mutableStateOf<List<MangaWorkshopRegistry.Entry>>(emptyList()) }
         var loadError by remember { mutableStateOf(false) }
