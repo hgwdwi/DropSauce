@@ -77,15 +77,7 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -camera-back none
           script: |
-            set +e
-            mkdir -p build/rc42i
-            adb wait-for-device
-            adb logcat -c
-            ./gradlew :app:connectedGithubDebugAndroidTest --no-daemon --stacktrace --console=plain
-            result=$?
-            adb logcat -d > build/rc42i/emulator-logcat.txt 2>&1
-            adb shell dumpsys activity activities > build/rc42i/activities.txt 2>&1
-            exit "$result"
+            mkdir -p build/rc42i && adb wait-for-device && adb logcat -c && { if ./gradlew :app:connectedGithubDebugAndroidTest --no-daemon --stacktrace --console=plain; then result=0; else result=$?; fi; adb logcat -d > build/rc42i/emulator-logcat.txt 2>&1; adb shell dumpsys activity activities > build/rc42i/activities.txt 2>&1; exit "$result"; }
 
       - name: Upload emulator and instrumentation diagnostics
         if: always()
