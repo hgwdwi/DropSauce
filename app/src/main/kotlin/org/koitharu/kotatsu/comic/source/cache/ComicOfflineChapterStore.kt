@@ -149,9 +149,9 @@ internal class ComicOfflineChapterStore(
         }
 
     /**
-     * Persist the exact page URL list and non-secret work/chapter metadata before download.
+     * Persist page URL fingerprints and non-secret work/chapter metadata before download.
      * This is the durable index that lets the offline library open after process death and
-     * without loading the source directory again. Raw rules, headers and cookies are never stored.
+     * without loading the source directory again. Raw URLs, rules, headers and cookies are never stored.
      */
     fun registerChapter(
         pages: List<ComicPage>,
