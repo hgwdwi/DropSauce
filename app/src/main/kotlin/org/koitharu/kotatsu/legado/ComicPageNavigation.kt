@@ -15,6 +15,7 @@ internal object ComicPageNavigation {
         pageCount: Int,
         dragDistancePx: Float,
         thresholdPx: Float,
+        rightToLeft: Boolean = false,
     ): Int? {
         require(pageCount > 0) { "A comic chapter must contain at least one page" }
         require(currentIndex in 0 until pageCount) { "Current page is outside the chapter" }
@@ -25,7 +26,8 @@ internal object ComicPageNavigation {
 
         if (abs(dragDistancePx) < thresholdPx) return null
 
-        val target = currentIndex + if (dragDistancePx < 0f) 1 else -1
+        val advances = (dragDistancePx < 0f) != rightToLeft
+        val target = currentIndex + if (advances) 1 else -1
         return target.takeIf { it in 0 until pageCount }
     }
 }
