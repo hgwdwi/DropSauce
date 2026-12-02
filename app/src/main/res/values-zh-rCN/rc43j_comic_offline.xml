@@ -1,0 +1,11 @@
+<resources>
+    <string name="rc43j_offline_status">离线页面：%1$d/%2$d · %3$d MB</string>
+    <string name="rc43j_offline_ready">本章已可离线阅读</string>
+    <string name="rc43j_download_chapter">下载整章</string>
+    <string name="rc43j_resume_download">继续下载</string>
+    <string name="rc43j_pause_download">暂停</string>
+    <string name="rc43j_delete_download">删除离线副本</string>
+    <string name="rc43j_delete_title">删除离线章节？</string>
+    <string name="rc43j_delete_message">只会删除本章节保存的页面。</string>
+    <string name="rc43j_download_error">下载中断。已下载页面会保留，点击继续下载即可续传。</string>
+</resources>
