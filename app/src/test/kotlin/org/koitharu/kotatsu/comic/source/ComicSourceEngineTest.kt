@@ -1,6 +1,7 @@
 package org.koitharu.kotatsu.comic.source
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -44,6 +45,22 @@ class ComicSourceEngineTest {
         assertTrue(sections[0].works.isEmpty())
         assertEquals(listOf(work("healthy", 1)), sections[1].works)
         assertEquals(null, sections[1].failure)
+    }
+
+    @Test
+    fun slowSourceTimesOutWithoutDiscardingFastSourceResults() = runBlocking {
+        val slow = FakeAdapter("slow", searchDelayMs = 100)
+        val fast = FakeAdapter("fast", works = listOf(work("fast", 1)))
+        val engine = ComicSourceEngine(
+            listOf(slow, fast),
+            sourceSearchTimeoutMs = 10,
+        )
+
+        val sections = engine.search("title", listOf("slow", "fast"))
+
+        assertEquals(ComicSourceFailure.TIMEOUT, sections[0].failure)
+        assertTrue(sections[0].works.isEmpty())
+        assertEquals(listOf(work("fast", 1)), sections[1].works)
     }
 
     @Test
@@ -102,6 +119,7 @@ class ComicSourceEngineTest {
         private val chapterResults: List<ComicChapter> = emptyList(),
         private val pageResults: List<ComicPage> = emptyList(),
         private val searchFailure: Exception? = null,
+        private val searchDelayMs: Long = 0,
     ) : ComicSourceAdapter {
         override val descriptor = ComicSourceDescriptor(
             id = id,
@@ -123,6 +141,7 @@ class ComicSourceEngineTest {
 
         override suspend fun search(query: String): List<ComicWork> {
             searchQueries += query
+            if (searchDelayMs > 0) delay(searchDelayMs)
             searchFailure?.let { throw it }
             return works
         }
