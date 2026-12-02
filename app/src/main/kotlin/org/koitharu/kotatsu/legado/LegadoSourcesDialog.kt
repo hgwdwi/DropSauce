@@ -1334,6 +1334,16 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                                 }
                             }
                             val chosen = eligible.filter { it.enabled && it.id in selected }
+                            val confirmationTargets = chosen.joinToString("\n") { source ->
+                                val destination = if (source.kind == ComicSourceKind.CUSTOM_CSS) {
+                                    entries.firstOrNull { "custom-css:${it.id}" == source.id }?.let {
+                                        MangaWorkshopSource.searchUrl(it.source(), query.trim())
+                                    }
+                                } else {
+                                    source.homepage
+                                }
+                                "${source.name} — ${destination ?: getString(R.string.rc42e_mihon_endpoint)}"
+                            }
                             Button(
                                 enabled = !busy && engine != null && chosen.isNotEmpty() && query.isNotBlank(),
                                 onClick = { confirm = true },
@@ -1347,7 +1357,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                                             stringResource(
                                                 R.string.rc42e_confirm_search,
                                                 chosen.size,
-                                                chosen.joinToString { it.name },
+                                                confirmationTargets,
                                                 query.trim(),
                                             ),
                                         )
