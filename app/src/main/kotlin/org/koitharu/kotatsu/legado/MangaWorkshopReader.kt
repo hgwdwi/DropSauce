@@ -62,6 +62,7 @@ internal fun MangaWorkshopReader(
     // Lazy strip tiles are decoded one at a time; each tile is released when its item leaves composition.
     val tileDecodeGate = remember(chapter, cacheScope) { IllustrationLoadGate<String>(parallelism = 1) }
     var index by remember(chapter) { mutableIntStateOf(initialIndex.coerceIn(chapter.pages.indices)) }
+    var rightToLeft by remember(chapter) { mutableStateOf(true) }
     var retry by remember { mutableIntStateOf(0) }
     var loaded by remember { mutableStateOf<Pair<Int, MangaWorkshopOnline.PagePreview>?>(null) }
     var failed by remember { mutableStateOf(false) }
@@ -202,13 +203,24 @@ internal fun MangaWorkshopReader(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween) {
                     Text(stringResource(R.string.rc41e2_page, index + 1, chapter.pages.size))
+                    TextButton(enabled = !saving, onClick = { rightToLeft = !rightToLeft }) {
+                        Text(
+                            stringResource(
+                                R.string.rc43g_direction_toggle,
+                                stringResource(
+                                    if (rightToLeft) R.string.rc43g_direction_rtl
+                                    else R.string.rc43g_direction_ltr,
+                                ),
+                            ),
+                        )
+                    }
                     TextButton(enabled = !saving, onClick = { onClose(index) }) {
                         Text(stringResource(R.string.rc41e5_close))
                     }
                 }
                 Box(
                     modifier = Modifier.weight(1f).fillMaxWidth().background(Color.Black)
-                        .pointerInput(index, saving, chapter.pages.size, swipeThresholdPx) {
+                        .pointerInput(index, saving, rightToLeft, chapter.pages.size, swipeThresholdPx) {
                             var dragDistance = 0f
                             detectHorizontalDragGestures(
                                 onDragStart = { _ -> dragDistance = 0f },
@@ -220,6 +232,7 @@ internal fun MangaWorkshopReader(
                                             pageCount = chapter.pages.size,
                                             dragDistancePx = dragDistance,
                                             thresholdPx = swipeThresholdPx,
+                                            rightToLeft = rightToLeft,
                                         )?.let { index = it }
                                     }
                                 },
