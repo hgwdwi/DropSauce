@@ -5,6 +5,7 @@ on:
   pull_request:
     branches:
       - feat/rc42g-css-comic-pagination
+      - feat/rc42h-comic-load-more-ui
 
 permissions:
   contents: read
