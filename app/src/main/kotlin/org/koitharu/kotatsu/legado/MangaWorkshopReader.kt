@@ -111,6 +111,9 @@ internal fun MangaWorkshopReader(
     var offlineError by remember(chapter, cacheScope) { mutableStateOf(false) }
     var offlineDeleteConfirm by remember(chapter, cacheScope) { mutableStateOf(false) }
 
+    var persistedOfflineChapterId by remember(chapter, cacheScope, offlineChapterId) {
+        mutableStateOf(offlineChapterId)
+    }
     LaunchedEffect(
         chapter, cacheScope, offlineOnly, offlineWorkUrl, offlineWorkTitle, offlineChapterTitle, offlineChapterOrdinal,
     ) {
@@ -122,7 +125,7 @@ internal fun MangaWorkshopReader(
             val workUrl = requireNotNull(offlineWorkUrl) { "Offline catalog work URL is missing" }
             val workTitle = requireNotNull(offlineWorkTitle) { "Offline catalog work title is missing" }
             val chapterTitle = requireNotNull(offlineChapterTitle) { "Offline catalog chapter title is missing" }
-            withContext(Dispatchers.IO) {
+            val registeredId = withContext(Dispatchers.IO) {
                 offlineStore.registerChapter(
                     pages = comicPages,
                     sourceScope = cacheScope,
@@ -131,8 +134,9 @@ internal fun MangaWorkshopReader(
                     chapterTitle = chapterTitle,
                     chapterOrdinal = offlineChapterOrdinal,
                 )
-                offlineStore.snapshot(comicPages, cacheScope)
-            }.also { offlineSnapshot = it }
+            }
+            persistedOfflineChapterId = registeredId
+            offlineSnapshot = withContext(Dispatchers.IO) { offlineStore.snapshot(comicPages, cacheScope) }
             offlineError = false
         } catch (e: CancellationException) {
             throw e
@@ -141,11 +145,10 @@ internal fun MangaWorkshopReader(
             offlineError = true
         }
     }
-    LaunchedEffect(index, offlineOnly, offlineChapterId) {
-        if (offlineOnly) {
-            withContext(Dispatchers.IO) {
-                offlineStore.checkpointOfflinePage(requireNotNull(offlineChapterId), index)
-            }
+    LaunchedEffect(index, persistedOfflineChapterId) {
+        val chapterId = persistedOfflineChapterId ?: return@LaunchedEffect
+        withContext(Dispatchers.IO) {
+            offlineStore.checkpointOfflinePage(chapterId, index)
         }
     }
     DisposableEffect(chapter, cacheScope) {
