@@ -24,7 +24,7 @@ internal data class ComicSourceSearchSection(
 /**
  * Coordinates source adapters without knowing how any particular source is implemented.
  *
- * Search is intentionally sequential and bounded. One source failure does not discard results
+ * Search is bounded and concurrent. One source failure does not discard results
  * from another source, and coroutine cancellation is never converted into a source failure.
  */
 internal class ComicSourceEngine(
@@ -46,6 +46,9 @@ internal class ComicSourceEngine(
     }
 
     fun sources(): List<ComicSourceDescriptor> = adaptersById.values.map { it.descriptor }
+
+    /** Native results can continue through the app's existing details and reader pipeline. */
+    fun nativeManga(work: ComicWork) = adaptersById[work.sourceId]?.nativeManga(work)
 
     suspend fun search(query: String, selectedSourceIds: List<String>): List<ComicSourceSearchSection> {
         require(query.isNotBlank() && query.length <= MAX_QUERY_LENGTH) { "Invalid comic search query" }
