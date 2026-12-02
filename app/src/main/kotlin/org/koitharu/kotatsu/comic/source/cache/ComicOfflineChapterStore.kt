@@ -97,7 +97,7 @@ internal class ComicOfflineChapterStore(
                 writeAtomically(target, bytes)
                 createdTarget = true
             }
-            writeManifest(directory, updated, encodedManifest)
+            writeManifest(directory, encodedManifest)
             previousFile?.takeIf { it != target }?.delete()
             cleanOrphans(directory, updated)
             directory.setLastModified(System.currentTimeMillis())
@@ -239,7 +239,7 @@ internal class ComicOfflineChapterStore(
         writeManifest(directory, manifest, encodeManifest(manifest))
     }
 
-    private fun writeManifest(directory: File, manifest: Manifest, encoded: ByteArray) {
+    private fun writeManifest(directory: File, encoded: ByteArray) {
         require(encoded.size <= MAX_MANIFEST_BYTES)
         writeAtomically(File(directory, MANIFEST_FILE), encoded)
     }
