@@ -382,6 +382,6 @@
     <string name="tsubaki_legado_open_site">Open</string>
     <string name="tsubaki_legado_external_open_failed">No browser is available for this link.</string>
     <string name="tsubaki_legado_login">Open login page</string>
-    <string name="tsubaki_legado_login_notice">Sign in on the site in the in-app browser. The app does not store your password and uses the site's WebView cookies.</string>
+    <string name="tsubaki_legado_login_notice">Sign in on the site in the in-app browser. The app does not store your password and uses the site’s WebView cookies.</string>
     <string name="tsubaki_legado_login_returned">Browser closed. Cookies visible to this site: %1$d. Try Search to verify sign-in.</string>
 </resources>
