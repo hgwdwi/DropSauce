@@ -1,7 +1,6 @@
 package org.koitharu.kotatsu.comic.source
 
 import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -20,12 +19,22 @@ internal class ComicSourceSession @Inject constructor(
     @Volatile
     private var cachedEngine: ComicSourceEngine? = null
 
-    suspend fun currentEngine(): ComicSourceEngine = mutex.withLock {
-        cachedEngine ?: buildEngine().also { cachedEngine = it }
+    suspend fun currentEngine(): ComicSourceEngine {
+        mutex.lock()
+        try {
+            return cachedEngine ?: buildEngine().also { cachedEngine = it }
+        } finally {
+            mutex.unlock()
+        }
     }
 
-    suspend fun refreshEngine(): ComicSourceEngine = mutex.withLock {
-        buildEngine().also { cachedEngine = it }
+    suspend fun refreshEngine(): ComicSourceEngine {
+        mutex.lock()
+        try {
+            return buildEngine().also { cachedEngine = it }
+        } finally {
+            mutex.unlock()
+        }
     }
 
     private suspend fun buildEngine(): ComicSourceEngine =
