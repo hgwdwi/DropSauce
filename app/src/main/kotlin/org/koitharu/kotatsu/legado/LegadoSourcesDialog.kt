@@ -942,6 +942,64 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                             }
                         }
                         TextButton(enabled = !busy, onClick = {
+                            showComicOfflineLibrary = !showComicOfflineLibrary
+                            if (!showComicOfflineLibrary) selectedOfflineComic = null
+                        }) { Text(stringResource(R.string.rc43k_offline_library)) }
+                        if (showComicOfflineLibrary) {
+                            ComicOfflineLibraryContent(
+                                onRecordsChanged = { offlineComicRecords = it },
+                                onOpen = { selectedOfflineComic = it },
+                            )
+                            selectedOfflineComic?.let { record ->
+                                val offlineChapter = remember(record.id) {
+                                    MangaWorkshopOnline.Chapter(
+                                        source = MangaWorkshopSource.parse(MangaWorkshopSource.template),
+                                        url = "offline://${record.id}",
+                                        cdn = null,
+                                        pages = record.pages.map { it.url },
+                                    )
+                                }
+                                val sameWork = offlineComicRecords
+                                    .filter { it.workKey == record.workKey && it.isComplete }
+                                    .sortedBy { it.chapterOrdinal }
+                                val currentOfflineIndex = sameWork.indexOfFirst { it.id == record.id }
+                                MangaWorkshopReader(
+                                    chapter = offlineChapter,
+                                    comicPages = record.pages,
+                                    pageContentLoader = null,
+                                    diskCache = comicPageDiskCache,
+                                    offlineStore = comicOfflineChapterStore,
+                                    initialIndex = record.lastPageIndex,
+                                    registry = null,
+                                    entry = null,
+                                    savedBook = null,
+                                    rightToLeft = comicReaderRightToLeft,
+                                    onRightToLeftChange = { comicReaderRightToLeft = it },
+                                    autoSave = false,
+                                    onAutoSaveChange = {},
+                                    canOpenPreviousChapter = currentOfflineIndex > 0,
+                                    canOpenNextChapter = currentOfflineIndex >= 0 &&
+                                        currentOfflineIndex < sameWork.lastIndex,
+                                    onChapterBoundary = { direction ->
+                                        sameWork.getOrNull(currentOfflineIndex + direction)?.let {
+                                            selectedOfflineComic = it
+                                        }
+                                    },
+                                    offlineOnly = true,
+                                    offlineChapterId = record.id,
+                                    onClose = { page ->
+                                        selectedOfflineComic = null
+                                        lifecycleScope.launch {
+                                            offlineComicRecords = withContext(Dispatchers.IO) {
+                                                comicOfflineChapterStore.checkpointOfflinePage(record.id, page)
+                                                comicOfflineChapterStore.listChapters()
+                                            }
+                                        }
+                                    },
+                                )
+                            }
+                        }
+                        TextButton(enabled = !busy, onClick = {
                             showExternalSites = !showExternalSites
                         }) {
                             Text(if (showExternalSites) {
