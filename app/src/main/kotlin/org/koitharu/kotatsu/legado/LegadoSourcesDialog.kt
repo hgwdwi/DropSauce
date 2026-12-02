@@ -1327,6 +1327,34 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                     if (busy) Text(stringResource(R.string.tsubaki_legado_loading))
                     if (error) Text(stringResource(R.string.rc41e3_storage_error), color = MaterialTheme.colorScheme.error)
                     message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                    if (customSourcesAllowed) {
+                        TextButton(enabled = !busy, onClick = {
+                            showComicOfflineLibrary = !showComicOfflineLibrary
+                            if (!showComicOfflineLibrary) selectedOfflineComic = null
+                        }) { Text(stringResource(R.string.rc43k_offline_library)) }
+                        if (showComicOfflineLibrary) {
+                            ComicOfflineLibraryContent(
+                                onRecordsChanged = { offlineComicRecords = it },
+                                onOpen = { selectedOfflineComic = it },
+                            )
+                            selectedOfflineComic?.let { record ->
+                                ComicOfflineReaderContent(
+                                    record = record,
+                                    records = offlineComicRecords,
+                                    onRecordChange = { selectedOfflineComic = it },
+                                    onClose = { page ->
+                                        selectedOfflineComic = null
+                                        lifecycleScope.launch {
+                                            offlineComicRecords = withContext(Dispatchers.IO) {
+                                                comicOfflineChapterStore.checkpointOfflinePage(record.id, page)
+                                                comicOfflineChapterStore.listChapters()
+                                            }
+                                        }
+                                    },
+                                )
+                            }
+                        }
+                    }
                     val opened = target
                     if (opened != null) {
                         TextButton(enabled = !busy, onClick = { target = null; reload++ }) {
