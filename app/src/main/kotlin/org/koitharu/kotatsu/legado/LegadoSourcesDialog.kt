@@ -1878,6 +1878,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                             dismissButton = { TextButton(onClick = { readerConfirm = false }) { Text(stringResource(android.R.string.cancel)) } })
                     }
                     if (readerOpen) {
+                        val currentDirectoryIndex = liveChapters.indexOfFirst { it.url == chapter.url }
                         MangaWorkshopReader(
                             chapter = chapter,
                             comicPages = liveComicPages,
@@ -1887,6 +1888,66 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                             registry = mangaRegistry,
                             entry = registered,
                             savedBook = savedBooks.firstOrNull { it.url == selectedBook?.url },
+                            canOpenPreviousChapter = currentDirectoryIndex > 0,
+                            canOpenNextChapter = currentDirectoryIndex >= 0 &&
+                                currentDirectoryIndex < liveChapters.lastIndex,
+                            onChapterBoundary = { direction ->
+                                val nextIndex = if (currentDirectoryIndex >= 0) {
+                                    ComicChapterNavigation.targetChapterIndex(
+                                        currentChapterIndex = currentDirectoryIndex,
+                                        chapterCount = liveChapters.size,
+                                        direction = direction,
+                                    )
+                                } else null
+                                val nextItem = nextIndex?.let(liveChapters::getOrNull)
+                                if (nextItem != null && !busy) {
+                                    readerOpen = false
+                                    task {
+                                        try {
+                                            withContext(Dispatchers.IO) {
+                                                mangaRegistry.requireEnabled(registered)
+                                            }
+                                            val work = requireNotNull(selectedBook) { "Work is no longer selected" }
+                                            val engine = requireNotNull(liveEngine) { "Comic source engine is unavailable" }
+                                            val nextComicChapter = ComicChapter(
+                                                sourceId = registered.id,
+                                                workUrl = work.url,
+                                                title = nextItem.title,
+                                                url = nextItem.url,
+                                                ordinal = nextIndex,
+                                            )
+                                            val pageList = engine.pages(nextComicChapter)
+                                            val nextChapter = MangaWorkshopOnline.Chapter(
+                                                source = chapter.source,
+                                                url = nextComicChapter.url,
+                                                cdn = chapter.cdn,
+                                                pages = pageList.map { it.url },
+                                            )
+                                            val refreshedBooks = withContext(Dispatchers.IO) {
+                                                mangaRegistry.books(registered)
+                                            }
+                                            savedBooks = refreshedBooks
+                                            val saved = refreshedBooks.firstOrNull { it.url == work.url }
+                                            val resumed = saved?.let { mangaRegistry.resumeIndex(it, nextChapter) }
+                                            liveComicPages = pageList
+                                            liveChapter = nextChapter
+                                            liveIndex = mangaRegistry.initialPageIndex(saved, nextChapter, 0)
+                                            resumeNotice = when {
+                                                saved?.chapterUrl != nextChapter.url -> null
+                                                resumed != null -> R.string.rc41e3_resume_ok
+                                                else -> R.string.rc41e3_page_missing
+                                            }
+                                            liveImage = null
+                                            readerOpen = true
+                                        } catch (e: CancellationException) {
+                                            throw e
+                                        } catch (_: Exception) {
+                                            liveError = true
+                                            readerOpen = true
+                                        }
+                                    }
+                                }
+                            },
                         ) { page ->
                             readerOpen = false
                             liveIndex = page
