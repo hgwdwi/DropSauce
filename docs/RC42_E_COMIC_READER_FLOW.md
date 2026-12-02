@@ -13,7 +13,8 @@
 - Chapter selection resolves ordered pages through `ComicSourceEngine.pages()`.
 - Page rendering uses the source-owned `ComicPageContentLoader` response when available; sources without that capability fall back to a bounded no-redirect HTTP request using the supplied headers.
 - Page bodies are streamed with a 12 MiB hard cap and image MIME validation.
-- The reader loads visible pages lazily and retains at most three page byte arrays in its in-memory cache.
+- Raster bounds are checked before handing bytes to the image decoder: maximum dimension 30,000 px and maximum 40 million pixels.
+- At most two page network loads run concurrently; the reader retains at most three page byte arrays in its in-memory cache.
 - A failed page can be retried without restarting the chapter.
 - Back navigation returns Reader → Details → Search without rebuilding the source engine.
 
