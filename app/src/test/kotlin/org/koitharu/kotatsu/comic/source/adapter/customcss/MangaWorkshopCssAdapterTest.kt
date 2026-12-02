@@ -6,6 +6,14 @@ import okhttp3.Response
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.ResponseBody
 import okhttp3.ResponseBody.Companion.toResponseBody
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.launch
+import okio.Buffer
+import okio.ForwardingSource
+import okio.buffer
+import java.util.concurrent.atomic.AtomicBoolean
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -137,6 +145,45 @@ class MangaWorkshopCssAdapterTest {
     }
 
     @Test
+    fun cancellationAfterImageResponseCreationClosesTheResponse() = kotlinx.coroutines.runBlocking {
+        val chapter = MangaWorkshopOnline.Chapter(
+            source = source,
+            url = "https://library.example/book/chapter/1",
+            cdn = null,
+            pages = listOf("https://library.example/images/1.jpg"),
+        )
+        val body = TrackingResponseBody()
+        val response = response(chapter.pages.single(), body)
+        val adapter = MangaWorkshopCssAdapter(
+            sourceId = "custom-css:test",
+            raw = MangaWorkshopSource.template.replace("example.invalid", "library.example"),
+            cdnRaw = "",
+            enabled = true,
+            ensureSourceEnabled = {},
+            allowed = { true },
+            loadChapter = { _, url, cdn -> chapter.copy(url = url, cdn = cdn) },
+            loadImageResponse = { _, _ ->
+                currentCoroutineContext().cancel(CancellationException("test cancellation"))
+                response
+            },
+        )
+        val comicChapter = ComicChapter(
+            sourceId = "custom-css:test",
+            workUrl = "https://library.example/book",
+            title = "Chapter 1",
+            url = chapter.url,
+            ordinal = 0,
+        )
+        val page = adapter.pages(comicChapter).single()
+
+        val job = launch { adapter.loadPageContent(page) }
+        job.join()
+
+        assertTrue(job.isCancelled)
+        assertTrue(body.closed.get())
+    }
+
+    @Test
     fun staleOrUnregisteredPageCannotBeFetched() = kotlinx.coroutines.runBlocking {
         val chapter = MangaWorkshopOnline.Chapter(
             source = source,
@@ -178,7 +225,8 @@ class MangaWorkshopCssAdapterTest {
             pages = listOf("https://library.example/images/1.jpg"),
         )
         var allowed = true
-        val response = response(chapter.pages.single(), byteArrayOf(1, 2, 3))
+        val body = TrackingResponseBody()
+        val response = response(chapter.pages.single(), body)
         val adapter = MangaWorkshopCssAdapter(
             sourceId = "custom-css:test",
             raw = MangaWorkshopSource.template.replace("example.invalid", "library.example"),
@@ -201,7 +249,21 @@ class MangaWorkshopCssAdapterTest {
         val failure = runCatching { adapter.loadPageContent(page) }.exceptionOrNull()
 
         assertTrue(failure is IllegalStateException)
-        assertTrue(response.isSuccessful)
+        assertTrue(body.closed.get())
+    }
+
+    private class TrackingResponseBody : ResponseBody() {
+        val closed = AtomicBoolean(false)
+        private val bufferedSource = object : ForwardingSource(Buffer().writeUtf8("image")) {
+            override fun close() {
+                closed.set(true)
+                super.close()
+            }
+        }.buffer()
+
+        override fun contentType() = "image/jpeg".toMediaType()
+        override fun contentLength() = 5L
+        override fun source() = bufferedSource
     }
 
     private fun response(url: String, bytes: ByteArray): Response =

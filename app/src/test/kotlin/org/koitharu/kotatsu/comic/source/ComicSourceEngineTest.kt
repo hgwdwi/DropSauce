@@ -98,6 +98,44 @@ class ComicSourceEngineTest {
     }
 
     @Test
+    fun chapterPageAndImageContentOperationsAreBoundedBySourceTimeout() = runBlocking {
+        val work = work("slow", 1)
+        val chapter = ComicChapter("slow", work.url, "Chapter 1", "https://slow.example/chapter/1", 0)
+        val page = ComicPage("slow", chapter.url, "https://slow.example/page/1.jpg", 0)
+        val adapter = FakeAdapter(
+            id = "slow",
+            chapterResults = listOf(chapter),
+            pageResults = listOf(page),
+            chapterDelayMs = 100,
+            pageDelayMs = 100,
+            pageContentDelayMs = 100,
+        )
+        val engine = ComicSourceEngine(listOf(adapter), sourceOperationTimeoutMs = 5)
+
+        val chapterFailure = runCatching { engine.chapters(work) }.exceptionOrNull()
+        val pageFailure = runCatching { engine.pages(chapter) }.exceptionOrNull()
+        val contentFailure = runCatching { engine.loadPageContent(page) }.exceptionOrNull()
+
+        assertTrue(chapterFailure is ComicSourceOperationTimeoutException)
+        assertTrue(pageFailure is ComicSourceOperationTimeoutException)
+        assertTrue(contentFailure is ComicSourceOperationTimeoutException)
+    }
+
+    @Test
+    fun callerCancellationIsNotConvertedIntoSourceTimeout() = runBlocking {
+        val work = work("slow", 1)
+        val chapter = ComicChapter("slow", work.url, "Chapter 1", "https://slow.example/chapter/1", 0)
+        val adapter = FakeAdapter("slow", chapterResults = listOf(chapter), chapterDelayMs = 500)
+        val engine = ComicSourceEngine(listOf(adapter), sourceOperationTimeoutMs = 1_000)
+
+        val failure = runCatching {
+            kotlinx.coroutines.withTimeout(10) { engine.chapters(work) }
+        }.exceptionOrNull()
+
+        assertTrue(failure is kotlinx.coroutines.TimeoutCancellationException)
+    }
+
+    @Test
     fun malformedPageOrderingIsRejected() = runBlocking {
         val work = work("one", 1)
         val chapter = ComicChapter("one", work.url, "Chapter 1", "https://one.example/chapter/1", 0)
@@ -120,7 +158,10 @@ class ComicSourceEngineTest {
         private val pageResults: List<ComicPage> = emptyList(),
         private val searchFailure: Exception? = null,
         private val searchDelayMs: Long = 0,
-    ) : ComicSourceAdapter {
+        private val chapterDelayMs: Long = 0,
+        private val pageDelayMs: Long = 0,
+        private val pageContentDelayMs: Long = 0,
+    ) : ComicSourceAdapter, ComicPageContentProvider {
         override val descriptor = ComicSourceDescriptor(
             id = id,
             name = "Source $id",
@@ -148,12 +189,19 @@ class ComicSourceEngineTest {
 
         override suspend fun chapters(work: ComicWork): List<ComicChapter> {
             chapterCalls++
+            if (chapterDelayMs > 0) delay(chapterDelayMs)
             return chapterResults
         }
 
         override suspend fun pages(chapter: ComicChapter): List<ComicPage> {
             pageCalls++
+            if (pageDelayMs > 0) delay(pageDelayMs)
             return pageResults
+        }
+
+        override suspend fun loadPageContent(page: ComicPage): ComicPageContent {
+            if (pageContentDelayMs > 0) delay(pageContentDelayMs)
+            return ComicPageContent(url = page.url)
         }
     }
 

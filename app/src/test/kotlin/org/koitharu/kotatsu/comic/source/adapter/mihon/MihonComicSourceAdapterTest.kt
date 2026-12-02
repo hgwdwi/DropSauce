@@ -2,8 +2,20 @@ package org.koitharu.kotatsu.comic.source.adapter.mihon
 
 import eu.kanade.tachiyomi.source.CatalogueSource
 import eu.kanade.tachiyomi.source.model.SManga
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.launch
 import okhttp3.Headers
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.Protocol
+import okhttp3.Request
 import okhttp3.Response
+import okhttp3.ResponseBody
+import okio.Buffer
+import okio.ForwardingSource
+import okio.buffer
+import java.util.concurrent.atomic.AtomicBoolean
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -139,6 +151,41 @@ class MihonComicSourceAdapterTest {
     }
 
     @Test
+    fun cancellationAfterMihonImageResponseCreationClosesTheResponse() = kotlinx.coroutines.runBlocking {
+        val source = source()
+        val manga = manga(source)
+        val chapter = chapter(source, "/chapter/1", "Chapter 1", 1f)
+        val details = manga.copy(chapters = listOf(chapter))
+        val page = MangaPage(id = 8L, url = "https://cdn.example/image.jpg", preview = null, source = source)
+        val body = TrackingResponseBody()
+        val response = Response.Builder()
+            .request(Request.Builder().url("https://cdn.example/image.jpg").build())
+            .protocol(Protocol.HTTP_1_1)
+            .code(200)
+            .message("OK")
+            .body(body)
+            .build()
+        val repository = FakeRepository(
+            source = source,
+            results = listOf(manga),
+            details = details,
+            pagesByChapter = mapOf(chapter.url to listOf(page)),
+            imageStreamResponse = response,
+            cancelAfterImageStream = true,
+        )
+        val adapter = MihonComicSourceAdapter(source, repository)
+        val work = adapter.search("one").single()
+        val comicChapter = adapter.chapters(work).single()
+        val comicPage = adapter.pages(comicChapter).single()
+
+        val job = launch { adapter.loadPageContent(comicPage) }
+        job.join()
+
+        assertTrue(job.isCancelled)
+        assertTrue(body.closed.get())
+    }
+
+    @Test
     fun novelExtensionsAreRejectedAsComicAdapters() {
         val novelSource = source(pkgName = "org.example.novelextension.ja.test")
         val failure = runCatching { MihonComicSourceAdapter(novelSource, FakeRepository(novelSource, emptyList(), details = manga(novelSource))) }
@@ -169,6 +216,20 @@ class MihonComicSourceAdapterTest {
             chapter_number = number
         }.toMangaChapter(source)
 
+    private class TrackingResponseBody : ResponseBody() {
+        val closed = AtomicBoolean(false)
+        private val bufferedSource = object : ForwardingSource(Buffer().writeUtf8("image")) {
+            override fun close() {
+                closed.set(true)
+                super.close()
+            }
+        }.buffer()
+
+        override fun contentType() = "image/jpeg".toMediaType()
+        override fun contentLength() = 5L
+        override fun source() = bufferedSource
+    }
+
     private class FakeRepository(
         override val source: org.koitharu.kotatsu.parsers.model.MangaSource,
         private val results: List<Manga>,
@@ -177,6 +238,8 @@ class MihonComicSourceAdapterTest {
         private val resolvedUrl: String = "https://cdn.example/image.jpg",
         private val imageHeaders: Headers? = null,
         private val pagedResults: Map<Int, MangaRepositoryPage> = emptyMap(),
+        private val imageStreamResponse: Response? = null,
+        private val cancelAfterImageStream: Boolean = false,
     ) : MangaRepository, PagedMangaRepository {
         var lastFilter: MangaListFilter? = null
         var lastOrder: SortOrder? = null
@@ -223,7 +286,10 @@ class MihonComicSourceAdapterTest {
 
         override suspend fun getImageStream(pageUrl: String, page: MangaPage): Response? {
             streamCalls++
-            return null
+            if (cancelAfterImageStream) {
+                currentCoroutineContext().cancel(CancellationException("test cancellation"))
+            }
+            return imageStreamResponse
         }
 
         override suspend fun getFilterOptions(): MangaListFilterOptions = error("Not used in this test")

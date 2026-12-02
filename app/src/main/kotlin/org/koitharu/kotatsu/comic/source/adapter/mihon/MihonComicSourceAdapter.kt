@@ -1,6 +1,8 @@
 package org.koitharu.kotatsu.comic.source.adapter.mihon
 
 import eu.kanade.tachiyomi.source.online.HttpSource
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import org.koitharu.kotatsu.comic.source.ComicAdapterSearchPage
 import org.koitharu.kotatsu.comic.source.ComicChapter
 import org.koitharu.kotatsu.comic.source.ComicPage
@@ -160,11 +162,19 @@ internal class MihonComicSourceAdapter(
         }
         val headers = repository.getImageRequestHeaders(resolvedUrl, nativePage)
         val response = repository.getImageStream(resolvedUrl, nativePage)
-        return ComicPageContent(
-            url = resolvedUrl,
-            headers = headers,
-            response = response,
-        )
+        try {
+            // A timeout/cancellation can race with the extension response becoming available.
+            // Close the response if it cannot be handed to the shared reader pipeline.
+            currentCoroutineContext().ensureActive()
+            return ComicPageContent(
+                url = resolvedUrl,
+                headers = headers,
+                response = response,
+            )
+        } catch (e: Exception) {
+            response?.close()
+            throw e
+        }
     }
 
     private data class ChapterRef(

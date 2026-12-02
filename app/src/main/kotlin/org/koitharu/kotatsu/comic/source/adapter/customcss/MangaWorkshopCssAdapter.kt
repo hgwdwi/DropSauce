@@ -1,5 +1,7 @@
 package org.koitharu.kotatsu.comic.source.adapter.customcss
 
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import okhttp3.HttpUrl
 import okhttp3.Response
 import org.koitharu.kotatsu.comic.source.ComicAdapterSearchPage
@@ -158,6 +160,7 @@ internal class MangaWorkshopCssAdapter(
             require(response.request.url.toString() == page.url) {
                 "CSS image transport returned a response for a different page"
             }
+            currentCoroutineContext().ensureActive()
             ensureAvailable()
             return ComicPageContent(
                 url = page.url,
