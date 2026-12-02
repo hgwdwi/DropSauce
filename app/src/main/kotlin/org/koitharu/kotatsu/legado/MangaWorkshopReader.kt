@@ -83,7 +83,9 @@ internal fun MangaWorkshopReader(
             try {
                 val cached = diskCache.get(comicPage, cacheScope)
                 if (cached != null) {
-                    val asset = ComicPageAsset.fromBytes(cached.mime, cached.bytes)
+                    val asset = withContext(Dispatchers.Default) {
+                        ComicPageAsset.fromBytes(cached.mime, cached.bytes)
+                    }
                     image = requestGate.withDecodePermit {
                         MangaWorkshopOnline.decodePagePreview(asset, maxSide = 2048)
                     }
