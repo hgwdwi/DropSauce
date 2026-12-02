@@ -31,6 +31,7 @@ internal class ComicSourceEngine(
     adapters: Collection<ComicSourceAdapter>,
     private val maxSources: Int = DEFAULT_MAX_SOURCES,
     private val maxResultsPerSource: Int = DEFAULT_MAX_RESULTS_PER_SOURCE,
+    private val sourceSearchTimeoutMs: Long = SOURCE_SEARCH_TIMEOUT_MS,
 ) {
     private val adaptersById: Map<String, ComicSourceAdapter>
 
@@ -72,7 +73,7 @@ internal class ComicSourceEngine(
                         )
                         else -> semaphore.withPermit {
                             try {
-                                val works = withTimeoutOrNull(SOURCE_SEARCH_TIMEOUT_MS) {
+                                val works = withTimeoutOrNull(sourceSearchTimeoutMs) {
                                     adapter.search(query)
                                 } ?: return@withPermit ComicSourceSearchSection(
                                     source = descriptor,
