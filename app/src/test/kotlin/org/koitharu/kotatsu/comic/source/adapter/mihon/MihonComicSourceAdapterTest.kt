@@ -42,6 +42,8 @@ class MihonComicSourceAdapterTest {
         assertEquals(1, results.size)
         assertEquals(manga.url, results.single().url)
         assertEquals("mihon:42", results.single().sourceId)
+        assertEquals(manga, adapter.nativeManga(results.single()))
+        assertNull(adapter.nativeManga(results.single().copy(url = "https://catalogue.example/other")))
     }
 
     @Test
