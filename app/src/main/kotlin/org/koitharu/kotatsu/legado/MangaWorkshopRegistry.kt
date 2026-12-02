@@ -108,6 +108,17 @@ internal class MangaWorkshopRegistry(private val directory: File) {
         return chapter.pages.indexOf(book.pageUrl).takeIf { it >= 0 }
     }
 
+    /** Prefer an exact saved page URL; otherwise use the caller's bounded chapter entry point. */
+    fun initialPageIndex(
+        book: Book?,
+        chapter: MangaWorkshopOnline.Chapter,
+        fallbackIndex: Int,
+    ): Int {
+        require(chapter.pages.isNotEmpty()) { "Cannot open a chapter without pages" }
+        return (book?.let { resumeIndex(it, chapter) } ?: fallbackIndex)
+            .coerceIn(chapter.pages.indices)
+    }
+
     private fun read(): Registry {
         if (!file.exists()) return Registry()
         require(file.length() <= MAX_BYTES)
