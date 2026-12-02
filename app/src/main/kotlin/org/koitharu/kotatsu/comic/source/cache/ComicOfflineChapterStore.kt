@@ -173,7 +173,8 @@ internal class ComicOfflineChapterStore(
         val directory = chapterDirectory(key)
         if (!directory.isDirectory) require(directory.mkdirs()) { "Cannot create offline chapter directory" }
 
-        val prior = readManifest(directory)?.takeIf { it.pageCount == pages.size }
+        val previousManifest = readManifest(directory)
+        val prior = previousManifest?.takeIf { it.pageCount == pages.size }
         val pageUrlHashes = pages.map { hashUrl(it.url) }
         val canRetain = prior != null && (
             prior.pageUrlHashes == pageUrlHashes ||
@@ -202,7 +203,7 @@ internal class ComicOfflineChapterStore(
         val encoded = encodeManifest(next)
         val manifestFile = File(directory, MANIFEST_FILE)
         val oldManifestBytes = manifestFile.takeIf(File::isFile)?.length() ?: 0L
-        val removedBytes = if (canRetain) 0L else prior?.pages?.values.orEmpty().sumOf { entry ->
+        val removedBytes = if (canRetain) 0L else previousManifest?.pages?.values.orEmpty().sumOf { entry ->
             pageFile(directory, entry)?.takeIf(File::isFile)?.length() ?: 0L
         }
         val delta = encoded.size.toLong() - oldManifestBytes - removedBytes
