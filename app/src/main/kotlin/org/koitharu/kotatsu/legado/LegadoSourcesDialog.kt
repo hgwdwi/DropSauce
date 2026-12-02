@@ -1,6 +1,7 @@
 package org.koitharu.kotatsu.legado
 
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.FlowRow
@@ -32,6 +33,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -71,6 +73,8 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
         OnlineNovelShelfStore(File(requireContext().applicationContext.filesDir, "legado"))
     }
     private var sources by mutableStateOf<List<LegadoSourcePreflight.Inspection>>(emptyList())
+    private var sourcePackSummary by mutableStateOf<String?>(null)
+    private var showExternalSites by mutableStateOf(false)
     private var pending by mutableStateOf<List<LegadoSourcePreflight.Inspection>>(emptyList())
     private var pendingVisibleCount by mutableIntStateOf(100)
     private var savedVisibleCount by mutableIntStateOf(100)
@@ -208,28 +212,45 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
         }
     }
 
-    private val picker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) task {
+    private val picker = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) task {
             val resolver = requireContext().contentResolver
             val imported = withContext(Dispatchers.IO) {
-                resolver.openInputStream(uri)?.use { input ->
+                require(uris.size <= MAX_IMPORT_FILES) { "Too many source files" }
+                var totalBytes = 0
+                val candidates = uris.flatMap { uri ->
                     val data = ByteArrayOutputStream()
-                    val buffer = ByteArray(8192)
-                    while (true) {
-                        val n = input.read(buffer)
-                        if (n < 0) break
-                        require(data.size() <= MAX_BYTES - n) { "JSON exceeds size limit" }
-                        data.write(buffer, 0, n)
-                    }
+                    resolver.openInputStream(uri)?.use { input ->
+                        val buffer = ByteArray(8192)
+                        while (true) {
+                            val n = input.read(buffer)
+                            if (n < 0) break
+                            require(data.size() <= MAX_BYTES - n) { "JSON exceeds per-file size limit" }
+                            data.write(buffer, 0, n)
+                        }
+                    } ?: error("Cannot open source file")
+                    totalBytes += data.size()
+                    require(totalBytes <= MAX_TOTAL_IMPORT_BYTES) { "Combined source files exceed size limit" }
                     val json = Charsets.UTF_8.newDecoder()
                         .onMalformedInput(CodingErrorAction.REPORT)
                         .onUnmappableCharacter(CodingErrorAction.REPORT)
                         .decode(ByteBuffer.wrap(data.toByteArray())).toString()
                     LegadoSourcePreflight.inspect(json)
-                } ?: error("Cannot open source file")
+                }
+                require(candidates.size <= MAX_IMPORT_SOURCES) { "Too many imported sources" }
+                candidates
             }
             pending = imported
             pendingVisibleCount = 100
+        }
+    }
+
+    private fun openExternalSite(url: String) {
+        try {
+            startActivity(AppRouter.browserIntent(requireContext(), url, null, null))
+        } catch (_: Exception) {
+            Toast.makeText(requireContext(),
+                R.string.tsubaki_legado_external_open_failed, Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -278,8 +299,26 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
     @Composable
     override fun Content() {
         var query by remember { mutableStateOf("") }
+        val appContext = requireContext().applicationContext
         LaunchedEffect(Unit) {
-            task { sources = withContext(Dispatchers.IO) { store.list() } }
+            task {
+                val loaded = withContext(Dispatchers.IO) {
+                    // Personal builds may provide an authorized local pack. Public builds do not.
+                    val seeded = if (appContext.assets.list("legado")?.contains("novel-source-pack.json") == true) {
+                        val pack = appContext.assets.open(SOURCE_PACK_ASSET)
+                            .bufferedReader(Charsets.UTF_8).use { it.readText() }
+                        store.seedBundledOnce(pack)
+                    } else null
+                    store.list() to seeded
+                }
+                sources = loaded.first
+                loaded.second?.let { seeded ->
+                    sourcePackSummary = getString(
+                        R.string.tsubaki_legado_seed_summary,
+                        seeded.added, seeded.alreadyPresent, seeded.disabled,
+                    )
+                }
+            }
         }
         ExpressiveDialogCard(
             icon = null,
@@ -607,6 +646,39 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                     else -> {
                         Text(stringResource(R.string.tsubaki_legado_notice),
                             style = MaterialTheme.typography.bodySmall)
+                        sourcePackSummary?.let {
+                            Text(it, style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        TextButton(enabled = !busy, onClick = {
+                            showExternalSites = !showExternalSites
+                        }) {
+                            Text(if (showExternalSites) {
+                                stringResource(R.string.tsubaki_legado_external_hide)
+                            } else {
+                                stringResource(R.string.tsubaki_legado_external_show, ExternalNovelSourceCatalog.sites.size)
+                            })
+                        }
+                        if (showExternalSites) {
+                            Text(stringResource(R.string.tsubaki_legado_external_notice),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            ExternalNovelSourceCatalog.sites.forEach { site ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(site.name)
+                                        Text(site.url, style = MaterialTheme.typography.bodySmall)
+                                    }
+                                    TextButton(enabled = !busy, onClick = { openExternalSite(site.url) }) {
+                                        Text(stringResource(R.string.tsubaki_legado_open_site))
+                                    }
+                                }
+                            }
+                        }
                         Button(onClick = { picker.launch(arrayOf("application/json", "text/plain", "*/*")) },
                             enabled = !busy) {
                             Text(stringResource(R.string.tsubaki_legado_import))
@@ -632,6 +704,23 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                             }) { Text(stringResource(R.string.tsubaki_online_batch_open)) }
                         if (pending.isNotEmpty()) {
                             Text(stringResource(R.string.tsubaki_legado_review, pending.size))
+                            val compatiblePending = pending.count { it.supportedSubset }
+                            val deferredPending = pending.size - compatiblePending
+                            Text(stringResource(R.string.tsubaki_legado_batch_summary,
+                                compatiblePending, deferredPending))
+                            TextButton(enabled = !busy, onClick = {
+                                val reviewed = pending.toList()
+                                task {
+                                    val result = withContext(Dispatchers.IO) { store.saveAll(reviewed) }
+                                    sources = withContext(Dispatchers.IO) { store.list() }
+                                    pending = emptyList()
+                                    pendingVisibleCount = 100
+                                    message = getString(R.string.tsubaki_legado_batch_result,
+                                        result.saved, result.disabled, result.duplicatesSkipped)
+                                }
+                            }) {
+                                Text(stringResource(R.string.tsubaki_legado_save_all, pending.size))
+                            }
                             pending.take(pendingVisibleCount).forEach { candidate ->
                                 Surface(shape = MaterialTheme.shapes.medium,
                                     color = MaterialTheme.colorScheme.surface,
@@ -659,6 +748,15 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                                             Text(candidate.issues.joinToString("\n").take(1000),
                                                 color = MaterialTheme.colorScheme.error,
                                                 style = MaterialTheme.typography.bodySmall)
+                                            TextButton(enabled = !busy, onClick = {
+                                                task {
+                                                    withContext(Dispatchers.IO) { store.saveForLater(candidate) }
+                                                    sources = withContext(Dispatchers.IO) { store.list() }
+                                                    pending = pending.filterNot { it === candidate }
+                                                }
+                                            }) {
+                                                Text(stringResource(R.string.tsubaki_legado_save_disabled))
+                                            }
                                         }
                                     }
                                 }
@@ -1095,6 +1193,10 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
 
     companion object {
         private const val MAX_BYTES = 4 * 1024 * 1024
+        private const val MAX_TOTAL_IMPORT_BYTES = 8 * 1024 * 1024
+        private const val MAX_IMPORT_FILES = 16
+        private const val MAX_IMPORT_SOURCES = 2000
+        private const val SOURCE_PACK_ASSET = "legado/novel-source-pack.json"
         private const val ARG_INITIAL_BATCH_QUERY = "initial_batch_query"
 
         internal fun newInstance(query: String?) = LegadoSourcesDialog().apply {

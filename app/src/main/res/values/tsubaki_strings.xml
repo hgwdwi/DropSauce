@@ -371,4 +371,14 @@
     <string name="tsubaki_ui_previous_day">Previous day</string>
     <string name="tsubaki_ui_choose_day">Choose date</string>
     <string name="tsubaki_ui_next_day">Next day</string>
+    <string name="tsubaki_legado_batch_summary">Compatible now: %1$d · Saved disabled for later: %2$d. Unsupported entries are retained but never executed.</string>
+    <string name="tsubaki_legado_save_all">Save all %1$d sources</string>
+    <string name="tsubaki_legado_save_disabled">Save disabled for later</string>
+    <string name="tsubaki_legado_batch_result">Saved %1$d sources; %2$d unsupported entries disabled; %3$d duplicate URLs skipped.</string>
+    <string name="tsubaki_legado_seed_summary">Bundled pack: added %1$d; already present %2$d; kept disabled %3$d (unsupported or previously disabled).</string>
+    <string name="tsubaki_legado_external_show">Show additional site links (%1$d)</string>
+    <string name="tsubaki_legado_external_hide">Hide additional site links</string>
+    <string name="tsubaki_legado_external_notice">These links open in your browser. They are not executable Legado rules; sites that require custom APIs, login flows or WebView need separate adapters.</string>
+    <string name="tsubaki_legado_open_site">Open</string>
+    <string name="tsubaki_legado_external_open_failed">No browser is available for this link.</string>
 </resources>

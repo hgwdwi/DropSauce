@@ -371,4 +371,14 @@
     <string name="tsubaki_ui_previous_day">前一天</string>
     <string name="tsubaki_ui_choose_day">选择日期</string>
     <string name="tsubaki_ui_next_day">后一天</string>
+    <string name="tsubaki_legado_batch_summary">当前兼容：%1$d 个；待适配：%2$d 个。待适配项会保留原规则并以禁用状态保存，不会执行。</string>
+    <string name="tsubaki_legado_save_all">全部保存 %1$d 个书源</string>
+    <string name="tsubaki_legado_save_disabled">保存为禁用待适配</string>
+    <string name="tsubaki_legado_batch_result">已保存 %1$d 个书源；%2$d 个不兼容项已禁用；跳过 %3$d 个重复网址。</string>
+    <string name="tsubaki_legado_seed_summary">内置书源包：新增 %1$d 条，已有 %2$d 条未覆盖，%3$d 条因规则不兼容或原本停用而保持禁用。</string>
+    <string name="tsubaki_legado_external_show">显示其他站点入口（%1$d）</string>
+    <string name="tsubaki_legado_external_hide">收起其他站点入口</string>
+    <string name="tsubaki_legado_external_notice">这些入口会在浏览器中打开，不代表已经导入可执行的 Legado 规则。需要专用 API、登录流程或 WebView 的站点仍需单独适配。</string>
+    <string name="tsubaki_legado_open_site">打开</string>
+    <string name="tsubaki_legado_external_open_failed">没有可用的浏览器来打开此链接。</string>
 </resources>

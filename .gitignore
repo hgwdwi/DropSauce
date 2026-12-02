@@ -42,3 +42,6 @@ CLAUDE.md
 /AGENTS.md
 
 /docs/superpowers/
+
+# Personal third-party source export: never commit or distribute in public builds.
+/app/src/main/assets/legado/novel-source-pack.json
