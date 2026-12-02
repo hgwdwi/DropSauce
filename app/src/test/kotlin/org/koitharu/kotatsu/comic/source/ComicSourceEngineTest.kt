@@ -3,7 +3,6 @@ package org.koitharu.kotatsu.comic.source
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -51,9 +50,9 @@ class ComicSourceEngineTest {
     fun invalidSelectionsAreRejectedBeforeRequests() = runBlocking {
         val adapter = FakeAdapter("one")
         val engine = ComicSourceEngine(listOf(adapter))
-        assertTrue(runCatching { runBlocking { engine.search(" ", listOf("one")) } }.isFailure)
-        assertTrue(runCatching { runBlocking { engine.search("ok", listOf("one", "one")) } }.isFailure)
-        assertTrue(runCatching { runBlocking { engine.search("ok", listOf("missing")) } }.isFailure)
+        assertTrue(fails { engine.search(" ", listOf("one")) })
+        assertTrue(fails { engine.search("ok", listOf("one", "one")) })
+        assertTrue(fails { engine.search("ok", listOf("missing")) })
         assertTrue(adapter.searchQueries.isEmpty())
     }
 
@@ -78,7 +77,7 @@ class ComicSourceEngineTest {
         assertEquals(listOf(page), engine.pages(chapter))
         assertEquals(1, adapter.chapterCalls)
         assertEquals(1, adapter.pageCalls)
-        assertTrue(runCatching { runBlocking { engine.chapters(work.copy(sourceId = "other")) } }.isFailure)
+        assertTrue(fails { engine.chapters(work.copy(sourceId = "other")) })
     }
 
     @Test
@@ -93,7 +92,7 @@ class ComicSourceEngineTest {
                 ComicPage("one", chapter.url, "https://one.example/page/1.jpg", 0),
             ),
         )
-        assertTrue(runCatching { runBlocking { ComicSourceEngine(listOf(adapter)).pages(chapter) } }.isFailure)
+        assertTrue(fails { ComicSourceEngine(listOf(adapter)).pages(chapter) })
     }
 
     private class FakeAdapter(
@@ -138,6 +137,14 @@ class ComicSourceEngineTest {
             return pageResults
         }
     }
+
+    private suspend fun fails(block: suspend () -> Unit): Boolean =
+        try {
+            block()
+            false
+        } catch (_: Exception) {
+            true
+        }
 
     private fun work(sourceId: String, number: Int) =
         ComicWork(sourceId, "Work $number", "https://$sourceId.example/work/$number")
