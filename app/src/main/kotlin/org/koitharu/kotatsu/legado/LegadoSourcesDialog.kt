@@ -47,6 +47,7 @@ import org.koitharu.kotatsu.comic.source.ComicChapter
 import org.koitharu.kotatsu.comic.source.ComicPage
 import org.koitharu.kotatsu.comic.source.ComicPageContentLoader
 import org.koitharu.kotatsu.comic.source.cache.ComicPageDiskCache
+import org.koitharu.kotatsu.comic.source.cache.ComicOfflineChapterStore
 import org.koitharu.kotatsu.comic.source.ComicSourceCapability
 import org.koitharu.kotatsu.comic.source.ComicSourceDescriptor
 import org.koitharu.kotatsu.comic.source.ComicSourceEngine
@@ -102,6 +103,9 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
     @Inject @PageCache internal lateinit var comicPageStorageCache: LocalStorageCache
 
     private val comicPageDiskCache by lazy { ComicPageDiskCache(comicPageStorageCache) }
+    private val comicOfflineChapterStore by lazy {
+        ComicOfflineChapterStore(File(requireContext().applicationContext.filesDir, "comic-offline"))
+    }
 
     private val cookieDirectory by lazy { File(requireContext().applicationContext.filesDir, "legado/cookies") }
     private fun httpReader(source: LegadoSourcePreflight.Inspection) = LegadoHttpReader(source, cookieDirectory)
@@ -1886,6 +1890,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                             comicPages = liveComicPages,
                             pageContentLoader = ComicPageContentLoader(requireNotNull(liveEngine)),
                             diskCache = comicPageDiskCache,
+                            offlineStore = comicOfflineChapterStore,
                             initialIndex = liveIndex,
                             registry = mangaRegistry,
                             entry = registered,
