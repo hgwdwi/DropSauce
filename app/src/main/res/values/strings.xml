@@ -1486,4 +1486,13 @@
     <string name="comic_source_open_web">Open web page</string>
     <string name="comic_source_invalid_url">The source returned an invalid web address.</string>
     <string name="comic_source_open_failed">No app can open this source address.</string>
+    <string name="comic_source_open_details">View chapters</string>
+    <string name="comic_source_details">Work details</string>
+    <string name="comic_source_no_chapters">No chapters are available from this source.</string>
+    <string name="comic_source_chapter_number">Chapter %1$d</string>
+    <string name="comic_source_read">Read</string>
+    <string name="comic_source_page_count">%1$d pages</string>
+    <string name="comic_source_page_description">Comic page %1$d</string>
+    <string name="comic_source_retry">Retry</string>
+    <string name="comic_source_no_pages">No pages are available in this chapter.</string>
 </resources>
