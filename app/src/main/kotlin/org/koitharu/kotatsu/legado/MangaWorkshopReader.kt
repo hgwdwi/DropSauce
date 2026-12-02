@@ -46,6 +46,10 @@ internal fun MangaWorkshopReader(
     registry: MangaWorkshopRegistry,
     entry: MangaWorkshopRegistry.Entry,
     savedBook: MangaWorkshopRegistry.Book?,
+    rightToLeft: Boolean,
+    onRightToLeftChange: (Boolean) -> Unit,
+    autoSave: Boolean,
+    onAutoSaveChange: (Boolean) -> Unit,
     canOpenPreviousChapter: Boolean = false,
     canOpenNextChapter: Boolean = false,
     onChapterBoundary: (Int) -> Unit = {},
@@ -67,12 +71,9 @@ internal fun MangaWorkshopReader(
     var index by remember(chapter, savedBook, initialIndex) {
         mutableIntStateOf(registry.initialPageIndex(savedBook, chapter, initialIndex))
     }
-    var rightToLeft by remember(chapter) { mutableStateOf(true) }
     var retry by remember { mutableIntStateOf(0) }
     var loaded by remember { mutableStateOf<Pair<Int, MangaWorkshopOnline.PagePreview>?>(null) }
     var failed by remember { mutableStateOf(false) }
-    // Persist each successfully displayed page by default; the reader keeps an explicit opt-out.
-    var autoSave by remember { mutableStateOf(true) }
     var prefetch by remember(chapter) { mutableStateOf(false) }
     var prefetchPrevious by remember(chapter) { mutableStateOf(false) }
     var prefetchDepth by remember(chapter) { mutableIntStateOf(1) }
@@ -209,7 +210,7 @@ internal fun MangaWorkshopReader(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween) {
                     Text(stringResource(R.string.rc41e2_page, index + 1, chapter.pages.size))
-                    TextButton(enabled = !saving, onClick = { rightToLeft = !rightToLeft }) {
+                    TextButton(enabled = !saving, onClick = { onRightToLeftChange(!rightToLeft) }) {
                         Text(
                             stringResource(
                                 R.string.rc43g_direction_toggle,
@@ -320,7 +321,7 @@ internal fun MangaWorkshopReader(
                     modifier = Modifier.padding(horizontal = 12.dp),
                 )
                 if (savedBook != null) Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(checked = autoSave, onCheckedChange = { autoSave = it }, enabled = !saving)
+                    Checkbox(checked = autoSave, onCheckedChange = onAutoSaveChange, enabled = !saving)
                     Text(stringResource(R.string.rc41e5_autosave), style = MaterialTheme.typography.bodySmall)
                 }
                 progressStatus?.let { Text(stringResource(it), style = MaterialTheme.typography.bodySmall,
