@@ -1,0 +1,11 @@
+<resources>
+    <string name="rc43j_offline_status">オフラインページ：%1$d/%2$d · %3$d MB</string>
+    <string name="rc43j_offline_ready">この章はオフラインで読めます</string>
+    <string name="rc43j_download_chapter">章全体をダウンロード</string>
+    <string name="rc43j_resume_download">ダウンロードを再開</string>
+    <string name="rc43j_pause_download">停止</string>
+    <string name="rc43j_delete_download">オフラインデータを削除</string>
+    <string name="rc43j_delete_title">オフラインの章を削除しますか？</string>
+    <string name="rc43j_delete_message">この章の保存済みページのみ削除します。</string>
+    <string name="rc43j_download_error">ダウンロードが中断されました。保存済みページは保持されています。再開できます。</string>
+</resources>
