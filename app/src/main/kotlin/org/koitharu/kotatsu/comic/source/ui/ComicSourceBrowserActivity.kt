@@ -346,7 +346,12 @@ private fun openWorkPage(context: Context, work: ComicWork) {
         return
     }
     try {
-        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(parsed.toASCIIString())))
+        context.startActivity(
+            Intent.createChooser(
+                Intent(Intent.ACTION_VIEW, Uri.parse(parsed.toASCIIString())),
+                context.getString(R.string.comic_source_open_web),
+            ),
+        )
     } catch (_: ActivityNotFoundException) {
         Toast.makeText(context, R.string.comic_source_open_failed, Toast.LENGTH_SHORT).show()
     }
