@@ -174,10 +174,7 @@ internal fun MangaWorkshopReader(
     DisposableEffect(cache, appContext) {
         val callbacks = object : ComponentCallbacks2 {
             override fun onTrimMemory(level: Int) {
-                when {
-                    level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW -> cache.trimToBytes(0)
-                    level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_MODERATE -> cache.trimToBytes(8L * 1024 * 1024)
-                }
+                ComicMemoryPressurePolicy.targetBytes(level)?.let(cache::trimToBytes)
             }
 
             override fun onLowMemory() {
