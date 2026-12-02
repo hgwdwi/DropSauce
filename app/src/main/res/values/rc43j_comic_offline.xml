@@ -8,4 +8,15 @@
     <string name="rc43j_delete_title">Delete offline chapter?</string>
     <string name="rc43j_delete_message">Only the saved pages for this chapter will be removed.</string>
     <string name="rc43j_download_error">Download interrupted. Saved pages are kept; resume to continue.</string>
+
+    <string name="rc43k_offline_library">Offline comic library</string>
+    <string name="rc43k_offline_summary">Offline chapters: %1$d · %2$s MB</string>
+    <string name="rc43k_offline_refresh">Refresh library</string>
+    <string name="rc43k_offline_empty">No offline comic chapters yet. Download a complete chapter from the comic reader.</string>
+    <string name="rc43k_offline_pages">%1$d/%2$d pages · %3$s MB</string>
+    <string name="rc43k_offline_open">Open offline</string>
+    <string name="rc43k_offline_delete">Delete</string>
+    <string name="rc43k_offline_delete_title">Delete offline chapter?</string>
+    <string name="rc43k_offline_delete_message">Delete the offline copy of %1$s — %2$s?</string>
+    <string name="rc43k_offline_load_error">Could not read the offline comic library.</string>
 </resources>
