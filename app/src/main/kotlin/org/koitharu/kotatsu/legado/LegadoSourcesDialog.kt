@@ -1248,8 +1248,9 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
         var confirm by remember { mutableStateOf(false) }
         var reload by remember { mutableIntStateOf(0) }
         var error by remember { mutableStateOf(false) }
-        val allowed = integratedMangaAllowed()
-        LaunchedEffect(reload, allowed) {
+        val customSourcesAllowed = integratedMangaAllowed()
+        val allowed = !settings.isIncognitoModeEnabled(false) && (searchMode || customSourcesAllowed)
+        LaunchedEffect(reload, allowed, customSourcesAllowed) {
             entries = emptyList()
             shelf = emptyList()
             descriptors = emptyList()
@@ -1295,6 +1296,13 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                         TextButton(enabled = !busy, onClick = { reload++ }) { Text(stringResource(R.string.rc41e3_refresh)) }
                         if (searchMode) {
                             Text(stringResource(R.string.rc42e_notice), style = MaterialTheme.typography.bodySmall)
+                            if (!customSourcesAllowed) {
+                                Text(
+                                    stringResource(R.string.rc42e_custom_filtered),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                             WorkshopField(query, R.string.rc41d3_query, 256) { query = it; sections = emptyList() }
                             val eligible = descriptors.filter { ComicSourceCapability.SEARCH in it.capabilities }
                             if (eligible.none { it.enabled }) Text(stringResource(R.string.rc41e6_no_enabled))
