@@ -8,7 +8,7 @@ import org.junit.Test
 class ComicMemoryPressurePolicyTest {
 
     @Test
-    fun normalAndBackgroundNeutralLevelsDoNotTrimTheReaderCache() {
+    fun normalAndBelowModerateLevelsDoNotTrimTheReaderCache() {
         assertNull(ComicMemoryPressurePolicy.targetBytes(0))
         assertNull(ComicMemoryPressurePolicy.targetBytes(ComponentCallbacks2.TRIM_MEMORY_RUNNING_MODERATE - 1))
     }
