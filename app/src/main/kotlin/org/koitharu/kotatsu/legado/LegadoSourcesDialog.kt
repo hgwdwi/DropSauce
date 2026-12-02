@@ -93,7 +93,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
 
     @Inject lateinit var importer: SingleMangaImporter
     @Inject lateinit var settings: org.koitharu.kotatsu.core.prefs.AppSettings
-    @Inject lateinit var comicSourceRegistry: ComicSourceRegistry
+    @Inject internal lateinit var comicSourceRegistry: ComicSourceRegistry
 
     private val cookieDirectory by lazy { File(requireContext().applicationContext.filesDir, "legado/cookies") }
     private fun httpReader(source: LegadoSourcePreflight.Inspection) = LegadoHttpReader(source, cookieDirectory)
