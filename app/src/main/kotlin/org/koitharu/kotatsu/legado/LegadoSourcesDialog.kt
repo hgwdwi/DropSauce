@@ -1588,7 +1588,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
         val totalMb = String.format(java.util.Locale.ROOT, "%.1f", totalBytes / (1024f * 1024f))
         Text(stringResource(R.string.rc43k_offline_summary, records.size, totalMb),
             style = MaterialTheme.typography.bodySmall)
-        TextButton(enabled = !loadError, onClick = { reload++ }) {
+        TextButton(onClick = { reload++ }) {
             Text(stringResource(R.string.rc43k_offline_refresh))
         }
         if (loadError) {
