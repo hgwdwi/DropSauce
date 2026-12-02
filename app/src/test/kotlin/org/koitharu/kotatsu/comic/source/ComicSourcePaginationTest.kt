@@ -1,0 +1,125 @@
+package org.koitharu.kotatsu.comic.source
+
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ComicSourcePaginationTest {
+
+    @Test
+    fun legacyAdapterSupportsFirstPageButDoesNotInventContinuation() = runBlocking {
+        val adapter = PagedFakeAdapter("legacy", pagination = false)
+        val engine = ComicSourceEngine(listOf(adapter))
+
+        val first = engine.searchPage("legacy", "one piece")
+
+        assertEquals(listOf("one piece-1"), first.works.map { it.title })
+        assertNull(first.next)
+        assertEquals(1, first.totalCount)
+    }
+
+    @Test
+    fun continuationLoadsOnlyTheRequestedSourceAndPreservesSourceIdentity() = runBlocking {
+        val firstAdapter = PagedFakeAdapter("first", pagination = true)
+        val secondAdapter = PagedFakeAdapter("second", pagination = true)
+        val engine = ComicSourceEngine(listOf(firstAdapter, secondAdapter))
+
+        val first = engine.searchPage("first", "one piece")
+        val next = requireNotNull(first.next)
+        val second = engine.searchPage("first", "one piece", next)
+
+        assertEquals(listOf("first-1"), first.works.map { it.title })
+        assertEquals(listOf("first-2"), second.works.map { it.title })
+        assertNull(second.next)
+        assertEquals(listOf(null, "page-2"), firstAdapter.tokens)
+        assertTrue(secondAdapter.tokens.isEmpty())
+    }
+
+    @Test
+    fun continuationCannotBeReplayedForAnotherSourceOrQuery() = runBlocking {
+        val first = PagedFakeAdapter("first", pagination = true)
+        val second = PagedFakeAdapter("second", pagination = true)
+        val engine = ComicSourceEngine(listOf(first, second))
+        val token = requireNotNull(engine.searchPage("first", "one piece").next)
+
+        assertTrue(runCatching { engine.searchPage("second", "one piece", token) }.isFailure)
+        assertTrue(runCatching { engine.searchPage("first", "naruto", token) }.isFailure)
+        assertEquals(listOf(null), first.tokens)
+        assertTrue(second.tokens.isEmpty())
+    }
+
+    @Test
+    fun continuationFromOldEngineIsRejectedAfterRegistryRefresh() = runBlocking {
+        val oldEngine = ComicSourceEngine(listOf(PagedFakeAdapter("first", pagination = true)))
+        val token = requireNotNull(oldEngine.searchPage("first", "one piece").next)
+        val refreshedEngine = ComicSourceEngine(listOf(PagedFakeAdapter("first", pagination = true)))
+
+        assertTrue(runCatching {
+            refreshedEngine.searchPage("first", "one piece", token)
+        }.isFailure)
+    }
+
+    @Test
+    fun disabledSourceCannotContinuePreviouslyIssuedToken() = runBlocking {
+        val adapter = PagedFakeAdapter("first", pagination = true)
+        val engine = ComicSourceEngine(listOf(adapter))
+        val token = requireNotNull(engine.searchPage("first", "one piece").next)
+        adapter.enabled = false
+
+        val result = engine.searchPage("first", "one piece", token)
+
+        assertEquals(ComicSourceFailure.DISABLED, result.failure)
+        assertTrue(adapter.tokens.size == 1)
+    }
+
+    @Test
+    fun adapterCannotReturnContinuationWithoutDeclaringPagination() = runBlocking {
+        val adapter = PagedFakeAdapter("legacy", pagination = false, alwaysReturnToken = true)
+        val result = ComicSourceEngine(listOf(adapter)).searchPage("legacy", "one piece")
+
+        assertEquals(ComicSourceFailure.REQUEST_FAILED, result.failure)
+        assertTrue(result.works.isEmpty())
+    }
+
+    private class PagedFakeAdapter(
+        id: String,
+        pagination: Boolean,
+        private val alwaysReturnToken: Boolean = false,
+    ) : ComicSourceAdapter {
+        var enabled: Boolean = true
+        val tokens = mutableListOf<String?>()
+
+        override val descriptor: ComicSourceDescriptor = ComicSourceDescriptor(
+            id = id,
+            name = "Source $id",
+            kind = ComicSourceKind.MIHON_EXTENSION,
+            enabled = true,
+            trust = ComicSourceTrust.COMMUNITY,
+            capabilities = buildSet {
+                add(ComicSourceCapability.SEARCH)
+                add(ComicSourceCapability.CHAPTERS)
+                add(ComicSourceCapability.PAGES)
+                if (pagination) add(ComicSourceCapability.PAGINATION)
+            },
+        )
+
+        override suspend fun search(query: String): List<ComicWork> =
+            listOf(ComicWork(id, "$id-1", "https://$id.example/1"))
+
+        override suspend fun searchPage(query: String, continuationToken: String?): ComicAdapterSearchPage {
+            tokens += continuationToken
+            val page = if (continuationToken == null) 1 else 2
+            val next = if (page == 1 || alwaysReturnToken) "page-2" else null
+            return ComicAdapterSearchPage(
+                works = listOf(ComicWork(id, "$id-$page", "https://$id.example/$page")),
+                nextToken = next,
+                totalCount = 2,
+            )
+        }
+
+        override suspend fun chapters(work: ComicWork): List<ComicChapter> = emptyList()
+        override suspend fun pages(chapter: ComicChapter): List<ComicPage> = emptyList()
+    }
+}
