@@ -8,7 +8,7 @@
 ## Behaviour
 - Keep both directions opt-in; default remains no prefetch.
 - Let the reader independently enable following-page and previous-page prefetch.
-- Let the reader choose a depth of 1, 2, or 3 pages for each enabled direction.
+- Let the reader choose one shared depth of 1, 2, or 3 pages, applied to each enabled direction.
 - Fetch targets nearest-first, previous pages then following pages.
 - Execute prefetch loads sequentially; at most one prefetch request is in flight.
 - Cancel the current prefetch coroutine when chapter, current page, direction, or depth changes.
