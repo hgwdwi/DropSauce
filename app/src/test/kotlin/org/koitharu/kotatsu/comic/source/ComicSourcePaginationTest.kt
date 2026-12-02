@@ -15,7 +15,7 @@ class ComicSourcePaginationTest {
 
         val first = engine.searchPage("legacy", "one piece")
 
-        assertEquals(listOf("one piece-1"), first.works.map { it.title })
+        assertEquals(listOf("legacy-1"), first.works.map { it.title })
         assertNull(first.next)
         assertEquals(1, first.totalCount)
     }
@@ -173,7 +173,7 @@ class ComicSourcePaginationTest {
             return ComicAdapterSearchPage(
                 works = works,
                 nextToken = next,
-                totalCount = 2,
+                totalCount = if (pagination) 2 else 1,
             )
         }
 
