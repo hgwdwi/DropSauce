@@ -377,6 +377,9 @@
     <string name="tsubaki_legado_external_notice">リンクはブラウザーで開きます。実行可能な Legado ルールとしてインポートされたものではありません。専用 API、ログイン、WebView が必要なサイトは個別のアダプターが必要です。</string>
     <string name="tsubaki_legado_open_site">開く</string>
     <string name="tsubaki_legado_external_open_failed">このリンクを開けるブラウザーがありません。</string>
+    <string name="tsubaki_legado_login">ログインページを開く</string>
+    <string name="tsubaki_legado_login_notice">ログインが必要な書源はアプリ内ブラウザーで開きます。サイト上でログインしてください。アプリはパスワードを保存せず、サイトの WebView Cookie を使用します。</string>
+    <string name="tsubaki_legado_login_returned">ブラウザーを閉じました。このサイトで確認できる Cookie：%1$d。検索してログイン状態を確認してください。</string>
     <string name="tsubaki_legado_batch_summary">現在対応：%1$d 件・未対応：%2$d 件。未対応のルールは無効の状態で保持し、実行しません。</string>
     <string name="tsubaki_legado_save_all">%1$d 件の書源をすべて保存</string>
     <string name="tsubaki_legado_save_disabled">未対応の書源を無効の状態で保存</string>
