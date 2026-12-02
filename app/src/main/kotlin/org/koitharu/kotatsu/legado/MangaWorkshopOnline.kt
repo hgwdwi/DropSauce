@@ -114,18 +114,20 @@ internal object MangaWorkshopOnline {
         val response = requireNotNull(content.response) {
             "This reader requires a source-owned validated image response"
         }
-        val payload = response.use {
-            require(it.isSuccessful)
-            require(it.request.url.toString() == content.url)
-            val body = requireNotNull(it.body)
-            val media = requireNotNull(body.contentType())
-            val mime = "${media.type}/${media.subtype}"
-            require(mime in setOf("image/jpeg", "image/png"))
-            val length = body.contentLength()
-            require(length in 1..ComicPageAsset.MAX_BYTES.toLong())
-            val bytes = body.bytes()
-            require(bytes.isNotEmpty() && bytes.size <= ComicPageAsset.MAX_BYTES)
-            mime to bytes
+        val payload = withContext(Dispatchers.IO) {
+            response.use {
+                require(it.isSuccessful)
+                require(it.request.url.toString() == content.url)
+                val body = requireNotNull(it.body)
+                val media = requireNotNull(body.contentType())
+                val mime = "${media.type}/${media.subtype}"
+                require(mime in setOf("image/jpeg", "image/png"))
+                val length = body.contentLength()
+                require(length in 1..ComicPageAsset.MAX_BYTES.toLong())
+                val bytes = body.bytes()
+                require(bytes.isNotEmpty() && bytes.size <= ComicPageAsset.MAX_BYTES)
+                mime to bytes
+            }
         }
         return withContext(Dispatchers.Default) {
             ComicPageAsset.fromBytes(payload.first, payload.second)
