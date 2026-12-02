@@ -4,9 +4,6 @@ on:
   push:
     branches:
       - feat/rc43c-bidirectional-prefetch
-  pull_request:
-    branches:
-      - feat/rc43-comic-page-disk-cache
 
 permissions:
   contents: read
