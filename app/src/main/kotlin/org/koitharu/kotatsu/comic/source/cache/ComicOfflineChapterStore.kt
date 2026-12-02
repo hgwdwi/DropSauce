@@ -429,7 +429,7 @@ internal class ComicOfflineChapterStore(
     }
 
     private fun writeManifest(directory: File, manifest: Manifest) {
-        writeManifest(directory, manifest, encodeManifest(manifest))
+        writeManifest(directory, encodeManifest(manifest))
     }
 
     private fun writeManifest(directory: File, encoded: ByteArray) {
