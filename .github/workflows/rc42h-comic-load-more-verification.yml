@@ -2,9 +2,6 @@ name: RC42-H comic load-more verification
 
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - feat/rc42h-comic-load-more-ui
   pull_request:
     branches:
       - feat/rc42g-css-comic-pagination
