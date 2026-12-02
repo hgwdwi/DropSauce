@@ -217,12 +217,17 @@ internal fun MangaWorkshopReader(
                             preview = current,
                             decodeGate = tileDecodeGate,
                         )
-                        null -> if (failed) Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(stringResource(R.string.rc41e2_error), color = Color.White,
-                                modifier = Modifier.padding(16.dp))
-                            Button(onClick = { retry++ }) { Text(stringResource(R.string.rc41e5_retry)) }
+                        null -> {
+                            if (failed) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text(stringResource(R.string.rc41e2_error), color = Color.White,
+                                        modifier = Modifier.padding(16.dp))
+                                    Button(onClick = { retry++ }) { Text(stringResource(R.string.rc41e5_retry)) }
+                                }
+                            } else {
+                                CircularProgressIndicator()
+                            }
                         }
-                        else -> CircularProgressIndicator()
                     }
                 }
                 Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
