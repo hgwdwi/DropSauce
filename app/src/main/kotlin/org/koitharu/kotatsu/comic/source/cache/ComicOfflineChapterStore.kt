@@ -20,9 +20,8 @@ internal data class ComicOfflineChapterRecord(
     val id: String,
     val sourceId: String,
     val sourceScopeHash: String,
-    val workUrl: String,
+    val workKey: String,
     val workTitle: String,
-    val chapterUrl: String,
     val chapterTitle: String,
     val chapterOrdinal: Int,
     val pages: List<ComicPage>,
@@ -53,7 +52,7 @@ internal class ComicOfflineChapterStore(
             if (manifest.pageCount != pageCount) return@synchronized null
             val entry = manifest.pages[page.index] ?: return@synchronized null
             if (entry.key != ComicPageCacheKey.create(page, sourceScope)) return@synchronized null
-            if (entry.url.isNotBlank() && entry.url != page.url) return@synchronized null
+            if (entry.urlHash.isNotBlank() && entry.urlHash != hashUrl(page.url)) return@synchronized null
             val file = pageFile(directory, entry) ?: return@synchronized null
             val bytes = readBounded(file, entry.bytes)
             if (bytes == null || sha256(bytes) != entry.sha256 || !hasImageSignature(entry.mime, bytes)) {
@@ -96,7 +95,7 @@ internal class ComicOfflineChapterStore(
             readBounded(target, bytes.size.toLong())?.let(::sha256) == digest
         val addedBytes = if (existingTargetValid) 0L else bytes.size.toLong()
         val removedBytes = previousFile?.takeIf { it != target && it.isFile }?.length() ?: 0L
-        val entry = PageEntry(pageKey, fileName, mime, bytes.size.toLong(), digest, page.url)
+        val entry = PageEntry(pageKey, fileName, mime, bytes.size.toLong(), digest, hashUrl(page.url))
         val updated = manifest.copy(pages = manifest.pages + (page.index to entry))
         val manifestFile = File(directory, MANIFEST_FILE)
         val oldManifestBytes = manifestFile.takeIf(File::isFile)?.length() ?: 0L
@@ -175,26 +174,29 @@ internal class ComicOfflineChapterStore(
         if (!directory.isDirectory) require(directory.mkdirs()) { "Cannot create offline chapter directory" }
 
         val prior = readManifest(directory)?.takeIf { it.pageCount == pages.size }
-        val pageUrls = pages.map { it.url }
+        val pageUrlHashes = pages.map { hashUrl(it.url) }
         val canRetain = prior != null && (
-            prior.pageUrls == pageUrls ||
-                (prior.pageUrls.isEmpty() && prior.pages.all { (index, entry) ->
+            prior.pageUrlHashes == pageUrlHashes ||
+                (prior.pageUrlHashes.isEmpty() && prior.pages.all { (index, entry) ->
                     pages.getOrNull(index)?.let { ComicPageCacheKey.create(it, sourceScope) == entry.key } == true
                 })
             )
-        val retainedPages = if (canRetain) prior!!.pages else emptyMap()
+        val retainedPages = if (canRetain) {
+            prior!!.pages.mapValues { (index, entry) ->
+                if (entry.urlHash.isBlank()) entry.copy(urlHash = pageUrlHashes[index]) else entry
+            }
+        } else emptyMap()
         val next = Manifest(
             chapterKey = key,
             pageCount = pages.size,
             pages = retainedPages,
             sourceId = first.sourceId,
             sourceScopeHash = sha256(sourceScope.toByteArray(Charsets.UTF_8)),
-            workUrl = workUrl,
+            workKey = sha256(workUrl.toByteArray(Charsets.UTF_8)),
             workTitle = workTitle,
-            chapterUrl = first.chapterUrl,
             chapterTitle = chapterTitle,
             chapterOrdinal = chapterOrdinal,
-            pageUrls = pageUrls,
+            pageUrlHashes = pageUrlHashes,
             lastPageIndex = prior?.lastPageIndex?.coerceIn(pages.indices) ?: 0,
         )
         val encoded = encodeManifest(next)
@@ -220,13 +222,14 @@ internal class ComicOfflineChapterStore(
             .mapNotNull { directory ->
                 val manifest = readManifest(directory) ?: return@mapNotNull null
                 if (!hasCatalogMetadata(manifest)) return@mapNotNull null
-                val pages = manifest.pageUrls.mapIndexed { index, url ->
-                    ComicPage(manifest.sourceId, manifest.chapterUrl, url, index)
+                val offlineChapterUrl = "offline://${directory.name}"
+                val pages = manifest.pageUrlHashes.mapIndexed { index, _ ->
+                    ComicPage(manifest.sourceId, offlineChapterUrl, "$offlineChapterUrl/$index", index)
                 }
                 var downloaded = 0
                 var bytes = 0L
                 for ((index, entry) in manifest.pages) {
-                    if (pages.getOrNull(index)?.url != entry.url) continue
+                    if (pages.getOrNull(index) == null || entry.urlHash.isBlank()) continue
                     val file = pageFile(directory, entry) ?: continue
                     if (file.isFile && file.length() == entry.bytes) {
                         downloaded++
@@ -262,9 +265,9 @@ internal class ComicOfflineChapterStore(
             if (!CHAPTER_KEY.matches(chapterId)) return@synchronized null
             val directory = chapterDirectory(chapterId)
             val manifest = readManifest(directory) ?: return@synchronized null
-            if (!hasCatalogMetadata(manifest) || pageIndex !in manifest.pageUrls.indices) return@synchronized null
+            if (!hasCatalogMetadata(manifest) || pageIndex !in manifest.pageUrlHashes.indices) return@synchronized null
             val entry = manifest.pages[pageIndex] ?: return@synchronized null
-            if (entry.url != manifest.pageUrls[pageIndex]) return@synchronized null
+            if (entry.urlHash != manifest.pageUrlHashes[pageIndex]) return@synchronized null
             val file = pageFile(directory, entry) ?: return@synchronized null
             val bytes = readBounded(file, entry.bytes)
             if (bytes == null || sha256(bytes) != entry.sha256 || !hasImageSignature(entry.mime, bytes)) {
@@ -280,7 +283,7 @@ internal class ComicOfflineChapterStore(
         if (!CHAPTER_KEY.matches(chapterId)) return@synchronized false
         val directory = chapterDirectory(chapterId)
         val manifest = readManifest(directory) ?: return@synchronized false
-        if (!hasCatalogMetadata(manifest) || pageIndex !in manifest.pageUrls.indices) return@synchronized false
+        if (!hasCatalogMetadata(manifest) || pageIndex !in manifest.pageUrlHashes.indices) return@synchronized false
         val next = manifest.copy(lastPageIndex = pageIndex)
         val encoded = encodeManifest(next)
         val oldSize = File(directory, MANIFEST_FILE).length()
@@ -370,16 +373,15 @@ internal class ComicOfflineChapterStore(
             require(size in 1..MAX_PAGE_BYTES.toLong())
             val extension = if (mime == MIME_JPEG) "jpg" else "png"
             require(fileName == "$pageKey-$digest.$extension" && PAGE_FILE.matches(fileName))
-            require(row.url.isEmpty() || row.url.length <= 8192)
-            entries[index] = PageEntry(pageKey, fileName, mime, size, digest, row.url)
+            require(row.urlHash.isEmpty() || SHA256.matches(row.urlHash))
+            entries[index] = PageEntry(pageKey, fileName, mime, size, digest, row.urlHash)
         }
-        val pageUrls = document.pageUrls
-        require(pageUrls.isEmpty() || pageUrls.size == count)
-        require(pageUrls.all { it.length in 1..8192 })
+        val pageUrlHashes = document.pageUrlHashes
+        require(pageUrlHashes.isEmpty() || pageUrlHashes.size == count)
+        require(pageUrlHashes.all { SHA256.matches(it) })
         require(document.sourceId.isEmpty() || (document.sourceId.isNotBlank() && document.sourceId.length <= 128))
         require(document.sourceScopeHash.isEmpty() || SHA256.matches(document.sourceScopeHash))
-        require(document.workUrl.isEmpty() || document.workUrl.length <= 8192)
-        require(document.chapterUrl.isEmpty() || document.chapterUrl.length <= 8192)
+        require(document.workKey.isEmpty() || SHA256.matches(document.workKey))
         require(document.workTitle.length <= MAX_TITLE_LENGTH && document.chapterTitle.length <= MAX_TITLE_LENGTH)
         require(document.chapterOrdinal >= 0 && document.lastPageIndex >= 0)
         Manifest(
@@ -388,21 +390,19 @@ internal class ComicOfflineChapterStore(
             pages = entries,
             sourceId = document.sourceId,
             sourceScopeHash = document.sourceScopeHash,
-            workUrl = document.workUrl,
+            workKey = document.workKey,
             workTitle = document.workTitle,
-            chapterUrl = document.chapterUrl,
             chapterTitle = document.chapterTitle,
             chapterOrdinal = document.chapterOrdinal,
-            pageUrls = pageUrls,
+            pageUrlHashes = pageUrlHashes,
             lastPageIndex = document.lastPageIndex,
         )
     }.getOrNull()
 
     private fun hasCatalogMetadata(manifest: Manifest): Boolean =
         manifest.sourceId.isNotBlank() && manifest.sourceScopeHash.isNotBlank() &&
-            manifest.workUrl.isNotBlank() && manifest.workTitle.isNotBlank() &&
-            manifest.chapterUrl.isNotBlank() && manifest.chapterTitle.isNotBlank() &&
-            manifest.pageUrls.size == manifest.pageCount
+            manifest.workKey.isNotBlank() && manifest.workTitle.isNotBlank() &&
+            manifest.chapterTitle.isNotBlank() && manifest.pageUrlHashes.size == manifest.pageCount
 
     private fun encodeManifest(manifest: Manifest): ByteArray {
         val document = ManifestDocument(
@@ -410,16 +410,15 @@ internal class ComicOfflineChapterStore(
             chapterKey = manifest.chapterKey,
             pageCount = manifest.pageCount,
             pages = manifest.pages.toSortedMap().map { (index, entry) ->
-                PageDocument(index, entry.key, entry.fileName, entry.mime, entry.bytes, entry.sha256, entry.url)
+                PageDocument(index, entry.key, entry.fileName, entry.mime, entry.bytes, entry.sha256, entry.urlHash)
             },
             sourceId = manifest.sourceId,
             sourceScopeHash = manifest.sourceScopeHash,
-            workUrl = manifest.workUrl,
+            workKey = manifest.workKey,
             workTitle = manifest.workTitle,
-            chapterUrl = manifest.chapterUrl,
             chapterTitle = manifest.chapterTitle,
             chapterOrdinal = manifest.chapterOrdinal,
-            pageUrls = manifest.pageUrls,
+            pageUrlHashes = manifest.pageUrlHashes,
             lastPageIndex = manifest.lastPageIndex,
         )
         val json = JSON.encodeToString(ManifestDocument.serializer(), document)
@@ -516,6 +515,8 @@ internal class ComicOfflineChapterStore(
     private fun sha256(bytes: ByteArray): String =
         MessageDigest.getInstance("SHA-256").digest(bytes).toHex()
 
+    private fun hashUrl(url: String): String = sha256(url.toByteArray(Charsets.UTF_8))
+
     private fun ByteArray.toHex(): String {
         val hex = "0123456789abcdef"
         return buildString(size * 2) {
@@ -541,12 +542,11 @@ internal class ComicOfflineChapterStore(
         val pages: Map<Int, PageEntry>,
         val sourceId: String = "",
         val sourceScopeHash: String = "",
-        val workUrl: String = "",
+        val workKey: String = "",
         val workTitle: String = "",
-        val chapterUrl: String = "",
         val chapterTitle: String = "",
         val chapterOrdinal: Int = 0,
-        val pageUrls: List<String> = emptyList(),
+        val pageUrlHashes: List<String> = emptyList(),
         val lastPageIndex: Int = 0,
     )
 
@@ -556,7 +556,7 @@ internal class ComicOfflineChapterStore(
         val mime: String,
         val bytes: Long,
         val sha256: String,
-        val url: String = "",
+        val urlHash: String = "",
     )
 
     @Serializable
@@ -584,7 +584,7 @@ internal class ComicOfflineChapterStore(
         val mime: String,
         val bytes: Long,
         val sha256: String,
-        val url: String = "",
+        val urlHash: String = "",
     )
 
     private companion object {
