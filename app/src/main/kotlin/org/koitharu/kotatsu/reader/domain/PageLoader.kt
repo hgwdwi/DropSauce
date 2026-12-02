@@ -169,14 +169,14 @@ class PageLoader @Inject constructor(
 					ReaderPreloadOrder.indices(chapter.size, index, direction)
 						.mapNotNull(chapter::getOrNull)
 						.filter { it.index in window }
-						.rollingChunked(budget.forwardStart, budget.maxChunk)
+						.let { ReaderPreloadChunker.rollingChunked(it, budget.forwardStart, budget.maxChunk) }
 				} else {
 					emptyList()
 				}
 				val shouldPrefetchNextChapter = budget.allowNextChapterPrefetch &&
 					(loadAhead || nearEnd && direction != ReaderScrollDirection.BACKWARD)
 				val backwardChunks = if (online && loadAhead && index > 1) {
-					chapter.subList(0, index - 1).asReversed().rollingChunked(budget.backwardStart, budget.maxChunk)
+					chapter.subList(0, index - 1).asReversed().let { ReaderPreloadChunker.rollingChunked(it, budget.backwardStart, budget.maxChunk) }
 				} else {
 					emptyList()
 				}
@@ -541,19 +541,6 @@ class PageLoader @Inject constructor(
 				}.toUri()
 			}
 		}
-	}
-
-	/** Mihon's chunk sizes: [startSize] pages first, one more each chunk up to [endSize]. */
-	private fun <T> List<T>.rollingChunked(startSize: Int, endSize: Int): List<List<T>> {
-		val result = ArrayList<List<T>>()
-		var chunkSize = startSize
-		var index = 0
-		while (index < size) {
-			result.add(subList(index, minOf(index + chunkSize, size)))
-			index += chunkSize
-			if (chunkSize < endSize) chunkSize++
-		}
-		return result
 	}
 
 	private fun Deferred<Uri>.isValid(): Boolean {
