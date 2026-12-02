@@ -7,6 +7,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeoutOrNull
+import java.util.UUID
 
 internal enum class ComicSourceFailure {
     DISABLED,
@@ -34,6 +35,7 @@ internal class ComicSourceEngine(
     private val sourceSearchTimeoutMs: Long = SOURCE_SEARCH_TIMEOUT_MS,
 ) {
     private val adaptersById: Map<String, ComicSourceAdapter>
+    private val generation = UUID.randomUUID().toString()
 
     init {
         require(maxSources > 0 && maxResultsPerSource > 0)
@@ -113,6 +115,81 @@ internal class ComicSourceEngine(
         }
     }
 
+    /**
+     * Loads one source's search page. Continuations are bound to this engine instance, source ID,
+     * and exact normalized query; stale handles cannot be replayed after a registry refresh.
+     */
+    suspend fun searchPage(
+        sourceId: String,
+        query: String,
+        continuation: ComicSearchContinuation? = null,
+    ): ComicSourcePageResult {
+        val normalizedQuery = query.trim()
+        require(normalizedQuery.isNotEmpty() && normalizedQuery.length <= MAX_QUERY_LENGTH) {
+            "Invalid comic search query"
+        }
+        val adapter = adaptersById[sourceId] ?: error("Unknown comic source")
+        val descriptor = adapter.descriptor
+        if (!descriptor.enabled) {
+            return ComicSourcePageResult(descriptor, emptyList(), failure = ComicSourceFailure.DISABLED)
+        }
+        if (continuation != null) {
+            require(continuation.sourceId == sourceId) { "Continuation belongs to another comic source" }
+            require(continuation.query == normalizedQuery) { "Continuation belongs to another search query" }
+            require(continuation.engineGeneration == generation) { "Comic search continuation is stale" }
+            require(continuation.adapterToken.isNotBlank() &&
+                continuation.adapterToken.length <= MAX_CONTINUATION_TOKEN_LENGTH) {
+                "Invalid comic continuation token"
+            }
+            require(ComicSourceCapability.PAGINATION in descriptor.capabilities) {
+                "Comic source does not support pagination"
+            }
+        }
+
+        return try {
+            val page = withTimeoutOrNull(sourceSearchTimeoutMs) {
+                adapter.searchPage(normalizedQuery, continuation?.adapterToken)
+            } ?: return ComicSourcePageResult(
+                descriptor, emptyList(), failure = ComicSourceFailure.TIMEOUT,
+            )
+            require(page.works.size <= maxResultsPerSource) { "Comic source exceeded the page result limit" }
+            require(page.works.all { work ->
+                work.sourceId == sourceId &&
+                    work.title.isNotBlank() && work.title.length <= MAX_TITLE_LENGTH &&
+                    work.url.isNotBlank() && work.url.length <= MAX_URL_LENGTH
+            }) { "Comic source returned invalid work data" }
+            require(page.works.map { it.url }.distinct().size == page.works.size) {
+                "Comic source returned duplicate works within a page"
+            }
+            require(page.totalCount == null || page.totalCount >= page.works.size) {
+                "Comic source returned an invalid total count"
+            }
+            val nextToken = page.nextToken
+            if (nextToken != null) {
+                require(nextToken.isNotBlank() && nextToken.length <= MAX_CONTINUATION_TOKEN_LENGTH) {
+                    "Comic source returned an invalid continuation token"
+                }
+                require(ComicSourceCapability.PAGINATION in descriptor.capabilities) {
+                    "Comic source returned a continuation without declaring pagination"
+                }
+            }
+            ComicSourcePageResult(
+                source = descriptor,
+                works = page.works,
+                next = nextToken?.let {
+                    ComicSearchContinuation(sourceId, normalizedQuery, it, generation)
+                },
+                totalCount = page.totalCount,
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            ComicSourcePageResult(
+                descriptor, emptyList(), failure = ComicSourceFailure.REQUEST_FAILED,
+            )
+        }
+    }
+
     suspend fun chapters(work: ComicWork): List<ComicChapter> {
         val adapter = requireEnabledAdapter(work.sourceId)
         val chapters = adapter.chapters(work)
@@ -177,5 +254,6 @@ internal class ComicSourceEngine(
         const val MAX_QUERY_LENGTH = 256
         const val MAX_TITLE_LENGTH = 300
         const val MAX_URL_LENGTH = 8192
+        const val MAX_CONTINUATION_TOKEN_LENGTH = 2048
     }
 }
