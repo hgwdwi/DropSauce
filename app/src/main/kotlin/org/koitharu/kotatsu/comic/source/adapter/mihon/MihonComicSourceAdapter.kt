@@ -69,6 +69,8 @@ internal class MihonComicSourceAdapter(
         }
     }
 
+    override fun nativeManga(work: ComicWork): Manga? = works[work]
+
     override suspend fun chapters(work: ComicWork): List<ComicChapter> {
         require(work.sourceId == sourceId)
         val manga = works[work] ?: error("Mihon work is no longer available in this adapter session")
