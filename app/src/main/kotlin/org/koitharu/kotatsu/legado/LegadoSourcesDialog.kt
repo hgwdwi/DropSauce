@@ -1,9 +1,11 @@
 package org.koitharu.kotatsu.legado
 
+import android.app.Activity
 import android.os.Bundle
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
+import android.webkit.CookieManager
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.FlowRow
@@ -194,7 +196,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                 if (request.action == Maintenance.REMOVE && !store.removeIfUnchanged(source)) return@withContext false
                 check(onlineCache(source).clearSource()) { "Cache cleanup failed" }
                 if (request.action != Maintenance.CACHE) {
-                    LegadoCookieJar.forSource(cookieDirectory, source.url).clear()
+                    httpReader(source).clearCookies()
                 }
                 true
             }
@@ -245,6 +247,30 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
             pending = imported
             pendingVisibleCount = 100
         }
+    }
+
+    private var loginTarget: LegadoSourcePreflight.Inspection? = null
+    private val loginBrowser = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val target = loginTarget
+        loginTarget = null
+        if (target != null && result.resultCode == Activity.RESULT_OK) {
+            CookieManager.getInstance().flush()
+            val cookieCount = runCatching {
+                CookieManager.getInstance().getCookie(target.url)
+                    ?.split(';')
+                    ?.count { it.substringBefore('=').trim().isNotEmpty() }
+                    ?: 0
+            }.getOrDefault(0)
+            Toast.makeText(requireContext(),
+                getString(R.string.tsubaki_legado_login_returned, cookieCount),
+                Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun openSourceLogin(source: LegadoSourcePreflight.Inspection) {
+        val url = LegadoSourceLogin.url(source) ?: return
+        loginTarget = source
+        loginBrowser.launch(AppRouter.browserIntent(requireContext(), url.toString(), null, source.name))
     }
 
     private fun openExternalSite(url: String) {
@@ -813,6 +839,11 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                             LegadoSourceDiscovery.select(sources, sourceQuery, sourceStatus)
                         }
                         Text(stringResource(R.string.tsubaki_online_source_count, matching.size, sources.size))
+                        if (matching.any { LegadoSourceLogin.url(it) != null }) {
+                            Text(stringResource(R.string.tsubaki_legado_login_notice),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                         if (matching.isEmpty()) Text(stringResource(R.string.tsubaki_online_source_no_matches))
                         matching.take(savedVisibleCount).forEach { source ->
                             Surface(shape = MaterialTheme.shapes.medium,
@@ -835,6 +866,11 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                     FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        if (LegadoSourceLogin.url(source) != null) {
+                                            TextButton(enabled = !busy, onClick = { openSourceLogin(source) }) {
+                                                Text(stringResource(R.string.tsubaki_legado_login))
+                                            }
+                                        }
                                         TextButton(enabled = !busy && source.enabled && source.supportedSubset,
                                             onClick = { active = source; resetSearch(); cachedBooks = null }) {
                                             Text(stringResource(R.string.tsubaki_legado_search))
