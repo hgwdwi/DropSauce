@@ -43,6 +43,10 @@ import androidx.lifecycle.lifecycleScope
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 import org.koitharu.kotatsu.core.nav.AppRouter
+import org.koitharu.kotatsu.comic.source.ComicChapter
+import org.koitharu.kotatsu.comic.source.ComicSourceEngine
+import org.koitharu.kotatsu.comic.source.ComicWork
+import org.koitharu.kotatsu.comic.source.adapter.customcss.MangaWorkshopCssAdapter
 import org.koitharu.kotatsu.core.model.getTitle
 import org.koitharu.kotatsu.parsers.model.Manga
 import org.koitharu.kotatsu.search.domain.UnifiedSearchAggregation
@@ -1762,11 +1766,34 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                                     if (arguments?.getString(ARG_MANGA_MODE) != null) check(integratedMangaAllowed())
                                     if (registered != null) withContext(Dispatchers.IO) { mangaRegistry.requireEnabled(registered) }
                                     val source = MangaWorkshopSource.parse(raw)
+                                    val sourceId = registered?.id ?: "draft:${source.base.host.hashCode()}"
+                                    val engine = ComicSourceEngine(
+                                        adapters = listOf(
+                                            MangaWorkshopCssAdapter(
+                                                sourceId = sourceId,
+                                                raw = raw,
+                                                cdnRaw = liveCdn,
+                                                enabled = registered?.enabled ?: true,
+                                                ensureSourceEnabled = {
+                                                    if (registered != null) {
+                                                        withContext(Dispatchers.IO) { mangaRegistry.requireEnabled(registered) }
+                                                    }
+                                                },
+                                                allowed = {
+                                                    arguments?.getString(ARG_MANGA_MODE) == null || integratedMangaAllowed()
+                                                },
+                                            ),
+                                        ),
+                                        maxSources = 1,
+                                        maxResultsPerSource = MangaWorkshopBatch.MAX_PER_SOURCE,
+                                    )
                                     when (pending.first) {
                                         "search" -> {
                                             resetLive()
                                             require(MangaWorkshopSource.searchUrl(source, liveQuery.trim()) == pending.second)
-                                            liveWorks = MangaWorkshopOnline.search(source, liveQuery.trim())
+                                            val section = engine.search(liveQuery.trim(), listOf(sourceId)).single()
+                                            check(section.failure == null)
+                                            liveWorks = section.works.map { MangaWorkshopSource.Item(it.title, it.url) }
                                         }
                                         "directory" -> {
                                             val item = liveWorks.firstOrNull { it.url == pending.second }
@@ -1774,14 +1801,29 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                                                 ?: error("Work no longer selected")
                                             selectedBook = null; resumeNotice = null
                                             liveChapters = emptyList(); liveChapter = null; liveImage = null
-                                            liveChapters = MangaWorkshopOnline.directory(source, pending.second)
+                                            val work = ComicWork(sourceId, item.title, item.url)
+                                            liveChapters = engine.chapters(work).map { MangaWorkshopSource.Item(it.title, it.url) }
                                             selectedBook = item
                                         }
                                         "chapter" -> {
-                                            require(liveChapters.any { it.url == pending.second })
+                                            val item = liveChapters.firstOrNull { it.url == pending.second }
+                                                ?: error("Chapter no longer selected")
+                                            val work = selectedBook ?: error("Work no longer selected")
                                             liveChapter = null; liveImage = null; liveIndex = 0; resumeNotice = null
-                                            liveChapter = MangaWorkshopOnline.chapter(source, pending.second,
-                                                MangaWorkshopSource.cdnOrigin(liveCdn))
+                                            val chapter = ComicChapter(
+                                                sourceId = sourceId,
+                                                workUrl = work.url,
+                                                title = item.title,
+                                                url = item.url,
+                                                ordinal = liveChapters.indexOf(item),
+                                            )
+                                            val pageList = engine.pages(chapter)
+                                            liveChapter = MangaWorkshopOnline.Chapter(
+                                                source = source,
+                                                url = chapter.url,
+                                                cdn = MangaWorkshopSource.cdnOrigin(liveCdn),
+                                                pages = pageList.map { it.url },
+                                            )
                                             val book = savedBooks.firstOrNull { it.url == selectedBook?.url }
                                             val loaded = requireNotNull(liveChapter)
                                             if (book != null && book.chapterUrl == loaded.url) {
