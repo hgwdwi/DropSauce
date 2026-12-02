@@ -166,17 +166,26 @@ class PageLoader @Inject constructor(
 				val pagesAfter = if (direction == ReaderScrollDirection.BACKWARD) budget.pagesBehind else budget.pagesAhead
 				val window = if (loadAhead) chapter.indices else (index - pagesBefore)..(index + pagesAfter)
 				val forwardChunks = if (online) {
-					ReaderPreloadOrder.indices(chapter.size, index, direction)
+					val orderedPages = ReaderPreloadOrder.indices(chapter.size, index, direction)
 						.mapNotNull(chapter::getOrNull)
 						.filter { it.index in window }
-						.let { ReaderPreloadChunker.rollingChunked(it, budget.forwardStart, budget.maxChunk) }
+					ReaderPreloadChunker.rollingChunked(
+						orderedPages,
+						budget.forwardStart,
+						budget.maxChunk,
+					)
 				} else {
 					emptyList()
 				}
 				val shouldPrefetchNextChapter = budget.allowNextChapterPrefetch &&
 					(loadAhead || nearEnd && direction != ReaderScrollDirection.BACKWARD)
 				val backwardChunks = if (online && loadAhead && index > 1) {
-					chapter.subList(0, index - 1).asReversed().let { ReaderPreloadChunker.rollingChunked(it, budget.backwardStart, budget.maxChunk) }
+					val previousPages = chapter.subList(0, index - 1).asReversed()
+					ReaderPreloadChunker.rollingChunked(
+						previousPages,
+						budget.backwardStart,
+						budget.maxChunk,
+					)
 				} else {
 					emptyList()
 				}
