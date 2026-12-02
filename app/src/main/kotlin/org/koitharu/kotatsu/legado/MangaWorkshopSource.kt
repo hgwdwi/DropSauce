@@ -128,11 +128,11 @@ internal object MangaWorkshopSource {
         return doc
     }
 
-    private fun items(source: Source, html: String, page: String, rules: ListRules): List<Item> {
+    private fun items(source: Source, html: String, page: String, rules: ListRules, allowEmpty: Boolean = false): List<Item> {
         val base = LegadoUrl.parse(page)
         require(LegadoRedirectPolicy.isSameOrigin(source.base, base))
         val rows = document(html).select(rules.rows)
-        require(rows.size in 1..MAX_PAGES)
+        require(if (allowEmpty) rows.size in 0..MAX_PAGES else rows.size in 1..MAX_PAGES)
         val items = rows.map { row ->
             val title = row.select(rules.title).singleOrNull()?.text()?.trim().orEmpty()
             require(title.length in 1..300)
@@ -145,7 +145,7 @@ internal object MangaWorkshopSource {
     }
 
     fun searchItems(source: Source, html: String, page: String): List<Item> =
-        items(source, html, page, source.search)
+        items(source, html, page, source.search, allowEmpty = true)
 
     fun chapterItems(source: Source, html: String, page: String): List<Item> =
         items(source, html, page, source.chapters)
