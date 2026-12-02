@@ -26,7 +26,10 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koitharu.kotatsu.R
 import org.koitharu.kotatsu.comic.source.ComicPage
@@ -369,13 +372,16 @@ internal fun MangaWorkshopReader(
                     } else offlineSnapshot?.downloadedPages ?: 0
                     val total = offlineSnapshot?.totalPages ?: comicPages.size
                     Text(
-                        stringResource(
-                            if (offlineSnapshot?.isComplete == true) R.string.rc43j_offline_ready
-                            else R.string.rc43j_offline_status,
-                            completed,
-                            total,
-                            (offlineProgress?.downloadedBytes ?: offlineSnapshot?.totalBytes ?: 0L) / (1024L * 1024L),
-                        ),
+                        if (offlineSnapshot?.isComplete == true) {
+                            stringResource(R.string.rc43j_offline_ready)
+                        } else {
+                            stringResource(
+                                R.string.rc43j_offline_status,
+                                completed,
+                                total,
+                                (offlineProgress?.downloadedBytes ?: offlineSnapshot?.totalBytes ?: 0L) / (1024L * 1024L),
+                            )
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier.weight(1f),
                     )
@@ -428,6 +434,9 @@ internal fun MangaWorkshopReader(
                                         )
                                         offlineSnapshot = result
                                     } catch (e: CancellationException) {
+                                        offlineSnapshot = withContext(NonCancellable + Dispatchers.IO) {
+                                            offlineStore.snapshot(comicPages, cacheScope)
+                                        }
                                         throw e
                                     } catch (_: Exception) {
                                         offlineError = true
