@@ -3,8 +3,10 @@ package org.koitharu.kotatsu.legado
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.runBlocking
+import okhttp3.CookieJar
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import org.koitharu.kotatsu.core.network.cookies.AndroidCookieJar
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.jsoup.Jsoup
@@ -29,7 +31,13 @@ internal class LegadoHttpReader(
 ) {
 
     private val origin = LegadoUrl.parse(source.url)
-    private val cookieJar = cookieDirectory?.let { LegadoCookieJar.forSource(it, source.url) } ?: LegadoCookieJar()
+    // Sources with a loginUrl share the site's WebView cookie store after the user signs in
+    // through the in-app browser. Other sources retain their isolated app-private cookie jar.
+    private val webViewCookieJar = if (LegadoSourceLogin.url(source) != null) AndroidCookieJar() else null
+    private val sourceCookieJar = if (webViewCookieJar == null) {
+        cookieDirectory?.let { LegadoCookieJar.forSource(it, source.url) } ?: LegadoCookieJar()
+    } else null
+    private val cookieJar: CookieJar = webViewCookieJar ?: requireNotNull(sourceCookieJar)
     private val client = OkHttpClient.Builder()
         .cookieJar(cookieJar)
         .followRedirects(false)
@@ -44,7 +52,11 @@ internal class LegadoHttpReader(
         runBlocking(Dispatchers.IO) { fetchAjax(url, timeoutMs) }
     }
 
-    fun clearCookies() = cookieJar.clear()
+    fun clearCookies() {
+        val webViewJar = webViewCookieJar
+        if (webViewJar != null) webViewJar.removeCookies(origin, null)
+        else requireNotNull(sourceCookieJar).clear()
+    }
 
     suspend fun search(query: String, page: Int = 1, maxResults: Int = 10000): List<LegadoCssReader.Book> = withContext(Dispatchers.IO) {
         val spec = reader.searchRequest(query, page)
