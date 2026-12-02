@@ -1494,4 +1494,5 @@
     <string name="comic_source_page_count">%1$d pages</string>
     <string name="comic_source_page_description">Comic page %1$d</string>
     <string name="comic_source_retry">Retry</string>
+    <string name="comic_source_no_pages">No pages are available in this chapter.</string>
 </resources>
