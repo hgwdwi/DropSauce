@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc43c_prefetch_next">Prefetch following pages (optional)</string>
+    <string name="rc43c_prefetch_previous">Prefetch previous pages (optional)</string>
+    <string name="rc43c_prefetch_depth">Prefetch depth: %1$d page(s) per enabled direction</string>
+    <string name="rc43c_prefetch_serial">Prefetch requests run sequentially (maximum 1 in flight).</string>
+</resources>
