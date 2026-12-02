@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="rc41e6_search">搜索自定义漫画书源</string>
+    <string name="rc41e6_search">搜索漫画书源</string>
     <string name="rc41e6_shelf">自定义漫画书架</string>
     <string name="rc41e6_notice">选择最多四个已启用书源。确认后仅向选定书源发送搜索关键词，结果与原生搜索分开显示。</string>
     <string name="rc41e6_shelf_notice">汇总各自定义书源的收藏漫画。已停用书源仍显示收藏，但不能在此打开。</string>
     <string name="rc41e6_restricted">自定义书源没有可靠的内容分级，隐私模式或内容过滤模式下不提供此集成入口。</string>
-    <string name="rc41e6_no_enabled">没有已启用的自定义漫画书源，请先在书源工坊注册并启用。</string>
+    <string name="rc41e6_no_enabled">没有已启用的漫画书源。请安装 Mihon 漫画扩展，或启用自定义 CSS 书源。</string>
     <string name="rc41e6_confirm">确认向以下准确地址发起搜索请求？\n\n%1$s</string>
     <string name="rc41e6_failed">此书源搜索失败。</string>
     <string name="rc41e6_count">找到 %1$d 部作品，最多显示 20 项。</string>
