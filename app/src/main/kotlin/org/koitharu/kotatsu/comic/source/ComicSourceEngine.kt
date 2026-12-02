@@ -182,7 +182,9 @@ internal class ComicSourceEngine(
             ComicSourcePageResult(
                 source = descriptor,
                 works = uniqueWorks,
-                next = nextToken?.let {
+                // Stop if a source repeats only previously returned works (for example, a
+                // site that ignores its configured page parameter). This prevents endless paging.
+                next = nextToken?.takeIf { uniqueWorks.isNotEmpty() }?.let {
                     ComicSearchContinuation(
                         sourceId = sourceId,
                         query = normalizedQuery,
