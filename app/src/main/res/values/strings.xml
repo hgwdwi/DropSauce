@@ -1473,4 +1473,17 @@
     <string name="rc32_discovery_unsupported">Unsupported category or genre</string>
     <string name="rc32_discovery_failed">Source failed</string>
     <string name="rc32_discovery_timeout">Source timed out</string>
+    <string name="comic_source_search">Cross-source comic search</string>
+    <string name="comic_source_search_hint">Search manga title</string>
+    <string name="comic_source_select_count">Selected sources (%1$d/%2$d)</string>
+    <string name="comic_source_select_limit">Up to 4 sources per search</string>
+    <string name="comic_source_refresh">Refresh</string>
+    <string name="comic_source_search_button">Search selected sources</string>
+    <string name="comic_source_none_available">No comic sources are available. Install a Mihon manga extension or enable a custom CSS source.</string>
+    <string name="comic_source_no_results">No results</string>
+    <string name="comic_source_disabled">This source is disabled.</string>
+    <string name="comic_source_request_failed">This source failed. Other source results are preserved.</string>
+    <string name="comic_source_open_web">Open web page</string>
+    <string name="comic_source_invalid_url">The source returned an invalid web address.</string>
+    <string name="comic_source_open_failed">No app can open this source address.</string>
 </resources>
