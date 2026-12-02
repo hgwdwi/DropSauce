@@ -14,13 +14,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import org.koitharu.kotatsu.comic.source.ComicPage
-import org.koitharu.kotatsu.comic.source.ComicPageContentLoader
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import org.koitharu.kotatsu.R
+import org.koitharu.kotatsu.comic.source.ComicPage
+import org.koitharu.kotatsu.comic.source.ComicPageContentLoader
 import kotlin.coroutines.coroutineContext
 
 /** Consent to the exact chapter image list precedes entry. No chapter traversal or disk image cache. */
