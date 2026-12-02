@@ -183,8 +183,10 @@ internal class ComicOfflineChapterStore(
                 })
             )
         val retainedPages = if (canRetain) {
-            prior!!.pages.mapValues { (index, entry) ->
-                if (entry.urlHash.isBlank()) entry.copy(urlHash = pageUrlHashes[index]) else entry
+            prior!!.pages.filter { (index, entry) ->
+                pages.getOrNull(index)?.let { ComicPageCacheKey.create(it, sourceScope) == entry.key } == true
+            }.mapValues { (index, entry) ->
+                if (entry.urlHash != pageUrlHashes[index]) entry.copy(urlHash = pageUrlHashes[index]) else entry
             }
         } else emptyMap()
         val next = Manifest(
