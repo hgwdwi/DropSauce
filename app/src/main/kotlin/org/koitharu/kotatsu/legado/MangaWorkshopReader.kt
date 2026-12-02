@@ -49,7 +49,9 @@ internal fun MangaWorkshopReader(
     var loaded by remember { mutableStateOf<Pair<Int, MangaWorkshopOnline.ImagePreview>?>(null) }
     var failed by remember { mutableStateOf(false) }
     var autoSave by remember { mutableStateOf(false) }
-    var prefetch by remember { mutableStateOf(false) }
+    var prefetch by remember(chapter) { mutableStateOf(false) }
+    var prefetchPrevious by remember(chapter) { mutableStateOf(false) }
+    var prefetchDepth by remember(chapter) { mutableIntStateOf(1) }
     var saving by remember { mutableStateOf(false) }
     var progressStatus by remember { mutableStateOf<Int?>(null) }
     var progress by remember { mutableStateOf(savedBook) }
@@ -127,11 +129,24 @@ internal fun MangaWorkshopReader(
         finally { saving = false }
     }
 
-    LaunchedEffect(chapter, index, loaded, prefetch) {
-        if (!prefetch || loaded?.first != index || index + 1 !in chapter.pages.indices) return@LaunchedEffect
-        try { load(index + 1) }
-        catch (e: CancellationException) { throw e }
-        catch (_: Exception) { /* A failed prefetch never changes displayed-page state. */ }
+    // One prefetch coroutine loads nearest pages first and awaits each request before starting
+    // the next. This caps prefetch network concurrency at one and is cancelled on navigation.
+    LaunchedEffect(chapter, index, loaded, prefetch, prefetchPrevious, prefetchDepth) {
+        if (loaded?.first != index) return@LaunchedEffect
+        val targets = ComicPrefetchPlan.indices(
+            currentIndex = index,
+            pageCount = chapter.pages.size,
+            previousDepth = if (prefetchPrevious) prefetchDepth else 0,
+            nextDepth = if (prefetch) prefetchDepth else 0,
+        )
+        for (target in targets) {
+            coroutineContext.ensureActive()
+            try { load(target) }
+            catch (e: CancellationException) { throw e }
+            catch (_: Exception) {
+                // A failed prefetch never changes displayed-page state; later targets may still load.
+            }
+        }
     }
 
     DisposableEffect(cache) {
@@ -167,8 +182,35 @@ internal fun MangaWorkshopReader(
                 }
                 Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(checked = prefetch, onCheckedChange = { prefetch = it }, enabled = !saving)
-                    Text(stringResource(R.string.rc41e5_prefetch), style = MaterialTheme.typography.bodySmall)
+                    Text(stringResource(R.string.rc43c_prefetch_next), style = MaterialTheme.typography.bodySmall)
                 }
+                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = prefetchPrevious, onCheckedChange = { prefetchPrevious = it }, enabled = !saving)
+                    Text(stringResource(R.string.rc43c_prefetch_previous), style = MaterialTheme.typography.bodySmall)
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        stringResource(R.string.rc43c_prefetch_depth, prefetchDepth),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Spacer(modifier = Modifier.weight(1f))
+                    for (depth in 1..ComicPrefetchPlan.MAX_DEPTH) {
+                        TextButton(
+                            enabled = !saving,
+                            onClick = { prefetchDepth = depth },
+                        ) {
+                            Text(if (prefetchDepth == depth) "[$depth]" else depth.toString())
+                        }
+                    }
+                }
+                Text(
+                    stringResource(R.string.rc43c_prefetch_serial),
+                    style = MaterialTheme.typography.labelSmall,
+                    modifier = Modifier.padding(horizontal = 12.dp),
+                )
                 if (savedBook != null) Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(checked = autoSave, onCheckedChange = { autoSave = it }, enabled = !saving)
                     Text(stringResource(R.string.rc41e5_autosave), style = MaterialTheme.typography.bodySmall)
