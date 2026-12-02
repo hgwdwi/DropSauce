@@ -15,6 +15,10 @@ internal enum class ComicSourceFailure {
     TIMEOUT,
 }
 
+/** A source operation exceeded its deadline; caller cancellation remains a cancellation. */
+internal class ComicSourceOperationTimeoutException internal constructor(operation: String) :
+    IllegalStateException("Comic source operation timed out: $operation")
+
 internal data class ComicSourceSearchSection(
     val source: ComicSourceDescriptor,
     val works: List<ComicWork>,
@@ -33,12 +37,14 @@ internal class ComicSourceEngine(
     private val maxSources: Int = DEFAULT_MAX_SOURCES,
     private val maxResultsPerSource: Int = DEFAULT_MAX_RESULTS_PER_SOURCE,
     private val sourceSearchTimeoutMs: Long = SOURCE_SEARCH_TIMEOUT_MS,
+    private val sourceOperationTimeoutMs: Long = SOURCE_OPERATION_TIMEOUT_MS,
 ) {
     private val adaptersById: Map<String, ComicSourceAdapter>
     private val generation = UUID.randomUUID().toString()
 
     init {
         require(maxSources > 0 && maxResultsPerSource > 0)
+        require(sourceSearchTimeoutMs > 0 && sourceOperationTimeoutMs > 0)
         val indexed = LinkedHashMap<String, ComicSourceAdapter>()
         adapters.forEach { adapter ->
             val id = adapter.descriptor.id
@@ -234,7 +240,7 @@ internal class ComicSourceEngine(
 
     suspend fun chapters(work: ComicWork): List<ComicChapter> {
         val adapter = requireEnabledAdapter(work.sourceId)
-        val chapters = adapter.chapters(work)
+        val chapters = withOperationTimeout("chapter loading") { adapter.chapters(work) }
         require(chapters.all { chapter ->
             chapter.sourceId == work.sourceId &&
                 chapter.workUrl == work.url &&
@@ -252,7 +258,7 @@ internal class ComicSourceEngine(
 
     suspend fun pages(chapter: ComicChapter): List<ComicPage> {
         val adapter = requireEnabledAdapter(chapter.sourceId)
-        val pages = adapter.pages(chapter)
+        val pages = withOperationTimeout("page listing") { adapter.pages(chapter) }
         require(pages.isNotEmpty()) { "Comic chapter has no pages" }
         require(pages.withIndex().all { (index, page) ->
             page.sourceId == chapter.sourceId &&
@@ -274,13 +280,21 @@ internal class ComicSourceEngine(
     suspend fun loadPageContent(page: ComicPage): ComicPageContent? {
         val adapter = requireEnabledAdapter(page.sourceId)
         val provider = adapter as? ComicPageContentProvider ?: return null
-        val content = provider.loadPageContent(page)
+        val content = withOperationTimeout("page content loading") {
+            provider.loadPageContent(page)
+        }
         if (content.url.isBlank() || content.url.length > MAX_URL_LENGTH) {
             content.response?.close()
             error("Comic source returned an invalid page content URL")
         }
         return content
     }
+
+    private suspend fun <T : Any> withOperationTimeout(
+        operation: String,
+        block: suspend () -> T,
+    ): T = withTimeoutOrNull(sourceOperationTimeoutMs) { block() }
+        ?: throw ComicSourceOperationTimeoutException(operation)
 
     private fun requireEnabledAdapter(sourceId: String): ComicSourceAdapter {
         val adapter = adaptersById[sourceId] ?: error("Unknown comic source")
@@ -292,6 +306,7 @@ internal class ComicSourceEngine(
         const val DEFAULT_MAX_SOURCES = 4
         const val MAX_PARALLEL_SEARCHES = 4
         const val SOURCE_SEARCH_TIMEOUT_MS = 30_000L
+        const val SOURCE_OPERATION_TIMEOUT_MS = 45_000L
         const val DEFAULT_MAX_RESULTS_PER_SOURCE = 20
         const val MAX_QUERY_LENGTH = 256
         const val MAX_TITLE_LENGTH = 300
