@@ -5,7 +5,6 @@ import eu.kanade.tachiyomi.source.model.SManga
 import okhttp3.Headers
 import okhttp3.Response
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -108,7 +107,7 @@ class MihonComicSourceAdapterTest {
     @Test
     fun novelExtensionsAreRejectedAsComicAdapters() {
         val novelSource = source(pkgName = "org.example.novelextension.ja.test")
-        val failure = runCatching { MihonComicSourceAdapter(novelSource, FakeRepository(novelSource, emptyList())) }
+        val failure = runCatching { MihonComicSourceAdapter(novelSource, FakeRepository(novelSource, emptyList(), details = manga(novelSource))) }
             .exceptionOrNull()
         assertTrue(failure is IllegalArgumentException)
     }
