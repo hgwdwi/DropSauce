@@ -6,7 +6,6 @@ import okio.Buffer
 import org.koitharu.kotatsu.comic.source.ComicPage
 import org.koitharu.kotatsu.core.util.ext.toMimeTypeOrNull
 import org.koitharu.kotatsu.local.data.LocalStorageCache
-import java.io.File
 import java.nio.ByteBuffer
 import java.security.MessageDigest
 
