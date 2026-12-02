@@ -4,7 +4,7 @@
 
 - Base branch: `feat/rc41e6-main-integration`
 - Base commit: `b8c000582ebef37fd90da7003c1fa6a3e5993c65`
-- Scope: establish the comic-source contract and route the existing custom CSS manga search through it.
+- Scope: establish the comic-source contract and route the existing custom CSS manga search, chapter directory, and page-list discovery through it.
 - No native reader, shelf schema, novel-source, or reading-progress migration is included.
 
 ## Architecture decision
@@ -46,7 +46,7 @@ The shared models intentionally do not expose extension implementation objects, 
 
 ## Compatibility
 
-The existing `MangaWorkshopBatch.Section` shape and current UI entry points remain unchanged. The batch search now delegates through `ComicSourceEngine` and maps the generic results back to the legacy UI model. This keeps the RC41 user-facing flow stable while making the engine boundary real.
+The existing `MangaWorkshopBatch.Section` shape and current UI entry points remain unchanged. Both global multi-source search and the single-source workshop flow now delegate search, chapter-directory retrieval, and page-list discovery through `ComicSourceEngine`, then map the generic results back to the legacy UI model. The existing image-byte loader and Compose reader remain in place as the shared display path; they do not parse source HTML or discover chapter/page URLs.
 
 ## Verification
 
