@@ -1434,4 +1434,12 @@
     <string name="comic_source_open_web">打开网页</string>
     <string name="comic_source_invalid_url">来源返回了无效的网址。</string>
     <string name="comic_source_open_failed">没有可打开此网址的应用。</string>
+    <string name="comic_source_open_details">查看章节</string>
+    <string name="comic_source_details">作品详情</string>
+    <string name="comic_source_no_chapters">此来源没有可用章节。</string>
+    <string name="comic_source_chapter_number">第 %1$d 章</string>
+    <string name="comic_source_read">阅读</string>
+    <string name="comic_source_page_count">共 %1$d 页</string>
+    <string name="comic_source_page_description">漫画第 %1$d 页</string>
+    <string name="comic_source_retry">重试</string>
 </resources>
