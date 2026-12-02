@@ -76,7 +76,7 @@ class MangaWorkshopRegistryTest {
         val checkpoint = store.checkpoint(active, saved, chapter, 1)
 
         assertEquals(0, store.initialPageIndex(checkpoint, chapter.copy(url = "https://library.example/chapter/2"), 0))
-        assertEquals(1, store.initialPageIndex(checkpoint, chapter.copy(pages = pages.take(1)), 99))
+        assertEquals(0, store.initialPageIndex(checkpoint, chapter.copy(pages = pages.take(1)), 99))
         assertEquals(1, store.initialPageIndex(null, chapter, 99))
         assertEquals(0, store.initialPageIndex(null, chapter, -10))
     }
