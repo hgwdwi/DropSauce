@@ -52,7 +52,7 @@ internal class ComicSourceRegistry @Inject constructor(
             sourceId = "custom-css:${entry.id}",
             raw = entry.raw,
             cdnRaw = entry.cdn,
-            enabled = entry.enabled,
+            enabled = entry.enabled && allowed(),
             ensureSourceEnabled = { ensureSourceEnabled(entry) },
             allowed = allowed,
         )
