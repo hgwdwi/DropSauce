@@ -3,6 +3,7 @@ package org.koitharu.kotatsu.comic.source.adapter.mihon
 import org.koitharu.kotatsu.comic.source.ComicSourceAdapter
 import org.koitharu.kotatsu.core.parser.MangaRepository
 import org.koitharu.kotatsu.core.prefs.AppSettings
+import org.koitharu.kotatsu.explore.data.MangaSourcesRepository
 import org.koitharu.kotatsu.mihon.MihonExtensionManager
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -17,6 +18,7 @@ internal class MihonComicSourceAdapterFactory @Inject constructor(
     private val extensionManager: MihonExtensionManager,
     private val repositories: MangaRepository.Factory,
     private val settings: AppSettings,
+    private val sourcesRepository: MangaSourcesRepository,
 ) {
 
     suspend fun create(sourceId: Long): MihonComicSourceAdapter? {
@@ -31,8 +33,9 @@ internal class MihonComicSourceAdapterFactory @Inject constructor(
 
     suspend fun createAll(): List<ComicSourceAdapter> {
         extensionManager.ensureReady()
-        return extensionManager.getMihonMangaSources()
+        return sourcesRepository.getEnabledSources()
             .asSequence()
+            .filterIsInstance<MihonMangaSource>()
             .filterNot { it.isNovel || it.contentWarning > settings.contentFilter }
             .map { source ->
                 MihonComicSourceAdapter(
