@@ -2,6 +2,7 @@ package org.koitharu.kotatsu.legado
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ComicChapterNavigationTest {
@@ -26,8 +27,8 @@ class ComicChapterNavigationTest {
 
     @Test
     fun rejectsInvalidCurrentChapterAndDirection() {
-        assertNull(runCatching { ComicChapterNavigation.targetChapterIndex(-1, 5, 1) }.getOrNull())
-        assertNull(runCatching { ComicChapterNavigation.targetChapterIndex(5, 5, -1) }.getOrNull())
-        assertNull(runCatching { ComicChapterNavigation.targetChapterIndex(0, 5, 0) }.getOrNull())
+        assertTrue(runCatching { ComicChapterNavigation.targetChapterIndex(-1, 5, 1) }.isFailure)
+        assertTrue(runCatching { ComicChapterNavigation.targetChapterIndex(5, 5, -1) }.isFailure)
+        assertTrue(runCatching { ComicChapterNavigation.targetChapterIndex(0, 5, 0) }.isFailure)
     }
 }
