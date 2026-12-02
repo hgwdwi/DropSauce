@@ -9,8 +9,9 @@
 Add horizontal swipe navigation to the existing source-neutral comic reader without changing source resolution, image decoding, caching, progress persistence or novel-reading behavior.
 
 ## Interaction
-- Swipe left advances exactly one page.
-- Swipe right returns exactly one page.
+- A selectable reading-direction control supports right-to-left manga and left-to-right comics.
+- In right-to-left mode (the default), swipe right advances and swipe left returns.
+- In left-to-right mode, swipe left advances and swipe right returns.
 - The gesture must exceed a 56 dp touch threshold before it changes the page.
 - Gestures at the first/last page do not move outside the chapter.
 - A one-page chapter cannot change its page index.
@@ -19,7 +20,7 @@ Add horizontal swipe navigation to the existing source-neutral comic reader with
 - Navigation is ignored while an automatic progress checkpoint is being committed.
 
 ## Automated coverage
-- Left/right mapping.
+- Left/right mapping in both reading directions.
 - Sub-threshold gestures.
 - Exact-threshold behavior.
 - First/last-page bounds.
