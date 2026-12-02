@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches:
-      - feat/rc42b-comic-engine-boundary
+      - feat/rc42b-mihon-comic-adapter
 
 permissions:
   contents: read
@@ -78,7 +78,7 @@ jobs:
             exit 1
           fi
           mkdir -p build/rc42b-preview
-          dest="DropSauce-RC42A-preview-${CANDIDATE_SHA:0:12}.apk"
+          dest="DropSauce-RC42B-preview-${CANDIDATE_SHA:0:12}.apk"
           cp "${apks[0]}" "build/rc42b-preview/$dest"
           printf '%s\n' "$CANDIDATE_SHA" > build/rc42b-preview/COMMIT.txt
           (
