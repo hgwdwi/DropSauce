@@ -1,0 +1,138 @@
+package org.koitharu.kotatsu.comic.source
+
+import kotlinx.coroutines.CancellationException
+
+internal enum class ComicSourceFailure {
+    DISABLED,
+    REQUEST_FAILED,
+}
+
+internal data class ComicSourceSearchSection(
+    val source: ComicSourceDescriptor,
+    val works: List<ComicWork>,
+    val totalCount: Int,
+    val failure: ComicSourceFailure? = null,
+)
+
+/**
+ * Coordinates source adapters without knowing how any particular source is implemented.
+ *
+ * Search is intentionally sequential and bounded. One source failure does not discard results
+ * from another source, and coroutine cancellation is never converted into a source failure.
+ */
+internal class ComicSourceEngine(
+    adapters: Collection<ComicSourceAdapter>,
+    private val maxSources: Int = DEFAULT_MAX_SOURCES,
+    private val maxResultsPerSource: Int = DEFAULT_MAX_RESULTS_PER_SOURCE,
+) {
+    private val adaptersById: Map<String, ComicSourceAdapter>
+
+    init {
+        require(maxSources > 0 && maxResultsPerSource > 0)
+        val indexed = LinkedHashMap<String, ComicSourceAdapter>()
+        adapters.forEach { adapter ->
+            val id = adapter.descriptor.id
+            require(indexed.put(id, adapter) == null) { "Duplicate comic source ID" }
+        }
+        adaptersById = indexed
+    }
+
+    fun sources(): List<ComicSourceDescriptor> = adaptersById.values.map { it.descriptor }
+
+    suspend fun search(query: String, selectedSourceIds: List<String>): List<ComicSourceSearchSection> {
+        require(query.isNotBlank() && query.length <= MAX_QUERY_LENGTH) { "Invalid comic search query" }
+        require(selectedSourceIds.size in 1..maxSources) { "Select between 1 and $maxSources comic sources" }
+        require(selectedSourceIds.distinct().size == selectedSourceIds.size) { "Duplicate comic source selection" }
+
+        val selected = selectedSourceIds.map { id ->
+            adaptersById[id] ?: error("Unknown comic source")
+        }
+
+        // Keep the user's source order and avoid launching an unbounded set of network requests.
+        return selected.map { adapter ->
+            val descriptor = adapter.descriptor
+            if (!descriptor.enabled) {
+                ComicSourceSearchSection(
+                    source = descriptor,
+                    works = emptyList(),
+                    totalCount = 0,
+                    failure = ComicSourceFailure.DISABLED,
+                )
+            } else {
+                try {
+                    val works = adapter.search(query)
+                    require(works.all { work ->
+                        work.sourceId == descriptor.id &&
+                            work.title.isNotBlank() &&
+                            work.title.length <= MAX_TITLE_LENGTH &&
+                            work.url.isNotBlank() &&
+                            work.url.length <= MAX_URL_LENGTH
+                    }) { "Comic source returned invalid work data" }
+                    ComicSourceSearchSection(
+                        source = descriptor,
+                        works = works.take(maxResultsPerSource),
+                        totalCount = works.size,
+                    )
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    ComicSourceSearchSection(
+                        source = descriptor,
+                        works = emptyList(),
+                        totalCount = 0,
+                        failure = ComicSourceFailure.REQUEST_FAILED,
+                    )
+                }
+            }
+        }
+    }
+
+    suspend fun chapters(work: ComicWork): List<ComicChapter> {
+        val adapter = requireEnabledAdapter(work.sourceId)
+        val chapters = adapter.chapters(work)
+        require(chapters.all { chapter ->
+            chapter.sourceId == work.sourceId &&
+                chapter.workUrl == work.url &&
+                chapter.title.isNotBlank() &&
+                chapter.title.length <= MAX_TITLE_LENGTH &&
+                chapter.url.isNotBlank() &&
+                chapter.url.length <= MAX_URL_LENGTH &&
+                chapter.ordinal >= 0
+        }) { "Comic source returned invalid chapter data" }
+        require(chapters.map { it.url }.distinct().size == chapters.size) {
+            "Comic source returned duplicate chapter URLs"
+        }
+        return chapters
+    }
+
+    suspend fun pages(chapter: ComicChapter): List<ComicPage> {
+        val adapter = requireEnabledAdapter(chapter.sourceId)
+        val pages = adapter.pages(chapter)
+        require(pages.isNotEmpty()) { "Comic chapter has no pages" }
+        require(pages.withIndex().all { (index, page) ->
+            page.sourceId == chapter.sourceId &&
+                page.chapterUrl == chapter.url &&
+                page.url.isNotBlank() &&
+                page.url.length <= MAX_URL_LENGTH &&
+                page.index == index
+        }) { "Comic source returned invalid or unordered page data" }
+        require(pages.map { it.url }.distinct().size == pages.size) {
+            "Comic source returned duplicate page URLs"
+        }
+        return pages
+    }
+
+    private fun requireEnabledAdapter(sourceId: String): ComicSourceAdapter {
+        val adapter = adaptersById[sourceId] ?: error("Unknown comic source")
+        check(adapter.descriptor.enabled) { "Comic source is disabled" }
+        return adapter
+    }
+
+    private companion object {
+        const val DEFAULT_MAX_SOURCES = 4
+        const val DEFAULT_MAX_RESULTS_PER_SOURCE = 20
+        const val MAX_QUERY_LENGTH = 256
+        const val MAX_TITLE_LENGTH = 300
+        const val MAX_URL_LENGTH = 8192
+    }
+}
