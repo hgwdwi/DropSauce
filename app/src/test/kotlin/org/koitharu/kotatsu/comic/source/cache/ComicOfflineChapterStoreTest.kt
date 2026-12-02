@@ -104,6 +104,95 @@ class ComicOfflineChapterStoreTest {
     }
 
     @Test
+    fun registeredChapterCanBeListedAndReadWithoutTheOriginalSourceConfiguration() {
+        val pages = listOf(firstPage, secondPage)
+        val offline = store()
+        val chapterId = offline.registerChapter(
+            pages = pages,
+            sourceScope = scope,
+            workUrl = "https://library.example/work/1?session=private",
+            workTitle = "Offline Work",
+            chapterTitle = "Chapter 1",
+            chapterOrdinal = 0,
+        )
+        offline.putPage(firstPage, pages.size, scope, "image/jpeg", jpegOne)
+        offline.putPage(secondPage, pages.size, scope, "image/jpeg", jpegTwo)
+
+        val reopened = store()
+        val record = reopened.listChapters().single()
+        assertEquals(chapterId, record.id)
+        assertEquals("Offline Work", record.workTitle)
+        assertEquals("Chapter 1", record.chapterTitle)
+        assertEquals(2, record.pages.size)
+        assertEquals(2, record.downloadedPages)
+        assertTrue(record.isComplete)
+        assertTrue(record.pages.all { it.url.startsWith("offline://") })
+        assertArrayEquals(jpegOne, reopened.readOfflinePage(chapterId, 0)?.bytes)
+        assertArrayEquals(jpegTwo, reopened.readOfflinePage(chapterId, 1)?.bytes)
+    }
+
+    @Test
+    fun offlineCatalogStoresOnlyUrlFingerprintsAndHashedSourceScope() {
+        val pages = listOf(firstPage, secondPage)
+        val offline = store()
+        offline.registerChapter(
+            pages = pages,
+            sourceScope = "secret-rule-config-and-cookie-material",
+            workUrl = "https://library.example/work/private-token",
+            workTitle = "Private Work",
+            chapterTitle = "Private Chapter",
+            chapterOrdinal = 0,
+        )
+        offline.putPage(firstPage, pages.size, "secret-rule-config-and-cookie-material", "image/jpeg", jpegOne)
+
+        val manifest = directory.root.walkTopDown().first { it.isFile && it.name == "manifest.json" }
+            .readText(Charsets.UTF_8)
+        assertFalse(manifest.contains("secret-rule-config-and-cookie-material"))
+        assertFalse(manifest.contains("library.example"))
+        assertFalse(manifest.contains("cdn.example"))
+        assertTrue(manifest.contains("Private Work"))
+    }
+
+    @Test
+    fun offlineReadingCheckpointSurvivesStoreRecreation() {
+        val pages = listOf(firstPage, secondPage)
+        val offline = store()
+        val chapterId = offline.registerChapter(
+            pages = pages,
+            sourceScope = scope,
+            workUrl = "https://library.example/work/1",
+            workTitle = "Resume Work",
+            chapterTitle = "Chapter 1",
+            chapterOrdinal = 0,
+        )
+        pages.forEach { page ->
+            offline.putPage(page, pages.size, scope, "image/jpeg", if (page.index == 0) jpegOne else jpegTwo)
+        }
+
+        assertTrue(offline.checkpointOfflinePage(chapterId, 1))
+        assertEquals(1, store().listChapters().single().lastPageIndex)
+    }
+
+    @Test
+    fun offlineChapterCanBeDeletedByOpaqueCatalogId() {
+        val pages = listOf(firstPage)
+        val offline = store()
+        val chapterId = offline.registerChapter(
+            pages = pages,
+            sourceScope = scope,
+            workUrl = "https://library.example/work/1",
+            workTitle = "Delete Work",
+            chapterTitle = "Chapter 1",
+            chapterOrdinal = 0,
+        )
+        offline.putPage(firstPage, 1, scope, "image/jpeg", jpegOne)
+
+        assertTrue(offline.deleteOfflineChapter(chapterId))
+        assertTrue(offline.listChapters().isEmpty())
+        assertNull(offline.readOfflinePage(chapterId, 0))
+    }
+
+    @Test
     fun boundedChapterCountEvictsTheOldestOtherChapter() {
         val bounded = ComicOfflineChapterStore(
             root = directory.root,

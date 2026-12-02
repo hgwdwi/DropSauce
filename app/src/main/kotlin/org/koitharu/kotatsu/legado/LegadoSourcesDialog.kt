@@ -31,6 +31,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
@@ -48,6 +49,7 @@ import org.koitharu.kotatsu.comic.source.ComicPage
 import org.koitharu.kotatsu.comic.source.ComicPageContentLoader
 import org.koitharu.kotatsu.comic.source.cache.ComicPageDiskCache
 import org.koitharu.kotatsu.comic.source.cache.ComicOfflineChapterStore
+import org.koitharu.kotatsu.comic.source.cache.ComicOfflineChapterRecord
 import org.koitharu.kotatsu.comic.source.ComicSourceCapability
 import org.koitharu.kotatsu.comic.source.ComicSourceDescriptor
 import org.koitharu.kotatsu.comic.source.ComicSourceEngine
@@ -123,6 +125,10 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
     private var showMangaWorkshop by mutableStateOf(false)
     private var showMangaRegistry by mutableStateOf(false)
     private var registeredManga by mutableStateOf<MangaWorkshopRegistry.Entry?>(null)
+    private var showComicOfflineLibrary by mutableStateOf(false)
+    private var comicReaderRightToLeft by mutableStateOf(true)
+    private var selectedOfflineComic by mutableStateOf<ComicOfflineChapterRecord?>(null)
+    private var offlineComicRecords by mutableStateOf<List<ComicOfflineChapterRecord>>(emptyList())
     private val mangaRegistry by lazy {
         MangaWorkshopRegistry(File(requireContext().applicationContext.noBackupFilesDir, "manga-workshop"))
     }
@@ -937,6 +943,32 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                             }
                         }
                         TextButton(enabled = !busy, onClick = {
+                            showComicOfflineLibrary = !showComicOfflineLibrary
+                            if (!showComicOfflineLibrary) selectedOfflineComic = null
+                        }) { Text(stringResource(R.string.rc43k_offline_library)) }
+                        if (showComicOfflineLibrary) {
+                            ComicOfflineLibraryContent(
+                                onRecordsChanged = { offlineComicRecords = it },
+                                onOpen = { selectedOfflineComic = it },
+                            )
+                            selectedOfflineComic?.let { record ->
+                                ComicOfflineReaderContent(
+                                    record = record,
+                                    records = offlineComicRecords,
+                                    onRecordChange = { selectedOfflineComic = it },
+                                    onClose = { page ->
+                                        selectedOfflineComic = null
+                                        lifecycleScope.launch {
+                                            offlineComicRecords = withContext(Dispatchers.IO) {
+                                                comicOfflineChapterStore.checkpointOfflinePage(record.id, page)
+                                                comicOfflineChapterStore.listChapters()
+                                            }
+                                        }
+                                    },
+                                )
+                            }
+                        }
+                        TextButton(enabled = !busy, onClick = {
                             showExternalSites = !showExternalSites
                         }) {
                             Text(if (showExternalSites) {
@@ -1296,6 +1328,34 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                     if (busy) Text(stringResource(R.string.tsubaki_legado_loading))
                     if (error) Text(stringResource(R.string.rc41e3_storage_error), color = MaterialTheme.colorScheme.error)
                     message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                    if (customSourcesAllowed) {
+                        TextButton(enabled = !busy, onClick = {
+                            showComicOfflineLibrary = !showComicOfflineLibrary
+                            if (!showComicOfflineLibrary) selectedOfflineComic = null
+                        }) { Text(stringResource(R.string.rc43k_offline_library)) }
+                        if (showComicOfflineLibrary) {
+                            ComicOfflineLibraryContent(
+                                onRecordsChanged = { offlineComicRecords = it },
+                                onOpen = { selectedOfflineComic = it },
+                            )
+                            selectedOfflineComic?.let { record ->
+                                ComicOfflineReaderContent(
+                                    record = record,
+                                    records = offlineComicRecords,
+                                    onRecordChange = { selectedOfflineComic = it },
+                                    onClose = { page ->
+                                        selectedOfflineComic = null
+                                        lifecycleScope.launch {
+                                            offlineComicRecords = withContext(Dispatchers.IO) {
+                                                comicOfflineChapterStore.checkpointOfflinePage(record.id, page)
+                                                comicOfflineChapterStore.listChapters()
+                                            }
+                                        }
+                                    },
+                                )
+                            }
+                        }
+                    }
                     val opened = target
                     if (opened != null) {
                         TextButton(enabled = !busy, onClick = { target = null; reload++ }) {
@@ -1495,6 +1555,144 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
     }
 
     @Composable
+    private fun ComicOfflineReaderContent(
+        record: ComicOfflineChapterRecord,
+        records: List<ComicOfflineChapterRecord>,
+        onRecordChange: (ComicOfflineChapterRecord) -> Unit,
+        onClose: (Int) -> Unit,
+    ) {
+        val offlineChapter = remember(record.id) {
+            MangaWorkshopOnline.Chapter(
+                source = MangaWorkshopSource.parse(MangaWorkshopSource.template),
+                url = "offline://${record.id}",
+                cdn = null,
+                pages = record.pages.map { it.url },
+            )
+        }
+        val sameWork = records.filter {
+            it.workKey == record.workKey &&
+                it.sourceId == record.sourceId &&
+                it.sourceScopeHash == record.sourceScopeHash &&
+                it.isComplete
+        }.sortedBy { it.chapterOrdinal }
+        val currentOfflineIndex = sameWork.indexOfFirst { it.id == record.id }
+        MangaWorkshopReader(
+            chapter = offlineChapter,
+            comicPages = record.pages,
+            pageContentLoader = null,
+            diskCache = comicPageDiskCache,
+            offlineStore = comicOfflineChapterStore,
+            initialIndex = record.lastPageIndex,
+            registry = null,
+            entry = null,
+            savedBook = null,
+            rightToLeft = comicReaderRightToLeft,
+            onRightToLeftChange = { comicReaderRightToLeft = it },
+            autoSave = false,
+            onAutoSaveChange = {},
+            canOpenPreviousChapter = currentOfflineIndex > 0,
+            canOpenNextChapter = currentOfflineIndex >= 0 && currentOfflineIndex < sameWork.lastIndex,
+            onChapterBoundary = { direction ->
+                sameWork.getOrNull(currentOfflineIndex + direction)?.let(onRecordChange)
+            },
+            offlineOnly = true,
+            offlineChapterId = record.id,
+            onClose = onClose,
+        )
+    }
+
+    @Composable
+    private fun ComicOfflineLibraryContent(
+        onRecordsChanged: (List<ComicOfflineChapterRecord>) -> Unit,
+        onOpen: (ComicOfflineChapterRecord) -> Unit,
+    ) {
+        val scope = rememberCoroutineScope()
+        var records by remember { mutableStateOf<List<ComicOfflineChapterRecord>>(emptyList()) }
+        var totalBytes by remember { mutableStateOf(0L) }
+        var reload by remember { mutableIntStateOf(0) }
+        var loadError by remember { mutableStateOf(false) }
+        var removal by remember { mutableStateOf<ComicOfflineChapterRecord?>(null) }
+
+        LaunchedEffect(reload) {
+            try {
+                val snapshot = withContext(Dispatchers.IO) {
+                    comicOfflineChapterStore.listChapters() to comicOfflineChapterStore.totalBytes()
+                }
+                records = snapshot.first
+                totalBytes = snapshot.second
+                onRecordsChanged(snapshot.first)
+                loadError = false
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                loadError = true
+            }
+        }
+
+        val totalMb = String.format(java.util.Locale.ROOT, "%.1f", totalBytes / (1024f * 1024f))
+        Text(stringResource(R.string.rc43k_offline_summary, records.size, totalMb),
+            style = MaterialTheme.typography.bodySmall)
+        TextButton(onClick = { reload++ }) {
+            Text(stringResource(R.string.rc43k_offline_refresh))
+        }
+        if (loadError) {
+            Text(stringResource(R.string.rc43k_offline_load_error), color = MaterialTheme.colorScheme.error)
+        } else if (records.isEmpty()) {
+            Text(stringResource(R.string.rc43k_offline_empty), style = MaterialTheme.typography.bodySmall)
+        }
+
+        records.forEach { record ->
+            Column(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
+                Text(record.workTitle, style = MaterialTheme.typography.titleSmall)
+                Text(record.chapterTitle, style = MaterialTheme.typography.bodyMedium)
+                val chapterMb = String.format(java.util.Locale.ROOT, "%.1f", record.totalBytes / (1024f * 1024f))
+                Text(
+                    stringResource(
+                        R.string.rc43k_offline_pages,
+                        record.downloadedPages,
+                        record.pages.size,
+                        chapterMb,
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(enabled = record.isComplete, onClick = { onOpen(record) }) {
+                        Text(stringResource(R.string.rc43k_offline_open))
+                    }
+                    TextButton(onClick = { removal = record }) {
+                        Text(stringResource(R.string.rc43k_offline_delete))
+                    }
+                }
+            }
+        }
+
+        removal?.let { record ->
+            AlertDialog(
+                onDismissRequest = { removal = null },
+                title = { Text(stringResource(R.string.rc43k_offline_delete_title)) },
+                text = { Text(stringResource(R.string.rc43k_offline_delete_message, record.workTitle, record.chapterTitle)) },
+                confirmButton = {
+                    TextButton(onClick = {
+                        removal = null
+                        scope.launch {
+                            val deleted = withContext(Dispatchers.IO) {
+                                comicOfflineChapterStore.deleteOfflineChapter(record.id)
+                            }
+                            if (deleted) reload++ else loadError = true
+                        }
+                    }) { Text(stringResource(android.R.string.ok)) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { removal = null }) {
+                        Text(stringResource(android.R.string.cancel))
+                    }
+                },
+            )
+        }
+    }
+
+    @Composable
     private fun MangaRegistryContent() {
         var entries by remember { mutableStateOf<List<MangaWorkshopRegistry.Entry>>(emptyList()) }
         var loadError by remember { mutableStateOf(false) }
@@ -1578,7 +1776,6 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
         var liveImage by remember { mutableStateOf<MangaWorkshopOnline.ImagePreview?>(null) }
         var readerConfirm by remember { mutableStateOf(false) }
         var readerOpen by remember { mutableStateOf(false) }
-        var comicReaderRightToLeft by remember { mutableStateOf(true) }
         var comicReaderAutoSave by remember { mutableStateOf(true) }
         var liveIndex by remember { mutableIntStateOf(0) }
         var liveError by remember { mutableStateOf(false) }
@@ -1902,6 +2099,15 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                             canOpenPreviousChapter = currentDirectoryIndex > 0,
                             canOpenNextChapter = currentDirectoryIndex >= 0 &&
                                 currentDirectoryIndex < liveChapters.lastIndex,
+                            offlineWorkUrl = selectedBook?.url,
+                            offlineWorkTitle = selectedBook?.title,
+                            offlineChapterTitle = liveChapters.firstOrNull { it.url == chapter.url }?.title
+                                ?.take(300)?.takeIf { it.isNotBlank() }
+                                ?: stringResource(
+                                    R.string.rc43k_chapter_fallback,
+                                    currentDirectoryIndex.coerceAtLeast(0) + 1,
+                                ),
+                            offlineChapterOrdinal = currentDirectoryIndex.coerceAtLeast(0),
                             onChapterBoundary = { direction ->
                                 val nextIndex = if (currentDirectoryIndex >= 0) {
                                     ComicChapterNavigation.targetChapterIndex(

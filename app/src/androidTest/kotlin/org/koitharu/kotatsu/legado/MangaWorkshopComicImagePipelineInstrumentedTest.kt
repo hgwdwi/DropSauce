@@ -119,6 +119,58 @@ class MangaWorkshopComicImagePipelineInstrumentedTest {
     }
 
     @Test
+    fun indexedOfflineChapterCanBeOpenedAndDecodedWithoutSourceConfiguration() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val root = File(context.cacheDir, "comic-offline-catalog-pipeline-test").apply {
+            deleteRecursively()
+            mkdirs()
+        }
+        val store = ComicOfflineChapterStore(root)
+        val sourceScope = "private-source-rules-and-request-headers"
+        val page = ComicPage(
+            sourceId = "custom-css:offline-catalog-instrumented",
+            chapterUrl = "https://library.example/chapter/signed-token",
+            url = "https://cdn.example/page/signed-token.png",
+            index = 0,
+        )
+        val bytes = pngFixture()
+        try {
+            val chapterId = store.registerChapter(
+                pages = listOf(page),
+                sourceScope = sourceScope,
+                workUrl = "https://library.example/work/private-token",
+                workTitle = "Offline fixture",
+                chapterTitle = "Chapter 1",
+                chapterOrdinal = 0,
+            )
+            store.putPage(page, 1, sourceScope, "image/png", bytes)
+
+            // A new store instance represents a cold process start. No source adapter or raw rules
+            // are reconstructed; the opaque chapter ID and page index are sufficient.
+            val coldStore = ComicOfflineChapterStore(root)
+            val record = coldStore.listChapters().single()
+            assertEquals(chapterId, record.id)
+            assertTrue(record.isComplete)
+            assertTrue(record.pages.single().url.startsWith("offline://"))
+            val cached = requireNotNull(coldStore.readOfflinePage(record.id, 0))
+            val decoded = MangaWorkshopOnline.decodePagePreview(
+                ComicPageAsset.fromBytes(cached.mime, cached.bytes),
+                maxSide = 1024,
+            )
+            assertTrue(decoded is MangaWorkshopOnline.PagePreview.BitmapPage)
+            val bitmap = (decoded as MangaWorkshopOnline.PagePreview.BitmapPage).image.bitmap
+            try {
+                assertEquals(37, bitmap.width)
+                assertEquals(23, bitmap.height)
+            } finally {
+                bitmap.recycle()
+            }
+        } finally {
+            store.clearAll()
+        }
+    }
+
+    @Test
     fun decoderRejectsResponseForDifferentPageUrl() = runBlocking {
         val imageUrl = "https://library.example/images/1.png"
         val response = response(imageUrl, pngFixture())

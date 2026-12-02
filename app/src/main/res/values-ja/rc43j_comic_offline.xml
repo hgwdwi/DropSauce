@@ -8,4 +8,16 @@
     <string name="rc43j_delete_title">オフラインの章を削除しますか？</string>
     <string name="rc43j_delete_message">この章の保存済みページのみ削除します。</string>
     <string name="rc43j_download_error">ダウンロードが中断されました。保存済みページは保持されています。再開できます。</string>
+
+    <string name="rc43k_offline_library">オフライン漫画ライブラリ</string>
+    <string name="rc43k_offline_summary">保存済み章：%1$d · %2$s MB</string>
+    <string name="rc43k_offline_refresh">ライブラリを更新</string>
+    <string name="rc43k_offline_empty">オフライン漫画はありません。漫画リーダーから章全体をダウンロードしてください。</string>
+    <string name="rc43k_offline_pages">保存済みページ：%1$d/%2$d · %3$s MB</string>
+    <string name="rc43k_offline_open">オフラインで読む</string>
+    <string name="rc43k_offline_delete">削除</string>
+    <string name="rc43k_offline_delete_title">オフラインの章を削除しますか？</string>
+    <string name="rc43k_offline_delete_message">「%1$s」— %2$s のオフラインコピーを削除しますか？</string>
+    <string name="rc43k_offline_load_error">オフライン漫画ライブラリを読み込めませんでした。</string>
+    <string name="rc43k_chapter_fallback">第%1$d話</string>
 </resources>
