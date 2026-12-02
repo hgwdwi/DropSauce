@@ -45,6 +45,50 @@ class MangaWorkshopRegistryTest {
         assertEquals(position, store.saveBook(active, book))
     }
 
+    @Test fun initialPageIndexPrefersSavedPageOverRequestedStart() {
+        val store = MangaWorkshopRegistry(directory.root)
+        val active = store.setEnabled(store.create(raw, ""), true)
+        val saved = store.saveBook(active, book)
+        val pages = listOf("https://library.example/image/1.jpg", "https://library.example/image/2.jpg")
+        val chapter = MangaWorkshopOnline.Chapter(active.source(), chapterUrl, null, pages)
+        val checkpoint = store.checkpoint(active, saved, chapter, 1)
+
+        assertEquals(1, store.initialPageIndex(checkpoint, chapter, 0))
+    }
+
+    @Test fun initialPageIndexFollowsSavedUrlAfterPageReordering() {
+        val store = MangaWorkshopRegistry(directory.root)
+        val active = store.setEnabled(store.create(raw, ""), true)
+        val saved = store.saveBook(active, book)
+        val pages = listOf("https://library.example/image/1.jpg", "https://library.example/image/2.jpg")
+        val chapter = MangaWorkshopOnline.Chapter(active.source(), chapterUrl, null, pages)
+        val checkpoint = store.checkpoint(active, saved, chapter, 1)
+
+        assertEquals(0, store.initialPageIndex(checkpoint, chapter.copy(pages = pages.reversed()), 1))
+    }
+
+    @Test fun initialPageIndexFallsBackForAnotherChapterOrMissingPage() {
+        val store = MangaWorkshopRegistry(directory.root)
+        val active = store.setEnabled(store.create(raw, ""), true)
+        val saved = store.saveBook(active, book)
+        val pages = listOf("https://library.example/image/1.jpg", "https://library.example/image/2.jpg")
+        val chapter = MangaWorkshopOnline.Chapter(active.source(), chapterUrl, null, pages)
+        val checkpoint = store.checkpoint(active, saved, chapter, 1)
+
+        assertEquals(0, store.initialPageIndex(checkpoint, chapter.copy(url = "https://library.example/chapter/2"), 0))
+        assertEquals(1, store.initialPageIndex(checkpoint, chapter.copy(pages = pages.take(1)), 99))
+        assertEquals(1, store.initialPageIndex(null, chapter, 99))
+        assertEquals(0, store.initialPageIndex(null, chapter, -10))
+    }
+
+    @Test fun initialPageIndexRejectsAnEmptyChapter() {
+        val store = MangaWorkshopRegistry(directory.root)
+        val active = store.setEnabled(store.create(raw, ""), true)
+        val empty = MangaWorkshopOnline.Chapter(active.source(), chapterUrl, null, emptyList())
+
+        assertTrue(runCatching { store.initialPageIndex(null, empty, 0) }.isFailure)
+    }
+
     @Test fun disabledSourceCannotWriteBooksAndRemovalClearsShelf() {
         val store = MangaWorkshopRegistry(directory.root)
         val active = store.setEnabled(store.create(raw, ""), true)
