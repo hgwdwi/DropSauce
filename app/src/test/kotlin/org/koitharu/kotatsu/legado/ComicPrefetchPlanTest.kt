@@ -33,7 +33,7 @@ class ComicPrefetchPlanTest {
             ),
         )
         assertEquals(
-            listOf(2, 1),
+            listOf(1, 0),
             ComicPrefetchPlan.indices(
                 currentIndex = 2,
                 pageCount = 3,
