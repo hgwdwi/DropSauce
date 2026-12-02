@@ -14,8 +14,8 @@ import okhttp3.Request
 import okhttp3.Response
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.ResponseBody.Companion.toResponseBody
-import org.koitharu.kotatsu.local.data.input.NovelIllustration
 import org.koitharu.kotatsu.comic.source.ComicPageContent
+import org.koitharu.kotatsu.local.data.input.NovelIllustration
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.util.concurrent.TimeUnit
