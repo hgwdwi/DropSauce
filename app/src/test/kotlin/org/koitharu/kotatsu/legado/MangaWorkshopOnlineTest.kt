@@ -43,6 +43,34 @@ class MangaWorkshopOnlineTest {
         assertTrue(runCatching { MangaWorkshopOnline.chapterUrl(placeholder, "https://example.invalid/chapter") }.isFailure)
     }
 
+    @Test fun searchPagePlaceholderIsNumericAndSameOrigin() {
+        val pagedRaw = MangaWorkshopSource.template
+            .replace("example.invalid", "library.example")
+            .replace("/search?q={{key}}", "/search?q={{key}}&page={{page}}")
+        val paged = MangaWorkshopSource.parse(pagedRaw)
+
+        assertTrue(MangaWorkshopSource.supportsSearchPagination(paged))
+        assertEquals(
+            "https://library.example/search?q=one%20piece&page=3",
+            MangaWorkshopSource.searchUrl(paged, "one piece", 3),
+        )
+        assertTrue(runCatching { MangaWorkshopSource.searchUrl(paged, "one", 0) }.isFailure)
+        assertTrue(runCatching { MangaWorkshopSource.searchUrl(paged, "one", 1001) }.isFailure)
+        assertTrue(runCatching {
+            MangaWorkshopSource.parse(pagedRaw.replace("{{page}}", "{{page}}&x={{page}}"))
+        }.isFailure)
+    }
+
+    @Test fun emptySearchHtmlProducesAnEmptyFinalPage() {
+        assertTrue(
+            MangaWorkshopSource.searchItems(
+                source,
+                "<html><body><main></main></body></html>",
+                "https://library.example/search?q=empty",
+            ).isEmpty(),
+        )
+    }
+
     @Test fun preservesSearchAndChapterNavigationScope() {
         val html = """<div class="book"><a href="book/2">Second</a></div>"""
         val search = "https://library.example/catalog/search?q=test"

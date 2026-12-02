@@ -11,6 +11,7 @@ import org.jsoup.nodes.Element
 internal object MangaWorkshopSource {
     const val MAX_JSON = 16384
     const val MAX_PAGES = 200
+    const val MAX_SEARCH_PAGE_NUMBER = 1000
     val template = """
         {
           "schemaVersion": 1,
@@ -92,13 +93,23 @@ internal object MangaWorkshopSource {
         return source
     }
 
-    fun searchUrl(source: Source, query: String): String {
+    fun supportsSearchPagination(source: Source): Boolean =
+        "{{page}}" in source.searchUrl
+
+    fun searchUrl(source: Source, query: String, pageNumber: Int = 1): String {
         require(query.isNotBlank() && query.length <= 256)
+        require(pageNumber in 1..MAX_SEARCH_PAGE_NUMBER)
         require(source.searchUrl.length in 1..2048 && "{{key}}" in source.searchUrl &&
             !source.searchUrl.contains(Regex(",\\s*\\{")))
-        val expanded = source.searchUrl.replace("{{key}}",
-            java.net.URLEncoder.encode(query, "UTF-8").replace("+", "%20"))
-        require(expanded.none { it in "{}<>\r\n" })
+        val pageTokenCount = Regex(Regex.escape("{{page}}")).findAll(source.searchUrl).count()
+        require(pageTokenCount <= 1) { "Only one page placeholder is supported" }
+        require(pageTokenCount == 1 || pageNumber == 1) {
+            "This source does not declare a page placeholder"
+        }
+        val expanded = source.searchUrl
+            .replace("{{key}}", java.net.URLEncoder.encode(query, "UTF-8").replace("+", "%20"))
+            .replace("{{page}}", pageNumber.toString())
+        require(expanded.none { it == '{' || it == '}' || it == '<' || it == '>' || it == '\r' || it == '\n' })
         return target(source, source.base, expanded)
     }
 
@@ -117,11 +128,11 @@ internal object MangaWorkshopSource {
         return doc
     }
 
-    private fun items(source: Source, html: String, page: String, rules: ListRules): List<Item> {
+    private fun items(source: Source, html: String, page: String, rules: ListRules, allowEmpty: Boolean = false): List<Item> {
         val base = LegadoUrl.parse(page)
         require(LegadoRedirectPolicy.isSameOrigin(source.base, base))
         val rows = document(html).select(rules.rows)
-        require(rows.size in 1..MAX_PAGES)
+        require(if (allowEmpty) rows.size in 0..MAX_PAGES else rows.size in 1..MAX_PAGES)
         val items = rows.map { row ->
             val title = row.select(rules.title).singleOrNull()?.text()?.trim().orEmpty()
             require(title.length in 1..300)
@@ -134,7 +145,7 @@ internal object MangaWorkshopSource {
     }
 
     fun searchItems(source: Source, html: String, page: String): List<Item> =
-        items(source, html, page, source.search)
+        items(source, html, page, source.search, allowEmpty = true)
 
     fun chapterItems(source: Source, html: String, page: String): List<Item> =
         items(source, html, page, source.chapters)

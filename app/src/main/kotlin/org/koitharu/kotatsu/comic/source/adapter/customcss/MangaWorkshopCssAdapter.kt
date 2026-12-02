@@ -2,6 +2,7 @@ package org.koitharu.kotatsu.comic.source.adapter.customcss
 
 import okhttp3.HttpUrl
 import okhttp3.Response
+import org.koitharu.kotatsu.comic.source.ComicAdapterSearchPage
 import org.koitharu.kotatsu.comic.source.ComicChapter
 import org.koitharu.kotatsu.comic.source.ComicPage
 import org.koitharu.kotatsu.comic.source.ComicPageContent
@@ -29,6 +30,8 @@ internal class MangaWorkshopCssAdapter(
     enabled: Boolean,
     private val ensureSourceEnabled: suspend () -> Unit,
     private val allowed: () -> Boolean,
+    private val loadSearch: suspend (MangaWorkshopSource.Source, String, Int) -> List<MangaWorkshopSource.Item> =
+        MangaWorkshopOnline::search,
     private val loadChapter: suspend (MangaWorkshopSource.Source, String, HttpUrl?) -> MangaWorkshopOnline.Chapter =
         MangaWorkshopOnline::chapter,
     private val loadImageResponse: suspend (MangaWorkshopOnline.Chapter, Int) -> Response =
@@ -50,6 +53,7 @@ internal class MangaWorkshopCssAdapter(
             ComicSourceCapability.SEARCH,
             ComicSourceCapability.CHAPTERS,
             ComicSourceCapability.PAGES,
+            ComicSourceCapability.PAGINATION,
         ),
     )
 
@@ -59,6 +63,61 @@ internal class MangaWorkshopCssAdapter(
         ensureAvailable()
         return items.map { ComicWork(sourceId, it.title, it.url) }
     }
+
+    /**
+     * Pages the validated CSS search result list in bounded batches. When the source explicitly
+     * declares {{page}} in its search URL, the adapter advances to the next numeric page; otherwise
+     * it only slices the current HTML result page and never guesses a next-page URL.
+     */
+    override suspend fun searchPage(
+        query: String,
+        continuationToken: String?,
+    ): ComicAdapterSearchPage {
+        require(query.isNotBlank() && query.length <= 256)
+        ensureAvailable()
+        val token = parseSearchToken(continuationToken)
+        val items = loadSearch(source, query, token.pageNumber)
+        ensureAvailable()
+        require(items.size <= MangaWorkshopSource.MAX_PAGES) { "CSS source returned too many search results" }
+
+        val pageItems = items.drop(token.offset).take(SEARCH_PAGE_SIZE)
+        val nextOffset = token.offset + pageItems.size
+        val nextToken = when {
+            nextOffset < items.size -> searchToken(token.pageNumber, nextOffset)
+            pageItems.isNotEmpty() &&
+                MangaWorkshopSource.supportsSearchPagination(source) &&
+                token.pageNumber < MangaWorkshopSource.MAX_SEARCH_PAGE_NUMBER ->
+                searchToken(token.pageNumber + 1, 0)
+            else -> null
+        }
+        return ComicAdapterSearchPage(
+            works = pageItems.map { ComicWork(sourceId, it.title, it.url) },
+            nextToken = nextToken,
+            totalCount = null,
+        )
+    }
+
+    private data class SearchToken(val pageNumber: Int, val offset: Int)
+
+    private fun parseSearchToken(raw: String?): SearchToken {
+        if (raw == null) return SearchToken(pageNumber = 1, offset = 0)
+        val parts = raw.split(':')
+        require(parts.size == 4 && parts[0] == "css" && parts[1] == "v1") {
+            "Invalid CSS search continuation"
+        }
+        val pageNumber = parts[2].toIntOrNull() ?: error("Invalid CSS page number")
+        val offset = parts[3].toIntOrNull() ?: error("Invalid CSS result offset")
+        require(pageNumber in 1..MangaWorkshopSource.MAX_SEARCH_PAGE_NUMBER)
+        require(offset in 0..MangaWorkshopSource.MAX_PAGES && offset % SEARCH_PAGE_SIZE == 0)
+        require(offset == 0 || offset < MangaWorkshopSource.MAX_PAGES)
+        require(MangaWorkshopSource.supportsSearchPagination(source) || pageNumber == 1) {
+            "CSS source does not declare page-number pagination"
+        }
+        return SearchToken(pageNumber, offset)
+    }
+
+    private fun searchToken(pageNumber: Int, offset: Int): String =
+        "css:v1:$pageNumber:$offset"
 
     override suspend fun chapters(work: ComicWork): List<ComicChapter> {
         require(work.sourceId == sourceId)
@@ -122,5 +181,6 @@ internal class MangaWorkshopCssAdapter(
 
     private companion object {
         const val MAX_CACHED_PAGE_REFS = 512
+        const val SEARCH_PAGE_SIZE = 20
     }
 }

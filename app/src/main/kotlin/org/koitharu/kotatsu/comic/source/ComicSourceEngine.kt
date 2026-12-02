@@ -182,7 +182,9 @@ internal class ComicSourceEngine(
             ComicSourcePageResult(
                 source = descriptor,
                 works = uniqueWorks,
-                next = nextToken?.let {
+                // Stop if a source repeats only previously returned works (for example, a
+                // site that ignores its configured page parameter). This prevents endless paging.
+                next = nextToken?.takeIf { uniqueWorks.isNotEmpty() }?.let {
                     ComicSearchContinuation(
                         sourceId = sourceId,
                         query = normalizedQuery,
@@ -199,6 +201,34 @@ internal class ComicSourceEngine(
             ComicSourcePageResult(
                 descriptor, emptyList(), failure = ComicSourceFailure.REQUEST_FAILED,
             )
+        }
+    }
+
+    /**
+     * Loads the first page from each selected source concurrently while preserving the user's
+     * source order. Each returned section owns its own continuation handle.
+     */
+    suspend fun searchPages(
+        query: String,
+        selectedSourceIds: List<String>,
+    ): List<ComicSourcePageResult> {
+        val normalizedQuery = query.trim()
+        require(normalizedQuery.isNotEmpty() && normalizedQuery.length <= MAX_QUERY_LENGTH) {
+            "Invalid comic search query"
+        }
+        require(selectedSourceIds.size in 1..maxSources) {
+            "Select between 1 and $maxSources comic sources"
+        }
+        require(selectedSourceIds.distinct().size == selectedSourceIds.size) {
+            "Duplicate comic source selection"
+        }
+        selectedSourceIds.forEach { id ->
+            require(adaptersById.containsKey(id)) { "Unknown comic source" }
+        }
+        return coroutineScope {
+            selectedSourceIds.map { sourceId ->
+                async { searchPage(sourceId, normalizedQuery) }
+            }.awaitAll()
         }
     }
 

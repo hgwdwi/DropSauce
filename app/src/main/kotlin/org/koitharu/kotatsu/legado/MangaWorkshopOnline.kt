@@ -47,8 +47,12 @@ internal object MangaWorkshopOnline {
         }
     }
 
-    suspend fun search(source: MangaWorkshopSource.Source, query: String): List<MangaWorkshopSource.Item> {
-        val url = chapterUrl(source, MangaWorkshopSource.searchUrl(source, query))
+    suspend fun search(
+        source: MangaWorkshopSource.Source,
+        query: String,
+        pageNumber: Int = 1,
+    ): List<MangaWorkshopSource.Item> {
+        val url = chapterUrl(source, MangaWorkshopSource.searchUrl(source, query, pageNumber))
         val html = html(url)
         return withContext(Dispatchers.Default) { MangaWorkshopSource.searchItems(source, html, url.toString()) }
     }
