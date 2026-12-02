@@ -67,10 +67,22 @@ internal data class ReaderPreloadBudget(
             network: ReaderPreloadNetwork = ReaderPreloadNetwork.UNMETERED,
         ): ReaderPreloadBudget = when (network) {
             ReaderPreloadNetwork.OFFLINE ->
-                ReaderPreloadBudget(0, 1, 1, 1, pagesBehind = 0, allowFullChapterPrefetch = false, allowNextChapterPrefetch = false, maxConcurrentPrefetches = 1)
+                ReaderPreloadBudget(
+                    0, 1, 1, 1,
+                    pagesBehind = 0,
+                    allowFullChapterPrefetch = false,
+                    allowNextChapterPrefetch = false,
+                    maxConcurrentPrefetches = 1,
+                )
 
             ReaderPreloadNetwork.RESTRICTED ->
-                ReaderPreloadBudget(1, 1, 1, 1, pagesBehind = 0, allowFullChapterPrefetch = false, allowNextChapterPrefetch = false, maxConcurrentPrefetches = 1)
+                ReaderPreloadBudget(
+                    1, 1, 1, 1,
+                    pagesBehind = 0,
+                    allowFullChapterPrefetch = false,
+                    allowNextChapterPrefetch = false,
+                    maxConcurrentPrefetches = 1,
+                )
 
             ReaderPreloadNetwork.METERED -> when {
                 webtoon && lowRam -> ReaderPreloadBudget(2, 1, 1, 1, maxConcurrentPrefetches = 1)

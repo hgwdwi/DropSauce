@@ -207,7 +207,7 @@ class PageLoader @Inject constructor(
 					staleIds.forEach { tasks.remove(it) }
 				}
 				forwardChunks.forEachIndexed { i, chunk ->
-					// The first chunk is what the reader shows now, so it never waits for a source's slowdown
+					// Visible pages bypass background throttling; off-screen neighbours use the bounded prefetch gate.
 					chunk.mapNotNull {
 						preloadOnce(
 							it,
@@ -452,6 +452,7 @@ class PageLoader @Inject constructor(
 		}
 		return ProgressDeferred(deferred, progress)
 	}
+
 	@Synchronized
 	private fun getRepository(source: MangaSource): MangaRepository {
 		val result = repository
