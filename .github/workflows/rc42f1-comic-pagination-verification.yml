@@ -83,7 +83,7 @@ jobs:
           mkdir -p build/rc42f1-preview
           dest="DropSauce-RC42F1-preview-${CANDIDATE_SHA:0:12}.apk"
           cp "${apks[0]}" "build/rc42f1-preview/$dest"
-          printf '%s\\n' "$CANDIDATE_SHA" > build/rc42f1-preview/COMMIT.txt
+          printf '%s\n' "$CANDIDATE_SHA" > build/rc42f1-preview/COMMIT.txt
           (
             cd build/rc42f1-preview
             sha256sum *.apk COMMIT.txt > SHA256SUMS.txt
