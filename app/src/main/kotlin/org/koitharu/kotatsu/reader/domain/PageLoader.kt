@@ -15,6 +15,7 @@ import androidx.core.net.toUri
 import com.davemorrissey.labs.subscaleview.ImageSource
 import dagger.hilt.android.ActivityRetainedLifecycle
 import dagger.hilt.android.scopes.ActivityRetainedScoped
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -109,10 +110,14 @@ class PageLoader @Inject constructor(
 	// The next chapter's online pages, looked up once per chapter id like Mihon does
 	private var nextChapterPages: Pair<Long, List<ReaderPage>?>? = null
 	private val convertLock = Mutex()
+	private val preloadStats = ReaderPreloadStats()
 	// Background prefetch never occupies more than two download slots; foreground loads bypass this gate.
 	private val preloadSemaphore = Semaphore(2)
 	// Low-RAM and metered profiles serialize their own background requests.
 	private val singlePreloadLock = Mutex()
+
+	/** Snapshot for diagnostics and reader performance tests. */
+	internal fun preloadStatsSnapshot(): ReaderPreloadStatsSnapshot = preloadStats.snapshot()
 
 	@Volatile
 	private var repository: MangaRepository? = null
@@ -262,6 +267,7 @@ class PageLoader @Inject constructor(
 				else -> !force && task.isValid()
 			}
 			if (reuse) {
+				preloadStats.onTaskReused()
 				return checkNotNull(task)
 			}
 			task?.cancel()
@@ -372,13 +378,20 @@ class PageLoader @Inject constructor(
 				else -> task.getCompletionResultOrNull()?.isSuccess == true
 			}
 			when {
-				task != null && task.isActive -> task
-				isLoaded -> null
+				task != null && task.isActive -> {
+					preloadStats.onTaskReused()
+					task
+				}
+				isLoaded -> {
+					preloadStats.onAlreadyLoaded()
+					null
+				}
 				else -> loadPageAsyncImpl(
 					page.toMangaPage(),
 					skipCache = false,
 					pace = pace,
 					maxConcurrentPrefetches = maxConcurrentPrefetches,
+					isPrefetch = pace,
 				).also {
 					tasks[page.id] = it
 				}
@@ -418,18 +431,32 @@ class PageLoader @Inject constructor(
 		skipCache: Boolean,
 		pace: Boolean,
 		maxConcurrentPrefetches: Int = 2,
+		isPrefetch: Boolean = false,
 	): ProgressDeferred<Uri, Float> {
 		val progress = MutableStateFlow(PROGRESS_UNDEFINED)
 		val deferred = loaderScope.async {
-			if (!pace) {
-				loadPageImpl(
-					page = page,
-					progress = progress,
-					pace = false,
-					skipCache = skipCache,
-				)
-			} else if (maxConcurrentPrefetches <= 1) {
-				singlePreloadLock.withLock {
+			preloadStats.onLoadStarted(isPrefetch)
+			var outcome = ReaderLoadOutcome.FAILED
+			try {
+				val uri = if (!pace) {
+					loadPageImpl(
+						page = page,
+						progress = progress,
+						pace = false,
+						skipCache = skipCache,
+					)
+				} else if (maxConcurrentPrefetches <= 1) {
+					singlePreloadLock.withLock {
+						preloadSemaphore.withPermit {
+							loadPageImpl(
+								page = page,
+								progress = progress,
+								pace = true,
+								skipCache = skipCache,
+							)
+						}
+					}
+				} else {
 					preloadSemaphore.withPermit {
 						loadPageImpl(
 							page = page,
@@ -439,20 +466,17 @@ class PageLoader @Inject constructor(
 						)
 					}
 				}
-			} else {
-				preloadSemaphore.withPermit {
-					loadPageImpl(
-						page = page,
-						progress = progress,
-						pace = true,
-						skipCache = skipCache,
-					)
-				}
+				outcome = ReaderLoadOutcome.COMPLETED
+				uri
+			} catch (e: CancellationException) {
+				outcome = ReaderLoadOutcome.CANCELLED
+				throw e
+			} finally {
+				preloadStats.onLoadFinished(isPrefetch, outcome)
 			}
 		}
 		return ProgressDeferred(deferred, progress)
 	}
-
 	@Synchronized
 	private fun getRepository(source: MangaSource): MangaRepository {
 		val result = repository
@@ -475,7 +499,10 @@ class PageLoader @Inject constructor(
 		// a PDF page is drawn straight from the file at the zoom shown, see PdfRegionDecoder
 		if (uri.isPdfUri()) return uri
 		if (!skipCache) {
-			cache.get(pageUrl)?.let { return it.toUri() }
+			cache.get(pageUrl)?.let {
+				preloadStats.onCacheHit()
+				return it.toUri()
+			}
 		}
 		return when {
 			uri.isZipUri() -> if (uri.scheme == URI_SCHEME_ZIP) {
