@@ -1,6 +1,7 @@
 package org.koitharu.kotatsu.comic.source.adapter.mihon
 
 import eu.kanade.tachiyomi.source.online.HttpSource
+import org.koitharu.kotatsu.comic.source.ComicAdapterSearchPage
 import org.koitharu.kotatsu.comic.source.ComicChapter
 import org.koitharu.kotatsu.comic.source.ComicPage
 import org.koitharu.kotatsu.comic.source.ComicPageContent
