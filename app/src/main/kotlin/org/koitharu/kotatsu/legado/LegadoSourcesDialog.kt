@@ -1305,15 +1305,14 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                                         R.string.rc42e_source_custom
                                     },
                                 )
-                                val subtitle = buildString {
-                                    append(kindLabel)
-                                    source.language?.takeIf { it.isNotBlank() }?.let {
-                                        append(" · ").append(it.uppercase())
-                                    }
-                                    if (!source.enabled) append(" · ").append(
-                                        stringResource(R.string.rc41e6_disabled),
-                                    )
+                                val languageLabel = source.language?.takeIf { it.isNotBlank() }?.uppercase()
+                                val disabledLabel = if (!source.enabled) {
+                                    stringResource(R.string.rc41e6_disabled)
+                                } else {
+                                    null
                                 }
+                                val subtitle = listOfNotNull(kindLabel, languageLabel, disabledLabel)
+                                    .joinToString(" · ")
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Checkbox(
                                         checked = checked,
