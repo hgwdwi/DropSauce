@@ -111,28 +111,33 @@ internal fun MangaWorkshopReader(
     var offlineError by remember(chapter, cacheScope) { mutableStateOf(false) }
     var offlineDeleteConfirm by remember(chapter, cacheScope) { mutableStateOf(false) }
 
-    var persistedOfflineChapterId by remember(chapter, cacheScope, offlineChapterId) {
-        mutableStateOf(offlineChapterId)
-    }
     LaunchedEffect(chapter, cacheScope, offlineOnly, offlineWorkUrl, offlineWorkTitle, offlineChapterTitle) {
         if (offlineOnly) {
             offlineSnapshot = null
             return@LaunchedEffect
         }
-        val workUrl = requireNotNull(offlineWorkUrl) { "Offline catalog work URL is missing" }
-        val workTitle = requireNotNull(offlineWorkTitle) { "Offline catalog work title is missing" }
-        val chapterTitle = requireNotNull(offlineChapterTitle) { "Offline catalog chapter title is missing" }
-        persistedOfflineChapterId = withContext(Dispatchers.IO) {
-            offlineStore.registerChapter(
-                pages = comicPages,
-                sourceScope = cacheScope,
-                workUrl = workUrl,
-                workTitle = workTitle,
-                chapterTitle = chapterTitle,
-                chapterOrdinal = offlineChapterOrdinal,
-            )
+        try {
+            val workUrl = requireNotNull(offlineWorkUrl) { "Offline catalog work URL is missing" }
+            val workTitle = requireNotNull(offlineWorkTitle) { "Offline catalog work title is missing" }
+            val chapterTitle = requireNotNull(offlineChapterTitle) { "Offline catalog chapter title is missing" }
+            withContext(Dispatchers.IO) {
+                offlineStore.registerChapter(
+                    pages = comicPages,
+                    sourceScope = cacheScope,
+                    workUrl = workUrl,
+                    workTitle = workTitle,
+                    chapterTitle = chapterTitle,
+                    chapterOrdinal = offlineChapterOrdinal,
+                )
+                offlineStore.snapshot(comicPages, cacheScope)
+            }.also { offlineSnapshot = it }
+            offlineError = false
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            offlineSnapshot = null
+            offlineError = true
         }
-        offlineSnapshot = withContext(Dispatchers.IO) { offlineStore.snapshot(comicPages, cacheScope) }
     }
     LaunchedEffect(index, offlineOnly, offlineChapterId) {
         if (offlineOnly) {
