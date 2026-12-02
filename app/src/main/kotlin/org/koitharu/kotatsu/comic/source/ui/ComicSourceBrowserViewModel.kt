@@ -259,7 +259,17 @@ internal class ComicSourceBrowserViewModel @Inject constructor(
         mutableState.update { current ->
             when (current.screen) {
                 ComicBrowserScreen.SEARCH -> current
-                ComicBrowserScreen.DETAILS -> current.copy(screen = ComicBrowserScreen.SEARCH)
+                ComicBrowserScreen.DETAILS -> current.copy(
+                    screen = ComicBrowserScreen.SEARCH,
+                    selectedWork = null,
+                    chapters = emptyList(),
+                    selectedChapter = null,
+                    pages = emptyList(),
+                    pageImages = emptyMap(),
+                    loadingPageIndices = emptySet(),
+                    pageErrors = emptyMap(),
+                    errorMessage = null,
+                )
                 ComicBrowserScreen.READER -> current.copy(screen = ComicBrowserScreen.DETAILS)
             }
         }
