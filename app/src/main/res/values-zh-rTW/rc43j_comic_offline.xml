@@ -8,4 +8,15 @@
     <string name="rc43j_delete_title">刪除離線章節？</string>
     <string name="rc43j_delete_message">只會刪除本章節儲存的頁面。</string>
     <string name="rc43j_download_error">下載中斷。已下載頁面會保留，點擊繼續下載即可續傳。</string>
+
+    <string name="rc43k_offline_library">離線漫畫庫</string>
+    <string name="rc43k_offline_summary">已儲存章節：%1$d · %2$s MB</string>
+    <string name="rc43k_offline_refresh">重新整理離線庫</string>
+    <string name="rc43k_offline_empty">尚無離線漫畫。請先在漫畫閱讀器中下載完整章節。</string>
+    <string name="rc43k_offline_pages">已儲存頁面：%1$d/%2$d · %3$s MB</string>
+    <string name="rc43k_offline_open">離線閱讀</string>
+    <string name="rc43k_offline_delete">刪除</string>
+    <string name="rc43k_offline_delete_title">刪除離線章節？</string>
+    <string name="rc43k_offline_delete_message">確定刪除《%1$s》— %2$s 的離線副本嗎？</string>
+    <string name="rc43k_offline_load_error">讀取離線漫畫庫失敗。</string>
 </resources>
