@@ -9,6 +9,7 @@ import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.koitharu.kotatsu.comic.source.ComicChapter
@@ -22,6 +23,74 @@ class MangaWorkshopCssAdapterTest {
     private val source = MangaWorkshopSource.parse(
         MangaWorkshopSource.template.replace("example.invalid", "library.example"),
     )
+
+    @Test
+    fun searchPaginationSlicesHtmlResultsAndAdvancesOnlyWithExplicitPagePlaceholder() = kotlinx.coroutines.runBlocking {
+        val pagedRaw = MangaWorkshopSource.template
+            .replace("example.invalid", "library.example")
+            .replace("/search?q={{key}}", "/search?q={{key}}&page={{page}}")
+        val requestedPages = mutableListOf<Int>()
+        val firstPageItems = (1..25).map { index ->
+            MangaWorkshopSource.Item("Work $index", "https://library.example/work/$index")
+        }
+        val adapter = MangaWorkshopCssAdapter(
+            sourceId = "custom-css:paged",
+            raw = pagedRaw,
+            cdnRaw = "",
+            enabled = true,
+            ensureSourceEnabled = {},
+            allowed = { true },
+            loadSearch = { _, query, pageNumber ->
+                assertEquals("test", query)
+                requestedPages += pageNumber
+                if (pageNumber == 1) firstPageItems else emptyList()
+            },
+        )
+
+        assertTrue(org.koitharu.kotatsu.comic.source.ComicSourceCapability.PAGINATION in adapter.descriptor.capabilities)
+
+        val first = adapter.searchPage("test", null)
+        assertEquals(20, first.works.size)
+        assertEquals("css:v1:1:20", first.nextToken)
+
+        val remainder = adapter.searchPage("test", first.nextToken)
+        assertEquals(5, remainder.works.size)
+        assertEquals("css:v1:2:0", remainder.nextToken)
+
+        val emptyFinal = adapter.searchPage("test", remainder.nextToken)
+        assertTrue(emptyFinal.works.isEmpty())
+        assertNull(emptyFinal.nextToken)
+        assertEquals(listOf(1, 1, 2), requestedPages)
+    }
+
+    @Test
+    fun cssWithoutPagePlaceholderOnlyPaginatesWithinItsCurrentHtmlPage() = kotlinx.coroutines.runBlocking {
+        val requestedPages = mutableListOf<Int>()
+        val items = (1..25).map { index ->
+            MangaWorkshopSource.Item("Work $index", "https://library.example/work/$index")
+        }
+        val adapter = MangaWorkshopCssAdapter(
+            sourceId = "custom-css:single-page",
+            raw = MangaWorkshopSource.template.replace("example.invalid", "library.example"),
+            cdnRaw = "",
+            enabled = true,
+            ensureSourceEnabled = {},
+            allowed = { true },
+            loadSearch = { _, _, pageNumber ->
+                requestedPages += pageNumber
+                items
+            },
+        )
+
+        val first = adapter.searchPage("test", null)
+        val remainder = adapter.searchPage("test", first.nextToken)
+
+        assertEquals(20, first.works.size)
+        assertEquals("css:v1:1:20", first.nextToken)
+        assertEquals(5, remainder.works.size)
+        assertNull(remainder.nextToken)
+        assertEquals(listOf(1, 1), requestedPages)
+    }
 
     @Test
     fun pageContentUsesTheSourceOwnedBoundedResponse() = kotlinx.coroutines.runBlocking {
