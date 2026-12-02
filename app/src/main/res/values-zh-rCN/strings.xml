@@ -1442,4 +1442,5 @@
     <string name="comic_source_page_count">共 %1$d 页</string>
     <string name="comic_source_page_description">漫画第 %1$d 页</string>
     <string name="comic_source_retry">重试</string>
+    <string name="comic_source_no_pages">本章节没有可显示的页面。</string>
 </resources>
