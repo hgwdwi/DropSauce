@@ -27,6 +27,16 @@ internal class MangaReaderCache<T>(private val maxBytes: Long, private val maxEn
         bytes += weight
     }
 
+    /** Drop least-recently-used references until the requested memory budget is met. */
+    fun trimToBytes(targetBytes: Long) {
+        require(targetBytes >= 0)
+        while (entries.isNotEmpty() && bytes > targetBytes) {
+            val first = entries.entries.iterator()
+            bytes -= first.next().value.bytes
+            first.remove()
+        }
+    }
+
     fun clear() {
         entries.clear()
         bytes = 0
