@@ -19,6 +19,7 @@ internal data class ComicSearchContinuation internal constructor(
     internal val query: String,
     internal val adapterToken: String,
     internal val engineGeneration: String,
+    internal val seenWorkUrls: Set<String> = emptySet(),
 )
 
 internal data class ComicSourcePageResult(
