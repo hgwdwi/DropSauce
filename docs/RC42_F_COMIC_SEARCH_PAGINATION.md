@@ -74,3 +74,19 @@ Extend the independent Comic Source Engine so a source can expose additional sea
 - No arbitrary JavaScript execution in CSS sources.
 - No source pack bundled into the public APK.
 - No production merge or release from this preview branch.
+
+
+## RC42-F1 implementation status
+
+Implemented on `feat/rc42f-comic-search-pagination`:
+
+- Added `ComicAdapterSearchPage` as the adapter-owned page result.
+- Added engine-owned `ComicSearchContinuation`, scoped to source ID, normalized query, adapter token, and a per-engine generation ID.
+- Added `ComicSourceEngine.searchPage()` with per-source timeout, disabled-source handling, cancellation propagation, page-size/result validation, token-size validation, and capability enforcement.
+- Added a backward-compatible `ComicSourceAdapter.searchPage()` default implementation. Existing adapters support first-page search without pretending to support pagination.
+- Added regression tests for legacy compatibility, per-source continuation, source/query replay rejection, stale-engine token rejection, disabled-source continuation, and undeclared pagination.
+- Added exact-commit CI for the JVM suite, strict lint, instrumentation compilation, Preview APK, and provenance hashes.
+
+### Deliberate boundary
+
+F1 provides the source-neutral API and enforcement layer. It does not yet make Mihon or CSS sources return a real next page. Mihon offset paging is F2; verified CSS next-page extraction is F3; per-source load-more UI is F4. No successful CI run or physical-device acceptance is claimed until the workflow reports success and a device test is completed.
