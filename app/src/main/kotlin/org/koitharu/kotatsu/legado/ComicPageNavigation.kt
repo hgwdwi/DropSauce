@@ -7,8 +7,8 @@ internal object ComicPageNavigation {
     const val DEFAULT_SWIPE_THRESHOLD_DP = 56
 
     /**
-     * A left swipe advances and a right swipe goes back. Short gestures and chapter-edge
-     * gestures return null so a partial drag never changes the selected page.
+     * Maps a horizontal swipe using the selected reading direction. Short gestures and
+     * chapter-edge gestures return null so a partial drag never changes the selected page.
      */
     fun targetIndex(
         currentIndex: Int,
