@@ -526,6 +526,12 @@ private fun ComicSourceReaderContent(
                 ) {
                     CircularProgressIndicator()
                 }
+            } else if (!isLoading && state.pages.isEmpty() && state.errorMessage == null) {
+                Text(
+                    stringResource(R.string.comic_source_no_pages),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                )
             }
             state.errorMessage?.let {
                 Text(
