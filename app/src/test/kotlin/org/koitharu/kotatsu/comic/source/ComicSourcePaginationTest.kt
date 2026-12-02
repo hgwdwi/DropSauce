@@ -54,6 +54,22 @@ class ComicSourcePaginationTest {
     }
 
     @Test
+    fun repeatedOnlyPageStopsFurtherPagination() = runBlocking {
+        val adapter = PagedFakeAdapter(
+            id = "first",
+            pagination = true,
+            alwaysReturnToken = true,
+            duplicateOnlySecondPage = true,
+        )
+        val engine = ComicSourceEngine(listOf(adapter))
+        val first = engine.searchPage("first", "one piece")
+        val second = engine.searchPage("first", "one piece", requireNotNull(first.next))
+
+        assertTrue(second.works.isEmpty())
+        assertNull(second.next)
+    }
+
+    @Test
     fun continuationCannotBeReplayedForAnotherSourceOrQuery() = runBlocking {
         val first = PagedFakeAdapter("first", pagination = true)
         val second = PagedFakeAdapter("second", pagination = true)
@@ -104,6 +120,7 @@ class ComicSourcePaginationTest {
         private val pagination: Boolean,
         private val alwaysReturnToken: Boolean = false,
         private val duplicateOnSecondPage: Boolean = false,
+        private val duplicateOnlySecondPage: Boolean = false,
     ) : ComicSourceAdapter {
         var enabled: Boolean = true
         val tokens = mutableListOf<String?>()
@@ -129,13 +146,14 @@ class ComicSourcePaginationTest {
             tokens += continuationToken
             val page = if (continuationToken == null) 1 else 2
             val next = if (page == 1 || alwaysReturnToken) "page-2" else null
-            val works = if (page == 2 && duplicateOnSecondPage) {
-                listOf(
+            val works = when {
+                page == 2 && duplicateOnlySecondPage ->
+                    listOf(ComicWork(id, "$id-1", "https://$id.example/1"))
+                page == 2 && duplicateOnSecondPage -> listOf(
                     ComicWork(id, "$id-1", "https://$id.example/1"),
                     ComicWork(id, "$id-2", "https://$id.example/2"),
                 )
-            } else {
-                listOf(ComicWork(id, "$id-$page", "https://$id.example/$page"))
+                else -> listOf(ComicWork(id, "$id-$page", "https://$id.example/$page"))
             }
             return ComicAdapterSearchPage(
                 works = works,
