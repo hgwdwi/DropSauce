@@ -1,5 +1,6 @@
 package org.koitharu.kotatsu.comic.source.ui
 
+import android.graphics.BitmapFactory
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.ByteArrayOutputStream
 import java.io.IOException
@@ -10,6 +11,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.koitharu.kotatsu.comic.source.ComicChapter
@@ -49,6 +52,8 @@ internal class ComicSourceBrowserViewModel @Inject constructor(
 
     private val mutableState = MutableStateFlow(ComicSourceBrowserState())
     val state = mutableState.asStateFlow()
+
+    private val pageLoadSemaphore = Semaphore(2)
 
     private val fallbackClient = OkHttpClient.Builder()
         .followRedirects(false)
@@ -221,23 +226,27 @@ internal class ComicSourceBrowserViewModel @Inject constructor(
         }
         launchJob(Dispatchers.IO) {
             try {
-                val engine = session.currentEngine()
-                val content = ComicPageContentLoader(engine).load(page)
-                    ?: ComicPageContent(url = page.url)
-                val bytes = readImageBytes(content)
-                mutableState.update { current ->
-                    if (current.selectedChapter != chapter) current
-                    else {
-                        val cache = LinkedHashMap(current.pageImages)
-                        cache[index] = bytes
-                        while (cache.size > MAX_CACHED_PAGE_IMAGES) {
-                            cache.remove(cache.keys.first())
+                pageLoadSemaphore.withPermit {
+                    if (state.value.selectedChapter != chapter) return@withPermit
+                    val engine = session.currentEngine()
+                    val content = ComicPageContentLoader(engine).load(page)
+                        ?: ComicPageContent(url = page.url)
+                    val bytes = readImageBytes(content)
+                    validateImageDimensions(bytes)
+                    mutableState.update { current ->
+                        if (current.selectedChapter != chapter) current
+                        else {
+                            val cache = LinkedHashMap(current.pageImages)
+                            cache[index] = bytes
+                            while (cache.size > MAX_CACHED_PAGE_IMAGES) {
+                                cache.remove(cache.keys.first())
+                            }
+                            current.copy(
+                                pageImages = cache,
+                                loadingPageIndices = current.loadingPageIndices - index,
+                                pageErrors = current.pageErrors - index,
+                            )
                         }
-                        current.copy(
-                            pageImages = cache,
-                            loadingPageIndices = current.loadingPageIndices - index,
-                            pageErrors = current.pageErrors - index,
-                        )
                     }
                 }
             } catch (e: CancellationException) {
@@ -272,6 +281,19 @@ internal class ComicSourceBrowserViewModel @Inject constructor(
                 )
                 ComicBrowserScreen.READER -> current.copy(screen = ComicBrowserScreen.DETAILS)
             }
+        }
+    }
+
+    private fun validateImageDimensions(bytes: ByteArray) {
+        val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+        val width = options.outWidth
+        val height = options.outHeight
+        if (width <= 0 || height <= 0) throw IOException("Invalid image dimensions")
+        if (width > MAX_IMAGE_DIMENSION || height > MAX_IMAGE_DIMENSION ||
+            width.toLong() * height > MAX_IMAGE_PIXELS
+        ) {
+            throw IOException("Image dimensions exceed the reader limit")
         }
     }
 
@@ -319,5 +341,7 @@ internal class ComicSourceBrowserViewModel @Inject constructor(
         const val MAX_SELECTED_SOURCES = 4
         const val MAX_PAGE_BYTES = 12 * 1024 * 1024
         const val MAX_CACHED_PAGE_IMAGES = 3
+        const val MAX_IMAGE_DIMENSION = 30_000
+        const val MAX_IMAGE_PIXELS = 40_000_000L
     }
 }
