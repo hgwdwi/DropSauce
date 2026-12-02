@@ -5,6 +5,7 @@ import android.content.res.Configuration
 import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -18,6 +19,8 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -48,6 +51,7 @@ internal fun MangaWorkshopReader(
     require(comicPages.size == chapter.pages.size) { "Comic page metadata is out of sync" }
     val cacheScope = remember(entry) { "${entry.id}\n${entry.raw}\n${entry.cdn}" }
     val appContext = LocalContext.current.applicationContext
+    val swipeThresholdPx = with(LocalDensity.current) { ComicPageNavigation.DEFAULT_SWIPE_THRESHOLD_DP.dp.toPx() }
     val cache = remember(chapter, cacheScope) {
         MangaReaderCache<MangaWorkshopOnline.PagePreview>(16L * 1024 * 1024, 2) {
             it.cacheWeight
@@ -58,6 +62,7 @@ internal fun MangaWorkshopReader(
     // Lazy strip tiles are decoded one at a time; each tile is released when its item leaves composition.
     val tileDecodeGate = remember(chapter, cacheScope) { IllustrationLoadGate<String>(parallelism = 1) }
     var index by remember(chapter) { mutableIntStateOf(initialIndex.coerceIn(chapter.pages.indices)) }
+    var rightToLeft by remember(chapter) { mutableStateOf(true) }
     var retry by remember { mutableIntStateOf(0) }
     var loaded by remember { mutableStateOf<Pair<Int, MangaWorkshopOnline.PagePreview>?>(null) }
     var failed by remember { mutableStateOf(false) }
@@ -198,12 +203,44 @@ internal fun MangaWorkshopReader(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween) {
                     Text(stringResource(R.string.rc41e2_page, index + 1, chapter.pages.size))
+                    TextButton(enabled = !saving, onClick = { rightToLeft = !rightToLeft }) {
+                        Text(
+                            stringResource(
+                                R.string.rc43g_direction_toggle,
+                                stringResource(
+                                    if (rightToLeft) R.string.rc43g_direction_rtl
+                                    else R.string.rc43g_direction_ltr,
+                                ),
+                            ),
+                        )
+                    }
                     TextButton(enabled = !saving, onClick = { onClose(index) }) {
                         Text(stringResource(R.string.rc41e5_close))
                     }
                 }
-                Box(modifier = Modifier.weight(1f).fillMaxWidth().background(Color.Black),
-                    contentAlignment = Alignment.Center) {
+                Box(
+                    modifier = Modifier.weight(1f).fillMaxWidth().background(Color.Black)
+                        .pointerInput(index, saving, rightToLeft, chapter.pages.size, swipeThresholdPx) {
+                            var dragDistance = 0f
+                            detectHorizontalDragGestures(
+                                onDragStart = { _ -> dragDistance = 0f },
+                                onHorizontalDrag = { _, dragAmount -> dragDistance += dragAmount },
+                                onDragEnd = {
+                                    if (!saving) {
+                                        ComicPageNavigation.targetIndex(
+                                            currentIndex = index,
+                                            pageCount = chapter.pages.size,
+                                            dragDistancePx = dragDistance,
+                                            thresholdPx = swipeThresholdPx,
+                                            rightToLeft = rightToLeft,
+                                        )?.let { index = it }
+                                    }
+                                },
+                                onDragCancel = { dragDistance = 0f },
+                            )
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
                     val current = loaded?.takeIf { it.first == index }?.second
                     when (current) {
                         is MangaWorkshopOnline.PagePreview.BitmapPage -> Image(

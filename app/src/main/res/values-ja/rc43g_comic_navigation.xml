@@ -1,0 +1,5 @@
+<resources>
+    <string name="rc43g_direction_toggle">読み方向：%1$s</string>
+    <string name="rc43g_direction_rtl">右から左</string>
+    <string name="rc43g_direction_ltr">左から右</string>
+</resources>
