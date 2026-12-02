@@ -1,0 +1,128 @@
+name: RC42-C CSS page content and source registry verification
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feat/rc42c-mihon-comic-adapter
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rc42c-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Unit tests, strict lint, instrumentation compile and Preview APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    env:
+      CANDIDATE_SHA: ${{ github.sha }}
+
+    steps:
+      - name: Checkout exact candidate
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.CANDIDATE_SHA }}
+          persist-credentials: false
+
+      - name: Verify candidate SHA
+        run: test "$(git rev-parse HEAD)" = "$CANDIDATE_SHA"
+
+      - name: Fetch libjxl source
+        run: |
+          git submodule update --init --depth 1 app/src/main/cpp/libjxl
+          git -C app/src/main/cpp/libjxl submodule update --init --depth 1 \
+            third_party/highway third_party/brotli third_party/skcms
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Install Android NDK and CMake
+        run: |
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMANAGER" --licenses >/dev/null
+          "$SDKMANAGER" --install "ndk;28.2.13676358" "cmake;3.31.6"
+
+      - name: Verify Gradle wrapper
+        run: test -x gradlew
+
+      - name: Run complete JVM unit suite
+        timeout-minutes: 55
+        run: ./gradlew :app:testGithubDebugUnitTest --no-daemon --stacktrace --console=plain
+
+      - name: Run strict Android Preview lint
+        timeout-minutes: 30
+        run: ./gradlew :app:lintGithubPreview --no-daemon --stacktrace --console=plain
+
+      - name: Compile Android instrumentation tests
+        timeout-minutes: 30
+        run: ./gradlew :app:assembleGithubDebugAndroidTest --no-daemon --stacktrace --console=plain
+
+      - name: Build Preview APK
+        timeout-minutes: 40
+        run: ./gradlew :app:assembleGithubPreview --no-daemon --stacktrace --console=plain
+
+      - name: Collect exact-commit Preview APK
+        run: |
+          set -euo pipefail
+          mapfile -t apks < <(find app/build/outputs/apk/github/preview -type f -name '*.apk' | sort)
+          if [ "${#apks[@]}" -ne 1 ]; then
+            echo "::error::Expected exactly one universal Preview APK"
+            exit 1
+          fi
+          mkdir -p build/rc42c-preview
+          dest="DropSauce-RC42C-preview-${CANDIDATE_SHA:0:12}.apk"
+          cp "${apks[0]}" "build/rc42c-preview/$dest"
+          printf '%s\n' "$CANDIDATE_SHA" > build/rc42c-preview/COMMIT.txt
+          (
+            cd build/rc42c-preview
+            sha256sum *.apk COMMIT.txt > SHA256SUMS.txt
+            sha256sum -c SHA256SUMS.txt
+          )
+
+      - name: Upload Preview APK and provenance
+        uses: actions/upload-artifact@v4
+        with:
+          name: rc42c-preview-${{ env.CANDIDATE_SHA }}
+          path: build/rc42c-preview/
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload JVM test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rc42c-test-reports-${{ env.CANDIDATE_SHA }}
+          path: |
+            app/build/reports/tests/testGithubDebugUnitTest/
+            app/build/test-results/testGithubDebugUnitTest/
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Upload lint reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rc42c-lint-reports-${{ env.CANDIDATE_SHA }}
+          path: app/build/reports/lint-results-*
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Upload build diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rc42c-build-diagnostics-${{ env.CANDIDATE_SHA }}
+          path: |
+            app/build/reports/
+            app/build/test-results/
+            ~/.gradle/daemon/*/daemon-*.out.log
+          if-no-files-found: warn
+          retention-days: 14
