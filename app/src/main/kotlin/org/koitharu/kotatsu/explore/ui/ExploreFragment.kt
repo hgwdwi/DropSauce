@@ -149,7 +149,7 @@ class ExploreFragment :
 	override fun onDiscoverSearch(query: String, route: DiscoveryRoute) {
 		if (!isResumed || childFragmentManager.isStateSaved || selectedIds.value.isNotEmpty()) return
 		when (route) {
-			DiscoveryRoute.MANGA -> org.koitharu.kotatsu.legado.OnlineLibraryNavigation.openSources(childFragmentManager, query)
+			DiscoveryRoute.MANGA -> org.koitharu.kotatsu.legado.OnlineLibraryNavigation.openMangaSources(childFragmentManager, query)
 			DiscoveryRoute.NOVEL -> router.openScopedSearch(query, novel = true)
 			DiscoveryRoute.LEGADO -> org.koitharu.kotatsu.legado.OnlineLibraryNavigation.openSources(childFragmentManager, query)
 		}
