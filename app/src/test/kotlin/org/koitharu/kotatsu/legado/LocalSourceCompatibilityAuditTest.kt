@@ -30,7 +30,7 @@ class LocalSourceCompatibilityAuditTest {
 
     @Test fun fixtureReportsCompatibleAndBlockedEntriesSeparately() {
         val other = fixture.replace("https://example.com", "https://other.example")
-            .replace("\"bookSourceName\"", "\"loginUrl\":\"/login\",\"bookSourceName\"")
+            .replace("\"bookSourceName\"", "\"loginUi\":\"/login\",\"bookSourceName\"")
         val raw = "[$fixture,$other]".toByteArray(Charsets.UTF_8)
         val report = report(raw)
         assertEquals("2", report["total"]!!.jsonPrimitive.content)

@@ -52,11 +52,27 @@ class LegadoSourcePreflightTest {
 
     @Test fun inactiveDiscoveryDoesNotWaiveRequestLoginOrContentRestrictions() {
         val variants = listOf(
-            source.replace("\"bookSourceName\"", "\"loginUrl\":\"/login\",\"exploreUrl\":\"/discover\",\"bookSourceName\""),
+            source.replace("\"bookSourceName\"", "\"loginUi\":\"/login\",\"exploreUrl\":\"/discover\",\"bookSourceName\""),
             source.replace("\"bookSourceName\"", "\"concurrentRate\":\"1000\",\"bookSourceName\""),
             source.replace("@css:#content@html", "@js:eval('not supported')"),
         )
         variants.forEach { assertFalse(LegadoSourcePreflight.inspect(it).single().supportedSubset) }
+    }
+
+    @Test fun acceptsSameOriginLoginUrlForExplicitBrowserSignIn() {
+        val candidate = source.replace("\"bookSourceName\"",
+            "\"loginUrl\":\"/login.php?jumpurl=/\",\"bookSourceName\"")
+        val inspection = LegadoSourcePreflight.inspect(candidate).single()
+        assertTrue(inspection.issues.toString(), inspection.supportedSubset)
+        assertEquals("https://example.com/login.php?jumpurl=/", LegadoSourceLogin.url(inspection).toString())
+    }
+
+    @Test fun rejectsCrossOriginLoginUrl() {
+        val candidate = source.replace("\"bookSourceName\"",
+            "\"loginUrl\":\"https://other.example/login\",\"bookSourceName\"")
+        val inspection = LegadoSourcePreflight.inspect(candidate).single()
+        assertFalse(inspection.supportedSubset)
+        assertTrue(inspection.issues.contains("Invalid loginUrl"))
     }
 
     @Test fun bookUrlPatternIsInertAndDoesNotAuthorizeForeignLinks() {
@@ -78,7 +94,7 @@ class LegadoSourcePreflightTest {
 
     @Test fun bookUrlPatternDoesNotWaiveBlockingFields() {
         val base = source.replace("\"bookSourceName\"", "\"bookUrlPattern\":\".*\",\"bookSourceName\"")
-        listOf("loginUrl", "jsLib", "concurrentRate").forEach { field ->
+        listOf("loginUi", "loginCheckJs", "jsLib", "concurrentRate").forEach { field ->
             val candidate = base.replace("\"bookSourceName\"", "\"$field\":\"unsupported\",\"bookSourceName\"")
             val inspection = LegadoSourcePreflight.inspect(candidate).single()
             assertFalse(inspection.supportedSubset)
