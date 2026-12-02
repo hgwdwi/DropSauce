@@ -19,7 +19,7 @@
 
 ## Safety and lifecycle
 
-- Existing incognito/content-filter gate remains in force for this integrated discovery surface.
+- Incognito mode blocks the integrated discovery surface. When content filtering is active, installed Mihon sources remain available under the app's filter while unclassified custom CSS sources are disabled.
 - Custom CSS operations continue to recheck the source registry's enabled state and policy.
 - Mihon calls continue through Kotatsu's existing `MangaRepository`, including extension image headers and stream handling.
 - Search stays bounded to four sources and 30 seconds per source.
