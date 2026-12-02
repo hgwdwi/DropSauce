@@ -1,0 +1,84 @@
+name: RC42-I Android emulator instrumentation
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches:
+      - feat/rc42g-css-comic-pagination
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rc42i-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  instrumentation:
+    name: Execute Android instrumentation suite on emulator
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      CANDIDATE_SHA: ${{ github.sha }}
+
+    steps:
+      - name: Checkout exact candidate
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.CANDIDATE_SHA }}
+          persist-credentials: false
+
+      - name: Verify candidate SHA
+        run: test "$(git rev-parse HEAD)" = "$CANDIDATE_SHA"
+
+      - name: Fetch libjxl source
+        run: |
+          git submodule update --init --depth 1 app/src/main/cpp/libjxl
+          git -C app/src/main/cpp/libjxl submodule update --init --depth 1 \
+            third_party/highway third_party/brotli third_party/skcms
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Install Android NDK and CMake
+        run: |
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMANAGER" --licenses >/dev/null
+          "$SDKMANAGER" --install "ndk;28.2.13676358" "cmake;3.31.6"
+
+      - name: Execute instrumentation tests on Android 15 emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        timeout-minutes: 80
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -camera-back none
+          script: |
+            set +e
+            mkdir -p build/rc42i
+            adb wait-for-device
+            adb logcat -c
+            ./gradlew :app:connectedGithubDebugAndroidTest --no-daemon --stacktrace --console=plain
+            result=$?
+            adb logcat -d > build/rc42i/emulator-logcat.txt 2>&1
+            adb shell dumpsys activity activities > build/rc42i/activities.txt 2>&1
+            exit "$result"
+
+      - name: Upload emulator and instrumentation diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rc42i-instrumentation-${{ env.CANDIDATE_SHA }}
+          path: |
+            app/build/reports/androidTests/connected/
+            app/build/outputs/androidTest-results/connected/
+            build/rc42i/
+          if-no-files-found: warn
+          retention-days: 14
