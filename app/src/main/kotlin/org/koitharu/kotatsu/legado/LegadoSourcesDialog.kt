@@ -2064,7 +2064,11 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                             offlineWorkUrl = selectedBook?.url,
                             offlineWorkTitle = selectedBook?.title,
                             offlineChapterTitle = liveChapters.firstOrNull { it.url == chapter.url }?.title
-                                ?: chapter.url.take(300),
+                                ?.take(300)?.takeIf { it.isNotBlank() }
+                                ?: stringResource(
+                                    R.string.rc43k_chapter_fallback,
+                                    currentDirectoryIndex.coerceAtLeast(0) + 1,
+                                ),
                             offlineChapterOrdinal = currentDirectoryIndex.coerceAtLeast(0),
                             onChapterBoundary = { direction ->
                                 val nextIndex = if (currentDirectoryIndex >= 0) {
