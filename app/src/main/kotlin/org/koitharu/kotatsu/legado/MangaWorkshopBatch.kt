@@ -1,5 +1,7 @@
 package org.koitharu.kotatsu.legado
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.koitharu.kotatsu.comic.source.ComicSourceEngine
 import org.koitharu.kotatsu.comic.source.adapter.customcss.MangaWorkshopCssAdapter
 
@@ -24,7 +26,16 @@ internal object MangaWorkshopBatch {
         registry: MangaWorkshopRegistry, allowed: () -> Boolean): List<Section> {
         plan(entries, query)
         val adapters = entries.map { entry ->
-            MangaWorkshopCssAdapter(entry, registry, allowed)
+            MangaWorkshopCssAdapter(
+                sourceId = entry.id,
+                raw = entry.raw,
+                cdnRaw = entry.cdn,
+                enabled = entry.enabled,
+                ensureSourceEnabled = {
+                    withContext(Dispatchers.IO) { registry.requireEnabled(entry) }
+                },
+                allowed = allowed,
+            )
         }
         val results = ComicSourceEngine(
             adapters = adapters,
