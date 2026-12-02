@@ -122,6 +122,21 @@ internal class ComicSourceEngine(
         return pages
     }
 
+    /**
+     * Resolves source-owned image transport data without exposing extension internals to the reader.
+     * Returns null when the adapter deliberately uses the shared downloader.
+     */
+    suspend fun loadPageContent(page: ComicPage): ComicPageContent? {
+        val adapter = requireEnabledAdapter(page.sourceId)
+        val provider = adapter as? ComicPageContentProvider ?: return null
+        val content = provider.loadPageContent(page)
+        if (content.url.isBlank() || content.url.length > MAX_URL_LENGTH) {
+            content.response?.close()
+            error("Comic source returned an invalid page content URL")
+        }
+        return content
+    }
+
     private fun requireEnabledAdapter(sourceId: String): ComicSourceAdapter {
         val adapter = adaptersById[sourceId] ?: error("Unknown comic source")
         check(adapter.descriptor.enabled) { "Comic source is disabled" }
