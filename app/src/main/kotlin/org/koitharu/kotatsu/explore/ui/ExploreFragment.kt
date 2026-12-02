@@ -1,5 +1,6 @@
 package org.koitharu.kotatsu.explore.ui
 
+import android.content.Intent
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.Menu
@@ -20,6 +21,7 @@ import com.google.android.material.snackbar.Snackbar
 import dagger.hilt.android.AndroidEntryPoint
 import org.koitharu.kotatsu.R
 import org.koitharu.kotatsu.core.exceptions.resolve.SnackbarErrorObserver
+import org.koitharu.kotatsu.comic.source.ui.ComicSourceBrowserActivity
 import org.koitharu.kotatsu.core.model.LocalMangaSource
 import org.koitharu.kotatsu.core.model.getTitle
 import org.koitharu.kotatsu.core.model.homeUrl
@@ -106,9 +108,18 @@ class ExploreFragment :
 				)
 			}
 		}
-		addMenuProvider(ExploreMenuProvider(router, ::showLanguageFilterDialog) {
-			org.koitharu.kotatsu.legado.OnlineLibraryNavigation.openSources(childFragmentManager)
-		})
+		addMenuProvider(
+			ExploreMenuProvider(
+				router = router,
+				onLanguageFilterClick = ::showLanguageFilterDialog,
+				onLegadoClick = {
+					org.koitharu.kotatsu.legado.OnlineLibraryNavigation.openSources(childFragmentManager)
+				},
+				onComicSearchClick = {
+					startActivity(Intent(requireContext(), ComicSourceBrowserActivity::class.java))
+				},
+			),
+		)
 		var seenIds = emptySet<Long>()
 		viewModel.sources.observe(viewLifecycleOwner) { content ->
 			val validIds = buildSet {
