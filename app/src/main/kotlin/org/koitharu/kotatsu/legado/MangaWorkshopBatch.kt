@@ -1,8 +1,7 @@
 package org.koitharu.kotatsu.legado
 
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import org.koitharu.kotatsu.comic.source.ComicSourceEngine
+import org.koitharu.kotatsu.comic.source.adapter.legado.LegadoMangaWorkshopAdapter
 
 internal object MangaWorkshopBatch {
     const val MAX_SOURCES = 4
@@ -24,19 +23,25 @@ internal object MangaWorkshopBatch {
     suspend fun search(entries: List<MangaWorkshopRegistry.Entry>, query: String,
         registry: MangaWorkshopRegistry, allowed: () -> Boolean): List<Section> {
         plan(entries, query)
-        return entries.map { entry ->
-            try {
-                check(allowed())
-                withContext(Dispatchers.IO) { registry.requireEnabled(entry) }
-                val items = MangaWorkshopOnline.search(entry.source(), query)
-                check(allowed())
-                withContext(Dispatchers.IO) { registry.requireEnabled(entry) }
-                Section(entry, items.take(MAX_PER_SOURCE).map { Hit(entry, it) }, false, items.size)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                Section(entry, emptyList(), true, 0)
-            }
+        val adapters = entries.map { entry ->
+            LegadoMangaWorkshopAdapter(entry, registry, allowed)
+        }
+        val results = ComicSourceEngine(
+            adapters = adapters,
+            maxSources = MAX_SOURCES,
+            maxResultsPerSource = MAX_PER_SOURCE,
+        ).search(query, entries.map { it.id })
+
+        return results.mapIndexed { index, result ->
+            val entry = entries[index]
+            Section(
+                entry = entry,
+                hits = result.works.map { work ->
+                    Hit(entry, MangaWorkshopSource.Item(work.title, work.url))
+                },
+                failed = result.failure != null,
+                total = result.totalCount,
+            )
         }
     }
 }
