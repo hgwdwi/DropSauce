@@ -46,6 +46,7 @@ import org.koitharu.kotatsu.core.nav.AppRouter
 import org.koitharu.kotatsu.comic.source.ComicChapter
 import org.koitharu.kotatsu.comic.source.ComicPage
 import org.koitharu.kotatsu.comic.source.ComicPageContentLoader
+import org.koitharu.kotatsu.comic.source.cache.ComicPageDiskCache
 import org.koitharu.kotatsu.comic.source.ComicSourceCapability
 import org.koitharu.kotatsu.comic.source.ComicSourceDescriptor
 import org.koitharu.kotatsu.comic.source.ComicSourceEngine
@@ -62,6 +63,8 @@ import org.koitharu.kotatsu.search.domain.UnifiedSearchSession
 import org.koitharu.kotatsu.search.domain.UnifiedCandidateGroups
 import org.koitharu.kotatsu.search.domain.SearchPayload
 import org.koitharu.kotatsu.search.domain.SearchEngine
+import org.koitharu.kotatsu.local.data.LocalStorageCache
+import org.koitharu.kotatsu.local.data.PageCache
 import org.koitharu.kotatsu.local.data.importer.SingleMangaImporter
 import org.koitharu.kotatsu.local.data.input.TxtNovelConverter
 import org.koitharu.kotatsu.local.data.input.IllustratedNovelEpubWriter
@@ -96,6 +99,9 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
     @Inject lateinit var importer: SingleMangaImporter
     @Inject lateinit var settings: org.koitharu.kotatsu.core.prefs.AppSettings
     @Inject internal lateinit var comicSourceRegistry: ComicSourceRegistry
+    @Inject @PageCache internal lateinit var comicPageStorageCache: LocalStorageCache
+
+    private val comicPageDiskCache by lazy { ComicPageDiskCache(comicPageStorageCache) }
 
     private val cookieDirectory by lazy { File(requireContext().applicationContext.filesDir, "legado/cookies") }
     private fun httpReader(source: LegadoSourcePreflight.Inspection) = LegadoHttpReader(source, cookieDirectory)
@@ -1876,6 +1882,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                             chapter = chapter,
                             comicPages = liveComicPages,
                             pageContentLoader = ComicPageContentLoader(requireNotNull(liveEngine)),
+                            diskCache = comicPageDiskCache,
                             initialIndex = liveIndex,
                             registry = mangaRegistry,
                             entry = registered,
