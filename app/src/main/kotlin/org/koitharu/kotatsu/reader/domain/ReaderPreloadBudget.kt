@@ -32,6 +32,8 @@ internal data class ReaderPreloadBudget(
     val pagesBehind: Int = 1,
     val allowFullChapterPrefetch: Boolean = true,
     val allowNextChapterPrefetch: Boolean = true,
+    /** Maximum simultaneous background page fetches; visible page loads do not use this limit. */
+    val maxConcurrentPrefetches: Int = 2,
 ) {
     /**
      * Expands only the active travel direction. Network/Data Saver restrictions remain authoritative.
@@ -65,19 +67,19 @@ internal data class ReaderPreloadBudget(
             network: ReaderPreloadNetwork = ReaderPreloadNetwork.UNMETERED,
         ): ReaderPreloadBudget = when (network) {
             ReaderPreloadNetwork.OFFLINE ->
-                ReaderPreloadBudget(0, 1, 1, 1, pagesBehind = 0, allowFullChapterPrefetch = false, allowNextChapterPrefetch = false)
+                ReaderPreloadBudget(0, 1, 1, 1, pagesBehind = 0, allowFullChapterPrefetch = false, allowNextChapterPrefetch = false, maxConcurrentPrefetches = 1)
 
             ReaderPreloadNetwork.RESTRICTED ->
-                ReaderPreloadBudget(1, 1, 1, 1, pagesBehind = 0, allowFullChapterPrefetch = false, allowNextChapterPrefetch = false)
+                ReaderPreloadBudget(1, 1, 1, 1, pagesBehind = 0, allowFullChapterPrefetch = false, allowNextChapterPrefetch = false, maxConcurrentPrefetches = 1)
 
             ReaderPreloadNetwork.METERED -> when {
-                webtoon && lowRam -> ReaderPreloadBudget(2, 1, 1, 1)
-                webtoon -> ReaderPreloadBudget(2, 1, 1, 2)
-                else -> ReaderPreloadBudget(3, 2, 2, 3)
+                webtoon && lowRam -> ReaderPreloadBudget(2, 1, 1, 1, maxConcurrentPrefetches = 1)
+                webtoon -> ReaderPreloadBudget(2, 1, 1, 2, maxConcurrentPrefetches = 1)
+                else -> ReaderPreloadBudget(3, 2, 2, 3, maxConcurrentPrefetches = 1)
             }
 
             ReaderPreloadNetwork.UNMETERED -> when {
-                webtoon && lowRam -> ReaderPreloadBudget(2, 1, 1, 2)
+                webtoon && lowRam -> ReaderPreloadBudget(2, 1, 1, 2, maxConcurrentPrefetches = 1)
                 webtoon -> ReaderPreloadBudget(4, 2, 2, 3)
                 else -> ReaderPreloadBudget(4, 3, 4, 5)
             }

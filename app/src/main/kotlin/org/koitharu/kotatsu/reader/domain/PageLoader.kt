@@ -28,7 +28,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import okhttp3.Headers
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -107,6 +109,10 @@ class PageLoader @Inject constructor(
 	// The next chapter's online pages, looked up once per chapter id like Mihon does
 	private var nextChapterPages: Pair<Long, List<ReaderPage>?>? = null
 	private val convertLock = Mutex()
+	// Background prefetch never occupies more than two download slots; foreground loads bypass this gate.
+	private val preloadSemaphore = Semaphore(2)
+	// Low-RAM and metered profiles serialize their own background requests.
+	private val singlePreloadLock = Mutex()
 
 	@Volatile
 	private var repository: MangaRepository? = null
@@ -202,21 +208,32 @@ class PageLoader @Inject constructor(
 				}
 				forwardChunks.forEachIndexed { i, chunk ->
 					// The first chunk is what the reader shows now, so it never waits for a source's slowdown
-					chunk.mapNotNull { preloadOnce(it, pace = i > 0, checkDisk = i < 2) }.joinAll()
+					chunk.mapNotNull {
+						preloadOnce(
+							it,
+							pace = !isShown(it.id),
+							checkDisk = i < 2,
+							maxConcurrentPrefetches = budget.maxConcurrentPrefetches,
+						)
+					}.joinAll()
 				}
 				if (nearEnd && shouldPrefetchNextChapter) {
 					val next = getNextChapterPages(current.chapterId, nextChapter).orEmpty()
 					next.take(baseBudget.pagesAhead + 1).forEach {
-						preloadOnce(it, pace = true, checkDisk = true)?.join()
+						preloadOnce(it, pace = true, checkDisk = true, maxConcurrentPrefetches = budget.maxConcurrentPrefetches)?.join()
 					}
 				}
 				if (loadAhead) {
 					backwardChunks.forEach { chunk ->
-						chunk.mapNotNull { preloadOnce(it, pace = true, checkDisk = false) }.joinAll()
+						chunk.mapNotNull {
+							preloadOnce(it, pace = true, checkDisk = false, maxConcurrentPrefetches = budget.maxConcurrentPrefetches)
+						}.joinAll()
 					}
 					val next = getNextChapterPages(current.chapterId, nextChapter).orEmpty()
 					val remaining = if (nearEnd) next.drop(baseBudget.pagesAhead + 1) else next
-					remaining.forEach { preloadOnce(it, pace = true, checkDisk = false)?.join() }
+					remaining.forEach {
+						preloadOnce(it, pace = true, checkDisk = false, maxConcurrentPrefetches = budget.maxConcurrentPrefetches)?.join()
+					}
 				}
 			}
 		}
@@ -339,7 +356,12 @@ class PageLoader @Inject constructor(
 	 * [checkDisk] also reloads a page whose file left the cache; only for nearby pages, so a chapter bigger than
 	 * the cache can't keep evicting and refetching itself.
 	 */
-	private suspend fun preloadOnce(page: ReaderPage, pace: Boolean, checkDisk: Boolean): Deferred<Uri>? {
+	private suspend fun preloadOnce(
+		page: ReaderPage,
+		pace: Boolean,
+		checkDisk: Boolean,
+		maxConcurrentPrefetches: Int,
+	): Deferred<Uri>? {
 		val preloadContext = currentCoroutineContext()
 		return synchronized(tasks) {
 			preloadContext.ensureActive()
@@ -352,7 +374,12 @@ class PageLoader @Inject constructor(
 			when {
 				task != null && task.isActive -> task
 				isLoaded -> null
-				else -> loadPageAsyncImpl(page.toMangaPage(), skipCache = false, pace = pace).also {
+				else -> loadPageAsyncImpl(
+					page.toMangaPage(),
+					skipCache = false,
+					pace = pace,
+					maxConcurrentPrefetches = maxConcurrentPrefetches,
+				).also {
 					tasks[page.id] = it
 				}
 			}
@@ -390,19 +417,41 @@ class PageLoader @Inject constructor(
 		page: MangaPage,
 		skipCache: Boolean,
 		pace: Boolean,
+		maxConcurrentPrefetches: Int = 2,
 	): ProgressDeferred<Uri, Float> {
 		val progress = MutableStateFlow(PROGRESS_UNDEFINED)
 		val deferred = loaderScope.async {
-			loadPageImpl(
-				page = page,
-				progress = progress,
-				pace = pace,
-				skipCache = skipCache,
-			)
+			if (!pace) {
+				loadPageImpl(
+					page = page,
+					progress = progress,
+					pace = false,
+					skipCache = skipCache,
+				)
+			} else if (maxConcurrentPrefetches <= 1) {
+				singlePreloadLock.withLock {
+					preloadSemaphore.withPermit {
+						loadPageImpl(
+							page = page,
+							progress = progress,
+							pace = true,
+							skipCache = skipCache,
+						)
+					}
+				}
+			} else {
+				preloadSemaphore.withPermit {
+					loadPageImpl(
+						page = page,
+						progress = progress,
+						pace = true,
+						skipCache = skipCache,
+					)
+				}
+			}
 		}
 		return ProgressDeferred(deferred, progress)
 	}
-
 	@Synchronized
 	private fun getRepository(source: MangaSource): MangaRepository {
 		val result = repository
