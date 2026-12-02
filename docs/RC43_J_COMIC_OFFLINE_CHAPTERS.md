@@ -33,7 +33,9 @@ Add durable, source-neutral offline storage for complete comic chapters. This is
 - Full JVM unit suite, strict Preview lint, Android instrumentation compilation and exact-commit Preview APK.
 
 ## Evidence limits
-The store and resume coordinator are covered by JVM tests. The existing Android bitmap pipeline is unchanged and is compiled with instrumentation tests; actual airplane-mode reading, force-stop recovery and storage-pressure eviction still require device validation.
+The store and resume coordinator are covered by JVM tests. The Android bitmap pipeline has an instrumentation test that reads and decodes a stored page without invoking the source loader; CI compiles instrumentation tests but does not yet run this test on a device.
+
+This phase persists verified page bytes, but the source chapter directory and page URL list are still obtained from the live source before the reader opens. Therefore cold-start, airplane-mode entry into a chapter is not yet supported. RC43-K will add an offline chapter index and offline-first chapter opening.
 
 ## Release gate
 Do not merge or release until RC43-F through RC43-I are accepted, all RC43-J CI steps pass, and offline open/resume/delete behavior is verified on the target Android device.
