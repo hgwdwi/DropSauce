@@ -126,6 +126,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
     private var showMangaRegistry by mutableStateOf(false)
     private var registeredManga by mutableStateOf<MangaWorkshopRegistry.Entry?>(null)
     private var showComicOfflineLibrary by mutableStateOf(false)
+    private var comicReaderRightToLeft by mutableStateOf(true)
     private var selectedOfflineComic by mutableStateOf<ComicOfflineChapterRecord?>(null)
     private var offlineComicRecords by mutableStateOf<List<ComicOfflineChapterRecord>>(emptyList())
     private val mangaRegistry by lazy {
@@ -1560,9 +1561,6 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
         onRecordChange: (ComicOfflineChapterRecord) -> Unit,
         onClose: (Int) -> Unit,
     ) {
-        // This reader is a separate composable from the online workshop, so keep its
-        // direction state local rather than referring to the workshop's scoped state.
-        var comicReaderRightToLeft by remember(record.id) { mutableStateOf(true) }
         val offlineChapter = remember(record.id) {
             MangaWorkshopOnline.Chapter(
                 source = MangaWorkshopSource.parse(MangaWorkshopSource.template),
@@ -1778,7 +1776,6 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
         var liveImage by remember { mutableStateOf<MangaWorkshopOnline.ImagePreview?>(null) }
         var readerConfirm by remember { mutableStateOf(false) }
         var readerOpen by remember { mutableStateOf(false) }
-        var comicReaderRightToLeft by remember { mutableStateOf(true) }
         var comicReaderAutoSave by remember { mutableStateOf(true) }
         var liveIndex by remember { mutableIntStateOf(0) }
         var liveError by remember { mutableStateOf(false) }
