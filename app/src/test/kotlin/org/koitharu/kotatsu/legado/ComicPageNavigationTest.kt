@@ -23,6 +23,20 @@ class ComicPageNavigationTest {
     }
 
     @Test
+    fun rightToLeftSwipesAtChapterEdgesRequestAdjacentChapter() {
+        assertEquals(1, ComicPageNavigation.chapterDelta(9, 10, 180f, 56f, rightToLeft = true))
+        assertEquals(-1, ComicPageNavigation.chapterDelta(0, 10, -180f, 56f, rightToLeft = true))
+        assertNull(ComicPageNavigation.chapterDelta(4, 10, 180f, 56f, rightToLeft = true))
+    }
+
+    @Test
+    fun leftToRightSwipesAtChapterEdgesRequestAdjacentChapter() {
+        assertEquals(1, ComicPageNavigation.chapterDelta(9, 10, -180f, 56f))
+        assertEquals(-1, ComicPageNavigation.chapterDelta(0, 10, 180f, 56f))
+        assertNull(ComicPageNavigation.chapterDelta(4, 10, -180f, 56f))
+    }
+
+    @Test
     fun gestureBelowThresholdDoesNotNavigate() {
         assertNull(ComicPageNavigation.targetIndex(3, 12, -55.9f, 56f))
         assertNull(ComicPageNavigation.targetIndex(3, 12, 55.9f, 56f))
