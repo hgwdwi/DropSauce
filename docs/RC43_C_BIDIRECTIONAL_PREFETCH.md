@@ -21,3 +21,7 @@
 - Independent zero-depth direction.
 - Maximum depth validation.
 - Sequential runner concurrency ceiling.
+
+## CI
+
+The RC43-B verification workflow is extended to accept pull requests targeting the RC43-B branch, so this stacked RC43-C pull request is tested on its exact merge candidate. It runs the complete JVM unit suite, strict Preview lint, instrumentation compilation, and Preview APK build with SHA-256 provenance.
