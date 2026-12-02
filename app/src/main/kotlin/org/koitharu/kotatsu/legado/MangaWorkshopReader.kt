@@ -141,14 +141,13 @@ internal fun MangaWorkshopReader(
         }
         try {
             val snapshot = withContext(Dispatchers.IO) { offlineStore.snapshot(comicPages, cacheScope) }
-            offlineSnapshot = snapshot
             // Browsing alone must not consume a chapter slot or evict an existing offline copy.
             // Existing cached pages are indexed on open; a new chapter is indexed when download starts.
-            if (snapshot.downloadedPages > 0) {
+            offlineSnapshot = if (snapshot.downloadedPages > 0) {
                 ensureOfflineCatalogEntry()
-                offlineSnapshot = withContext(Dispatchers.IO) {
-                    offlineStore.snapshot(comicPages, cacheScope)
-                }
+                withContext(Dispatchers.IO) { offlineStore.snapshot(comicPages, cacheScope) }
+            } else {
+                snapshot
             }
             offlineError = false
         } catch (e: CancellationException) {
