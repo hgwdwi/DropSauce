@@ -21,6 +21,7 @@ import kotlinx.coroutines.withContext
 import org.koitharu.kotatsu.R
 import org.koitharu.kotatsu.comic.source.ComicPage
 import org.koitharu.kotatsu.comic.source.ComicPageContentLoader
+import org.koitharu.kotatsu.comic.source.cache.ComicPageDiskCache
 import kotlin.coroutines.coroutineContext
 
 /** Consent to the exact chapter image list precedes entry. No chapter traversal or disk image cache. */
@@ -29,6 +30,7 @@ internal fun MangaWorkshopReader(
     chapter: MangaWorkshopOnline.Chapter,
     comicPages: List<ComicPage>,
     pageContentLoader: ComicPageContentLoader,
+    diskCache: ComicPageDiskCache,
     initialIndex: Int,
     registry: MangaWorkshopRegistry,
     entry: MangaWorkshopRegistry.Entry,
@@ -41,6 +43,7 @@ internal fun MangaWorkshopReader(
             it.bitmap.allocationByteCount.toLong()
         }
     }
+    val cacheScope = remember(entry) { "${entry.id}\n${entry.raw}\n${entry.cdn}" }
     var index by remember(chapter) { mutableIntStateOf(initialIndex.coerceIn(chapter.pages.indices)) }
     var retry by remember { mutableIntStateOf(0) }
     var loaded by remember { mutableStateOf<Pair<Int, MangaWorkshopOnline.ImagePreview>?>(null) }
@@ -55,14 +58,46 @@ internal fun MangaWorkshopReader(
         withContext(Dispatchers.IO) { registry.requireEnabled(entry) }
         cache.get(page)?.let { return it }
         val comicPage = comicPages.getOrNull(page) ?: error("Comic page is no longer available")
-        val content = requireNotNull(pageContentLoader.load(comicPage)) {
-            "Comic source did not provide page content"
+
+        var image: MangaWorkshopOnline.ImagePreview? = null
+        try {
+            val cached = diskCache.get(comicPage, cacheScope)
+            if (cached != null) {
+                image = withContext(Dispatchers.Default) {
+                    MangaWorkshopOnline.decodeImage(cached.bytes, cached.mime, maxSide = 2048)
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Invalid or unreadable disk entries are treated as misses and replaced after a fetch.
         }
-        val image = MangaWorkshopOnline.image(content, maxSide = 2048)
+
+        if (image == null) {
+            val content = requireNotNull(pageContentLoader.load(comicPage)) {
+                "Comic source did not provide page content"
+            }
+            val asset = MangaWorkshopOnline.readImageAsset(content)
+            val decoded = withContext(Dispatchers.Default) {
+                MangaWorkshopOnline.decodeImage(asset, maxSide = 2048)
+            }
+            coroutineContext.ensureActive()
+            withContext(Dispatchers.IO) { registry.requireEnabled(entry) }
+            try {
+                diskCache.put(comicPage, cacheScope, asset.mime, asset.bytes)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // A full or unavailable cache must not prevent the current page from displaying.
+            }
+            image = decoded
+        }
+
         coroutineContext.ensureActive()
         withContext(Dispatchers.IO) { registry.requireEnabled(entry) }
-        cache.put(page, image)
-        return image
+        val result = requireNotNull(image)
+        cache.put(page, result)
+        return result
     }
 
     LaunchedEffect(chapter, index, retry) {
