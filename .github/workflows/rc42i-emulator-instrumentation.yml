@@ -5,6 +5,7 @@ on:
   pull_request:
     branches:
       - feat/rc42g-css-comic-pagination
+      - feat/rc42h-comic-load-more-ui
 
 permissions:
   contents: read
@@ -20,8 +21,6 @@ jobs:
     timeout-minutes: 120
     env:
       CANDIDATE_SHA: ${{ github.sha }}
-      # Android Emulator 37+ requires explicit opt-in when Linux hardware acceleration is unavailable.
-      ANDROID_I_WANT_MY_TCG: "yes"
 
     steps:
       - name: Checkout exact candidate
@@ -52,6 +51,19 @@ jobs:
           yes | "$SDKMANAGER" --licenses >/dev/null
           "$SDKMANAGER" --install "ndk;28.2.13676358" "cmake;3.31.6"
 
+      - name: Enable KVM access for hardware-accelerated emulator
+        run: |
+          if [ ! -c /dev/kvm ]; then
+            echo "::error::KVM device is not present on this runner."
+            exit 1
+          fi
+          sudo chmod 666 /dev/kvm
+          if [ ! -r /dev/kvm ] || [ ! -w /dev/kvm ]; then
+            echo "::error::KVM access could not be enabled."
+            exit 1
+          fi
+          ls -l /dev/kvm
+
       - name: Execute instrumentation tests on Android 15 emulator
         uses: reactivecircus/android-emulator-runner@v2
         timeout-minutes: 80
@@ -60,6 +72,8 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_2
+          disable-linux-hw-accel: false
+          emulator-boot-timeout: 600
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -camera-back none
           script: |
