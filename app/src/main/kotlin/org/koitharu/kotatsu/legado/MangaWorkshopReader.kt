@@ -14,6 +14,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import org.koitharu.kotatsu.comic.source.ComicPage
+import org.koitharu.kotatsu.comic.source.ComicPageContentLoader
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
@@ -25,12 +27,15 @@ import kotlin.coroutines.coroutineContext
 @Composable
 internal fun MangaWorkshopReader(
     chapter: MangaWorkshopOnline.Chapter,
+    comicPages: List<ComicPage>,
+    pageContentLoader: ComicPageContentLoader,
     initialIndex: Int,
     registry: MangaWorkshopRegistry,
     entry: MangaWorkshopRegistry.Entry,
     savedBook: MangaWorkshopRegistry.Book?,
     onClose: (Int) -> Unit,
 ) {
+    require(comicPages.size == chapter.pages.size) { "Comic page metadata is out of sync" }
     val cache = remember(chapter) {
         MangaReaderCache<MangaWorkshopOnline.ImagePreview>(24L * 1024 * 1024, 3) {
             it.bitmap.allocationByteCount.toLong()
@@ -49,7 +54,11 @@ internal fun MangaWorkshopReader(
     suspend fun load(page: Int): MangaWorkshopOnline.ImagePreview {
         withContext(Dispatchers.IO) { registry.requireEnabled(entry) }
         cache.get(page)?.let { return it }
-        val image = MangaWorkshopOnline.image(chapter, page, maxSide = 2048)
+        val comicPage = comicPages.getOrNull(page) ?: error("Comic page is no longer available")
+        val content = requireNotNull(pageContentLoader.load(comicPage)) {
+            "Comic source did not provide page content"
+        }
+        val image = MangaWorkshopOnline.image(content, maxSide = 2048)
         coroutineContext.ensureActive()
         withContext(Dispatchers.IO) { registry.requireEnabled(entry) }
         cache.put(page, image)
