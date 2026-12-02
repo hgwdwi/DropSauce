@@ -38,6 +38,22 @@ class ComicSourcePaginationTest {
     }
 
     @Test
+    fun duplicateWorksAcrossPagesAreRemovedWithinTheSameSource() = runBlocking {
+        val adapter = PagedFakeAdapter(
+            id = "first",
+            pagination = true,
+            duplicateOnSecondPage = true,
+        )
+        val engine = ComicSourceEngine(listOf(adapter))
+
+        val first = engine.searchPage("first", "one piece")
+        val second = engine.searchPage("first", "one piece", requireNotNull(first.next))
+
+        assertEquals(listOf("first-1"), first.works.map { it.title })
+        assertEquals(listOf("first-2"), second.works.map { it.title })
+    }
+
+    @Test
     fun continuationCannotBeReplayedForAnotherSourceOrQuery() = runBlocking {
         val first = PagedFakeAdapter("first", pagination = true)
         val second = PagedFakeAdapter("second", pagination = true)
@@ -87,6 +103,7 @@ class ComicSourcePaginationTest {
         private val id: String,
         private val pagination: Boolean,
         private val alwaysReturnToken: Boolean = false,
+        private val duplicateOnSecondPage: Boolean = false,
     ) : ComicSourceAdapter {
         var enabled: Boolean = true
         val tokens = mutableListOf<String?>()
@@ -112,8 +129,16 @@ class ComicSourcePaginationTest {
             tokens += continuationToken
             val page = if (continuationToken == null) 1 else 2
             val next = if (page == 1 || alwaysReturnToken) "page-2" else null
+            val works = if (page == 2 && duplicateOnSecondPage) {
+                listOf(
+                    ComicWork(id, "$id-1", "https://$id.example/1"),
+                    ComicWork(id, "$id-2", "https://$id.example/2"),
+                )
+            } else {
+                listOf(ComicWork(id, "$id-$page", "https://$id.example/$page"))
+            }
             return ComicAdapterSearchPage(
-                works = listOf(ComicWork(id, "$id-$page", "https://$id.example/$page")),
+                works = works,
                 nextToken = next,
                 totalCount = 2,
             )
