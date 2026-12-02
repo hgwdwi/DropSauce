@@ -10,7 +10,8 @@ A fully downloaded comic chapter must be discoverable and readable after process
 
 ## Durable catalog design
 - Upgrade the per-chapter manifest to version 2 while retaining a reader for version 1 manifests.
-- Register the exact page count and page URL fingerprints before a chapter download starts.
+- Register the exact page count and page URL fingerprints when a download is requested; an existing cached chapter is also indexed when its pages are found on open.
+- Merely browsing a chapter without cached pages does not allocate an offline directory or evict saved chapters.
 - Persist only non-secret display metadata (work title, chapter title, ordinal) and opaque identifiers.
 - The source configuration scope, work URL and page URLs are represented by SHA-256 fingerprints; raw source rules, headers, cookies, signed chapter URLs and signed image URLs are not written to the manifest.
 - Offline catalog IDs are opaque SHA-256-derived directory names.
