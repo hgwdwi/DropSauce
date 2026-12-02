@@ -15,6 +15,7 @@ import okhttp3.Response
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.koitharu.kotatsu.local.data.input.NovelIllustration
+import org.koitharu.kotatsu.comic.source.ComicPageContent
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.util.concurrent.TimeUnit
@@ -76,27 +77,55 @@ internal object MangaWorkshopOnline {
         require(maxSide in setOf(1024, 2048))
         val url = MangaWorkshopSource.imageTarget(chapter.source, LegadoUrl.parse(chapter.url),
             chapter.pages[index], chapter.cdn)
-        val response = get(LegadoUrl.parse(url), "image/jpeg,image/png", NovelIllustration.MAX_BYTES)
-        return withContext(Dispatchers.Default) {
-            require(response.mime in setOf("image/jpeg", "image/png"))
-            val bounds = androidIllustrationBounds(response.bytes)
-            require(bounds.mime == response.mime)
-            val asset = NovelIllustration(response.mime, response.bytes, bounds.width, bounds.height)
-            var sample = 1
-            while (maxOf(asset.width, asset.height) / sample > maxSide) sample *= 2
-            val options = BitmapFactory.Options().apply {
-                inSampleSize = sample
-                inPreferredConfig = Bitmap.Config.ARGB_8888
-                inScaled = false
-            }
-            val bitmap = BitmapFactory.decodeByteArray(asset.bytes, 0, asset.bytes.size, options)
-                ?: error("Image decode failed")
-            if (maxOf(bitmap.width, bitmap.height) > maxSide || bitmap.allocationByteCount > maxSide * maxSide * 4) {
-                bitmap.recycle()
-                error("Preview decode limit")
-            }
-            ImagePreview(bitmap, asset.width, asset.height, asset.bytes.size)
+        val payload = get(LegadoUrl.parse(url), "image/jpeg,image/png", NovelIllustration.MAX_BYTES)
+        return withContext(Dispatchers.Default) { decodeImage(payload, maxSide) }
+    }
+
+    /**
+     * Decodes bytes obtained through the source-neutral comic page loader. The source adapter owns
+     * URL resolution, request policy and response validation; this layer only validates and decodes
+     * the already-returned image body.
+     */
+    suspend fun image(content: ComicPageContent, maxSide: Int = 1024): ImagePreview {
+        require(maxSide in setOf(1024, 2048))
+        val response = requireNotNull(content.response) {
+            "This reader requires a source-owned validated image response"
         }
+        val payload = response.use {
+            require(it.isSuccessful)
+            require(it.request.url.toString() == content.url)
+            val body = requireNotNull(it.body)
+            val media = requireNotNull(body.contentType())
+            val mime = "${media.type}/${media.subtype}"
+            require(mime in setOf("image/jpeg", "image/png"))
+            val length = body.contentLength()
+            require(length in 1..NovelIllustration.MAX_BYTES.toLong())
+            val bytes = body.bytes()
+            require(bytes.isNotEmpty() && bytes.size <= NovelIllustration.MAX_BYTES)
+            Payload(mime, bytes, media.charset())
+        }
+        return withContext(Dispatchers.Default) { decodeImage(payload, maxSide) }
+    }
+
+    private fun decodeImage(payload: Payload, maxSide: Int): ImagePreview {
+        require(payload.mime in setOf("image/jpeg", "image/png"))
+        val bounds = androidIllustrationBounds(payload.bytes)
+        require(bounds.mime == payload.mime)
+        val asset = NovelIllustration(payload.mime, payload.bytes, bounds.width, bounds.height)
+        var sample = 1
+        while (maxOf(asset.width, asset.height) / sample > maxSide) sample *= 2
+        val options = BitmapFactory.Options().apply {
+            inSampleSize = sample
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+            inScaled = false
+        }
+        val bitmap = BitmapFactory.decodeByteArray(asset.bytes, 0, asset.bytes.size, options)
+            ?: error("Image decode failed")
+        if (maxOf(bitmap.width, bitmap.height) > maxSide || bitmap.allocationByteCount > maxSide * maxSide * 4) {
+            bitmap.recycle()
+            error("Preview decode limit")
+        }
+        return ImagePreview(bitmap, asset.width, asset.height, asset.bytes.size)
     }
 
     /**
