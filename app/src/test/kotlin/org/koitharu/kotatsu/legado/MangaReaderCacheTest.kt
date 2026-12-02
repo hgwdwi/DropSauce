@@ -49,4 +49,29 @@ class MangaReaderCacheTest {
         assertEquals(0, cache.size)
         assertNull(cache.get(0))
     }
+
+    @Test fun trimToBytesEvictsLeastRecentlyUsedEntriesFirst() {
+        val cache = MangaReaderCache<Int>(100, 4) { it.toLong() }
+        cache.put(0, 4)
+        cache.put(1, 5)
+        cache.get(0)
+
+        cache.trimToBytes(5)
+
+        assertNull(cache.get(1))
+        assertEquals(4, cache.get(0))
+        assertEquals(4L, cache.bytes)
+        assertEquals(1, cache.size)
+    }
+
+    @Test fun trimToZeroDropsAllReferences() {
+        val cache = MangaReaderCache<Int>(100, 4) { it.toLong() }
+        cache.put(0, 4)
+        cache.put(1, 5)
+
+        cache.trimToBytes(0)
+
+        assertEquals(0L, cache.bytes)
+        assertEquals(0, cache.size)
+    }
 }

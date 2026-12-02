@@ -1,16 +1,23 @@
 package org.koitharu.kotatsu.legado
 
+import android.content.ComponentCallbacks2
+import android.content.res.Configuration
+import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -40,16 +47,19 @@ internal fun MangaWorkshopReader(
 ) {
     require(comicPages.size == chapter.pages.size) { "Comic page metadata is out of sync" }
     val cacheScope = remember(entry) { "${entry.id}\n${entry.raw}\n${entry.cdn}" }
+    val appContext = LocalContext.current.applicationContext
     val cache = remember(chapter, cacheScope) {
-        MangaReaderCache<MangaWorkshopOnline.ImagePreview>(24L * 1024 * 1024, 3) {
-            it.bitmap.allocationByteCount.toLong()
+        MangaReaderCache<MangaWorkshopOnline.PagePreview>(16L * 1024 * 1024, 2) {
+            it.cacheWeight
         }
     }
     // Same-page misses share a keyed gate; different pages can decode at most two images at once.
     val requestGate = remember(chapter, cacheScope) { IllustrationLoadGate<String>(parallelism = 2) }
+    // Lazy strip tiles are decoded one at a time; each tile is released when its item leaves composition.
+    val tileDecodeGate = remember(chapter, cacheScope) { IllustrationLoadGate<String>(parallelism = 1) }
     var index by remember(chapter) { mutableIntStateOf(initialIndex.coerceIn(chapter.pages.indices)) }
     var retry by remember { mutableIntStateOf(0) }
-    var loaded by remember { mutableStateOf<Pair<Int, MangaWorkshopOnline.ImagePreview>?>(null) }
+    var loaded by remember { mutableStateOf<Pair<Int, MangaWorkshopOnline.PagePreview>?>(null) }
     var failed by remember { mutableStateOf(false) }
     var autoSave by remember { mutableStateOf(false) }
     var prefetch by remember(chapter) { mutableStateOf(false) }
@@ -59,7 +69,7 @@ internal fun MangaWorkshopReader(
     var progressStatus by remember { mutableStateOf<Int?>(null) }
     var progress by remember { mutableStateOf(savedBook) }
 
-    suspend fun load(page: Int): MangaWorkshopOnline.ImagePreview {
+    suspend fun load(page: Int): MangaWorkshopOnline.PagePreview {
         val comicPage = comicPages.getOrNull(page) ?: error("Comic page is no longer available")
         val requestKey = ComicPageCacheKey.create(comicPage, cacheScope)
 
@@ -69,14 +79,13 @@ internal fun MangaWorkshopReader(
             withContext(Dispatchers.IO) { registry.requireEnabled(entry) }
             cache.get(page)?.let { return@withKey it }
 
-            var image: MangaWorkshopOnline.ImagePreview? = null
+            var image: MangaWorkshopOnline.PagePreview? = null
             try {
                 val cached = diskCache.get(comicPage, cacheScope)
                 if (cached != null) {
-                    image = withContext(Dispatchers.Default) {
-                        requestGate.withDecodePermit {
-                            MangaWorkshopOnline.decodeImage(cached.bytes, cached.mime, maxSide = 2048)
-                        }
+                    val asset = ComicPageAsset.fromBytes(cached.mime, cached.bytes)
+                    image = requestGate.withDecodePermit {
+                        MangaWorkshopOnline.decodePagePreview(asset, maxSide = 2048)
                     }
                 }
             } catch (e: CancellationException) {
@@ -89,11 +98,9 @@ internal fun MangaWorkshopReader(
                 val content = requireNotNull(pageContentLoader.load(comicPage)) {
                     "Comic source did not provide page content"
                 }
-                val asset = MangaWorkshopOnline.readImageAsset(content)
-                val decoded = withContext(Dispatchers.Default) {
-                    requestGate.withDecodePermit {
-                        MangaWorkshopOnline.decodeImage(asset, maxSide = 2048)
-                    }
+                val asset = MangaWorkshopOnline.readComicPageAsset(content)
+                val decoded = requestGate.withDecodePermit {
+                    MangaWorkshopOnline.decodePagePreview(asset, maxSide = 2048)
                 }
                 coroutineContext.ensureActive()
                 withContext(Dispatchers.IO) { registry.requireEnabled(entry) }
@@ -162,8 +169,26 @@ internal fun MangaWorkshopReader(
         }
     }
 
-    DisposableEffect(cache) {
-        onDispose { cache.clear() }
+    DisposableEffect(cache, appContext) {
+        val callbacks = object : ComponentCallbacks2 {
+            override fun onTrimMemory(level: Int) {
+                when {
+                    level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW -> cache.trimToBytes(0)
+                    level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_MODERATE -> cache.trimToBytes(8L * 1024 * 1024)
+                }
+            }
+
+            override fun onLowMemory() {
+                cache.clear()
+            }
+
+            override fun onConfigurationChanged(newConfig: Configuration) = Unit
+        }
+        appContext.registerComponentCallbacks(callbacks)
+        onDispose {
+            appContext.unregisterComponentCallbacks(callbacks)
+            cache.clear()
+        }
     }
 
     Dialog(onDismissRequest = { if (!saving) onClose(index) },
@@ -181,16 +206,28 @@ internal fun MangaWorkshopReader(
                 Box(modifier = Modifier.weight(1f).fillMaxWidth().background(Color.Black),
                     contentAlignment = Alignment.Center) {
                     val current = loaded?.takeIf { it.first == index }?.second
-                    when {
-                        current != null -> Image(bitmap = current.bitmap.asImageBitmap(),
+                    when (current) {
+                        is MangaWorkshopOnline.PagePreview.BitmapPage -> Image(
+                            bitmap = current.image.bitmap.asImageBitmap(),
                             contentDescription = stringResource(R.string.rc41e2_page, index + 1, chapter.pages.size),
-                            modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
-                        failed -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(stringResource(R.string.rc41e2_error), color = Color.White,
-                                modifier = Modifier.padding(16.dp))
-                            Button(onClick = { retry++ }) { Text(stringResource(R.string.rc41e5_retry)) }
+                            modifier = Modifier.fillMaxSize(),
+                            contentScale = ContentScale.Fit,
+                        )
+                        is MangaWorkshopOnline.PagePreview.TiledPage -> MangaWorkshopStripTiles(
+                            preview = current,
+                            decodeGate = tileDecodeGate,
+                        )
+                        null -> {
+                            if (failed) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text(stringResource(R.string.rc41e2_error), color = Color.White,
+                                        modifier = Modifier.padding(16.dp))
+                                    Button(onClick = { retry++ }) { Text(stringResource(R.string.rc41e5_retry)) }
+                                }
+                            } else {
+                                CircularProgressIndicator()
+                            }
                         }
-                        else -> CircularProgressIndicator()
                     }
                 }
                 Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -237,6 +274,76 @@ internal fun MangaWorkshopReader(
                     }
                     TextButton(enabled = !saving && index + 1 < chapter.pages.size, onClick = { index++ }) {
                         Text(stringResource(R.string.rc38d_next))
+                    }
+                }
+            }
+        }
+    }
+}
+
+
+/** Visible tiles only are decoded; leaving the LazyColumn item cancels work and releases its bitmap. */
+@Composable
+private fun MangaWorkshopStripTiles(
+    preview: MangaWorkshopOnline.PagePreview.TiledPage,
+    decodeGate: IllustrationLoadGate<String>,
+) {
+    key(preview.asset) {
+        LazyColumn(modifier = Modifier.fillMaxSize()) {
+            items(preview.plan.tiles, key = { it.index }) { tile ->
+                var bitmap by remember(preview.asset, tile.index) { mutableStateOf<Bitmap?>(null) }
+                var failed by remember(preview.asset, tile.index) { mutableStateOf(false) }
+                var retry by remember(preview.asset, tile.index) { mutableIntStateOf(0) }
+
+                LaunchedEffect(preview.asset, tile.index, retry) {
+                    failed = false
+                    try {
+                        val decoded = decodeGate.withDecodePermit {
+                            MangaWorkshopOnline.decodePageTile(preview.asset, preview.plan, tile)
+                        }
+                        try {
+                            coroutineContext.ensureActive()
+                            bitmap = decoded
+                        } catch (e: CancellationException) {
+                            if (!decoded.isRecycled) decoded.recycle()
+                            throw e
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        failed = true
+                    }
+                }
+
+                val tileBitmap = bitmap
+                if (tileBitmap != null) {
+                    DisposableEffect(tileBitmap) {
+                        onDispose {
+                            if (!tileBitmap.isRecycled) tileBitmap.recycle()
+                        }
+                    }
+                    Image(
+                        bitmap = tileBitmap.asImageBitmap(),
+                        contentDescription = "Comic strip tile ${tile.index + 1}",
+                        modifier = Modifier.fillMaxWidth().aspectRatio(
+                            tileBitmap.width.toFloat() / tileBitmap.height.toFloat(),
+                        ),
+                        contentScale = ContentScale.FillBounds,
+                    )
+                } else {
+                    Box(
+                        modifier = Modifier.fillMaxWidth()
+                            .aspectRatio(preview.asset.width.toFloat() / tile.height.toFloat())
+                            .background(Color.Black),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (failed) {
+                            TextButton(onClick = { retry++ }) {
+                                Text("分块加载失败，点击重试", color = Color.White)
+                            }
+                        } else {
+                            CircularProgressIndicator()
+                        }
                     }
                 }
             }

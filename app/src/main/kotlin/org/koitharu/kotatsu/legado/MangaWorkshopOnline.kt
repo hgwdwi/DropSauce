@@ -2,7 +2,10 @@ package org.koitharu.kotatsu.legado
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Rect
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import okhttp3.Call
@@ -15,7 +18,9 @@ import okhttp3.Response
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.koitharu.kotatsu.comic.source.ComicPageContent
+import org.koitharu.kotatsu.core.image.BitmapDecoderCompat
 import org.koitharu.kotatsu.local.data.input.NovelIllustration
+import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.util.concurrent.TimeUnit
@@ -32,6 +37,18 @@ internal object MangaWorkshopOnline {
     data class Chapter(val source: MangaWorkshopSource.Source, val url: String,
         val cdn: HttpUrl?, val pages: List<String>)
     data class ImagePreview(val bitmap: Bitmap, val width: Int, val height: Int, val bytes: Int)
+
+    sealed interface PagePreview {
+        val cacheWeight: Long
+
+        data class BitmapPage(val image: ImagePreview) : PagePreview {
+            override val cacheWeight: Long get() = image.bitmap.allocationByteCount.toLong()
+        }
+
+        data class TiledPage(val asset: ComicPageAsset, val plan: ComicPageTilePlan) : PagePreview {
+            override val cacheWeight: Long get() = asset.bytes.size.toLong()
+        }
+    }
 
     fun chapterUrl(source: MangaWorkshopSource.Source, raw: String): HttpUrl {
         require(source.base.host != "example.invalid" && !source.base.host.endsWith(".example.invalid"))
@@ -90,6 +107,29 @@ internal object MangaWorkshopOnline {
         require(maxSide in setOf(1024, 2048))
         val asset = readImageAsset(content)
         return withContext(Dispatchers.Default) { decodeImage(asset, maxSide) }
+    }
+
+    /** Reads a larger, bounded JPEG/PNG page for tiled comic rendering. */
+    internal suspend fun readComicPageAsset(content: ComicPageContent): ComicPageAsset {
+        val response = requireNotNull(content.response) {
+            "This reader requires a source-owned validated image response"
+        }
+        val payload = response.use {
+            require(it.isSuccessful)
+            require(it.request.url.toString() == content.url)
+            val body = requireNotNull(it.body)
+            val media = requireNotNull(body.contentType())
+            val mime = "${media.type}/${media.subtype}"
+            require(mime in setOf("image/jpeg", "image/png"))
+            val length = body.contentLength()
+            require(length in 1..ComicPageAsset.MAX_BYTES.toLong())
+            val bytes = body.bytes()
+            require(bytes.isNotEmpty() && bytes.size <= ComicPageAsset.MAX_BYTES)
+            mime to bytes
+        }
+        return withContext(Dispatchers.Default) {
+            ComicPageAsset.fromBytes(payload.first, payload.second)
+        }
     }
 
     /** Reads and validates a source-owned response before it can enter the persistent cache. */
@@ -152,6 +192,70 @@ internal object MangaWorkshopOnline {
         return ImagePreview(bitmap, asset.width, asset.height, asset.bytes.size)
     }
 
+    /** Choose one bounded bitmap for ordinary pages or region-decoded tiles for long strips. */
+    internal suspend fun decodePagePreview(
+        asset: ComicPageAsset,
+        maxSide: Int = 2048,
+    ): PagePreview {
+        require(maxSide in setOf(1024, 2048))
+        if (ComicPageTilePlan.isLongStrip(asset.width, asset.height)) {
+            return PagePreview.TiledPage(asset, ComicPageTilePlan.create(asset.width, asset.height))
+        }
+        val bitmap = withContext(Dispatchers.Default) {
+            val sample = ComicPageTilePlan.sampleSizeForFit(asset.width, asset.height, maxSide)
+            val options = BitmapFactory.Options().apply {
+                inSampleSize = sample
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+                inScaled = false
+            }
+            val decoded = BitmapFactory.decodeByteArray(asset.bytes, 0, asset.bytes.size, options)
+                ?: throw IOException("Comic page decode failed")
+            try {
+                require(maxOf(decoded.width, decoded.height) <= maxSide)
+                require(decoded.allocationByteCount <= maxSide * maxSide * 4)
+                currentCoroutineContext().ensureActive()
+                decoded
+            } catch (e: Throwable) {
+                if (!decoded.isRecycled) decoded.recycle()
+                throw e
+            }
+        }
+        return PagePreview.BitmapPage(ImagePreview(bitmap, asset.width, asset.height, asset.bytes.size))
+    }
+
+    /** Decode exactly one source-coordinate tile; the returned bitmap is owned by the caller. */
+    internal suspend fun decodePageTile(
+        asset: ComicPageAsset,
+        plan: ComicPageTilePlan,
+        tile: ComicPageTile,
+    ): Bitmap = withContext(Dispatchers.Default) {
+        require(plan.imageWidth == asset.width && plan.imageHeight == asset.height)
+        require(tile.index in plan.tiles.indices && plan.tiles[tile.index] == tile)
+        val decoder = BitmapDecoderCompat.createRegionDecoder(ByteArrayInputStream(asset.bytes))
+            ?: throw IOException("This image format does not support region decoding")
+        val decoded = try {
+            val rect = Rect(0, tile.top, asset.width, tile.bottom)
+            val options = BitmapFactory.Options().apply {
+                inSampleSize = plan.sampleSize
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+                inScaled = false
+            }
+            decoder.decodeRegion(rect, options) ?: throw IOException("Comic tile decode failed")
+        } finally {
+            decoder.recycle()
+        }
+        try {
+            require(decoded.width in 1..ComicPageTilePlan.MAX_TILE_WIDTH)
+            require(decoded.height in 1..ComicPageTilePlan.MAX_TILE_HEIGHT)
+            require(decoded.allocationByteCount <= 10 * 1024 * 1024)
+            currentCoroutineContext().ensureActive()
+            decoded
+        } catch (e: Throwable) {
+            if (!decoded.isRecycled) decoded.recycle()
+            throw e
+        }
+    }
+
     /**
      * Fetches one validated image page through the workshop's restricted client and returns an
      * in-memory response for the shared comic source pipeline. Redirects remain disabled and the
@@ -167,13 +271,11 @@ internal object MangaWorkshopOnline {
         val payload = get(
             LegadoUrl.parse(target),
             "image/jpeg,image/png",
-            NovelIllustration.MAX_BYTES,
+            ComicPageAsset.MAX_BYTES,
         )
         require(payload.mime in setOf("image/jpeg", "image/png"))
         val asset = withContext(Dispatchers.Default) {
-            val bounds = androidIllustrationBounds(payload.bytes)
-            require(bounds.mime == payload.mime)
-            NovelIllustration(payload.mime, payload.bytes, bounds.width, bounds.height)
+            ComicPageAsset.fromBytes(payload.mime, payload.bytes)
         }
         val request = Request.Builder()
             .url(target)
