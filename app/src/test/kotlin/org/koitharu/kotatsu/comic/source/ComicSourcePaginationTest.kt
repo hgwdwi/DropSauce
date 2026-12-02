@@ -128,7 +128,7 @@ class ComicSourcePaginationTest {
         override suspend fun searchPage(query: String, continuationToken: String?): ComicAdapterSearchPage {
             tokens += continuationToken
             val page = if (continuationToken == null) 1 else 2
-            val next = if (page == 1 || alwaysReturnToken) "page-2" else null
+            val next = if (alwaysReturnToken || (pagination && page == 1)) "page-2" else null
             val works = if (page == 2 && duplicateOnSecondPage) {
                 listOf(
                     ComicWork(id, "$id-1", "https://$id.example/1"),
