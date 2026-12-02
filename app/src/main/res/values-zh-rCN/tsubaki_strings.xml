@@ -381,4 +381,7 @@
     <string name="tsubaki_legado_external_notice">这些入口会在浏览器中打开，不代表已经导入可执行的 Legado 规则。需要专用 API、登录流程或 WebView 的站点仍需单独适配。</string>
     <string name="tsubaki_legado_open_site">打开</string>
     <string name="tsubaki_legado_external_open_failed">没有可用的浏览器来打开此链接。</string>
+    <string name="tsubaki_legado_login">打开登录页</string>
+    <string name="tsubaki_legado_login_notice">需要登录的书源会在应用内浏览器打开站点登录页。请在站点页面自行登录；应用不会保存密码，并使用该站点的 WebView Cookie。</string>
+    <string name="tsubaki_legado_login_returned">浏览器已关闭。该站点当前可见 Cookie：%1$d。请尝试搜索以确认登录状态。</string>
 </resources>
