@@ -96,6 +96,9 @@ internal class MangaWorkshopCssAdapter(
         ensureAvailable()
         val response = loadImageResponse(ref.chapter, ref.index)
         try {
+            require(response.request.url.toString() == page.url) {
+                "CSS image transport returned a response for a different page"
+            }
             ensureAvailable()
             return ComicPageContent(
                 url = page.url,
