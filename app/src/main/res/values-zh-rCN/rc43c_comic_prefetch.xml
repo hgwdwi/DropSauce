@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc43c_prefetch_next">预加载后续页（可选）</string>
+    <string name="rc43c_prefetch_previous">预加载前面的页（可选）</string>
+    <string name="rc43c_prefetch_depth">预加载范围：每个启用方向 %1$d 页</string>
+    <string name="rc43c_prefetch_serial">预加载请求按顺序执行，同时最多 1 个。</string>
+</resources>
