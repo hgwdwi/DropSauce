@@ -46,7 +46,7 @@ The shared models intentionally do not expose extension implementation objects, 
 
 ## Compatibility
 
-The existing `MangaWorkshopBatch.Section` shape and current UI entry points remain unchanged. Both global multi-source search and the single-source workshop flow now delegate search, chapter-directory retrieval, and page-list discovery through `ComicSourceEngine`, then map the generic results back to the legacy UI model. The existing image-byte loader and Compose reader remain in place as the shared display path; they do not parse source HTML or discover chapter/page URLs.
+The existing `MangaWorkshopBatch.Section` shape and current UI entry points remain unchanged. Both global multi-source search and the single-source workshop flow now delegate search, chapter-directory retrieval, and page-list discovery through `ComicSourceEngine`, then map the generic results back to the legacy UI model. The Compose reader UI remains unchanged. Its image-byte fetch/decode path still uses the custom CSS workshop implementation; it does not parse source HTML or discover chapter/page URLs. A source-neutral page-content loader is a required follow-up before Mihon/native adapters can use this same reader end to end.
 
 ## Verification
 
@@ -57,6 +57,6 @@ The existing `MangaWorkshopBatch.Section` shape and current UI entry points rema
 
 ## Next
 
-- RC42-B: add the Mihon extension adapter behind the same contract.
+- RC42-B: add the Mihon extension adapter behind the same contract and define a source-neutral page-content loader so extension-specific image URLs/headers/decryption can reach the shared reader.
 - RC42-C: implement the Legado-to-comic rule compatibility adapter as a distinct parser, with unsupported dynamic rules reported explicitly.
 - RC42-D: attach verified license/attribution and content-rating metadata to source records.
