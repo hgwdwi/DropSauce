@@ -1900,7 +1900,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                                     )
                                 } else null
                                 val nextItem = nextIndex?.let(liveChapters::getOrNull)
-                                if (nextItem != null && !busy) {
+                                if (nextIndex != null && nextItem != null && !busy) {
                                     readerOpen = false
                                     task {
                                         try {
