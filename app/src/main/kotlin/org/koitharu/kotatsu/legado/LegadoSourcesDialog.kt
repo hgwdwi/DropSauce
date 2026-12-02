@@ -253,7 +253,8 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
     private val loginBrowser = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val target = loginTarget
         loginTarget = null
-        if (target != null && result.resultCode == Activity.RESULT_OK) {
+        val context = context
+        if (target != null && result.resultCode == Activity.RESULT_OK && context != null) {
             CookieManager.getInstance().flush()
             val cookieCount = runCatching {
                 CookieManager.getInstance().getCookie(target.url)
@@ -261,8 +262,8 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                     ?.count { it.substringBefore('=').trim().isNotEmpty() }
                     ?: 0
             }.getOrDefault(0)
-            Toast.makeText(requireContext(),
-                getString(R.string.tsubaki_legado_login_returned, cookieCount),
+            Toast.makeText(context,
+                context.getString(R.string.tsubaki_legado_login_returned, cookieCount),
                 Toast.LENGTH_LONG).show()
         }
     }
