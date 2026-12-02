@@ -93,13 +93,7 @@ jobs:
             mkdir -p build/rc43f
             adb wait-for-device
             adb logcat -c
-            set +e
-            ./gradlew :app:connectedGithubDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=org.koitharu.kotatsu.legado.ComicPageStressInstrumentedTest --no-daemon --stacktrace --console=plain
-            result=$?
-            set -e
-            adb logcat -d > build/rc43f/emulator-logcat.txt 2>&1
-            adb shell dumpsys meminfo io.github.hgwdwi.tsubakireader.debug > build/rc43f/meminfo.txt 2>&1 || true
-            exit "$result"
+            set +e; ./gradlew :app:connectedGithubDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=org.koitharu.kotatsu.legado.ComicPageStressInstrumentedTest --no-daemon --stacktrace --console=plain; result=$?; adb logcat -d > build/rc43f/emulator-logcat.txt 2>&1; adb shell dumpsys meminfo io.github.hgwdwi.tsubakireader.debug > build/rc43f/meminfo.txt 2>&1 || true; exit "$result"
 
       - name: Build Preview APK
         timeout-minutes: 40
