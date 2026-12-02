@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import okhttp3.OkHttpClient
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Request
 import org.koitharu.kotatsu.comic.source.ComicChapter
 import org.koitharu.kotatsu.comic.source.ComicPage
@@ -299,8 +300,13 @@ internal class ComicSourceBrowserViewModel @Inject constructor(
 
     private fun readImageBytes(content: ComicPageContent): ByteArray {
         val response = content.response ?: run {
+            val url = content.url.toHttpUrlOrNull()
+                ?: throw IOException("Invalid image URL")
+            if (url.username.isNotEmpty() || url.password.isNotEmpty()) {
+                throw IOException("Image URL must not contain embedded credentials")
+            }
             val request = Request.Builder()
-                .url(content.url)
+                .url(url)
                 .get()
                 .apply { content.headers?.let { headers(it) } }
                 .build()
