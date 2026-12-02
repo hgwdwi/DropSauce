@@ -173,11 +173,23 @@ internal class ComicSourceEngine(
                     "Comic source returned a continuation without declaring pagination"
                 }
             }
+            val priorSeenUrls = continuation?.seenWorkUrls.orEmpty()
+            val uniqueWorks = page.works.filterNot { it.url in priorSeenUrls }
+            val nextSeenUrls = (priorSeenUrls + page.works.map { it.url })
+                .toList()
+                .takeLast(MAX_TRACKED_WORK_URLS)
+                .toSet()
             ComicSourcePageResult(
                 source = descriptor,
-                works = page.works,
+                works = uniqueWorks,
                 next = nextToken?.let {
-                    ComicSearchContinuation(sourceId, normalizedQuery, it, generation)
+                    ComicSearchContinuation(
+                        sourceId = sourceId,
+                        query = normalizedQuery,
+                        adapterToken = it,
+                        engineGeneration = generation,
+                        seenWorkUrls = nextSeenUrls,
+                    )
                 },
                 totalCount = page.totalCount,
             )
@@ -255,5 +267,6 @@ internal class ComicSourceEngine(
         const val MAX_TITLE_LENGTH = 300
         const val MAX_URL_LENGTH = 8192
         const val MAX_CONTINUATION_TOKEN_LENGTH = 2048
+        const val MAX_TRACKED_WORK_URLS = 10_000
     }
 }
