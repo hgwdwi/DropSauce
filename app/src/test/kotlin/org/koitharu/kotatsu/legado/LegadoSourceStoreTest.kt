@@ -88,7 +88,7 @@ class LegadoSourceStoreTest {
 
     @Test fun saveAllPersistsMixedSourcesAndDisablesUnsupportedEntries() {
         val store = LegadoSourceStore(folder.root)
-        val result = store.saveAll(listOf(source(), unsupported()))
+        val result = store.saveAll(listOf(source(), unsupported("Deferred", "https://deferred.example")))
         val saved = store.list().associateBy { it.name }
         assertEquals(2, result.saved)
         assertEquals(1, result.disabled)
