@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc42e_notice">Search installed Mihon manga extensions and registered custom CSS sources together. Select up to four enabled sources; searches run in parallel with a 30-second timeout per source.</string>
+    <string name="rc42e_source_mihon">Installed extension</string>
+    <string name="rc42e_source_custom">Custom CSS source</string>
+    <string name="rc42e_mihon_endpoint">Extension-managed request</string>
+    <string name="rc42e_confirm_search">Search %1$d selected sources for “%3$s”?\n\n%2$s</string>
+    <string name="rc42e_timeout">Timed out after 30 seconds.</string>
+    <string name="rc42e_custom_filtered">Custom CSS sources are disabled while content filtering is active because their content classifications cannot be verified. Installed Mihon sources still follow your content filter.</string>
+    <string name="rc42e_stale_result">This result is no longer available. Refresh the source list and search again.</string>
+</resources>

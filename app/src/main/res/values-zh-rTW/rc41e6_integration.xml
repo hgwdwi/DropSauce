@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="rc41e6_search">搜尋自訂漫畫書源</string>
+    <string name="rc41e6_search">搜尋漫畫書源</string>
     <string name="rc41e6_shelf">自訂漫畫書架</string>
     <string name="rc41e6_notice">選擇最多四個已啟用書源。確認後僅向選定書源傳送搜尋關鍵字，結果與原生搜尋分開顯示。</string>
     <string name="rc41e6_shelf_notice">彙整各自訂書源的收藏漫畫。已停用書源仍顯示收藏，但無法於此開啟。</string>
     <string name="rc41e6_restricted">自訂書源沒有可靠的內容分級，隱私模式或內容過濾模式下不提供此整合入口。</string>
-    <string name="rc41e6_no_enabled">沒有已啟用的自訂漫畫書源，請先於書源工坊註冊並啟用。</string>
+    <string name="rc41e6_no_enabled">沒有已啟用的漫畫書源。請安裝 Mihon 漫畫擴充功能，或啟用自訂 CSS 書源。</string>
     <string name="rc41e6_confirm">確認向以下確切網址發起搜尋請求？\n\n%1$s</string>
     <string name="rc41e6_failed">此書源搜尋失敗。</string>
     <string name="rc41e6_count">找到 %1$d 部作品，最多顯示 20 項。</string>

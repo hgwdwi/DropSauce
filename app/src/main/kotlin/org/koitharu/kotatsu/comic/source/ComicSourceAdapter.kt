@@ -1,5 +1,7 @@
 package org.koitharu.kotatsu.comic.source
 
+import org.koitharu.kotatsu.parsers.model.Manga
+
 /**
  * Stable metadata exposed by a comic source adapter. This contract is independent of Legado
  * novel rules, Mihon implementation details, and the shared reader UI.
@@ -78,6 +80,9 @@ internal interface ComicSourceAdapter {
     val descriptor: ComicSourceDescriptor
 
     suspend fun search(query: String): List<ComicWork>
+
+    /** Returns the native catalogue entity when this adapter is backed by an installed source. */
+    fun nativeManga(work: ComicWork): Manga? = null
 
     suspend fun chapters(work: ComicWork): List<ComicChapter>
 
