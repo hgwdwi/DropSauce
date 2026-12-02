@@ -114,6 +114,24 @@ internal fun MangaWorkshopReader(
     var persistedOfflineChapterId by remember(chapter, cacheScope, offlineChapterId) {
         mutableStateOf(offlineChapterId)
     }
+    suspend fun ensureOfflineCatalogEntry(): String {
+        val workUrl = requireNotNull(offlineWorkUrl) { "Offline catalog work URL is missing" }
+        val workTitle = requireNotNull(offlineWorkTitle) { "Offline catalog work title is missing" }
+        val chapterTitle = requireNotNull(offlineChapterTitle) { "Offline catalog chapter title is missing" }
+        val registeredId = withContext(Dispatchers.IO) {
+            offlineStore.registerChapter(
+                pages = comicPages,
+                sourceScope = cacheScope,
+                workUrl = workUrl,
+                workTitle = workTitle,
+                chapterTitle = chapterTitle,
+                chapterOrdinal = offlineChapterOrdinal,
+            )
+        }
+        persistedOfflineChapterId = registeredId
+        return registeredId
+    }
+
     LaunchedEffect(
         chapter, cacheScope, offlineOnly, offlineWorkUrl, offlineWorkTitle, offlineChapterTitle, offlineChapterOrdinal,
     ) {
@@ -122,21 +140,16 @@ internal fun MangaWorkshopReader(
             return@LaunchedEffect
         }
         try {
-            val workUrl = requireNotNull(offlineWorkUrl) { "Offline catalog work URL is missing" }
-            val workTitle = requireNotNull(offlineWorkTitle) { "Offline catalog work title is missing" }
-            val chapterTitle = requireNotNull(offlineChapterTitle) { "Offline catalog chapter title is missing" }
-            val registeredId = withContext(Dispatchers.IO) {
-                offlineStore.registerChapter(
-                    pages = comicPages,
-                    sourceScope = cacheScope,
-                    workUrl = workUrl,
-                    workTitle = workTitle,
-                    chapterTitle = chapterTitle,
-                    chapterOrdinal = offlineChapterOrdinal,
-                )
+            val snapshot = withContext(Dispatchers.IO) { offlineStore.snapshot(comicPages, cacheScope) }
+            offlineSnapshot = snapshot
+            // Browsing alone must not consume a chapter slot or evict an existing offline copy.
+            // Existing cached pages are indexed on open; a new chapter is indexed when download starts.
+            if (snapshot.downloadedPages > 0) {
+                ensureOfflineCatalogEntry()
+                offlineSnapshot = withContext(Dispatchers.IO) {
+                    offlineStore.snapshot(comicPages, cacheScope)
+                }
             }
-            persistedOfflineChapterId = registeredId
-            offlineSnapshot = withContext(Dispatchers.IO) { offlineStore.snapshot(comicPages, cacheScope) }
             offlineError = false
         } catch (e: CancellationException) {
             throw e
@@ -473,6 +486,10 @@ internal fun MangaWorkshopReader(
                                     offlineError = false
                                     offlineProgress = null
                                     try {
+                                        ensureOfflineCatalogEntry()
+                                        offlineSnapshot = withContext(Dispatchers.IO) {
+                                            offlineStore.snapshot(comicPages, cacheScope)
+                                        }
                                         val result = ComicOfflineDownloadCoordinator(offlineStore).downloadChapter(
                                             pages = comicPages,
                                             sourceScope = cacheScope,
