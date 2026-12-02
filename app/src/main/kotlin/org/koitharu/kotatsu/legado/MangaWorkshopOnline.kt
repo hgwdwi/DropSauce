@@ -152,6 +152,44 @@ internal object MangaWorkshopOnline {
         return ImagePreview(bitmap, asset.width, asset.height, asset.bytes.size)
     }
 
+    /**
+     * Fetches one validated image page through the workshop's restricted client and returns an
+     * in-memory response for the shared comic source pipeline. Redirects remain disabled and the
+     * payload is checked before it is handed to the source adapter.
+     */
+    suspend fun imageResponse(chapter: Chapter, index: Int): Response {
+        val target = MangaWorkshopSource.imageTarget(
+            chapter.source,
+            LegadoUrl.parse(chapter.url),
+            chapter.pages[index],
+            chapter.cdn,
+        )
+        val payload = get(
+            LegadoUrl.parse(target),
+            "image/jpeg,image/png",
+            NovelIllustration.MAX_BYTES,
+        )
+        require(payload.mime in setOf("image/jpeg", "image/png"))
+        val asset = withContext(Dispatchers.Default) {
+            val bounds = androidIllustrationBounds(payload.bytes)
+            require(bounds.mime == payload.mime)
+            NovelIllustration(payload.mime, payload.bytes, bounds.width, bounds.height)
+        }
+        val request = Request.Builder()
+            .url(target)
+            .get()
+            .header("Accept", "image/jpeg,image/png")
+            .header("User-Agent", "TsubakiReader/SourceWorkshop")
+            .build()
+        return Response.Builder()
+            .request(request)
+            .protocol(Protocol.HTTP_1_1)
+            .code(200)
+            .message("OK")
+            .body(asset.bytes.toResponseBody(payload.mime.toMediaType()))
+            .build()
+    }
+
     private data class Payload(val mime: String, val bytes: ByteArray, val charset: java.nio.charset.Charset?)
 
     private suspend fun get(url: HttpUrl, accept: String, limit: Int): Payload = suspendCancellableCoroutine { continuation ->
