@@ -8,4 +8,7 @@
     <string name="rc42e_timeout">Timed out after 30 seconds.</string>
     <string name="rc42e_custom_filtered">Custom CSS sources are disabled while content filtering is active because their content classifications cannot be verified. Installed Mihon sources still follow your content filter.</string>
     <string name="rc42e_stale_result">This result is no longer available. Refresh the source list and search again.</string>
+    <string name="rc42g_loaded_count">%1$d results loaded</string>
+    <string name="rc42g_load_more">Load more</string>
+    <string name="rc42g_retry">Retry</string>
 </resources>
