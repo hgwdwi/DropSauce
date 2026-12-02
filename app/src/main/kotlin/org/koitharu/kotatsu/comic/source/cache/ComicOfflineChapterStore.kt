@@ -230,7 +230,8 @@ internal class ComicOfflineChapterStore(
                 var downloaded = 0
                 var bytes = 0L
                 for ((index, entry) in manifest.pages) {
-                    if (pages.getOrNull(index) == null || entry.urlHash.isBlank()) continue
+                    if (pages.getOrNull(index) == null ||
+                        entry.urlHash != manifest.pageUrlHashes.getOrNull(index)) continue
                     val file = pageFile(directory, entry) ?: continue
                     if (file.isFile && file.length() == entry.bytes) {
                         downloaded++
