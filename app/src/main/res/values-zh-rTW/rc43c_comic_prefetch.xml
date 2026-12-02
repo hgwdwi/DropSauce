@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc43c_prefetch_next">預載後續頁（選用）</string>
+    <string name="rc43c_prefetch_previous">預載前面的頁（選用）</string>
+    <string name="rc43c_prefetch_depth">預載範圍：每個啟用方向 %1$d 頁</string>
+    <string name="rc43c_prefetch_serial">預載請求依序執行，同時最多 1 個。</string>
+</resources>
