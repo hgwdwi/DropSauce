@@ -50,7 +50,7 @@ import org.koitharu.kotatsu.comic.source.ComicSourceEngine
 import org.koitharu.kotatsu.comic.source.ComicSourceFailure
 import org.koitharu.kotatsu.comic.source.ComicSourceKind
 import org.koitharu.kotatsu.comic.source.ComicSourceRegistry
-import org.koitharu.kotatsu.comic.source.ComicSourceSearchSection
+import org.koitharu.kotatsu.comic.source.ComicSourcePageResult
 import org.koitharu.kotatsu.comic.source.ComicWork
 import org.koitharu.kotatsu.comic.source.adapter.customcss.MangaWorkshopCssAdapter
 import org.koitharu.kotatsu.core.model.getTitle
@@ -1243,7 +1243,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
         var descriptors by remember { mutableStateOf<List<ComicSourceDescriptor>>(emptyList()) }
         var engine by remember { mutableStateOf<ComicSourceEngine?>(null) }
         var selected by remember { mutableStateOf<Set<String>>(emptySet()) }
-        var sections by remember { mutableStateOf<List<ComicSourceSearchSection>>(emptyList()) }
+        var sections by remember { mutableStateOf<List<ComicSourcePageResult>>(emptyList()) }
         var target by remember { mutableStateOf<MangaWorkshopBatch.Hit?>(null) }
         var confirm by remember { mutableStateOf(false) }
         var reload by remember { mutableIntStateOf(0) }
@@ -1378,7 +1378,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                                             task {
                                                 sections = emptyList()
                                                 val activeEngine = requireNotNull(engine)
-                                                sections = activeEngine.search(
+                                                sections = activeEngine.searchPages(
                                                     query.trim(),
                                                     chosen.map { it.id },
                                                 )
@@ -1395,7 +1395,9 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                             sections.forEach { section ->
                                 Text(section.source.name, style = MaterialTheme.typography.titleSmall)
                                 val status = when (section.failure) {
-                                    null -> getString(R.string.rc41e6_count, section.totalCount)
+                                    null -> section.totalCount?.let {
+                                        getString(R.string.rc41e6_count, it)
+                                    } ?: getString(R.string.rc42g_loaded_count, section.works.size)
                                     ComicSourceFailure.DISABLED -> getString(R.string.rc41e6_disabled)
                                     ComicSourceFailure.TIMEOUT -> getString(R.string.rc42e_timeout)
                                     ComicSourceFailure.REQUEST_FAILED -> getString(R.string.rc41e6_failed)
@@ -1421,6 +1423,40 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                                             }
                                         }
                                     }) { Text(work.title) }
+                                }
+                                section.next?.let { continuation ->
+                                    TextButton(enabled = !busy, onClick = {
+                                        val sourceId = section.source.id
+                                        task {
+                                            val activeEngine = requireNotNull(engine)
+                                            val nextPage = activeEngine.searchPage(
+                                                sourceId = sourceId,
+                                                query = query.trim(),
+                                                continuation = continuation,
+                                            )
+                                            sections = sections.map { current ->
+                                                if (current.source.id != sourceId) {
+                                                    current
+                                                } else if (nextPage.failure != null) {
+                                                    current.copy(failure = nextPage.failure)
+                                                } else {
+                                                    current.copy(
+                                                        works = current.works + nextPage.works,
+                                                        next = nextPage.next,
+                                                        totalCount = nextPage.totalCount ?: current.totalCount,
+                                                        failure = null,
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }) {
+                                        Text(
+                                            stringResource(
+                                                if (section.failure == null) R.string.rc42g_load_more
+                                                else R.string.rc42g_retry,
+                                            ),
+                                        )
+                                    }
                                 }
                             }
                         } else {
