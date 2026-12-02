@@ -52,6 +52,7 @@ The existing `MangaWorkshopBatch.Section` shape and current UI entry points rema
 
 - `ComicSourceEngineTest` covers selected-source order, bounded result counts, disabled-source handling, failure isolation, cancellation propagation, source identity routing, and page ordering.
 - Existing Manga Workshop and novel tests remain part of the full regression suite.
+- The RC42-A workflow runs the complete JVM unit suite, strict Preview lint, instrumentation compilation, and Preview APK build.
 - This commit does not claim live source connectivity, extension installation, or device acceptance. Those remain explicit later gates.
 
 ## Next
