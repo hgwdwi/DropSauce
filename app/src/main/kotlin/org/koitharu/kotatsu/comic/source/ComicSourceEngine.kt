@@ -1,10 +1,17 @@
 package org.koitharu.kotatsu.comic.source
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withTimeoutOrNull
 
 internal enum class ComicSourceFailure {
     DISABLED,
     REQUEST_FAILED,
+    TIMEOUT,
 }
 
 internal data class ComicSourceSearchSection(
@@ -47,43 +54,58 @@ internal class ComicSourceEngine(
         val selected = selectedSourceIds.map { id ->
             adaptersById[id] ?: error("Unknown comic source")
         }
+        val semaphore = Semaphore(MAX_PARALLEL_SEARCHES)
 
-        // Keep the user's source order and avoid launching an unbounded set of network requests.
-        return selected.map { adapter ->
-            val descriptor = adapter.descriptor
-            if (!descriptor.enabled) {
-                ComicSourceSearchSection(
-                    source = descriptor,
-                    works = emptyList(),
-                    totalCount = 0,
-                    failure = ComicSourceFailure.DISABLED,
-                )
-            } else {
-                try {
-                    val works = adapter.search(query)
-                    require(works.all { work ->
-                        work.sourceId == descriptor.id &&
-                            work.title.isNotBlank() &&
-                            work.title.length <= MAX_TITLE_LENGTH &&
-                            work.url.isNotBlank() &&
-                            work.url.length <= MAX_URL_LENGTH
-                    }) { "Comic source returned invalid work data" }
-                    ComicSourceSearchSection(
-                        source = descriptor,
-                        works = works.take(maxResultsPerSource),
-                        totalCount = works.size,
-                    )
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    ComicSourceSearchSection(
-                        source = descriptor,
-                        works = emptyList(),
-                        totalCount = 0,
-                        failure = ComicSourceFailure.REQUEST_FAILED,
-                    )
+        // Run independent sources concurrently, but retain the caller's selected-source order.
+        // Each source has its own timeout and failure boundary; cancelling the parent still cancels
+        // every in-flight request immediately.
+        return coroutineScope {
+            selected.map { adapter ->
+                async {
+                    val descriptor = adapter.descriptor
+                    when {
+                        !descriptor.enabled -> ComicSourceSearchSection(
+                            source = descriptor,
+                            works = emptyList(),
+                            totalCount = 0,
+                            failure = ComicSourceFailure.DISABLED,
+                        )
+                        else -> semaphore.withPermit {
+                            try {
+                                val works = withTimeoutOrNull(SOURCE_SEARCH_TIMEOUT_MS) {
+                                    adapter.search(query)
+                                } ?: return@withPermit ComicSourceSearchSection(
+                                    source = descriptor,
+                                    works = emptyList(),
+                                    totalCount = 0,
+                                    failure = ComicSourceFailure.TIMEOUT,
+                                )
+                                require(works.all { work ->
+                                    work.sourceId == descriptor.id &&
+                                        work.title.isNotBlank() &&
+                                        work.title.length <= MAX_TITLE_LENGTH &&
+                                        work.url.isNotBlank() &&
+                                        work.url.length <= MAX_URL_LENGTH
+                                }) { "Comic source returned invalid work data" }
+                                ComicSourceSearchSection(
+                                    source = descriptor,
+                                    works = works.take(maxResultsPerSource),
+                                    totalCount = works.size,
+                                )
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (_: Exception) {
+                                ComicSourceSearchSection(
+                                    source = descriptor,
+                                    works = emptyList(),
+                                    totalCount = 0,
+                                    failure = ComicSourceFailure.REQUEST_FAILED,
+                                )
+                            }
+                        }
+                    }
                 }
-            }
+            }.awaitAll()
         }
     }
 
@@ -145,6 +167,8 @@ internal class ComicSourceEngine(
 
     private companion object {
         const val DEFAULT_MAX_SOURCES = 4
+        const val MAX_PARALLEL_SEARCHES = 4
+        const val SOURCE_SEARCH_TIMEOUT_MS = 30_000L
         const val DEFAULT_MAX_RESULTS_PER_SOURCE = 20
         const val MAX_QUERY_LENGTH = 256
         const val MAX_TITLE_LENGTH = 300
