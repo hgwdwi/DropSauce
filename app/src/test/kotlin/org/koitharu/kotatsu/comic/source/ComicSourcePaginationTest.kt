@@ -91,11 +91,11 @@ class ComicSourcePaginationTest {
         var enabled: Boolean = true
         val tokens = mutableListOf<String?>()
 
-        override val descriptor: ComicSourceDescriptor = ComicSourceDescriptor(
+        override val descriptor: ComicSourceDescriptor get() = ComicSourceDescriptor(
             id = id,
             name = "Source $id",
             kind = ComicSourceKind.MIHON_EXTENSION,
-            enabled = true,
+            enabled = enabled,
             trust = ComicSourceTrust.COMMUNITY,
             capabilities = buildSet {
                 add(ComicSourceCapability.SEARCH)
