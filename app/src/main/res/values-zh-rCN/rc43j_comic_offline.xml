@@ -19,4 +19,5 @@
     <string name="rc43k_offline_delete_title">删除离线章节？</string>
     <string name="rc43k_offline_delete_message">确定删除《%1$s》— %2$s 的离线副本吗？</string>
     <string name="rc43k_offline_load_error">读取离线漫画库失败。</string>
+    <string name="rc43k_chapter_fallback">第 %1$d 章</string>
 </resources>
