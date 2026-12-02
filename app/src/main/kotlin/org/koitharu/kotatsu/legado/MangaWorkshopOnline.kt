@@ -88,6 +88,12 @@ internal object MangaWorkshopOnline {
      */
     suspend fun image(content: ComicPageContent, maxSide: Int = 1024): ImagePreview {
         require(maxSide in setOf(1024, 2048))
+        val asset = readImageAsset(content)
+        return withContext(Dispatchers.Default) { decodeImage(asset, maxSide) }
+    }
+
+    /** Reads and validates a source-owned response before it can enter the persistent cache. */
+    internal suspend fun readImageAsset(content: ComicPageContent): NovelIllustration {
         val response = requireNotNull(content.response) {
             "This reader requires a source-owned validated image response"
         }
@@ -104,14 +110,32 @@ internal object MangaWorkshopOnline {
             require(bytes.isNotEmpty() && bytes.size <= NovelIllustration.MAX_BYTES)
             Payload(mime, bytes, media.charset())
         }
-        return withContext(Dispatchers.Default) { decodeImage(payload, maxSide) }
+        return withContext(Dispatchers.Default) {
+            val bounds = androidIllustrationBounds(payload.bytes)
+            require(bounds.mime == payload.mime)
+            NovelIllustration(payload.mime, payload.bytes, bounds.width, bounds.height)
+        }
+    }
+
+    /** Decodes bytes loaded from disk after revalidating their signature and raster bounds. */
+    internal fun decodeImage(bytes: ByteArray, mime: String, maxSide: Int): ImagePreview {
+        require(maxSide in setOf(1024, 2048))
+        val bounds = androidIllustrationBounds(bytes)
+        require(bounds.mime == mime)
+        return decodeImage(NovelIllustration(mime, bytes, bounds.width, bounds.height), maxSide)
     }
 
     private fun decodeImage(payload: Payload, maxSide: Int): ImagePreview {
-        require(payload.mime in setOf("image/jpeg", "image/png"))
         val bounds = androidIllustrationBounds(payload.bytes)
         require(bounds.mime == payload.mime)
-        val asset = NovelIllustration(payload.mime, payload.bytes, bounds.width, bounds.height)
+        return decodeImage(
+            NovelIllustration(payload.mime, payload.bytes, bounds.width, bounds.height),
+            maxSide,
+        )
+    }
+
+    internal fun decodeImage(asset: NovelIllustration, maxSide: Int): ImagePreview {
+        require(maxSide in setOf(1024, 2048))
         var sample = 1
         while (maxOf(asset.width, asset.height) / sample > maxSide) sample *= 2
         val options = BitmapFactory.Options().apply {
@@ -130,8 +154,8 @@ internal object MangaWorkshopOnline {
 
     /**
      * Fetches one validated image page through the workshop's restricted client and returns an
-     * in-memory response for the shared comic image pipeline. The fetch path keeps redirects
-     * disabled and enforces MIME + byte limits before handing the payload to another component.
+     * in-memory response for the shared comic source pipeline. Redirects remain disabled and the
+     * payload is checked before it is handed to the source adapter.
      */
     suspend fun imageResponse(chapter: Chapter, index: Int): Response {
         val target = MangaWorkshopSource.imageTarget(
