@@ -11,6 +11,7 @@ class ExploreMenuProvider(
 	private val router: AppRouter,
 	private val onLanguageFilterClick: () -> Unit,
 	private val onLegadoClick: () -> Unit,
+	private val onComicSearchClick: () -> Unit,
 ) : MenuProvider {
 
 	override fun onCreateMenu(menu: Menu, menuInflater: MenuInflater) {
@@ -31,6 +32,11 @@ class ExploreMenuProvider(
 
 			R.id.action_legado_sources -> {
 				onLegadoClick()
+				true
+			}
+
+			R.id.action_comic_source_search -> {
+				onComicSearchClick()
 				true
 			}
 

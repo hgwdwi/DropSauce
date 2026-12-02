@@ -1421,4 +1421,17 @@
     <string name="rc32_discovery_unsupported">不支持所选分类或题材</string>
     <string name="rc32_discovery_failed">书源请求失败</string>
     <string name="rc32_discovery_timeout">书源请求超时</string>
+    <string name="comic_source_search">跨来源漫画搜索</string>
+    <string name="comic_source_search_hint">搜索漫画名称</string>
+    <string name="comic_source_select_count">已选来源（%1$d/%2$d）</string>
+    <string name="comic_source_select_limit">每次最多搜索 4 个来源</string>
+    <string name="comic_source_refresh">刷新</string>
+    <string name="comic_source_search_button">搜索所选来源</string>
+    <string name="comic_source_none_available">没有可用漫画来源。请安装 Mihon 漫画扩展，或启用自定义 CSS 漫画源。</string>
+    <string name="comic_source_no_results">没有找到结果</string>
+    <string name="comic_source_disabled">此来源已停用。</string>
+    <string name="comic_source_request_failed">此来源请求失败，其他来源的结果仍会保留。</string>
+    <string name="comic_source_open_web">打开网页</string>
+    <string name="comic_source_invalid_url">来源返回了无效的网址。</string>
+    <string name="comic_source_open_failed">没有可打开此网址的应用。</string>
 </resources>

@@ -6,6 +6,10 @@ import okhttp3.Response
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.ResponseBody
 import okhttp3.ResponseBody.Companion.toResponseBody
+import okio.Buffer
+import okio.BufferedSource
+import okio.ForwardingSource
+import okio.buffer
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -109,7 +113,8 @@ class MangaWorkshopCssAdapterTest {
             pages = listOf("https://library.example/images/1.jpg"),
         )
         var allowed = true
-        val response = response(chapter.pages.single(), byteArrayOf(1, 2, 3))
+        val trackingBody = TrackingResponseBody(byteArrayOf(1, 2, 3))
+        val response = response(chapter.pages.single(), trackingBody)
         val adapter = MangaWorkshopCssAdapter(
             sourceId = "custom-css:test",
             raw = MangaWorkshopSource.template.replace("example.invalid", "library.example"),
@@ -132,7 +137,7 @@ class MangaWorkshopCssAdapterTest {
         val failure = runCatching { adapter.loadPageContent(page) }.exceptionOrNull()
 
         assertTrue(failure is IllegalStateException)
-        assertTrue(response.isSuccessful)
+        assertTrue(trackingBody.closed)
     }
 
     private fun response(url: String, bytes: ByteArray): Response =
@@ -146,4 +151,20 @@ class MangaWorkshopCssAdapterTest {
         .body(body)
         .build()
 
+    private class TrackingResponseBody(bytes: ByteArray) : ResponseBody() {
+        var closed = false
+            private set
+        private val upstream = Buffer().write(bytes)
+        private val source = object : ForwardingSource(upstream) {
+            override fun close() {
+                closed = true
+                super.close()
+            }
+        }
+        private val buffered: BufferedSource = source.buffer()
+
+        override fun contentType() = "image/jpeg".toMediaType()
+        override fun contentLength() = upstream.size
+        override fun source(): BufferedSource = buffered
+    }
 }

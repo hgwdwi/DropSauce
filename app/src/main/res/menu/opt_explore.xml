@@ -16,4 +16,8 @@
 
 	<item android:id="@+id/action_legado_sources" android:title="@string/tsubaki_legado_sources" />
 
+	<item
+		android:id="@+id/action_comic_source_search"
+		android:title="@string/comic_source_search" />
+
 </menu>
