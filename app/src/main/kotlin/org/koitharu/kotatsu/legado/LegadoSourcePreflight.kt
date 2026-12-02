@@ -39,9 +39,10 @@ internal object LegadoSourcePreflight {
         "ruleToc" to setOf("nextTocUrl", "isVolume"),
         "ruleContent" to setOf("nextContentUrl", "replaceRegex"),
     )
+    // loginUrl is only a same-origin navigation target. The user must open it explicitly;
+    // the app never evaluates login scripts or submits credentials during import.
     private val scriptFields = setOf(
-        "jsLib", "loginUrl", "loginUi", "loginCheckJs", "coverDecodeJs",
-        "concurrentRate",
+        "jsLib", "loginUi", "loginCheckJs", "coverDecodeJs", "concurrentRate",
     )
 
     // These fields are never consulted by the current search/TOC/content path.
@@ -74,6 +75,9 @@ internal object LegadoSourcePreflight {
             if (name.isBlank()) issues += "Missing bookSourceName"
             if (!httpUrl(url)) issues += "Invalid bookSourceUrl"
             if (!seen.add(url)) issues += "Duplicate bookSourceUrl"
+            if (present(item, "loginUrl") && LegadoSourceLogin.resolve(url, item.string("loginUrl")) == null) {
+                issues += "Invalid loginUrl"
+            }
             if (item.string("bookSourceType").ifBlank { "0" } != "0") issues += "Not a text novel source"
             if (runCatching { LegadoRequestRule.search(item, "test", 1) }.isFailure) {
                 issues += "Unsupported searchUrl or request headers"
