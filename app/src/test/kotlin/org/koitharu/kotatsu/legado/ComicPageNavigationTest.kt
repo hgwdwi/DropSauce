@@ -17,6 +17,12 @@ class ComicPageNavigationTest {
     }
 
     @Test
+    fun rightToLeftMangaSwipesAdvanceToNextPage() {
+        assertEquals(4, ComicPageNavigation.targetIndex(3, 12, 180f, 56f, rightToLeft = true))
+        assertEquals(2, ComicPageNavigation.targetIndex(3, 12, -180f, 56f, rightToLeft = true))
+    }
+
+    @Test
     fun gestureBelowThresholdDoesNotNavigate() {
         assertNull(ComicPageNavigation.targetIndex(3, 12, -55.9f, 56f))
         assertNull(ComicPageNavigation.targetIndex(3, 12, 55.9f, 56f))
@@ -32,11 +38,15 @@ class ComicPageNavigationTest {
     fun firstAndLastPageCannotNavigatePastChapterBounds() {
         assertNull(ComicPageNavigation.targetIndex(0, 12, 180f, 56f))
         assertNull(ComicPageNavigation.targetIndex(11, 12, -180f, 56f))
+        assertNull(ComicPageNavigation.targetIndex(0, 12, -180f, 56f, rightToLeft = true))
+        assertNull(ComicPageNavigation.targetIndex(11, 12, 180f, 56f, rightToLeft = true))
     }
 
     @Test
     fun onePageChapterNeverChangesIndex() {
         assertNull(ComicPageNavigation.targetIndex(0, 1, -180f, 56f))
         assertNull(ComicPageNavigation.targetIndex(0, 1, 180f, 56f))
+        assertNull(ComicPageNavigation.targetIndex(0, 1, -180f, 56f, rightToLeft = true))
+        assertNull(ComicPageNavigation.targetIndex(0, 1, 180f, 56f, rightToLeft = true))
     }
 }
