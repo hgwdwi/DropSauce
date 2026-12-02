@@ -435,47 +435,48 @@ class PageLoader @Inject constructor(
 	): ProgressDeferred<Uri, Float> {
 		val progress = MutableStateFlow(PROGRESS_UNDEFINED)
 		val deferred = loaderScope.async {
-			preloadStats.onLoadStarted(isPrefetch)
-			var outcome = ReaderLoadOutcome.FAILED
-			try {
-				val uri = if (!pace) {
-					loadPageImpl(
-						page = page,
-						progress = progress,
-						pace = false,
-						skipCache = skipCache,
-					)
-				} else if (maxConcurrentPrefetches <= 1) {
-					singlePreloadLock.withLock {
-						preloadSemaphore.withPermit {
-							loadPageImpl(
-								page = page,
-								progress = progress,
-								pace = true,
-								skipCache = skipCache,
-							)
-						}
-					}
-				} else {
+			if (!pace) {
+				loadPageImplWithStats(page, progress, pace = false, skipCache, isPrefetch)
+			} else if (maxConcurrentPrefetches <= 1) {
+				singlePreloadLock.withLock {
 					preloadSemaphore.withPermit {
-						loadPageImpl(
-							page = page,
-							progress = progress,
-							pace = true,
-							skipCache = skipCache,
-						)
+						loadPageImplWithStats(page, progress, pace = true, skipCache, isPrefetch)
 					}
 				}
-				outcome = ReaderLoadOutcome.COMPLETED
-				uri
-			} catch (e: CancellationException) {
-				outcome = ReaderLoadOutcome.CANCELLED
-				throw e
-			} finally {
-				preloadStats.onLoadFinished(isPrefetch, outcome)
+			} else {
+				preloadSemaphore.withPermit {
+					loadPageImplWithStats(page, progress, pace = true, skipCache, isPrefetch)
+				}
 			}
 		}
 		return ProgressDeferred(deferred, progress)
+	}
+
+	/** Counts only work that has acquired its scheduling slot, not coroutines waiting in the queue. */
+	private suspend fun loadPageImplWithStats(
+		page: MangaPage,
+		progress: MutableStateFlow<Float>,
+		pace: Boolean,
+		skipCache: Boolean,
+		isPrefetch: Boolean,
+	): Uri {
+		preloadStats.onLoadStarted(isPrefetch)
+		var outcome = ReaderLoadOutcome.FAILED
+		try {
+			val uri = loadPageImpl(
+				page = page,
+				progress = progress,
+				pace = pace,
+				skipCache = skipCache,
+			)
+			outcome = ReaderLoadOutcome.COMPLETED
+			return uri
+		} catch (e: CancellationException) {
+			outcome = ReaderLoadOutcome.CANCELLED
+			throw e
+		} finally {
+			preloadStats.onLoadFinished(isPrefetch, outcome)
+		}
 	}
 	@Synchronized
 	private fun getRepository(source: MangaSource): MangaRepository {
