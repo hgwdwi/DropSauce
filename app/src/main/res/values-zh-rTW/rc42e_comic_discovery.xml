@@ -3,6 +3,7 @@
     <string name="rc42e_notice">統一搜尋已安裝的 Mihon 漫畫擴充功能與已註冊的自訂 CSS 書源。最多選擇 4 個已啟用書源並行搜尋，每個書源逾時上限為 30 秒。</string>
     <string name="rc42e_source_mihon">已安裝擴充功能</string>
     <string name="rc42e_source_custom">自訂 CSS 書源</string>
+    <string name="rc42e_mihon_endpoint">由擴充功能處理的請求</string>
     <string name="rc42e_confirm_search">將使用以下 %1$d 個書源搜尋「%3$s」？\n\n%2$s</string>
     <string name="rc42e_timeout">搜尋逾時（30 秒）。</string>
     <string name="rc42e_stale_result">此結果已失效，請重新整理書源清單後再搜尋。</string>
