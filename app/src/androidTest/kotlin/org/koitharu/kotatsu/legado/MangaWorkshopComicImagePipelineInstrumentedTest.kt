@@ -1,0 +1,118 @@
+package org.koitharu.kotatsu.legado
+
+import android.graphics.Bitmap
+import android.graphics.Color
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.runBlocking
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.Protocol
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.koitharu.kotatsu.comic.source.ComicChapter
+import org.koitharu.kotatsu.comic.source.ComicPageContent
+import org.koitharu.kotatsu.comic.source.ComicPageContentLoader
+import org.koitharu.kotatsu.comic.source.ComicSourceEngine
+import org.koitharu.kotatsu.comic.source.ComicWork
+import org.koitharu.kotatsu.comic.source.adapter.customcss.MangaWorkshopCssAdapter
+import java.io.ByteArrayOutputStream
+
+/** Exercises the custom CSS source -> neutral page loader -> Android bitmap decoder path. */
+@RunWith(AndroidJUnit4::class)
+class MangaWorkshopComicImagePipelineInstrumentedTest {
+
+    private val source = MangaWorkshopSource.parse(
+        MangaWorkshopSource.template.replace("example.invalid", "library.example"),
+    )
+
+    @Test
+    fun sourceOwnedPageResponseFlowsThroughComicLoaderAndAndroidDecoder() = runBlocking {
+        val imageUrl = "https://library.example/images/1.png"
+        val bytes = pngFixture()
+        val response = response(imageUrl, bytes)
+        val chapter = MangaWorkshopOnline.Chapter(
+            source = source,
+            url = "https://library.example/book/chapter/1",
+            cdn = null,
+            pages = listOf(imageUrl),
+        )
+        val adapter = MangaWorkshopCssAdapter(
+            sourceId = "custom-css:instrumented",
+            raw = MangaWorkshopSource.template.replace("example.invalid", "library.example"),
+            cdnRaw = "",
+            enabled = true,
+            ensureSourceEnabled = {},
+            allowed = { true },
+            loadChapter = { _, url, cdn -> chapter.copy(url = url, cdn = cdn) },
+            loadImageResponse = { _, index ->
+                assertEquals(0, index)
+                response
+            },
+        )
+        val work = ComicWork(
+            sourceId = "custom-css:instrumented",
+            title = "Fixture",
+            url = "https://library.example/book",
+        )
+        val comicChapter = ComicChapter(
+            sourceId = work.sourceId,
+            workUrl = work.url,
+            title = "Chapter 1",
+            url = chapter.url,
+            ordinal = 0,
+        )
+        val page = adapter.pages(comicChapter).single()
+        val loader = ComicPageContentLoader(ComicSourceEngine(listOf(adapter)))
+        val content = requireNotNull(loader.load(page))
+
+        assertEquals(page.url, content.url)
+        assertNotNull(content.response)
+        val preview = MangaWorkshopOnline.image(content, maxSide = 1024)
+        try {
+            assertEquals(37, preview.width)
+            assertEquals(23, preview.height)
+            assertEquals(37, preview.bitmap.width)
+            assertEquals(23, preview.bitmap.height)
+            assertEquals(bytes.size, preview.bytes)
+        } finally {
+            preview.bitmap.recycle()
+        }
+    }
+
+    @Test
+    fun decoderRejectsResponseForDifferentPageUrl() = runBlocking {
+        val imageUrl = "https://library.example/images/1.png"
+        val response = response(imageUrl, pngFixture())
+        val content = ComicPageContent(
+            url = "https://library.example/images/other.png",
+            response = response,
+        )
+
+        val failure = runCatching { MangaWorkshopOnline.image(content) }.exceptionOrNull()
+
+        assertTrue(failure is IllegalArgumentException)
+    }
+
+    private fun pngFixture(): ByteArray {
+        val bitmap = Bitmap.createBitmap(37, 23, Bitmap.Config.ARGB_8888)
+        return try {
+            bitmap.eraseColor(Color.BLUE)
+            val output = ByteArrayOutputStream()
+            assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, output))
+            output.toByteArray()
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
+    private fun response(url: String, bytes: ByteArray): Response = Response.Builder()
+        .request(Request.Builder().url(url).build())
+        .protocol(Protocol.HTTP_1_1)
+        .code(200)
+        .message("OK")
+        .body(bytes.toResponseBody("image/png".toMediaType()))
+        .build()
+}

@@ -8,4 +8,7 @@
     <string name="rc42e_timeout">搜索超时（30 秒）。</string>
     <string name="rc42e_custom_filtered">内容过滤开启时，自定义 CSS 书源会被停用，因为无法验证其内容分级。已安装的 Mihon 扩展仍会遵守你的内容过滤设置。</string>
     <string name="rc42e_stale_result">该结果已失效，请刷新书源列表后重新搜索。</string>
+    <string name="rc42g_loaded_count">已加载 %1$d 个结果</string>
+    <string name="rc42g_load_more">加载更多</string>
+    <string name="rc42g_retry">重试</string>
 </resources>

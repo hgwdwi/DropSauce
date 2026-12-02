@@ -8,4 +8,7 @@
     <string name="rc42e_timeout">搜尋逾時（30 秒）。</string>
     <string name="rc42e_custom_filtered">啟用內容過濾時，自訂 CSS 書源會停用，因為無法驗證其內容分級。已安裝的 Mihon 擴充功能仍會遵守你的內容過濾設定。</string>
     <string name="rc42e_stale_result">此結果已失效，請重新整理書源清單後再搜尋。</string>
+    <string name="rc42g_loaded_count">已載入 %1$d 個結果</string>
+    <string name="rc42g_load_more">載入更多</string>
+    <string name="rc42g_retry">重試</string>
 </resources>
