@@ -9,8 +9,11 @@ import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
+import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.Response
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.koitharu.kotatsu.local.data.input.NovelIllustration
 import java.io.ByteArrayOutputStream
 import java.io.IOException
@@ -90,6 +93,39 @@ internal object MangaWorkshopOnline {
             }
             ImagePreview(bitmap, asset.width, asset.height, asset.bytes.size)
         }
+    }
+
+    /**
+     * Fetches one validated image page through the workshop's restricted client and returns an
+     * in-memory response for the shared comic image pipeline. The fetch path keeps redirects
+     * disabled and enforces MIME + byte limits before handing the payload to another component.
+     */
+    suspend fun imageResponse(chapter: Chapter, index: Int): Response {
+        val target = MangaWorkshopSource.imageTarget(
+            chapter.source,
+            LegadoUrl.parse(chapter.url),
+            chapter.pages[index],
+            chapter.cdn,
+        )
+        val payload = get(
+            LegadoUrl.parse(target),
+            "image/jpeg,image/png",
+            NovelIllustration.MAX_BYTES,
+        )
+        require(payload.mime in setOf("image/jpeg", "image/png"))
+        val request = Request.Builder()
+            .url(target)
+            .get()
+            .header("Accept", "image/jpeg,image/png")
+            .header("User-Agent", "TsubakiReader/SourceWorkshop")
+            .build()
+        return Response.Builder()
+            .request(request)
+            .protocol(Protocol.HTTP_1_1)
+            .code(200)
+            .message("OK")
+            .body(payload.bytes.toResponseBody(payload.mime.toMediaType()))
+            .build()
     }
 
     private data class Payload(val mime: String, val bytes: ByteArray, val charset: java.nio.charset.Charset?)
