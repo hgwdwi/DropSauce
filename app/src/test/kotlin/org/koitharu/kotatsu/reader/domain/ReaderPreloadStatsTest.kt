@@ -11,7 +11,7 @@ class ReaderPreloadStatsTest {
 
 		stats.onLoadStarted(isPrefetch = true)
 		stats.onLoadStarted(isPrefetch = true)
-		stats.onLoadFinished(isPrefetch = true, ReaderLoadOutcome.COMPLETED)
+		stats.onLoadFinished(isPrefetch = true, outcome = ReaderLoadOutcome.COMPLETED)
 		stats.onLoadStarted(isPrefetch = true)
 
 		val snapshot = stats.snapshot()
@@ -26,11 +26,11 @@ class ReaderPreloadStatsTest {
 		val stats = ReaderPreloadStats()
 
 		stats.onLoadStarted(isPrefetch = false)
-		stats.onLoadFinished(isPrefetch = false, ReaderLoadOutcome.COMPLETED)
+		stats.onLoadFinished(isPrefetch = false, outcome = ReaderLoadOutcome.COMPLETED)
 		stats.onLoadStarted(isPrefetch = true)
-		stats.onLoadFinished(isPrefetch = true, ReaderLoadOutcome.CANCELLED)
+		stats.onLoadFinished(isPrefetch = true, outcome = ReaderLoadOutcome.CANCELLED)
 		stats.onLoadStarted(isPrefetch = true)
-		stats.onLoadFinished(isPrefetch = true, ReaderLoadOutcome.FAILED)
+		stats.onLoadFinished(isPrefetch = true, outcome = ReaderLoadOutcome.FAILED)
 
 		val snapshot = stats.snapshot()
 		assertEquals(1L, snapshot.startedForegroundLoads)
@@ -61,7 +61,7 @@ class ReaderPreloadStatsTest {
 	fun repeatedFinishesCannotMakeActivePrefetchCountNegative() {
 		val stats = ReaderPreloadStats()
 
-		stats.onLoadFinished(isPrefetch = true, ReaderLoadOutcome.CANCELLED)
+		stats.onLoadFinished(isPrefetch = true, outcome = ReaderLoadOutcome.CANCELLED)
 
 		assertEquals(0, stats.snapshot().activePrefetches)
 		assertEquals(1L, stats.snapshot().cancelledPrefetches)

@@ -436,16 +436,16 @@ class PageLoader @Inject constructor(
 		val progress = MutableStateFlow(PROGRESS_UNDEFINED)
 		val deferred = loaderScope.async {
 			if (!pace) {
-				loadPageImplWithStats(page, progress, pace = false, skipCache, isPrefetch)
+				loadPageImplWithStats(page, progress, pace = false, skipCache = skipCache, isPrefetch = isPrefetch)
 			} else if (maxConcurrentPrefetches <= 1) {
 				singlePreloadLock.withLock {
 					preloadSemaphore.withPermit {
-						loadPageImplWithStats(page, progress, pace = true, skipCache, isPrefetch)
+						loadPageImplWithStats(page, progress, pace = true, skipCache = skipCache, isPrefetch = isPrefetch)
 					}
 				}
 			} else {
 				preloadSemaphore.withPermit {
-					loadPageImplWithStats(page, progress, pace = true, skipCache, isPrefetch)
+					loadPageImplWithStats(page, progress, pace = true, skipCache = skipCache, isPrefetch = isPrefetch)
 				}
 			}
 		}
