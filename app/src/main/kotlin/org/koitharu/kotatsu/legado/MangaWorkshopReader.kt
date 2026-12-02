@@ -38,12 +38,12 @@ internal fun MangaWorkshopReader(
     onClose: (Int) -> Unit,
 ) {
     require(comicPages.size == chapter.pages.size) { "Comic page metadata is out of sync" }
-    val cache = remember(chapter) {
+    val cacheScope = remember(entry) { "${entry.id}\n${entry.raw}\n${entry.cdn}" }
+    val cache = remember(chapter, cacheScope) {
         MangaReaderCache<MangaWorkshopOnline.ImagePreview>(24L * 1024 * 1024, 3) {
             it.bitmap.allocationByteCount.toLong()
         }
     }
-    val cacheScope = remember(entry) { "${entry.id}\n${entry.raw}\n${entry.cdn}" }
     var index by remember(chapter) { mutableIntStateOf(initialIndex.coerceIn(chapter.pages.indices)) }
     var retry by remember { mutableIntStateOf(0) }
     var loaded by remember { mutableStateOf<Pair<Int, MangaWorkshopOnline.ImagePreview>?>(null) }
