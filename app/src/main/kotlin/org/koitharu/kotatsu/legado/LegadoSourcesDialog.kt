@@ -960,7 +960,12 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                                     )
                                 }
                                 val sameWork = offlineComicRecords
-                                    .filter { it.workKey == record.workKey && it.isComplete }
+                                    .filter {
+                                        it.workKey == record.workKey &&
+                                            it.sourceId == record.sourceId &&
+                                            it.sourceScopeHash == record.sourceScopeHash &&
+                                            it.isComplete
+                                    }
                                     .sortedBy { it.chapterOrdinal }
                                 val currentOfflineIndex = sameWork.indexOfFirst { it.id == record.id }
                                 MangaWorkshopReader(
