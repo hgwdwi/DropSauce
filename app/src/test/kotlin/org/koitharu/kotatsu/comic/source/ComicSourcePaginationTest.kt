@@ -84,8 +84,8 @@ class ComicSourcePaginationTest {
     }
 
     private class PagedFakeAdapter(
-        id: String,
-        pagination: Boolean,
+        private val id: String,
+        private val pagination: Boolean,
         private val alwaysReturnToken: Boolean = false,
     ) : ComicSourceAdapter {
         var enabled: Boolean = true
