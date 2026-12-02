@@ -31,6 +31,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
@@ -48,6 +49,7 @@ import org.koitharu.kotatsu.comic.source.ComicPage
 import org.koitharu.kotatsu.comic.source.ComicPageContentLoader
 import org.koitharu.kotatsu.comic.source.cache.ComicPageDiskCache
 import org.koitharu.kotatsu.comic.source.cache.ComicOfflineChapterStore
+import org.koitharu.kotatsu.comic.source.cache.ComicOfflineChapterRecord
 import org.koitharu.kotatsu.comic.source.ComicSourceCapability
 import org.koitharu.kotatsu.comic.source.ComicSourceDescriptor
 import org.koitharu.kotatsu.comic.source.ComicSourceEngine
@@ -123,6 +125,9 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
     private var showMangaWorkshop by mutableStateOf(false)
     private var showMangaRegistry by mutableStateOf(false)
     private var registeredManga by mutableStateOf<MangaWorkshopRegistry.Entry?>(null)
+    private var showComicOfflineLibrary by mutableStateOf(false)
+    private var selectedOfflineComic by mutableStateOf<ComicOfflineChapterRecord?>(null)
+    private var offlineComicRecords by mutableStateOf<List<ComicOfflineChapterRecord>>(emptyList())
     private val mangaRegistry by lazy {
         MangaWorkshopRegistry(File(requireContext().applicationContext.noBackupFilesDir, "manga-workshop"))
     }
