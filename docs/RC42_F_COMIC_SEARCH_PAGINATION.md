@@ -31,10 +31,11 @@ Extend the independent Comic Source Engine so a source can expose additional sea
 
 ## Mihon adapter
 
-- Use the existing `MangaRepository.getList(offset, ...)` pagination path.
-- Encode the next offset in an adapter-owned, versioned opaque token.
-- Preserve current relevance ordering and native `Manga` object mapping.
-- Advertise pagination only after verifying the repository returns stable offsets and a short final page.
+- Use a stateless, one-based `PagedMangaRepository.getListPage(pageNumber, ...)` path for comic search.
+- Preserve Mihon's native `MangasPage.hasNextPage`; do not infer the final page from a guessed page size.
+- Encode the next page number in an adapter-owned, versioned opaque token (`mihon:v1:<page>`).
+- Preserve relevance ordering, source metadata memos, and native `Manga` object mapping.
+- Keep the existing mutable offset-based `getList()` behavior unchanged for the app's browse screens.
 
 ## Custom CSS adapter
 
@@ -90,3 +91,20 @@ Implemented on `feat/rc42f-comic-search-pagination`:
 ### Deliberate boundary
 
 F1 provides the source-neutral API and enforcement layer. It does not yet make Mihon or CSS sources return a real next page. Mihon offset paging is F2; verified CSS next-page extraction is F3; per-source load-more UI is F4. No successful CI run or physical-device acceptance is claimed until the workflow reports success and a device test is completed.
+
+
+## RC42-F2 implementation status
+
+Implemented on the same Preview branch:
+
+- Added `PagedMangaRepository` and `MangaRepositoryPage` as a stateless, one-based page contract.
+- Implemented explicit page loading in `MihonMangaRepository`, calling the extension's real search/list page API and retaining its `hasNextPage` result.
+- Kept the existing offset-counter `getList()` path intact for current browse screens.
+- Delegated explicit page loading through `LazyMihonMangaRepository`, so an extension that finishes loading later still supports paging.
+- Updated `MihonComicSourceAdapter` to advertise `PAGINATION` only when its repository implements the stateless page contract.
+- Added a versioned `mihon:v1:<page>` continuation token with a bounded page number.
+- Added adapter regression coverage for page 1/page 2, final-page termination, query/order forwarding, and native `Manga` identity retention.
+
+### F2 boundary
+
+The adapter and repository now have real Mihon page-number integration in code. This does not yet establish that an installed extension returns multiple pages successfully in a live environment. CI, live-extension verification, and Android device acceptance remain required. CSS manga pagination and UI load-more controls remain separate work.
