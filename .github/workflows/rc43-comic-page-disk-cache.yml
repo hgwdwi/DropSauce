@@ -71,6 +71,32 @@ jobs:
         timeout-minutes: 40
         run: ./gradlew :app:assembleGithubPreview --no-daemon --stacktrace --console=plain
 
+      - name: Collect exact-commit Preview APK
+        run: |
+          set -euo pipefail
+          mapfile -t apks < <(find app/build/outputs/apk/github/preview -type f -name '*.apk' | sort)
+          if [ "${#apks[@]}" -ne 1 ]; then
+            echo "::error::Expected exactly one universal Preview APK"
+            exit 1
+          fi
+          mkdir -p build/rc43-preview
+          dest="DropSauce-RC43-preview-${CANDIDATE_SHA:0:12}.apk"
+          cp "${apks[0]}" "build/rc43-preview/$dest"
+          printf '%s\n' "$CANDIDATE_SHA" > build/rc43-preview/COMMIT.txt
+          (
+            cd build/rc43-preview
+            sha256sum *.apk COMMIT.txt > SHA256SUMS.txt
+            sha256sum -c SHA256SUMS.txt
+          )
+
+      - name: Upload Preview APK and provenance
+        uses: actions/upload-artifact@v4
+        with:
+          name: rc43-preview-${{ env.CANDIDATE_SHA }}
+          path: build/rc43-preview/
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Upload JVM test reports
         if: always()
         uses: actions/upload-artifact@v4
