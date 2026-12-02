@@ -34,6 +34,9 @@ jobs:
       - name: Verify personal source export is absent
         run: test ! -e app/src/main/assets/legado/novel-source-pack.json
 
+      - name: Audit RC35 same-origin browser login wiring
+        run: python3 scripts/audit_rc35_webview_login.py
+
       - name: Audit Chinese localization resources
         run: python3 scripts/audit_zh_localization.py --strict-resources --out build/zh-audit.json
 
