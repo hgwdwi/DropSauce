@@ -225,7 +225,8 @@ class MangaWorkshopCssAdapterTest {
             pages = listOf("https://library.example/images/1.jpg"),
         )
         var allowed = true
-        val response = response(chapter.pages.single(), byteArrayOf(1, 2, 3))
+        val body = TrackingResponseBody()
+        val response = response(chapter.pages.single(), body)
         val adapter = MangaWorkshopCssAdapter(
             sourceId = "custom-css:test",
             raw = MangaWorkshopSource.template.replace("example.invalid", "library.example"),
@@ -248,7 +249,7 @@ class MangaWorkshopCssAdapterTest {
         val failure = runCatching { adapter.loadPageContent(page) }.exceptionOrNull()
 
         assertTrue(failure is IllegalStateException)
-        assertTrue(response.isSuccessful)
+        assertTrue(body.closed.get())
     }
 
     private class TrackingResponseBody : ResponseBody() {
