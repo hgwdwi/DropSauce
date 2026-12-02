@@ -15,10 +15,10 @@ The new engine boundary is:
 
 - `org.koitharu.kotatsu.comic.source`: source metadata, work/chapter/page models, adapter contract, and orchestration.
 - `org.koitharu.kotatsu.comic.source.adapter.*`: implementations for individual source ecosystems.
-- `org.koitharu.kotatsu.comic.source.adapter.legado`: the temporary bridge to the existing restricted CSS manga-workshop implementation.
+- `org.koitharu.kotatsu.comic.source.adapter.customcss`: the temporary bridge to the existing restricted CSS manga-workshop implementation. This is not full Legado source-rule compatibility.
 - `org.koitharu.kotatsu.legado`: remains the owner of Legado novel rules and the legacy manga-workshop UI/persistence until later migration steps.
 
-The generic comic engine imports no Legado classes. Only the compatibility adapter imports the existing workshop implementation. Novel rule parsing is not used as a manga parser.
+The generic comic engine imports no Legado classes. Only the custom-CSS adapter imports the existing workshop implementation. Novel rule parsing is not used as a manga parser; full Legado manga-rule compatibility remains a later adapter.
 
 ## Adapter contract
 
@@ -42,7 +42,7 @@ The shared models intentionally do not expose extension implementation objects, 
 6. Coroutine cancellation is propagated and is never disguised as a source failure.
 7. Work, chapter, and page identities must remain attached to their originating source.
 8. Chapter/page results are checked for duplicate URLs and page-order integrity.
-9. The legacy adapter rechecks both UI eligibility and source enabled state before and after network operations.
+9. The custom-CSS adapter rechecks both UI eligibility and source enabled state before and after network operations.
 
 ## Compatibility
 
