@@ -147,8 +147,14 @@ internal fun MangaWorkshopReader(
     }
     LaunchedEffect(index, persistedOfflineChapterId) {
         val chapterId = persistedOfflineChapterId ?: return@LaunchedEffect
-        withContext(Dispatchers.IO) {
-            offlineStore.checkpointOfflinePage(chapterId, index)
+        try {
+            withContext(Dispatchers.IO) {
+                offlineStore.checkpointOfflinePage(chapterId, index)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Reading remains available if a progress checkpoint cannot be written.
         }
     }
     DisposableEffect(chapter, cacheScope) {
