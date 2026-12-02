@@ -535,7 +535,9 @@ private fun ComicSourceReaderContent(
                 )
             }
             LazyColumn(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 items(state.pages, key = { it.index }) { page ->
