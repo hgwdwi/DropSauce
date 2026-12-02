@@ -44,6 +44,8 @@ import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 import org.koitharu.kotatsu.core.nav.AppRouter
 import org.koitharu.kotatsu.comic.source.ComicChapter
+import org.koitharu.kotatsu.comic.source.ComicPage
+import org.koitharu.kotatsu.comic.source.ComicPageContentLoader
 import org.koitharu.kotatsu.comic.source.ComicSourceCapability
 import org.koitharu.kotatsu.comic.source.ComicSourceDescriptor
 import org.koitharu.kotatsu.comic.source.ComicSourceEngine
@@ -1560,6 +1562,9 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
         var liveWorks by remember { mutableStateOf(listOfNotNull(initialBook)) }
         var liveChapters by remember { mutableStateOf<List<MangaWorkshopSource.Item>>(emptyList()) }
         var liveChapter by remember { mutableStateOf<MangaWorkshopOnline.Chapter?>(null) }
+        var liveComicPages by remember { mutableStateOf<List<ComicPage>>(emptyList()) }
+        var liveEngine by remember { mutableStateOf<ComicSourceEngine?>(null) }
+        var liveEngineKey by remember { mutableStateOf("") }
         var liveImage by remember { mutableStateOf<MangaWorkshopOnline.ImagePreview?>(null) }
         var readerConfirm by remember { mutableStateOf(false) }
         var readerOpen by remember { mutableStateOf(false) }
@@ -1583,6 +1588,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
         fun resetLive() {
             selectedBook = null; resumeNotice = null
             liveWorks = emptyList(); liveChapters = emptyList(); liveChapter = null
+            liveComicPages = emptyList(); liveEngine = null; liveEngineKey = ""
             liveImage = null; liveIndex = 0; liveError = false; liveConfirm = null
             readerConfirm = false; readerOpen = false
         }
@@ -1866,8 +1872,15 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                             dismissButton = { TextButton(onClick = { readerConfirm = false }) { Text(stringResource(android.R.string.cancel)) } })
                     }
                     if (readerOpen) {
-                        MangaWorkshopReader(chapter, liveIndex, mangaRegistry, registered,
-                            savedBooks.firstOrNull { it.url == selectedBook?.url }) { page ->
+                        MangaWorkshopReader(
+                            chapter = chapter,
+                            comicPages = liveComicPages,
+                            pageContentLoader = ComicPageContentLoader(requireNotNull(liveEngine)),
+                            initialIndex = liveIndex,
+                            registry = mangaRegistry,
+                            entry = registered,
+                            savedBook = savedBooks.firstOrNull { it.url == selectedBook?.url },
+                        ) { page ->
                             readerOpen = false
                             liveIndex = page
                             liveImage = null
@@ -1920,26 +1933,28 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                                     if (registered != null) withContext(Dispatchers.IO) { mangaRegistry.requireEnabled(registered) }
                                     val source = MangaWorkshopSource.parse(raw)
                                     val sourceId = registered?.id ?: "draft:${source.base.host.hashCode()}"
-                                    val engine = ComicSourceEngine(
-                                        adapters = listOf(
-                                            MangaWorkshopCssAdapter(
-                                                sourceId = sourceId,
-                                                raw = raw,
-                                                cdnRaw = liveCdn,
-                                                enabled = registered?.enabled ?: true,
-                                                ensureSourceEnabled = {
-                                                    if (registered != null) {
-                                                        withContext(Dispatchers.IO) { mangaRegistry.requireEnabled(registered) }
-                                                    }
-                                                },
-                                                allowed = {
-                                                    arguments?.getString(ARG_MANGA_MODE) == null || integratedMangaAllowed()
-                                                },
+                                    val engineKey = "$sourceId:${raw.hashCode()}:${liveCdn.hashCode()}:${registered?.enabled}"
+                                    val engine = liveEngine?.takeIf { liveEngineKey == engineKey }
+                                        ?: ComicSourceEngine(
+                                            adapters = listOf(
+                                                MangaWorkshopCssAdapter(
+                                                    sourceId = sourceId,
+                                                    raw = raw,
+                                                    cdnRaw = liveCdn,
+                                                    enabled = registered?.enabled ?: true,
+                                                    ensureSourceEnabled = {
+                                                        if (registered != null) {
+                                                            withContext(Dispatchers.IO) { mangaRegistry.requireEnabled(registered) }
+                                                        }
+                                                    },
+                                                    allowed = {
+                                                        arguments?.getString(ARG_MANGA_MODE) == null || integratedMangaAllowed()
+                                                    },
+                                                ),
                                             ),
-                                        ),
-                                        maxSources = 1,
-                                        maxResultsPerSource = MangaWorkshopBatch.MAX_PER_SOURCE,
-                                    )
+                                            maxSources = 1,
+                                            maxResultsPerSource = MangaWorkshopBatch.MAX_PER_SOURCE,
+                                        )
                                     when (pending.first) {
                                         "search" -> {
                                             resetLive()
@@ -1962,7 +1977,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                                             val item = liveChapters.firstOrNull { it.url == pending.second }
                                                 ?: error("Chapter no longer selected")
                                             val work = selectedBook ?: error("Work no longer selected")
-                                            liveChapter = null; liveImage = null; liveIndex = 0; resumeNotice = null
+                                            liveChapter = null; liveComicPages = emptyList(); liveImage = null; liveIndex = 0; resumeNotice = null
                                             val chapter = ComicChapter(
                                                 sourceId = sourceId,
                                                 workUrl = work.url,
@@ -1971,6 +1986,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                                                 ordinal = liveChapters.indexOf(item),
                                             )
                                             val pageList = engine.pages(chapter)
+                                            liveComicPages = pageList
                                             liveChapter = MangaWorkshopOnline.Chapter(
                                                 source = source,
                                                 url = chapter.url,
@@ -1990,10 +2006,14 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                                         "image" -> {
                                             val chapter = requireNotNull(liveChapter)
                                             require(chapter.pages[liveIndex] == pending.second)
+                                            val comicPage = requireNotNull(liveComicPages.getOrNull(liveIndex))
                                             liveImage = null
-                                            liveImage = MangaWorkshopOnline.image(chapter, liveIndex)
+                                            val content = requireNotNull(ComicPageContentLoader(engine).load(comicPage))
+                                            liveImage = MangaWorkshopOnline.image(content)
                                         }
                                     }
+                                    liveEngine = engine
+                                    liveEngineKey = engineKey
                                 } catch (e: CancellationException) {
                                     throw e
                                 } catch (_: Exception) {
