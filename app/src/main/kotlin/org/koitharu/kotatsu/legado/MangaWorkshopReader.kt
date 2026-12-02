@@ -24,7 +24,7 @@ import org.koitharu.kotatsu.comic.source.ComicPageContentLoader
 import org.koitharu.kotatsu.comic.source.cache.ComicPageDiskCache
 import kotlin.coroutines.coroutineContext
 
-/** Consent to the exact chapter image list precedes entry. No chapter traversal or disk image cache. */
+/** Consent to the exact chapter image list precedes entry; validated encoded pages use the bounded shared disk LRU. */
 @Composable
 internal fun MangaWorkshopReader(
     chapter: MangaWorkshopOnline.Chapter,
