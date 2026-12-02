@@ -1560,6 +1560,9 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
         onRecordChange: (ComicOfflineChapterRecord) -> Unit,
         onClose: (Int) -> Unit,
     ) {
+        // This reader is a separate composable from the online workshop, so keep its
+        // direction state local rather than referring to the workshop's scoped state.
+        var comicReaderRightToLeft by remember(record.id) { mutableStateOf(true) }
         val offlineChapter = remember(record.id) {
             MangaWorkshopOnline.Chapter(
                 source = MangaWorkshopSource.parse(MangaWorkshopSource.template),
