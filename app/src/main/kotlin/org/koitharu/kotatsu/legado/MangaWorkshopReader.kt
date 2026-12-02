@@ -46,12 +46,12 @@ import kotlin.coroutines.coroutineContext
 internal fun MangaWorkshopReader(
     chapter: MangaWorkshopOnline.Chapter,
     comicPages: List<ComicPage>,
-    pageContentLoader: ComicPageContentLoader,
+    pageContentLoader: ComicPageContentLoader?,
     diskCache: ComicPageDiskCache,
     offlineStore: ComicOfflineChapterStore,
     initialIndex: Int,
-    registry: MangaWorkshopRegistry,
-    entry: MangaWorkshopRegistry.Entry,
+    registry: MangaWorkshopRegistry?,
+    entry: MangaWorkshopRegistry.Entry?,
     savedBook: MangaWorkshopRegistry.Book?,
     rightToLeft: Boolean,
     onRightToLeftChange: (Boolean) -> Unit,
@@ -60,10 +60,19 @@ internal fun MangaWorkshopReader(
     canOpenPreviousChapter: Boolean = false,
     canOpenNextChapter: Boolean = false,
     onChapterBoundary: (Int) -> Unit = {},
+    offlineOnly: Boolean = false,
+    offlineChapterId: String? = null,
+    offlineWorkUrl: String? = null,
+    offlineWorkTitle: String? = null,
+    offlineChapterTitle: String? = null,
+    offlineChapterOrdinal: Int = 0,
     onClose: (Int) -> Unit,
 ) {
     require(comicPages.size == chapter.pages.size) { "Comic page metadata is out of sync" }
-    val cacheScope = remember(entry) { "${entry.id}\n${entry.raw}\n${entry.cdn}" }
+    require(!offlineOnly || offlineChapterId != null) { "Offline reader requires a catalog chapter ID" }
+    val cacheScope = remember(entry, offlineChapterId) {
+        entry?.let { "${it.id}\n${it.raw}\n${it.cdn}" } ?: "offline:${offlineChapterId.orEmpty()}"
+    }
     val appContext = LocalContext.current.applicationContext
     val swipeThresholdPx = with(LocalDensity.current) { ComicPageNavigation.DEFAULT_SWIPE_THRESHOLD_DP.dp.toPx() }
     val cache = remember(chapter, cacheScope) {
@@ -75,8 +84,11 @@ internal fun MangaWorkshopReader(
     val requestGate = remember(chapter, cacheScope) { IllustrationLoadGate<String>(parallelism = 2) }
     // Lazy strip tiles are decoded one at a time; each tile is released when its item leaves composition.
     val tileDecodeGate = remember(chapter, cacheScope) { IllustrationLoadGate<String>(parallelism = 1) }
-    var index by remember(chapter, savedBook, initialIndex) {
-        mutableIntStateOf(registry.initialPageIndex(savedBook, chapter, initialIndex))
+    var index by remember(chapter, savedBook, initialIndex, offlineChapterId) {
+        mutableIntStateOf(
+            if (offlineOnly) initialIndex.coerceIn(chapter.pages.indices)
+            else requireNotNull(registry).initialPageIndex(savedBook, chapter, initialIndex),
+        )
     }
     var retry by remember { mutableIntStateOf(0) }
     var loaded by remember { mutableStateOf<Pair<Int, MangaWorkshopOnline.PagePreview>?>(null) }
@@ -99,11 +111,46 @@ internal fun MangaWorkshopReader(
     var offlineError by remember(chapter, cacheScope) { mutableStateOf(false) }
     var offlineDeleteConfirm by remember(chapter, cacheScope) { mutableStateOf(false) }
 
-    LaunchedEffect(chapter, cacheScope) {
+    var persistedOfflineChapterId by remember(chapter, cacheScope, offlineChapterId) {
+        mutableStateOf(offlineChapterId)
+    }
+    LaunchedEffect(chapter, cacheScope, offlineOnly, offlineWorkUrl, offlineWorkTitle, offlineChapterTitle) {
+        if (offlineOnly) {
+            offlineSnapshot = null
+            return@LaunchedEffect
+        }
+        val workUrl = requireNotNull(offlineWorkUrl) { "Offline catalog work URL is missing" }
+        val workTitle = requireNotNull(offlineWorkTitle) { "Offline catalog work title is missing" }
+        val chapterTitle = requireNotNull(offlineChapterTitle) { "Offline catalog chapter title is missing" }
+        persistedOfflineChapterId = withContext(Dispatchers.IO) {
+            offlineStore.registerChapter(
+                pages = comicPages,
+                sourceScope = cacheScope,
+                workUrl = workUrl,
+                workTitle = workTitle,
+                chapterTitle = chapterTitle,
+                chapterOrdinal = offlineChapterOrdinal,
+            )
+        }
         offlineSnapshot = withContext(Dispatchers.IO) { offlineStore.snapshot(comicPages, cacheScope) }
+    }
+    LaunchedEffect(index, offlineOnly, offlineChapterId) {
+        if (offlineOnly) {
+            withContext(Dispatchers.IO) {
+                offlineStore.checkpointOfflinePage(requireNotNull(offlineChapterId), index)
+            }
+        }
     }
     DisposableEffect(chapter, cacheScope) {
         onDispose { offlineJob.value?.cancel() }
+    }
+
+    suspend fun ensureSourceAvailable() {
+        if (!offlineOnly) {
+            withContext(Dispatchers.IO) {
+                requireNotNull(registry).requireEnabled(requireNotNull(entry))
+            }
+        }
     }
 
     suspend fun load(page: Int): MangaWorkshopOnline.PagePreview {
@@ -113,13 +160,17 @@ internal fun MangaWorkshopReader(
         // Keep both cache lookups inside the per-page gate. A waiter rechecks memory/disk state
         // after the active miss completes instead of issuing the same network request again.
         return requestGate.withKey(requestKey) {
-            withContext(Dispatchers.IO) { registry.requireEnabled(entry) }
+            ensureSourceAvailable()
             cache.get(page)?.let { return@withKey it }
 
             var image: MangaWorkshopOnline.PagePreview? = null
             try {
                 val offline = withContext(Dispatchers.IO) {
-                    offlineStore.readPage(comicPage, comicPages.size, cacheScope)
+                    if (offlineOnly) {
+                        offlineStore.readOfflinePage(requireNotNull(offlineChapterId), page)
+                    } else {
+                        offlineStore.readPage(comicPage, comicPages.size, cacheScope)
+                    }
                 }
                 if (offline != null) {
                     val asset = withContext(Dispatchers.Default) {
@@ -135,7 +186,7 @@ internal fun MangaWorkshopReader(
                 // A damaged offline file is a miss; the verified disk/network path remains available.
             }
 
-            if (image == null) try {
+            if (image == null && !offlineOnly) try {
                 val cached = diskCache.get(comicPage, cacheScope)
                 if (cached != null) {
                     val asset = withContext(Dispatchers.Default) {
@@ -151,8 +202,8 @@ internal fun MangaWorkshopReader(
                 // Invalid or unreadable disk entries are treated as misses and replaced after a fetch.
             }
 
-            if (image == null) {
-                val content = requireNotNull(pageContentLoader.load(comicPage)) {
+            if (image == null && !offlineOnly) {
+                val content = requireNotNull(pageContentLoader?.load(comicPage)) {
                     "Comic source did not provide page content"
                 }
                 val asset = MangaWorkshopOnline.readComicPageAsset(content)
@@ -172,8 +223,8 @@ internal fun MangaWorkshopReader(
             }
 
             coroutineContext.ensureActive()
-            withContext(Dispatchers.IO) { registry.requireEnabled(entry) }
-            val result = requireNotNull(image)
+            ensureSourceAvailable()
+            val result = requireNotNull(image) { "Offline page is missing or failed integrity verification" }
             cache.put(page, result)
             result
         }
@@ -193,13 +244,16 @@ internal fun MangaWorkshopReader(
     }
 
     // Keep navigation disabled while committing a checkpoint: avoid out-of-order page writes.
-    LaunchedEffect(loaded, autoSave) {
+    LaunchedEffect(loaded, autoSave, offlineOnly) {
+        if (offlineOnly) return@LaunchedEffect
         val page = loaded?.first ?: return@LaunchedEffect
         val book = progress ?: return@LaunchedEffect
         if (!autoSave || page != index) return@LaunchedEffect
         saving = true
         try {
-            progress = withContext(Dispatchers.IO) { registry.checkpoint(entry, book, chapter, page) }
+            progress = withContext(Dispatchers.IO) {
+                requireNotNull(registry).checkpoint(requireNotNull(entry), book, chapter, page)
+            }
             progressStatus = R.string.rc41e5_saved
         } catch (e: CancellationException) { throw e }
         catch (_: Exception) { progressStatus = R.string.rc41e5_save_error }
@@ -332,6 +386,7 @@ internal fun MangaWorkshopReader(
                         }
                     }
                 }
+                if (!offlineOnly) {
                 Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(checked = prefetch, onCheckedChange = { prefetch = it }, enabled = !saving)
                     Text(stringResource(R.string.rc43c_prefetch_next), style = MaterialTheme.typography.bodySmall)
@@ -412,13 +467,13 @@ internal fun MangaWorkshopReader(
                                                         offlineStore.readPage(page, comicPages.size, cacheScope)
                                                     }
                                                     if (existing == null) {
-                                                        withContext(Dispatchers.IO) { registry.requireEnabled(entry) }
-                                                        val content = requireNotNull(pageContentLoader.load(page)) {
+                                                        ensureSourceAvailable()
+                                                        val content = requireNotNull(pageContentLoader?.load(page)) {
                                                             "Comic source cannot provide an offline page response"
                                                         }
                                                         val asset = MangaWorkshopOnline.readComicPageAsset(content)
                                                         withContext(Dispatchers.IO) {
-                                                            registry.requireEnabled(entry)
+                                                            requireNotNull(registry).requireEnabled(requireNotNull(entry))
                                                             offlineStore.putPage(
                                                                 page = page,
                                                                 pageCount = comicPages.size,
@@ -498,7 +553,8 @@ internal fun MangaWorkshopReader(
                         },
                     )
                 }
-                if (savedBook != null) Row(verticalAlignment = Alignment.CenterVertically) {
+                }
+                if (savedBook != null && !offlineOnly) Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(checked = autoSave, onCheckedChange = onAutoSaveChange, enabled = !saving)
                     Text(stringResource(R.string.rc41e5_autosave), style = MaterialTheme.typography.bodySmall)
                 }
