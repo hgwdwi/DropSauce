@@ -1,7 +1,7 @@
 package org.koitharu.kotatsu.legado
 
 import org.koitharu.kotatsu.comic.source.ComicSourceEngine
-import org.koitharu.kotatsu.comic.source.adapter.legado.LegadoMangaWorkshopAdapter
+import org.koitharu.kotatsu.comic.source.adapter.customcss.MangaWorkshopCssAdapter
 
 internal object MangaWorkshopBatch {
     const val MAX_SOURCES = 4
@@ -24,7 +24,7 @@ internal object MangaWorkshopBatch {
         registry: MangaWorkshopRegistry, allowed: () -> Boolean): List<Section> {
         plan(entries, query)
         val adapters = entries.map { entry ->
-            LegadoMangaWorkshopAdapter(entry, registry, allowed)
+            MangaWorkshopCssAdapter(entry, registry, allowed)
         }
         val results = ComicSourceEngine(
             adapters = adapters,
