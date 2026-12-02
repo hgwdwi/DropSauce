@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches:
-      - feat/rc42d-css-page-content-registry
+      - feat/rc42d-comic-source-browser
 
 permissions:
   contents: read
