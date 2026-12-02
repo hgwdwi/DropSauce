@@ -1,0 +1,151 @@
+package org.koitharu.kotatsu.comic.source
+
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ComicSourceEngineTest {
+
+    @Test
+    fun searchPreservesSelectionOrderAndCapsResultsPerSource() = runBlocking {
+        val first = FakeAdapter("first", works = (1..25).map { work("first", it) })
+        val second = FakeAdapter("second", works = listOf(work("second", 1)))
+        val engine = ComicSourceEngine(listOf(first, second))
+
+        val sections = engine.search("title", listOf("second", "first"))
+
+        assertEquals(listOf("second", "first"), sections.map { it.source.id })
+        assertEquals(1, sections[0].works.size)
+        assertEquals(25, sections[1].totalCount)
+        assertEquals(20, sections[1].works.size)
+        assertEquals(listOf("title"), second.searchQueries)
+        assertEquals(listOf("title"), first.searchQueries)
+    }
+
+    @Test
+    fun disabledSourceIsReportedWithoutCallingAdapter() = runBlocking {
+        val disabled = FakeAdapter("disabled", enabled = false)
+        val section = ComicSourceEngine(listOf(disabled)).search("title", listOf("disabled")).single()
+
+        assertEquals(ComicSourceFailure.DISABLED, section.failure)
+        assertTrue(section.works.isEmpty())
+        assertTrue(disabled.searchQueries.isEmpty())
+    }
+
+    @Test
+    fun oneSourceFailureDoesNotDiscardOtherSourceResults() = runBlocking {
+        val broken = FakeAdapter("broken", searchFailure = IllegalStateException("offline"))
+        val healthy = FakeAdapter("healthy", works = listOf(work("healthy", 1)))
+        val sections = ComicSourceEngine(listOf(broken, healthy)).search("title", listOf("broken", "healthy"))
+
+        assertEquals(ComicSourceFailure.REQUEST_FAILED, sections[0].failure)
+        assertTrue(sections[0].works.isEmpty())
+        assertEquals(listOf(work("healthy", 1)), sections[1].works)
+        assertEquals(null, sections[1].failure)
+    }
+
+    @Test
+    fun invalidSelectionsAreRejectedBeforeRequests() = runBlocking {
+        val adapter = FakeAdapter("one")
+        val engine = ComicSourceEngine(listOf(adapter))
+        assertTrue(fails { engine.search(" ", listOf("one")) })
+        assertTrue(fails { engine.search("ok", listOf("one", "one")) })
+        assertTrue(fails { engine.search("ok", listOf("missing")) })
+        assertTrue(adapter.searchQueries.isEmpty())
+    }
+
+    @Test
+    fun cancellationIsNeverConvertedIntoSourceFailure() {
+        val adapter = FakeAdapter("cancelled", searchFailure = CancellationException("cancel"))
+        val failure = runCatching {
+            runBlocking { ComicSourceEngine(listOf(adapter)).search("title", listOf("cancelled")) }
+        }.exceptionOrNull()
+        assertTrue(failure is CancellationException)
+    }
+
+    @Test
+    fun chapterAndPageRequestsAreRoutedBySourceIdentity() = runBlocking {
+        val work = work("one", 1)
+        val chapter = ComicChapter("one", work.url, "Chapter 1", "https://one.example/chapter/1", 0)
+        val page = ComicPage("one", chapter.url, "https://one.example/page/1.jpg", 0)
+        val adapter = FakeAdapter("one", chapterResults = listOf(chapter), pageResults = listOf(page))
+        val engine = ComicSourceEngine(listOf(adapter))
+
+        assertEquals(listOf(chapter), engine.chapters(work))
+        assertEquals(listOf(page), engine.pages(chapter))
+        assertEquals(1, adapter.chapterCalls)
+        assertEquals(1, adapter.pageCalls)
+        assertTrue(fails { engine.chapters(work.copy(sourceId = "other")) })
+    }
+
+    @Test
+    fun malformedPageOrderingIsRejected() = runBlocking {
+        val work = work("one", 1)
+        val chapter = ComicChapter("one", work.url, "Chapter 1", "https://one.example/chapter/1", 0)
+        val adapter = FakeAdapter(
+            "one",
+            chapterResults = listOf(chapter),
+            pageResults = listOf(
+                ComicPage("one", chapter.url, "https://one.example/page/2.jpg", 1),
+                ComicPage("one", chapter.url, "https://one.example/page/1.jpg", 0),
+            ),
+        )
+        assertTrue(fails { ComicSourceEngine(listOf(adapter)).pages(chapter) })
+    }
+
+    private class FakeAdapter(
+        id: String,
+        enabled: Boolean = true,
+        private val works: List<ComicWork> = emptyList(),
+        private val chapterResults: List<ComicChapter> = emptyList(),
+        private val pageResults: List<ComicPage> = emptyList(),
+        private val searchFailure: Exception? = null,
+    ) : ComicSourceAdapter {
+        override val descriptor = ComicSourceDescriptor(
+            id = id,
+            name = "Source $id",
+            kind = ComicSourceKind.CUSTOM_CSS,
+            enabled = enabled,
+            trust = ComicSourceTrust.USER_CONFIGURED,
+            capabilities = setOf(
+                ComicSourceCapability.SEARCH,
+                ComicSourceCapability.CHAPTERS,
+                ComicSourceCapability.PAGES,
+            ),
+        )
+        val searchQueries = mutableListOf<String>()
+        var chapterCalls = 0
+            private set
+        var pageCalls = 0
+            private set
+
+        override suspend fun search(query: String): List<ComicWork> {
+            searchQueries += query
+            searchFailure?.let { throw it }
+            return works
+        }
+
+        override suspend fun chapters(work: ComicWork): List<ComicChapter> {
+            chapterCalls++
+            return chapterResults
+        }
+
+        override suspend fun pages(chapter: ComicChapter): List<ComicPage> {
+            pageCalls++
+            return pageResults
+        }
+    }
+
+    private suspend fun fails(block: suspend () -> Unit): Boolean =
+        try {
+            block()
+            false
+        } catch (_: Exception) {
+            true
+        }
+
+    private fun work(sourceId: String, number: Int) =
+        ComicWork(sourceId, "Work $number", "https://$sourceId.example/work/$number")
+}
