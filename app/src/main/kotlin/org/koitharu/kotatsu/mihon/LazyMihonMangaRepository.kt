@@ -10,6 +10,8 @@ import org.koitharu.kotatsu.core.exceptions.UnsupportedSourceException
 import org.koitharu.kotatsu.core.model.MissingMangaSource
 import org.koitharu.kotatsu.core.parser.FreshMangaDetailsRepository
 import org.koitharu.kotatsu.core.parser.MangaRepository
+import org.koitharu.kotatsu.core.parser.MangaRepositoryPage
+import org.koitharu.kotatsu.core.parser.PagedMangaRepository
 import org.koitharu.kotatsu.parsers.InternalParsersApi
 import org.koitharu.kotatsu.parsers.model.Manga
 import org.koitharu.kotatsu.parsers.model.MangaChapter
@@ -41,7 +43,7 @@ class LazyMihonMangaRepository(
 	private val extensionManager: MihonExtensionManager,
 	private val cache: MemoryContentCache,
 	private val context: Context,
-) : MangaRepository, FreshMangaDetailsRepository, MihonFilterHost {
+) : MangaRepository, FreshMangaDetailsRepository, MihonFilterHost, PagedMangaRepository {
 
 	@Volatile
 	private var delegate: MihonMangaRepository? = null
@@ -70,6 +72,12 @@ class LazyMihonMangaRepository(
 
 	override suspend fun getList(offset: Int, order: SortOrder?, filter: MangaListFilter?): List<Manga> =
 		resolve().getList(offset, order, filter)
+
+	override suspend fun getListPage(
+		pageNumber: Int,
+		order: SortOrder?,
+		filter: MangaListFilter?,
+	): MangaRepositoryPage = resolve().getListPage(pageNumber, order, filter)
 
 	override suspend fun getDetails(manga: Manga): Manga = resolve(manga).getDetails(manga)
 

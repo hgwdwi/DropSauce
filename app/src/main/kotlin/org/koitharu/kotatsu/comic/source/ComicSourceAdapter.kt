@@ -81,6 +81,20 @@ internal interface ComicSourceAdapter {
 
     suspend fun search(query: String): List<ComicWork>
 
+    /**
+     * Returns one search page. Legacy adapters remain first-page compatible and deliberately
+     * advertise no continuation until they implement a real source-specific paging strategy.
+     */
+    suspend fun searchPage(query: String, continuationToken: String?): ComicAdapterSearchPage {
+        require(continuationToken == null) { "This comic source does not support pagination" }
+        val works = search(query)
+        return ComicAdapterSearchPage(
+            works = works,
+            nextToken = null,
+            totalCount = works.size,
+        )
+    }
+
     /** Returns the native catalogue entity when this adapter is backed by an installed source. */
     fun nativeManga(work: ComicWork): Manga? = null
 

@@ -10,8 +10,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.koitharu.kotatsu.comic.source.ComicPageContentLoader
 import org.koitharu.kotatsu.comic.source.ComicSourceEngine
+import org.koitharu.kotatsu.comic.source.ComicSourceCapability
 import org.koitharu.kotatsu.core.model.ContentWarning
 import org.koitharu.kotatsu.core.parser.MangaRepository
+import org.koitharu.kotatsu.core.parser.MangaRepositoryPage
+import org.koitharu.kotatsu.core.parser.PagedMangaRepository
 import org.koitharu.kotatsu.mihon.model.MihonMangaSource
 import org.koitharu.kotatsu.mihon.model.toManga
 import org.koitharu.kotatsu.mihon.model.toMangaChapter
@@ -44,6 +47,35 @@ class MihonComicSourceAdapterTest {
         assertEquals("mihon:42", results.single().sourceId)
         assertEquals(manga, adapter.nativeManga(results.single()))
         assertNull(adapter.nativeManga(results.single().copy(url = "https://catalogue.example/other")))
+    }
+
+    @Test
+    fun pagedSearchUsesStatelessMihonPagesAndPreservesNativeManga() = kotlinx.coroutines.runBlocking {
+        val source = source()
+        val firstManga = manga(source)
+        val secondManga = manga(source).copy(url = "/manga/two", title = "Two")
+        val repository = FakeRepository(
+            source = source,
+            results = listOf(firstManga),
+            pagedResults = mapOf(
+                1 to MangaRepositoryPage(listOf(firstManga), hasNextPage = true),
+                2 to MangaRepositoryPage(listOf(secondManga), hasNextPage = false),
+            ),
+        )
+        val adapter = MihonComicSourceAdapter(source, repository)
+
+        assertTrue(ComicSourceCapability.PAGINATION in adapter.descriptor.capabilities)
+
+        val first = adapter.searchPage("one piece", continuationToken = null)
+        assertEquals("mihon:v1:2", first.nextToken)
+        assertEquals(firstManga, adapter.nativeManga(first.works.single()))
+
+        val second = adapter.searchPage("one piece", continuationToken = first.nextToken)
+        assertNull(second.nextToken)
+        assertEquals(secondManga, adapter.nativeManga(second.works.single()))
+        assertEquals(listOf(1, 2), repository.requestedPageNumbers)
+        assertEquals("one piece", repository.lastFilter?.query)
+        assertEquals(SortOrder.RELEVANCE, repository.lastOrder)
     }
 
     @Test
@@ -144,12 +176,14 @@ class MihonComicSourceAdapterTest {
         private val pagesByChapter: Map<String, List<MangaPage>> = emptyMap(),
         private val resolvedUrl: String = "https://cdn.example/image.jpg",
         private val imageHeaders: Headers? = null,
-    ) : MangaRepository {
+        private val pagedResults: Map<Int, MangaRepositoryPage> = emptyMap(),
+    ) : MangaRepository, PagedMangaRepository {
         var lastFilter: MangaListFilter? = null
         var lastOrder: SortOrder? = null
         var resolveCalls = 0
         var headerCalls = 0
         var streamCalls = 0
+        val requestedPageNumbers = mutableListOf<Int>()
 
         override val sortOrders: Set<SortOrder> = setOf(SortOrder.POPULARITY, SortOrder.RELEVANCE)
         override var defaultSortOrder: SortOrder = SortOrder.POPULARITY
@@ -159,6 +193,17 @@ class MihonComicSourceAdapterTest {
             lastFilter = filter
             lastOrder = order
             return if (offset == 0) results else emptyList()
+        }
+
+        override suspend fun getListPage(
+            pageNumber: Int,
+            order: SortOrder?,
+            filter: MangaListFilter?,
+        ): MangaRepositoryPage {
+            requestedPageNumbers += pageNumber
+            lastFilter = filter
+            lastOrder = order
+            return pagedResults[pageNumber] ?: MangaRepositoryPage(emptyList(), hasNextPage = false)
         }
 
         override suspend fun getDetails(manga: Manga): Manga = details
