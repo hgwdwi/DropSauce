@@ -240,9 +240,8 @@ internal class ComicOfflineChapterStore(
                     id = directory.name,
                     sourceId = manifest.sourceId,
                     sourceScopeHash = manifest.sourceScopeHash,
-                    workUrl = manifest.workUrl,
+                    workKey = manifest.workKey,
                     workTitle = manifest.workTitle,
-                    chapterUrl = manifest.chapterUrl,
                     chapterTitle = manifest.chapterTitle,
                     chapterOrdinal = manifest.chapterOrdinal,
                     pages = pages,
@@ -379,6 +378,7 @@ internal class ComicOfflineChapterStore(
         val pageUrlHashes = document.pageUrlHashes
         require(pageUrlHashes.isEmpty() || pageUrlHashes.size == count)
         require(pageUrlHashes.all { SHA256.matches(it) })
+        require(pageUrlHashes.distinct().size == pageUrlHashes.size)
         require(document.sourceId.isEmpty() || (document.sourceId.isNotBlank() && document.sourceId.length <= 128))
         require(document.sourceScopeHash.isEmpty() || SHA256.matches(document.sourceScopeHash))
         require(document.workKey.isEmpty() || SHA256.matches(document.workKey))
@@ -567,12 +567,11 @@ internal class ComicOfflineChapterStore(
         val pages: List<PageDocument>,
         val sourceId: String = "",
         val sourceScopeHash: String = "",
-        val workUrl: String = "",
+        val workKey: String = "",
         val workTitle: String = "",
-        val chapterUrl: String = "",
         val chapterTitle: String = "",
         val chapterOrdinal: Int = 0,
-        val pageUrls: List<String> = emptyList(),
+        val pageUrlHashes: List<String> = emptyList(),
         val lastPageIndex: Int = 0,
     )
 
