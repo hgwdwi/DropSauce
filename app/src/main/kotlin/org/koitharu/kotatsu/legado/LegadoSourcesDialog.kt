@@ -1907,6 +1907,11 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                             canOpenPreviousChapter = currentDirectoryIndex > 0,
                             canOpenNextChapter = currentDirectoryIndex >= 0 &&
                                 currentDirectoryIndex < liveChapters.lastIndex,
+                            offlineWorkUrl = selectedBook?.url,
+                            offlineWorkTitle = selectedBook?.title,
+                            offlineChapterTitle = liveChapters.firstOrNull { it.url == chapter.url }?.title
+                                ?: chapter.url.take(300),
+                            offlineChapterOrdinal = currentDirectoryIndex.coerceAtLeast(0),
                             onChapterBoundary = { direction ->
                                 val nextIndex = if (currentDirectoryIndex >= 0) {
                                     ComicChapterNavigation.targetChapterIndex(
