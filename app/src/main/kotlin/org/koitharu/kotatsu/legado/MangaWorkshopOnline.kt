@@ -125,6 +125,15 @@ internal object MangaWorkshopOnline {
         return decodeImage(NovelIllustration(mime, bytes, bounds.width, bounds.height), maxSide)
     }
 
+    private fun decodeImage(payload: Payload, maxSide: Int): ImagePreview {
+        val bounds = androidIllustrationBounds(payload.bytes)
+        require(bounds.mime == payload.mime)
+        return decodeImage(
+            NovelIllustration(payload.mime, payload.bytes, bounds.width, bounds.height),
+            maxSide,
+        )
+    }
+
     internal fun decodeImage(asset: NovelIllustration, maxSide: Int): ImagePreview {
         require(maxSide in setOf(1024, 2048))
         var sample = 1
