@@ -19,4 +19,5 @@
     <string name="rc43k_offline_delete_title">Delete offline chapter?</string>
     <string name="rc43k_offline_delete_message">Delete the offline copy of %1$s — %2$s?</string>
     <string name="rc43k_offline_load_error">Could not read the offline comic library.</string>
+    <string name="rc43k_chapter_fallback">Chapter %1$d</string>
 </resources>
