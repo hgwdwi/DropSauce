@@ -12,6 +12,8 @@ This phase adds deterministic stress tests and Android-runtime checks for the RC
 - 256 simultaneous requests for one page must share one fetch and release the request key after completion.
 - 200 distinct page requests must never exceed three concurrent decode permits.
 - 10,000 page-cache operations must stay inside the configured byte and entry budgets, including explicit trim-to-zero and reuse after trim.
+- Android memory-pressure levels are mapped to deterministic cache targets: moderate running pressure retains at most 8 MiB; low/critical or UI-hidden pressure clears cached references; normal levels do not trim.
+- Encoded response bodies are consumed on Dispatchers.IO, and cached image bounds are validated on Dispatchers.Default rather than the UI thread.
 
 ## Android instrumentation coverage
 - Generate a 256 × 9,000 PNG strip and verify the long-strip path produces a tiled preview rather than a full-page bitmap.
