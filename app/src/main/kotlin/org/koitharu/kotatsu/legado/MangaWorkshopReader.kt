@@ -188,7 +188,7 @@ internal fun MangaWorkshopReader(
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                // A damaged offline file is a miss; the verified disk/network path remains available.
+                // Online mode may fall back to the disposable cache or source; offline mode never does.
             }
 
             if (image == null && !offlineOnly) try {
@@ -216,7 +216,7 @@ internal fun MangaWorkshopReader(
                     MangaWorkshopOnline.decodePagePreview(asset, maxSide = 2048)
                 }
                 coroutineContext.ensureActive()
-                withContext(Dispatchers.IO) { registry.requireEnabled(entry) }
+                ensureSourceAvailable()
                 try {
                     diskCache.put(comicPage, cacheScope, asset.mime, asset.bytes)
                 } catch (e: CancellationException) {
