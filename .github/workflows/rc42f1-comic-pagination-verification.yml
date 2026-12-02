@@ -2,6 +2,9 @@ name: RC42-F1 comic pagination verification
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - feat/rc42f-comic-search-pagination
   pull_request:
     branches:
       - feat/rc42e-unified-comic-discovery
