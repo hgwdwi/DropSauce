@@ -139,7 +139,7 @@ internal fun MangaWorkshopReader(
             previousDepth = if (prefetchPrevious) prefetchDepth else 0,
             nextDepth = if (prefetch) prefetchDepth else 0,
         )
-        for (target in targets) {
+        ComicPrefetchPlan.runSequentially(targets) { target ->
             coroutineContext.ensureActive()
             try { load(target) }
             catch (e: CancellationException) { throw e }
