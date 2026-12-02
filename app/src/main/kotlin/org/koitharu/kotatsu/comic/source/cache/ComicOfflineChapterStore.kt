@@ -1,7 +1,7 @@
 package org.koitharu.kotatsu.comic.source.cache
 
-import org.json.JSONArray
-import org.json.JSONObject
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 import org.koitharu.kotatsu.comic.source.ComicPage
 import java.io.File
 import java.io.FileOutputStream
@@ -183,23 +183,20 @@ internal class ComicOfflineChapterStore(
     private fun readManifest(directory: File): Manifest? = runCatching {
         val file = File(directory, MANIFEST_FILE)
         require(file.isFile && file.length() in 1..MAX_MANIFEST_BYTES.toLong())
-        val json = JSONObject(file.readText(Charsets.UTF_8))
-        require(json.getInt("version") == VERSION)
-        val key = json.getString("chapter")
+        val document = JSON.decodeFromString(ManifestDocument.serializer(), file.readText(Charsets.UTF_8))
+        require(document.version == VERSION)
+        val key = document.chapterKey
         require(CHAPTER_KEY.matches(key) && directory.name == key)
-        val count = json.getInt("pageCount")
-        require(count in 1..MAX_PAGES)
-        val array = json.getJSONArray("pages")
-        require(array.length() <= count)
+        val count = document.pageCount
+        require(count in 1..MAX_PAGES && document.pages.size <= count)
         val entries = LinkedHashMap<Int, PageEntry>()
-        for (position in 0 until array.length()) {
-            val row = array.getJSONObject(position)
-            val index = row.getInt("index")
-            val pageKey = row.getString("key")
-            val fileName = row.getString("file")
-            val mime = row.getString("mime")
-            val size = row.getLong("bytes")
-            val digest = row.getString("sha256")
+        for (row in document.pages) {
+            val index = row.index
+            val pageKey = row.key
+            val fileName = row.fileName
+            val mime = row.mime
+            val size = row.bytes
+            val digest = row.sha256
             require(index in 0 until count && entries[index] == null)
             require(PAGE_KEY.matches(pageKey) && SHA256.matches(digest))
             require(mime == MIME_JPEG || mime == MIME_PNG)
@@ -212,24 +209,15 @@ internal class ComicOfflineChapterStore(
     }.getOrNull()
 
     private fun encodeManifest(manifest: Manifest): ByteArray {
-        val pages = JSONArray()
-        manifest.pages.toSortedMap().forEach { (index, entry) ->
-            pages.put(
-                JSONObject()
-                    .put("index", index)
-                    .put("key", entry.key)
-                    .put("file", entry.fileName)
-                    .put("mime", entry.mime)
-                    .put("bytes", entry.bytes)
-                    .put("sha256", entry.sha256),
-            )
-        }
-        val json = JSONObject()
-            .put("version", VERSION)
-            .put("chapter", manifest.chapterKey)
-            .put("pageCount", manifest.pageCount)
-            .put("pages", pages)
-            .toString()
+        val document = ManifestDocument(
+            version = VERSION,
+            chapterKey = manifest.chapterKey,
+            pageCount = manifest.pageCount,
+            pages = manifest.pages.toSortedMap().map { (index, entry) ->
+                PageDocument(index, entry.key, entry.fileName, entry.mime, entry.bytes, entry.sha256)
+            },
+        )
+        val json = JSON.encodeToString(ManifestDocument.serializer(), document)
             .toByteArray(Charsets.UTF_8)
         require(json.size <= MAX_MANIFEST_BYTES)
         return json
@@ -356,7 +344,26 @@ internal class ComicOfflineChapterStore(
         val sha256: String,
     )
 
+    @Serializable
+    private data class ManifestDocument(
+        val version: Int,
+        val chapterKey: String,
+        val pageCount: Int,
+        val pages: List<PageDocument>,
+    )
+
+    @Serializable
+    private data class PageDocument(
+        val index: Int,
+        val key: String,
+        val fileName: String,
+        val mime: String,
+        val bytes: Long,
+        val sha256: String,
+    )
+
     private companion object {
+        val JSON = Json { encodeDefaults = true }
         val guard = Any()
         const val VERSION = 1
         const val MAX_PAGES = 10_000
