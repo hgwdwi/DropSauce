@@ -61,12 +61,15 @@ internal fun MangaWorkshopReader(
     val requestGate = remember(chapter, cacheScope) { IllustrationLoadGate<String>(parallelism = 2) }
     // Lazy strip tiles are decoded one at a time; each tile is released when its item leaves composition.
     val tileDecodeGate = remember(chapter, cacheScope) { IllustrationLoadGate<String>(parallelism = 1) }
-    var index by remember(chapter) { mutableIntStateOf(initialIndex.coerceIn(chapter.pages.indices)) }
+    var index by remember(chapter, savedBook, initialIndex) {
+        mutableIntStateOf(registry.initialPageIndex(savedBook, chapter, initialIndex))
+    }
     var rightToLeft by remember(chapter) { mutableStateOf(true) }
     var retry by remember { mutableIntStateOf(0) }
     var loaded by remember { mutableStateOf<Pair<Int, MangaWorkshopOnline.PagePreview>?>(null) }
     var failed by remember { mutableStateOf(false) }
-    var autoSave by remember { mutableStateOf(false) }
+    // Persist each successfully displayed page by default; the reader keeps an explicit opt-out.
+    var autoSave by remember { mutableStateOf(true) }
     var prefetch by remember(chapter) { mutableStateOf(false) }
     var prefetchPrevious by remember(chapter) { mutableStateOf(false) }
     var prefetchDepth by remember(chapter) { mutableIntStateOf(1) }
