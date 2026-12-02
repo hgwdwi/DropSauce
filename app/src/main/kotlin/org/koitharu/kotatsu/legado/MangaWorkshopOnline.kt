@@ -113,9 +113,11 @@ internal object MangaWorkshopOnline {
             NovelIllustration.MAX_BYTES,
         )
         require(payload.mime in setOf("image/jpeg", "image/png"))
-        val bounds = androidIllustrationBounds(payload.bytes)
-        require(bounds.mime == payload.mime)
-        val asset = NovelIllustration(payload.mime, payload.bytes, bounds.width, bounds.height)
+        val asset = withContext(Dispatchers.Default) {
+            val bounds = androidIllustrationBounds(payload.bytes)
+            require(bounds.mime == payload.mime)
+            NovelIllustration(payload.mime, payload.bytes, bounds.width, bounds.height)
+        }
         val request = Request.Builder()
             .url(target)
             .get()
