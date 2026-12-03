@@ -156,6 +156,35 @@ class ComicOfflineBackupRestoreTest {
     }
 
     @Test
+    fun emptyLibraryDoesNotOpenBackupDestination() {
+        val empty = newStore("empty")
+        var destinationOpened = false
+
+        val failure = runCatching {
+            empty.exportBackup {
+                destinationOpened = true
+                ByteArrayOutputStream()
+            }
+        }.exceptionOrNull()
+
+        assertTrue(failure is IllegalArgumentException)
+        assertFalse(destinationOpened)
+    }
+
+    @Test
+    fun removesInterruptedRestoreStagingOnNextStoreInitialization() {
+        val root = File(directory.root, "recover")
+        val stale = File(root, ".restore-txn-interrupted")
+        assertTrue(stale.mkdirs())
+        File(stale, "partial-page.tmp").writeBytes(byteArrayOf(1, 2, 3))
+
+        val recovered = ComicOfflineChapterStore(root)
+
+        assertFalse(stale.exists())
+        assertEquals(0, recovered.chapterCount())
+    }
+
+    @Test
     fun rejectsPathTraversalBeforeCommittingAnyChapter() {
         val output = ByteArrayOutputStream()
         ZipOutputStream(output).use { zip ->
