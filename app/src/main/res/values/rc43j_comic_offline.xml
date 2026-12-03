@@ -32,4 +32,18 @@
     <string name="rc43l_delete_selected_message">Delete %1$d selected offline chapters and their saved pages?</string>
     <string name="rc43l_verify_repair">Verify and repair files</string>
     <string name="rc43l_audit_result">Scanned %1$d chapters · verified %2$d pages · removed %3$d corrupt pages and %4$d orphan files · unreadable manifests: %5$d</string>
+    <string name="rc43m_select_visible">Select visible</string>
+    <string name="rc43m_clear_selection">Clear selection</string>
+    <string name="rc43m_selection_count">%1$d chapters selected</string>
+    <string name="rc43m_download_selected">Download selected (%1$d)</string>
+    <string name="rc43m_show_more">Show more chapters</string>
+    <string name="rc43m_selection_limit">A batch can contain up to 100 chapters.</string>
+    <string name="rc43m_confirm_title">Download selected chapters?</string>
+    <string name="rc43m_confirm_message">Queue %1$d chapters from “%2$s”? Downloads run sequentially. Completed pages are retained and can be resumed after interruption.</string>
+    <string name="rc43m_start_queue">Start queue</string>
+    <string name="rc43m_cancel_queue">Stop queue</string>
+    <string name="rc43m_batch_cancelled">Queue stopped. Verified pages are saved; select the same chapters to resume.</string>
+    <string name="rc43m_batch_progress">%1$d/%2$d chapters complete · %3$s · %4$d/%5$d pages · %6$.1f MiB</string>
+    <string name="rc43m_batch_result">%1$d/%2$d chapters complete · %3$d/%4$d pages · %5$d failed</string>
+    <string name="rc43m_batch_failed_titles">Failed chapters: %1$s</string>
 </resources>
