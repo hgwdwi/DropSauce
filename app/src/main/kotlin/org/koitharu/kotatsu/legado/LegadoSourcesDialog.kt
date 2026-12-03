@@ -2211,13 +2211,19 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                         stringResource(R.string.rc43m_selection_count, batchSelectedChapterUrls.size),
                         style = MaterialTheme.typography.bodySmall,
                     )
-                    val activeQueueForWork = batchJobRecords.any {
-                        it.registrySourceId == registered.id &&
-                            it.workUrl == activeSelectedBook.url &&
-                            it.state in setOf(
-                                ComicOfflineBatchJobState.QUEUED,
-                                ComicOfflineBatchJobState.RUNNING,
-                            )
+                    val activeQueueForWork = batchJobRecords.any { job ->
+                        job.registrySourceId == registered.id &&
+                            job.workUrl == activeSelectedBook.url &&
+                            (
+                                job.state in setOf(
+                                    ComicOfflineBatchJobState.QUEUED,
+                                    ComicOfflineBatchJobState.RUNNING,
+                                ) ||
+                                    batchWorkInfos.any { info ->
+                                        info.tags.contains("comic_offline_batch:${job.id}") &&
+                                            !info.state.isFinished
+                                    }
+                                )
                     }
                     Button(
                         enabled = !busy && !activeQueueForWork &&
