@@ -45,7 +45,7 @@ Every write uses a temporary file, fsync and atomic replacement. Validate UUIDs,
 - Load chapter pages just-in-time, then call the existing batch coordinator and page store.
 - Persist progress durably and publish small WorkManager progress `Data`; throttle updates to avoid one database write per image.
 - A process restart re-enters the worker and the coordinator skips pages that pass integrity verification.
-- User cancellation marks the job CANCELLED under `NonCancellable`, leaves verified pages intact and propagates cancellation so WorkManager records CANCELLED.
+- The worker propagates `CancellationException` without marking the durable job CANCELLED, because WorkManager also uses cancellation when constraints become unmet or work is stopped for rescheduling. The scheduler reconciles the final `WorkInfo` state: a confirmed CANCELLED request marks the job CANCELLED; a rescheduled/active request keeps the job resumable. Verified pages remain intact in either case.
 - Full completion returns success; chapter-level failures return failure with a durable PARTIAL_FAILURE record so the user can explicitly retry.
 - Retry uses the same job UUID and queue; WorkManager replaces only a finished/cancelled unique work chain. Existing verified pages are reused.
 
@@ -75,8 +75,9 @@ Every write uses a temporary file, fsync and atomic replacement. Validate UUIDs,
 6. Simulated process restart re-runs the worker and fetches only missing pages.
 7. Partial chapter failure records failure and explicit retry completes the remaining pages.
 8. Removing job metadata does not delete offline chapter data.
-9. Foreground notification action cancels the exact work UUID.
-10. Android 15 emulator cold-start test verifies WorkManager recovery after process recreation.
+9. Foreground notification action cancels the exact work UUID and reconciliation records CANCELLED only after WorkManager confirms the terminal state.
+10. A temporary network/storage constraint loss does not convert the durable job to CANCELLED; WorkManager resumes the same request and verified pages are reused.
+11. Android 15 emulator cold-start test verifies WorkManager recovery after process recreation.
 
 ## Release gate
 RC43-N must remain a draft child of RC43-M until PR #54 is accepted. Require complete JVM tests, strict Preview lint, Android instrumentation compilation, Android 15 emulator process-restart test, exact-commit Preview APK and iQOO Neo9 validation. No automatic merge or production release.
