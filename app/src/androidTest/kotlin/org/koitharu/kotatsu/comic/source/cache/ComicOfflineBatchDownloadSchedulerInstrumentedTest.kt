@@ -88,14 +88,16 @@ class ComicOfflineBatchDownloadSchedulerInstrumentedTest {
         }
     }
 
-    private suspend fun enqueueFixture(): ComicOfflineBatchJobRecord =
-        scheduler.enqueue(
-            registrySourceId = UUID.randomUUID().toString(),
-            sourceScope = sourceScope(UUID.randomUUID().toString()),
+    private suspend fun enqueueFixture(): ComicOfflineBatchJobRecord {
+        val registrySourceId = UUID.randomUUID().toString()
+        return scheduler.enqueue(
+            registrySourceId = registrySourceId,
+            sourceScope = sourceScope(registrySourceId),
             workUrl = WORK_URL,
             workTitle = "Scheduler recovery fixture",
-            chapters = listOf(chapter(UUID.randomUUID().toString())),
+            chapters = listOf(chapter(registrySourceId)),
         )
+    }
 
     private fun createDurableQueuedFixture(): ComicOfflineBatchJobRecord {
         val registrySourceId = UUID.randomUUID().toString()
