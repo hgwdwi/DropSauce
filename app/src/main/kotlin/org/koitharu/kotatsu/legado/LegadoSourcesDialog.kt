@@ -2329,7 +2329,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                                     }
                                     val queue = selected.map { item ->
                                         ComicChapter(
-                                            sourceId = activeEntry.id,
+                                            sourceId = "custom-css:${activeEntry.id}",
                                             workUrl = activeWork.url,
                                             title = item.title,
                                             url = item.url,
