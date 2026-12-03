@@ -7,6 +7,7 @@ import android.content.ComponentName
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.os.Environment
+import android.util.Log
 import androidx.annotation.WorkerThread
 import android.os.Build
 import androidx.fragment.app.Fragment
@@ -16,6 +17,7 @@ import androidx.hilt.work.HiltWorkerFactory
 import androidx.room.InvalidationTracker
 import androidx.work.Configuration
 import dagger.hilt.android.HiltAndroidApp
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
@@ -26,6 +28,7 @@ import org.acra.data.StringFormat
 import org.acra.ktx.initAcra
 import org.koitharu.kotatsu.BuildConfig
 import org.koitharu.kotatsu.core.db.MangaDatabase
+import org.koitharu.kotatsu.comic.source.cache.ComicOfflineBatchDownloadScheduler
 import org.koitharu.kotatsu.core.logs.AppLogger
 import org.koitharu.kotatsu.core.logs.UserActionLogger
 import org.koitharu.kotatsu.core.logs.breadcrumb
@@ -78,6 +81,9 @@ open class BaseApp : Application(), Configuration.Provider {
 	lateinit var workScheduleManager: WorkScheduleManager
 
 	@Inject
+	lateinit var comicOfflineBatchDownloadSchedulerProvider: Provider<ComicOfflineBatchDownloadScheduler>
+
+	@Inject
 	lateinit var localMangaIndexProvider: Provider<LocalMangaIndex>
 
 	@Inject
@@ -126,6 +132,17 @@ open class BaseApp : Application(), Configuration.Provider {
 			localStorageChanges.collect(localMangaIndexProvider.get())
 		}
 		workScheduleManager.init()
+		// Repair the small crash window between persisting a comic job and enqueueing WorkManager.
+		// This runs at app startup, so recovery does not depend on the user reopening the source dialog.
+		processLifecycleScope.launch(Dispatchers.IO) {
+			try {
+				comicOfflineBatchDownloadSchedulerProvider.get().reconcilePendingJobs()
+			} catch (e: CancellationException) {
+				throw e
+			} catch (e: Exception) {
+				Log.e("ComicDownloadRecovery", "Failed to reconcile persisted comic download jobs", e)
+			}
+		}
 		// Swapping the launcher icon closes the app's task, so it only happens once the app is left.
 		ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
 			override fun onStop(owner: LifecycleOwner) {
