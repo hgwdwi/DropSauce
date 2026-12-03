@@ -61,4 +61,5 @@
     <string name="rc43n_retry_job">Retry</string>
     <string name="rc43n_remove_job">Remove history</string>
     <string name="rc43n_enqueue_job">Queue in background</string>
+    <string name="rc43n_source_changed">Source settings changed. Create a new queue to download with the updated source.</string>
 </resources>
