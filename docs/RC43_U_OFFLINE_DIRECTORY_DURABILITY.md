@@ -6,7 +6,7 @@ RC43-U builds on RC43-T by explicitly syncing filesystem directory metadata arou
 
 ## Changes
 
-- Add a directory-sync abstraction backed by Android `Os.open(O_RDONLY | O_DIRECTORY)` plus `Os.fsync` on the directory descriptor. Host-JVM unit tests inject a deterministic syncer because they do not run Android's libcore syscall bridge.
+- Add a directory-sync abstraction backed by Android `Os.open(O_RDONLY)` on a known directory path plus `Os.fsync` on the directory descriptor. Host-JVM unit tests inject a deterministic syncer because they do not run Android's libcore syscall bridge.
 - Sync the parent when the offline-store root is first created, and sync the store root when a chapter directory is created or explicitly deleted.
 - Sync the store root after creating a transaction directory.
 - After each staged or restored chapter-directory rename, sync both the source and destination parent directories.
