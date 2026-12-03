@@ -207,6 +207,42 @@ class ComicOfflineBatchDownloadCoordinatorTest {
     }
 
     @Test
+    fun sourceConfigurationChangeKeepsVerifiedPagesAndStopsLaterChapters() = runBlocking {
+        val store = ComicOfflineChapterStore(directory.root)
+        val loadedOrdinals = mutableListOf<Int>()
+
+        val failure = runCatching {
+            coordinator(store).downloadChapters(
+                chapters = chapters.take(2),
+                workTitle = workTitle,
+                sourceScope = sourceScope,
+                loadPages = { chapter ->
+                    loadedOrdinals += chapter.ordinal
+                    pages(chapter)
+                },
+                ensurePage = { page, pageCount, protectedChapterIds ->
+                    if (page.index == 1) {
+                        throw ComicOfflineBatchSourceChangedException()
+                    }
+                    store.putPage(
+                        page,
+                        pageCount,
+                        sourceScope,
+                        "image/jpeg",
+                        bytes(0, page.index),
+                        protectedChapterIds = protectedChapterIds,
+                    )
+                },
+            )
+        }.exceptionOrNull()
+
+        assertTrue(failure is ComicOfflineBatchSourceChangedException)
+        assertEquals(listOf(0), loadedOrdinals)
+        assertEquals(1, store.snapshot(pages(chapters[0]), sourceScope).downloadedPages)
+        assertEquals(0, store.snapshot(pages(chapters[1]), sourceScope).downloadedPages)
+    }
+
+    @Test
     fun rejectsMoreThanOneHundredChaptersBeforeLoadingAnyPages() = runBlocking {
         val store = ComicOfflineChapterStore(directory.root)
         val oversized = List(101) { ordinal ->
