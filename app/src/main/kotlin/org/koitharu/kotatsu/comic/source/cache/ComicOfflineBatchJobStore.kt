@@ -99,9 +99,16 @@ internal class ComicOfflineBatchJobStore(
         }) { "Invalid or mixed comic batch chapters" }
         require(chapters.map { it.url }.distinct().size == chapters.size) { "Duplicate chapter URL" }
         require(chapters.map { it.ordinal }.distinct().size == chapters.size) { "Duplicate chapter ordinal" }
-        require(root.listFiles { file -> file.isFile && file.extension == FILE_EXTENSION }.orEmpty().size < MAX_JOBS) {
-            "Too many retained comic download jobs"
-        }
+        val existingFiles = root.listFiles { file ->
+            file.isFile && file.extension == FILE_EXTENSION
+        }.orEmpty()
+        require(existingFiles.size < MAX_JOBS) { "Too many retained comic download jobs" }
+        val existingJobs = existingFiles.map(::read)
+        require(existingJobs.none { existing ->
+            existing.registrySourceId == registrySourceId &&
+                existing.workUrl == workUrl &&
+                existing.state in ACTIVE_STATES
+        }) { "A background download queue for this comic work is already active" }
 
         val now = System.currentTimeMillis()
         val record = ComicOfflineBatchJobRecord(
@@ -382,6 +389,10 @@ internal class ComicOfflineBatchJobStore(
         private const val FILE_EXTENSION = "json"
         private const val CURRENT_SCHEMA_VERSION = 1
         private val SOURCE_CHANGED_FAILURE_TYPE = ComicOfflineBatchSourceChangedException::class.java.simpleName
+        private val ACTIVE_STATES = setOf(
+            ComicOfflineBatchJobState.QUEUED,
+            ComicOfflineBatchJobState.RUNNING,
+        )
         private val TERMINAL_STATES = setOf(
             ComicOfflineBatchJobState.SUCCEEDED,
             ComicOfflineBatchJobState.PARTIAL_FAILURE,
