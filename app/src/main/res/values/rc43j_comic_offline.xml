@@ -69,4 +69,6 @@
     <string name="rc43p_sort_largest">Largest first</string>
     <string name="rc43p_sort_title">Title A–Z</string>
     <string name="rc43p_search_empty">No offline chapters match your search.</string>
+    <string name="rc43x_audit_running">Checking offline comic files…</string>
+    <string name="rc43x_audit_error">Could not verify or repair the offline comic files.</string>
 </resources>
