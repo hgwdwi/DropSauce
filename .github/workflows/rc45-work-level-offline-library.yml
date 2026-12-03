@@ -3,7 +3,7 @@ name: RC45 work-level offline comic library management
 on:
   push:
     branches:
-      - feat/rc45-virtualized-offline-library
+      - feat/rc45-work-level-offline-library-management
   workflow_dispatch:
 
 permissions:
