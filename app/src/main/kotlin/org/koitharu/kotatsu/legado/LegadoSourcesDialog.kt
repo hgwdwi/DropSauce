@@ -1925,7 +1925,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
             TextButton(
                 enabled = selectedIds.isNotEmpty() && !auditRunning && !busy,
                 onClick = {
-                    pendingOfflineBackupIds = selectedIds.intersect(records.mapTo(HashSet()) { it.id })
+                    pendingOfflineBackupIds = selectedIds.intersect(records.map { it.id }.toSet())
                     if (!pendingOfflineBackupIds.isNullOrEmpty()) {
                         offlineBackupCreator.launch("DropSauce-Comic-Selected-Backup.zip")
                     }
