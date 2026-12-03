@@ -159,6 +159,27 @@ class ComicOfflineBackupRestoreTest {
     }
 
     @Test
+    fun exportSkipsCorruptPageAndReportsItInsteadOfPackagingBadData() {
+        val sourceRoot = File(directory.root, "source")
+        val source = ComicOfflineChapterStore(sourceRoot)
+        val id = createCompleteChapter(source)
+        val corruptPage = File(sourceRoot, id).listFiles().orEmpty()
+            .first { it.name.endsWith(".jpg") }
+        corruptPage.writeBytes(byteArrayOf(1, 2, 3, 4))
+
+        val output = ByteArrayOutputStream()
+        val report = source.exportBackup { output }
+
+        assertEquals(1, report.chapters)
+        assertEquals(1, report.pages)
+        assertEquals(1, report.skippedInvalidPages)
+        val restored = newStore("target")
+        val restore = restored.restoreBackup(ByteArrayInputStream(output.toByteArray()))
+        assertEquals(1, restore.importedChapters)
+        assertEquals(1, restored.listChapters().single().downloadedPages)
+    }
+
+    @Test
     fun emptyLibraryDoesNotOpenBackupDestination() {
         val empty = newStore("empty")
         var destinationOpened = false
