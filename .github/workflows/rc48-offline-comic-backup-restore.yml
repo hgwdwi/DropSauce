@@ -45,11 +45,41 @@ jobs:
           java-version: '17'
           cache: gradle
 
-      - name: Install Android NDK and CMake
+      - name: Install Android NDK and CMake with retry and package verification
+        timeout-minutes: 25
         run: |
+          set -euo pipefail
           SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
-          yes | "$SDKMANAGER" --licenses >/dev/null
-          "$SDKMANAGER" --install "ndk;28.2.13676358" "cmake;3.31.6"
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+
+          install_sdk_package() {
+            local package="$1"
+            local target="$2"
+            local verifier="$3"
+            local attempt
+
+            for attempt in 1 2 3; do
+              echo "::group::Install $package (attempt $attempt/3)"
+              if "$SDKMANAGER" --install "$package" && test -x "$verifier"; then
+                echo "Verified $package at $target"
+                echo "::endgroup::"
+                return 0
+              fi
+              echo "::warning::SDK package $package failed verification on attempt $attempt"
+              echo "::endgroup::"
+              rm -rf "$target"
+              if [ -d "$HOME/.android/cache" ]; then
+                find "$HOME/.android/cache" -mindepth 1 -maxdepth 1 -type f -delete
+              fi
+              sleep "$((attempt * 10))"
+            done
+
+            echo "::error::Unable to install and verify $package after three attempts"
+            return 1
+          }
+
+          install_sdk_package "ndk;28.2.13676358" "$ANDROID_HOME/ndk/28.2.13676358" "$ANDROID_HOME/ndk/28.2.13676358/ndk-build"
+          install_sdk_package "cmake;3.31.6" "$ANDROID_HOME/cmake/3.31.6" "$ANDROID_HOME/cmake/3.31.6/bin/cmake"
 
       - name: Verify Gradle wrapper
         run: test -x gradlew
