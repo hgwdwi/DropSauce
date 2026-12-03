@@ -13,7 +13,6 @@ import androidx.work.CoroutineWorker
 import androidx.work.ForegroundInfo
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
-import androidx.work.createCancelPendingIntent
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -58,6 +57,14 @@ class ComicOfflineBatchDownloadWorker @AssistedInject constructor(
         } ?: return Result.failure()
 
         val workId = runCatching { UUID.fromString(jobId) }.getOrNull() ?: return Result.failure()
+        when (job.state) {
+            ComicOfflineBatchJobState.SUCCEEDED -> return Result.success()
+            ComicOfflineBatchJobState.PARTIAL_FAILURE,
+            ComicOfflineBatchJobState.CANCELLED,
+            ComicOfflineBatchJobState.FAILED -> return Result.failure()
+            ComicOfflineBatchJobState.QUEUED,
+            ComicOfflineBatchJobState.RUNNING -> Unit
+        }
         try {
             setForeground(createForegroundInfo(job, null))
             withContext(Dispatchers.IO) { jobStore.markRunning(jobId) }
