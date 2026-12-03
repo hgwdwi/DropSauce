@@ -985,12 +985,18 @@ class ComicOfflineChapterStoreTest {
             storedFiles.first().name.contains(ComicPageCacheKey.create(page, scope))
         }
         storedFiles.first().writeBytes(jpegOne + byteArrayOf(9))
+        val chapterDirectory = File(directory.root, chapterId)
+        val orphan = File(chapterDirectory, "abandoned-audit.tmp").apply {
+            writeBytes(byteArrayOf(1, 2, 3))
+        }
 
         val report = offline.auditAndRepair()
         val record = offline.listChapters().single()
 
         assertEquals(1, report.removedCorruptPages)
+        assertEquals(1, report.removedOrphanFiles)
         assertEquals(1, report.verifiedPages)
+        assertFalse(orphan.exists())
         assertEquals(1, record.downloadedPages)
         assertFalse(record.isComplete)
         assertNull(offline.readOfflinePage(chapterId, corruptedPage.index))
