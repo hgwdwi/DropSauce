@@ -8,13 +8,21 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import org.koitharu.kotatsu.comic.source.ComicPage
+import java.io.BufferedInputStream
+import java.io.BufferedOutputStream
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
+import java.io.InputStream
 import java.io.OutputStream
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
+import java.util.UUID
+import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
 import kotlin.coroutines.coroutineContext
 
 internal data class ComicOfflineChapterSnapshot(
@@ -58,6 +66,21 @@ internal data class ComicOfflineChapterRecord(
     val lastModified: Long,
 )
 
+internal data class ComicOfflineBackupExportReport(
+    val chapters: Int,
+    val pages: Int,
+    val totalBytes: Long,
+    val skippedInvalidChapters: Int,
+    val skippedInvalidPages: Int,
+)
+
+internal data class ComicOfflineBackupRestoreReport(
+    val importedChapters: Int,
+    val skippedExistingChapters: Int,
+    val restoredPages: Int,
+    val restoredBytes: Long,
+)
+
 private fun moveDirectoryAtomically(source: File, destination: File) {
     Files.move(source.toPath(), destination.toPath(), StandardCopyOption.ATOMIC_MOVE)
 }
@@ -91,7 +114,10 @@ internal class ComicOfflineChapterStore(
     init {
         require(maxTotalBytes > 0 && maxChapterBytes > 0 && maxChapterBytes <= maxTotalBytes)
         require(maxChapters > 0)
-        synchronized(guard) { recoverEvictionTransactions() }
+        synchronized(guard) {
+            recoverEvictionTransactions()
+            recoverRestoreStaging()
+        }
     }
 
     fun readPage(page: ComicPage, pageCount: Int, sourceScope: String): CachedComicPageImage? =
@@ -370,6 +396,361 @@ internal class ComicOfflineChapterStore(
                 outputFactory = outputFactory,
             )
         }
+
+    /**
+     * Writes a portable ZIP backup using only verified local chapter data.
+     * The destination factory is invoked only after every selected chapter has been preflighted.
+     * Raw source URLs, source rules, headers, cookies and source-scope values are never serialized.
+     */
+    fun exportBackup(
+        outputFactory: () -> OutputStream,
+        chapterIds: Set<String>? = null,
+    ): ComicOfflineBackupExportReport = synchronized(guard) {
+        val selectedIds = chapterIds?.toSet()
+        selectedIds?.let { ids ->
+            require(ids.isNotEmpty() && ids.all(CHAPTER_KEY::matches)) {
+                "Invalid offline comic backup selection"
+            }
+        }
+        val directories = chapterDirectories().sortedBy(File::getName)
+        val selectedDirectories = if (selectedIds == null) {
+            directories
+        } else {
+            val byId = directories.associateBy(File::getName)
+            require(selectedIds.all { byId.containsKey(it) }) {
+                "One or more selected offline chapters no longer exist"
+            }
+            selectedIds.sorted().map { byId.getValue(it) }
+        }
+
+        data class ExportChapter(
+            val id: String,
+            val pageCount: Int,
+            val downloadedPages: Int,
+            val pageBytes: Long,
+        )
+
+        var skipped = 0
+        var skippedPages = 0
+        val chapters = selectedDirectories.mapNotNull { directory ->
+            val manifest = readManifest(directory)
+            if (manifest == null || !hasCatalogMetadata(manifest)) {
+                skipped++
+                require(selectedIds == null) { "A selected chapter has an invalid manifest" }
+                return@mapNotNull null
+            }
+            val verifiedPages = manifest.pages.toSortedMap().mapNotNull { (index, entry) ->
+                val file = pageFile(directory, entry)
+                if (file != null && entry.urlHash == manifest.pageUrlHashes.getOrNull(index) &&
+                    isVerifiedPageFile(file, entry)) {
+                    index to entry
+                } else {
+                    null
+                }
+            }
+            skippedPages += manifest.pages.size - verifiedPages.size
+            val safeManifest = manifest.copy(pages = verifiedPages.toMap())
+            val encoded = encodeManifest(safeManifest)
+            val pageBytes = verifiedPages.sumOf { it.second.bytes }
+            require(pageBytes + encoded.size <= maxChapterBytes) {
+                "Offline chapter exceeds the backup chapter limit"
+            }
+            ExportChapter(directory.name, manifest.pageCount, verifiedPages.size, pageBytes)
+        }
+        require(chapters.isNotEmpty()) { "There are no valid offline comic chapters to back up" }
+        require(chapters.size <= maxChapters)
+        val totalBytes = chapters.sumOf { it.pageBytes }
+        require(totalBytes <= maxTotalBytes) { "Offline comic backup exceeds the storage limit" }
+        val totalPages = chapters.sumOf { it.downloadedPages }
+        require(totalPages + chapters.size + 1 <= MAX_BACKUP_ENTRIES) {
+            "Offline comic backup contains too many entries"
+        }
+        val document = BackupDocument(
+            version = BACKUP_VERSION,
+            chapters = chapters.map { chapter ->
+                BackupChapterDocument(
+                    id = chapter.id,
+                    pageCount = chapter.pageCount,
+                    downloadedPages = chapter.downloadedPages,
+                    totalBytes = chapter.pageBytes,
+                )
+            },
+        )
+        val rootManifest = JSON.encodeToString(BackupDocument.serializer(), document)
+            .toByteArray(Charsets.UTF_8)
+        require(rootManifest.size <= MAX_BACKUP_MANIFEST_BYTES)
+
+        ZipOutputStream(BufferedOutputStream(outputFactory())).use { zip ->
+            zip.putNextEntry(ZipEntry(BACKUP_MANIFEST_FILE).apply { time = 0L })
+            zip.write(rootManifest)
+            zip.closeEntry()
+            for (chapter in chapters) {
+                val directory = chapterDirectory(chapter.id)
+                val manifest = readManifest(directory)
+                    ?: throw IllegalStateException("Offline chapter changed during backup")
+                val verifiedPages = manifest.pages.toSortedMap().mapNotNull { (index, entry) ->
+                    val file = pageFile(directory, entry)
+                    if (file != null && entry.urlHash == manifest.pageUrlHashes.getOrNull(index) &&
+                        isVerifiedPageFile(file, entry)) {
+                        index to (entry to file)
+                    } else {
+                        null
+                    }
+                }
+                val safeManifest = manifest.copy(pages = verifiedPages.associate { it.first to it.second.first })
+                val encodedManifest = encodeManifest(safeManifest)
+                val pageBytes = verifiedPages.sumOf { it.second.first.bytes }
+                require(manifest.pageCount == chapter.pageCount &&
+                    verifiedPages.size == chapter.downloadedPages &&
+                    pageBytes == chapter.pageBytes) {
+                    "Offline chapter changed during backup"
+                }
+                zip.putNextEntry(
+                    ZipEntry("chapters/${chapter.id}/$MANIFEST_FILE").apply { time = 0L },
+                )
+                zip.write(encodedManifest)
+                zip.closeEntry()
+                for ((_, pair) in verifiedPages) {
+                    val (entry, file) = pair
+                    val path = "chapters/${chapter.id}/${entry.fileName}"
+                    zip.putNextEntry(ZipEntry(path).apply { time = 0L })
+                    val digest = MessageDigest.getInstance("SHA-256")
+                    var copied = 0L
+                    file.inputStream().buffered().use { input ->
+                        val buffer = ByteArray(HASH_BUFFER_BYTES)
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            copied += count
+                            require(copied <= entry.bytes) { "Offline page changed during backup" }
+                            digest.update(buffer, 0, count)
+                            zip.write(buffer, 0, count)
+                        }
+                    }
+                    zip.closeEntry()
+                    require(copied == entry.bytes && digest.digest().toHex() == entry.sha256) {
+                        "Offline page changed during backup"
+                    }
+                }
+            }
+        }
+        ComicOfflineBackupExportReport(
+            chapters = chapters.size,
+            pages = totalPages,
+            totalBytes = totalBytes,
+            skippedInvalidChapters = skipped,
+            skippedInvalidPages = skippedPages,
+        )
+    }
+
+    /**
+     * Restores a portable ZIP backup by staging and validating every chapter before commit.
+     * Duplicate chapter IDs are skipped; restore never evicts existing offline data.
+     * Each chapter directory is committed with one atomic rename, so no partial chapter is visible.
+     */
+    fun restoreBackup(input: InputStream): ComicOfflineBackupRestoreReport = synchronized(guard) {
+        ensureRootDirectory()
+        val staging = File(root, RESTORE_TXN_PREFIX + UUID.randomUUID().toString().replace("-", ""))
+        require(staging.mkdirs()) { "Cannot create offline comic restore staging directory" }
+        val committed = ArrayList<File>()
+        try {
+            val chapterStaging = File(staging, "chapters")
+            require(chapterStaging.mkdirs())
+            val seenEntries = HashSet<String>()
+            var totalUncompressed = 0L
+            var backupManifest: ByteArray? = null
+            var entryCount = 0
+            val stagedChapterIds = HashSet<String>()
+            val stagedPageCounts = HashMap<String, Int>()
+            val stagedChapterBytes = HashMap<String, Long>()
+
+            ZipInputStream(BufferedInputStream(input)).use { zip ->
+                while (true) {
+                    val entry = zip.nextEntry ?: break
+                    require(!entry.isDirectory) { "Directory entries are not allowed in comic backups" }
+                    require(seenEntries.add(entry.name)) { "Comic backup contains duplicate ZIP entries" }
+                    entryCount++
+                    require(entryCount <= MAX_BACKUP_ENTRIES) { "Comic backup contains too many entries" }
+
+                    if (entry.name == BACKUP_MANIFEST_FILE) {
+                        require(backupManifest == null) { "Comic backup has multiple root manifests" }
+                        val bytes = readZipEntryBounded(zip, MAX_BACKUP_MANIFEST_BYTES.toLong())
+                        totalUncompressed += bytes.size
+                        backupManifest = bytes
+                    } else {
+                        val match = BACKUP_CHAPTER_ENTRY.matchEntire(entry.name)
+                            ?: throw IllegalArgumentException("Comic backup contains an unexpected path")
+                        val chapterId = match.groupValues[1]
+                        val fileName = match.groupValues[2]
+                        if (stagedChapterIds.add(chapterId)) {
+                            require(stagedChapterIds.size <= maxChapters) {
+                                "Comic backup contains too many chapters"
+                            }
+                        }
+                        if (fileName != MANIFEST_FILE) {
+                            val pageCount = (stagedPageCounts[chapterId] ?: 0) + 1
+                            require(pageCount <= MAX_PAGES) { "Comic backup chapter contains too many pages" }
+                            stagedPageCounts[chapterId] = pageCount
+                        }
+                        val entryLimit = if (fileName == MANIFEST_FILE) {
+                            MAX_MANIFEST_BYTES.toLong()
+                        } else {
+                            MAX_PAGE_BYTES.toLong()
+                        }
+                        val chapterBytes = stagedChapterBytes[chapterId] ?: 0L
+                        val remainingChapterBytes = maxChapterBytes - chapterBytes
+                        require(remainingChapterBytes > 0L) {
+                            "Comic backup chapter exceeds the offline chapter limit"
+                        }
+                        val directory = File(chapterStaging, chapterId)
+                        if (!directory.exists()) require(directory.mkdir())
+                        val destination = File(directory, fileName)
+                        require(destination.parentFile == directory && !destination.exists())
+                        val copied = FileOutputStream(destination).use { output ->
+                            val written = copyZipEntryBounded(zip, output, minOf(entryLimit, remainingChapterBytes))
+                            output.fd.sync()
+                            written
+                        }
+                        stagedChapterBytes[chapterId] = chapterBytes + copied
+                        totalUncompressed += copied
+                    }
+                    require(
+                totalUncompressed <= maxTotalBytes +
+                    maxChapters.toLong() * MAX_MANIFEST_BYTES + MAX_BACKUP_MANIFEST_BYTES,
+            ) {
+                        "Comic backup exceeds the restore size limit"
+                    }
+                    zip.closeEntry()
+                }
+            }
+
+            val rootBytes = requireNotNull(backupManifest) { "Comic backup root manifest is missing" }
+            val document = JSON.decodeFromString(BackupDocument.serializer(), rootBytes.toString(Charsets.UTF_8))
+            require(document.version == BACKUP_VERSION) { "Unsupported comic backup version" }
+            require(document.chapters.isNotEmpty() && document.chapters.size <= maxChapters)
+            require(document.chapters.map { it.id }.distinct().size == document.chapters.size)
+            require(document.chapters.all { CHAPTER_KEY.matches(it.id) })
+            val expectedIds = document.chapters.mapTo(LinkedHashSet()) { it.id }
+            val stagedIds = chapterStaging.listFiles().orEmpty().filter(File::isDirectory)
+                .mapTo(LinkedHashSet()) { it.name }
+            require(stagedIds == expectedIds) { "Comic backup chapter index does not match its contents" }
+
+            val chapterSizes = LinkedHashMap<String, Long>()
+            for (chapterDocument in document.chapters) {
+                val directory = File(chapterStaging, chapterDocument.id)
+                val manifest = readManifest(directory)
+                    ?: throw IllegalArgumentException("Comic backup contains an invalid chapter manifest")
+                require(hasCatalogMetadata(manifest))
+                require(manifest.pageCount == chapterDocument.pageCount)
+                require(manifest.pages.size == chapterDocument.downloadedPages)
+                val pageBytes = manifest.pages.values.sumOf { it.bytes }
+                require(pageBytes == chapterDocument.totalBytes)
+                val referencedFiles = manifest.pages.values.mapTo(HashSet()) { it.fileName }
+                val actualFiles = directory.listFiles().orEmpty().filter(File::isFile).mapTo(HashSet()) { it.name }
+                require(actualFiles == referencedFiles + MANIFEST_FILE) {
+                    "Comic backup contains missing or unreferenced chapter files"
+                }
+                for ((index, page) in manifest.pages) {
+                    require(page.urlHash == manifest.pageUrlHashes.getOrNull(index))
+                    val file = pageFile(directory, page)
+                        ?: throw IllegalArgumentException("Comic backup contains an invalid page path")
+                    require(isVerifiedPageFile(file, page)) {
+                        "Comic backup contains a corrupt page payload"
+                    }
+                }
+                val chapterSize = directoryBytes(directory)
+                require(chapterSize <= maxChapterBytes) { "Restored chapter exceeds the offline chapter limit" }
+                chapterSizes[chapterDocument.id] = chapterSize
+                // Flush every staged page/manifest directory entry before the chapter becomes visible.
+                directorySyncer(directory)
+            }
+            directorySyncer(chapterStaging)
+            require(seenEntries == buildSet {
+                add(BACKUP_MANIFEST_FILE)
+                for (id in expectedIds) {
+                    add("chapters/$id/$MANIFEST_FILE")
+                    val manifest = readManifest(File(chapterStaging, id))
+                        ?: throw IllegalArgumentException("Comic backup contains an invalid chapter manifest")
+                    manifest.pages.values.forEach { add("chapters/$id/${it.fileName}") }
+                }
+            }) { "Comic backup ZIP entries do not match the manifests" }
+
+            val existingIds = chapterDirectories().mapTo(HashSet()) { it.name }
+            val incoming = document.chapters.filterNot { it.id in existingIds }
+            val skipped = document.chapters.size - incoming.size
+            val currentBytes = chapterDirectories().sumOf(::directoryBytes)
+            val incomingBytes = incoming.sumOf { chapterSizes.getValue(it.id) }
+            require(chapterDirectories().size + incoming.size <= maxChapters) {
+                "Offline comic chapter limit would be exceeded"
+            }
+            require(currentBytes + incomingBytes <= maxTotalBytes) {
+                "Offline comic storage budget is insufficient for this restore"
+            }
+
+            for (chapter in incoming) {
+                val source = File(chapterStaging, chapter.id)
+                val destination = chapterDirectory(chapter.id)
+                check(!destination.exists())
+                directoryMover(source, destination)
+                committed += destination
+                directorySyncer(chapterStaging)
+                directorySyncer(root)
+            }
+            ComicOfflineBackupRestoreReport(
+                importedChapters = incoming.size,
+                skippedExistingChapters = skipped,
+                restoredPages = incoming.sumOf { documentChapter ->
+                    val manifest = readManifest(chapterDirectory(documentChapter.id))
+                        ?: throw IllegalStateException("Restored chapter failed post-commit validation")
+                    manifest.pages.size
+                },
+                restoredBytes = incoming.sumOf { chapter ->
+                    document.chapters.first { it.id == chapter.id }.totalBytes
+                },
+            )
+        } catch (error: Throwable) {
+            committed.asReversed().forEach { directory ->
+                runCatching {
+                    check(directoryDeleter(directory)) { "Cannot roll back a restored comic chapter" }
+                }.onFailure(error::addSuppressed)
+            }
+            throw error
+        } finally {
+            staging.deleteRecursively()
+            runCatching { directorySyncer(root) }
+        }
+    }
+
+    private fun readZipEntryBounded(input: InputStream, limit: Long): ByteArray {
+        val output = ByteArrayOutputStream()
+        copyZipEntryBounded(input, output, limit)
+        return output.toByteArray()
+    }
+
+    private fun copyZipEntryBounded(input: InputStream, output: OutputStream, limit: Long): Long {
+        var copied = 0L
+        val buffer = ByteArray(HASH_BUFFER_BYTES)
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            copied += count
+            require(copied <= limit) { "Comic backup entry exceeds its size limit" }
+            output.write(buffer, 0, count)
+        }
+        return copied
+    }
+
+    private fun recoverRestoreStaging() {
+        if (!root.isDirectory) return
+        root.listFiles().orEmpty()
+            .filter { it.isDirectory && it.name.startsWith(RESTORE_TXN_PREFIX) }
+            .forEach { staging ->
+                check(directoryDeleter(staging)) {
+                    "Cannot remove an interrupted comic restore staging directory"
+                }
+                directorySyncer(root)
+            }
+    }
 
     /**
      * Finds the closest intact page for an offline resume point without loading image payloads
@@ -1044,6 +1425,20 @@ internal class ComicOfflineChapterStore(
     )
 
     @Serializable
+    private data class BackupDocument(
+        val version: Int,
+        val chapters: List<BackupChapterDocument>,
+    )
+
+    @Serializable
+    private data class BackupChapterDocument(
+        val id: String,
+        val pageCount: Int,
+        val downloadedPages: Int,
+        val totalBytes: Long,
+    )
+
+    @Serializable
     private data class ManifestDocument(
         val version: Int,
         val chapterKey: String,
@@ -1082,6 +1477,14 @@ internal class ComicOfflineChapterStore(
         const val DEFAULT_TOTAL_BYTES = 1024L * 1024 * 1024
         const val DEFAULT_CHAPTER_BYTES = 512L * 1024 * 1024
         const val DEFAULT_CHAPTERS = 100
+        const val BACKUP_VERSION = 1
+        const val BACKUP_MANIFEST_FILE = "backup.json"
+        const val MAX_BACKUP_MANIFEST_BYTES = 1024 * 1024
+        const val MAX_BACKUP_ENTRIES = 100_000
+        const val RESTORE_TXN_PREFIX = ".restore-txn-"
+        val BACKUP_CHAPTER_ENTRY = Regex(
+            """chapters/(comic-offline-v1-[0-9a-f]{64})/(manifest\.json|comicv1-[0-9a-f]{64}-[0-9a-f]{64}\.(jpg|png))""",
+        )
         const val EVICTION_TXN_PREFIX = ".eviction-txn-"
         const val EVICTION_COMMITTED_FILE = "COMMITTED"
         const val MANIFEST_FILE = "manifest.json"

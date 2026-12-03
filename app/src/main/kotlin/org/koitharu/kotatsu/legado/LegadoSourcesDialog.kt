@@ -145,6 +145,8 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
     private var comicReaderRightToLeft by mutableStateOf(true)
     private var selectedOfflineComic by mutableStateOf<ComicOfflineChapterRecord?>(null)
     private var pendingOfflineCbzExportId by mutableStateOf<String?>(null)
+    private var pendingOfflineBackupIds by mutableStateOf<Set<String>?>(null)
+    private var offlineLibraryRefreshVersion by mutableIntStateOf(0)
     private var offlineComicRecords by mutableStateOf<List<ComicOfflineChapterRecord>>(emptyList())
     private val mangaRegistry by lazy {
         MangaWorkshopRegistry(File(requireContext().applicationContext.noBackupFilesDir, "manga-workshop"))
@@ -428,6 +430,49 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
         }
     }
 
+    private val offlineBackupCreator = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("application/zip"),
+    ) { uri ->
+        val chapterIds = pendingOfflineBackupIds
+        pendingOfflineBackupIds = null
+        if (uri != null && !chapterIds.isNullOrEmpty()) task {
+            val resolver = requireContext().contentResolver
+            val report = withContext(Dispatchers.IO) {
+                comicOfflineChapterStore.exportBackup({
+                    resolver.openOutputStream(uri, "w") ?: error("Cannot open backup destination")
+                }, chapterIds)
+            }
+            Toast.makeText(
+                requireContext(),
+                getString(R.string.rc48_backup_success, report.chapters, report.pages, report.skippedInvalidChapters, report.skippedInvalidPages),
+                Toast.LENGTH_LONG,
+            ).show()
+        }
+    }
+
+    private val offlineBackupRestorer = registerForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) task {
+            val resolver = requireContext().contentResolver
+            val report = withContext(Dispatchers.IO) {
+                val input = resolver.openInputStream(uri) ?: error("Cannot open comic backup")
+                input.use(comicOfflineChapterStore::restoreBackup)
+            }
+            offlineLibraryRefreshVersion++
+            Toast.makeText(
+                requireContext(),
+                getString(
+                    R.string.rc48_restore_success,
+                    report.importedChapters,
+                    report.skippedExistingChapters,
+                    report.restoredPages,
+                ),
+                Toast.LENGTH_LONG,
+            ).show()
+        }
+    }
+
     private fun offlineCbzDisplayName(record: ComicOfflineChapterRecord): String {
         val stem = "${record.workTitle} - ${record.chapterTitle}"
             .replace(Regex("""[\\/:*?"<>|\p{Cntrl}]"""), "_")
@@ -475,6 +520,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
         batchOpen = savedInstanceState?.getBoolean("batch_open") ?: batchQuery.isNotBlank()
         batchSourceQuery = savedInstanceState?.getString("batch_source_query").orEmpty().take(128)
         pendingOfflineCbzExportId = savedInstanceState?.getString("pending_offline_cbz_export_id")
+        pendingOfflineBackupIds = savedInstanceState?.getStringArrayList("pending_offline_backup_ids")?.toSet()
         // A recreated dialog deliberately requires explicit source selection again; no requests start.
     }
 
@@ -486,6 +532,9 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
         outState.putString("batch_query", batchQuery)
         outState.putString("batch_source_query", batchSourceQuery)
         pendingOfflineCbzExportId?.let { outState.putString("pending_offline_cbz_export_id", it) }
+        pendingOfflineBackupIds?.let {
+            outState.putStringArrayList("pending_offline_backup_ids", ArrayList(it))
+        }
         super.onSaveInstanceState(outState)
     }
 
@@ -1653,6 +1702,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
         )
     }
 
+    @OptIn(ExperimentalLayoutApi::class)
     @Composable
     private fun ComicOfflineLibraryContent(
         onRecordsChanged: (List<ComicOfflineChapterRecord>) -> Unit,
@@ -1703,7 +1753,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
             loadError = false
         }
 
-        LaunchedEffect(reload) {
+        LaunchedEffect(reload, offlineLibraryRefreshVersion) {
             try {
                 refreshLibrary()
             } catch (e: CancellationException) {
@@ -1864,6 +1914,30 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
             TextButton(onClick = { filter = "partial"; selectedIds = emptySet() }) {
                 Text(stringResource(R.string.rc43l_filter_partial))
             }
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            TextButton(
+                enabled = records.isNotEmpty() && !auditRunning && !busy,
+                onClick = {
+                    pendingOfflineBackupIds = records.mapTo(linkedSetOf()) { it.id }
+                    offlineBackupCreator.launch("DropSauce-Comic-Library-Backup.zip")
+                },
+            ) { Text(stringResource(R.string.rc48_backup_all)) }
+            TextButton(
+                enabled = selectedIds.isNotEmpty() && !auditRunning && !busy,
+                onClick = {
+                    pendingOfflineBackupIds = selectedIds.intersect(records.map { it.id }.toSet())
+                    if (!pendingOfflineBackupIds.isNullOrEmpty()) {
+                        offlineBackupCreator.launch("DropSauce-Comic-Selected-Backup.zip")
+                    }
+                },
+            ) { Text(stringResource(R.string.rc48_backup_selected)) }
+            TextButton(
+                enabled = !auditRunning && !busy,
+                onClick = {
+                    offlineBackupRestorer.launch(arrayOf("application/zip", "application/octet-stream"))
+                },
+            ) { Text(stringResource(R.string.rc48_restore)) }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             TextButton(enabled = !auditRunning, onClick = { reload++ }) {

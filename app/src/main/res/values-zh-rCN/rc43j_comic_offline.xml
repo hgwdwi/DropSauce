@@ -92,4 +92,9 @@
     <string name="rc46_select_for_cleanup">选择清理</string>
     <string name="rc47_export_cbz">导出 CBZ</string>
     <string name="rc47_export_success">已将 %1$s 导出为 CBZ</string>
+    <string name="rc48_backup_all">备份全部</string>
+    <string name="rc48_backup_selected">备份所选</string>
+    <string name="rc48_restore">恢复备份</string>
+    <string name="rc48_backup_success">已备份 %1$d 章、%2$d 页；跳过无效章节 %3$d 章、损坏图片 %4$d 页</string>
+    <string name="rc48_restore_success">已恢复 %1$d 章（跳过重复 %2$d 章）· %3$d 页</string>
 </resources>
