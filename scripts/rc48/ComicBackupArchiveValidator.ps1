@@ -36,7 +36,7 @@ function Read-RC48ZipEntryBounded {
     }
 }
 
-function Get-RC8ByteArraySha256 {
+function Get-RC48ByteArraySha256 {
     param([Parameter(Mandatory = $true)][byte[]]$Bytes)
 
     $sha = [System.Security.Cryptography.SHA256]::Create()
@@ -238,7 +238,7 @@ function Test-RC48ComicBackupArchive {
                 if ($payload.LongLength -ne $pageBytes) {
                     throw "Page payload byte count does not match its manifest: $payloadPath"
                 }
-                if ((Get-RC8ByteArraySha256 -Bytes $payload) -cne $pageSha256) {
+                if ((Get-RC48ByteArraySha256 -Bytes $payload) -cne $pageSha256) {
                     throw "Page payload SHA-256 mismatch: $payloadPath"
                 }
 
