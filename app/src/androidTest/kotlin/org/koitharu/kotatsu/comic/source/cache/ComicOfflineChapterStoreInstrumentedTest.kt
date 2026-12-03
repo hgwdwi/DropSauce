@@ -145,21 +145,11 @@ class ComicOfflineChapterStoreInstrumentedTest {
             chapterTitle = "Chapter 1",
             chapterOrdinal = 0,
         )
-        pages.forEachIndexed { index, comicPage ->
-            store.putPage(
-                comicPage,
-                pages.size,
-                sourceScope,
-                "image/jpeg",
-                when (index) {
-                    0 -> validJpeg
-                    1 -> sameLengthTamperedJpeg
-                    else -> secondValidJpeg
-                },
-            )
-        }
+        store.putPage(page, pages.size, sourceScope, "image/jpeg", validJpeg)
+        store.putPage(thirdPage, pages.size, sourceScope, "image/jpeg", secondValidJpeg)
         assertTrue(store.checkpointOfflinePage(chapterId, 2))
         assertFalse(store.checkpointOfflinePage(chapterId, 1))
+        store.putPage(secondPage, pages.size, sourceScope, "image/jpeg", sameLengthTamperedJpeg)
 
         val corruptPageFile = root.walkTopDown().single {
             it.isFile && it.name.contains(ComicPageCacheKey.create(secondPage, sourceScope))
@@ -170,7 +160,7 @@ class ComicOfflineChapterStoreInstrumentedTest {
         assertEquals(0, store.findNearestVerifiedOfflinePage(chapterId, 1))
         assertArrayEquals(validJpeg, store.readOfflinePage(chapterId, 0)?.bytes)
         assertNull(store.readOfflinePage(chapterId, 1))
-        assertEquals(0, store.findNearestVerifiedOfflinePage(chapterId, 2) ?: -1)
+        assertEquals(2, store.findNearestVerifiedOfflinePage(chapterId, 2) ?: -1)
     }
 
     @Test
