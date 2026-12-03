@@ -1,0 +1,128 @@
+package org.koitharu.kotatsu.comic.source.cache
+
+import android.content.Context
+import androidx.work.BackoffPolicy
+import androidx.work.Constraints
+import androidx.work.Data
+import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkInfo
+import androidx.work.WorkManager
+import androidx.work.await
+import dagger.Reusable
+import dagger.assisted.Assisted
+import dagger.assisted.AssistedInject
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.withContext
+import org.koitharu.kotatsu.comic.source.ComicChapter
+import java.io.File
+import java.util.UUID
+import java.util.concurrent.TimeUnit
+import javax.inject.Inject
+
+/**
+ * Creates unique WorkManager requests for durable comic batches. WorkManager input contains only
+ * the opaque job UUID; queue data and source fingerprints live in [ComicOfflineBatchJobStore].
+ */
+@Reusable
+internal class ComicOfflineBatchDownloadScheduler @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val workManager: WorkManager,
+) {
+
+    private val jobStore by lazy {
+        ComicOfflineBatchJobStore(File(context.noBackupFilesDir, JOB_DIRECTORY))
+    }
+
+    suspend fun enqueue(
+        registrySourceId: String,
+        sourceScope: String,
+        workUrl: String,
+        workTitle: String,
+        chapters: List<ComicChapter>,
+    ): ComicOfflineBatchJobRecord {
+        val job = withContext(Dispatchers.IO) {
+            jobStore.create(registrySourceId, sourceScope, workUrl, workTitle, chapters)
+        }
+        try {
+            workManager.enqueueUniqueWork(
+                uniqueWorkName(job.id),
+                ExistingWorkPolicy.KEEP,
+                createRequest(job.id),
+            ).await()
+        } catch (error: Exception) {
+            withContext(Dispatchers.IO) {
+                runCatching { jobStore.markFailed(job.id, error.javaClass.simpleName) }
+            }
+            throw error
+        }
+        return job
+    }
+
+    suspend fun retry(id: String) {
+        UUID.fromString(id)
+        val name = uniqueWorkName(id)
+        val existing = workManager.getWorkInfosForUniqueWork(name).await()
+        require(existing.all(WorkInfo::getState).all(WorkInfo.State::isFinished)) {
+            "Comic download job is still active"
+        }
+        withContext(Dispatchers.IO) { jobStore.prepareRetry(id) }
+        workManager.enqueueUniqueWork(
+            name,
+            ExistingWorkPolicy.REPLACE,
+            createRequest(id),
+        ).await()
+    }
+
+    suspend fun cancel(id: String) {
+        UUID.fromString(id)
+        workManager.cancelUniqueWork(uniqueWorkName(id)).await()
+    }
+
+    suspend fun delete(id: String) {
+        UUID.fromString(id)
+        val existing = workManager.getWorkInfosForUniqueWork(uniqueWorkName(id)).await()
+        require(existing.all { it.state.isFinished }) { "Stop the comic download before removing its history" }
+        withContext(Dispatchers.IO) { jobStore.delete(id) }
+    }
+
+    suspend fun getJob(id: String): ComicOfflineBatchJobRecord? =
+        withContext(Dispatchers.IO) { jobStore.get(id) }
+
+    suspend fun listJobs(): List<ComicOfflineBatchJobRecord> =
+        withContext(Dispatchers.IO) { jobStore.list() }
+
+    fun observeWorkInfos(): Flow<List<WorkInfo>> =
+        workManager.getWorkInfosByTagFlow(WORK_TAG)
+
+    suspend fun getWorkInfos(id: String): List<WorkInfo> {
+        UUID.fromString(id)
+        return workManager.getWorkInfosForUniqueWork(uniqueWorkName(id)).await()
+    }
+
+    private fun createRequest(jobId: String) =
+        OneTimeWorkRequestBuilder<ComicOfflineBatchDownloadWorker>()
+            .setConstraints(
+                Constraints.Builder()
+                    .setRequiredNetworkType(NetworkType.CONNECTED)
+                    .setRequiresStorageNotLow(true)
+                    .build(),
+            )
+            .setBackoffCriteria(BackoffPolicy.LINEAR, 30, TimeUnit.SECONDS)
+            .setInputData(Data.Builder().putString(KEY_JOB_ID, jobId).build())
+            .addTag(WORK_TAG)
+            .addTag(jobTag(jobId))
+            .build()
+
+    private fun uniqueWorkName(id: String) = "$WORK_TAG:$id"
+    private fun jobTag(id: String) = "$WORK_TAG:$id"
+
+    companion object {
+        internal const val KEY_JOB_ID = "comic_offline_batch_job_id"
+        internal const val WORK_TAG = "comic_offline_batch"
+        private const val JOB_DIRECTORY = "comic-offline-jobs"
+    }
+}
