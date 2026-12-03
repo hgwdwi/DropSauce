@@ -565,6 +565,9 @@ internal class ComicOfflineChapterStore(
         chapterDirectories().sumOf(::directoryBytes)
     }
 
+    /** Maximum bytes reserved for this dedicated offline comic store. */
+    fun storageBudgetBytes(): Long = maxTotalBytes
+
     fun chapterCount(): Int = synchronized(guard) {
         chapterDirectories().size
     }
