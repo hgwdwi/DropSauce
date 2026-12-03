@@ -408,7 +408,7 @@ internal class ComicOfflineChapterStore(
      */
     /** Synchronous compatibility entry point for maintenance callers and existing tests. */
     fun auditAndRepair(): ComicOfflineAuditReport = synchronized(guard) {
-        val directories = chapterDirectories()
+        val directories = chapterDirectories().sortedBy(File::getName)
         var report = emptyAuditReport()
         for (directory in directories) {
             report = addAuditReports(report, auditDirectoryLocked(directory))
@@ -425,7 +425,7 @@ internal class ComicOfflineChapterStore(
         onProgress: suspend (ComicOfflineAuditProgress) -> Unit = {},
     ): ComicOfflineAuditReport {
         val directories = withContext(Dispatchers.IO) {
-            synchronized(guard) { chapterDirectories() }
+            synchronized(guard) { chapterDirectories().sortedBy(File::getName) }
         }
         var report = emptyAuditReport()
         var processedChapters = 0
@@ -931,9 +931,7 @@ internal class ComicOfflineChapterStore(
     private fun chapterDirectory(key: String) = File(root, key)
 
     private fun chapterDirectories(): List<File> =
-        root.listFiles().orEmpty()
-            .filter { it.isDirectory && CHAPTER_KEY.matches(it.name) }
-            .sortedBy(File::getName)
+        root.listFiles().orEmpty().filter { it.isDirectory && CHAPTER_KEY.matches(it.name) }
 
     private fun directoryBytes(directory: File): Long =
         directory.walkTopDown().filter(File::isFile).sumOf { it.length() }
