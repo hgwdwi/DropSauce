@@ -560,6 +560,9 @@ internal class ComicOfflineChapterStore(
             var totalUncompressed = 0L
             var backupManifest: ByteArray? = null
             var entryCount = 0
+            val stagedChapterIds = HashSet<String>()
+            val stagedPageCounts = HashMap<String, Int>()
+            val stagedChapterBytes = HashMap<String, Long>()
 
             ZipInputStream(BufferedInputStream(input)).use { zip ->
                 while (true) {
@@ -579,18 +582,34 @@ internal class ComicOfflineChapterStore(
                             ?: throw IllegalArgumentException("Comic backup contains an unexpected path")
                         val chapterId = match.groupValues[1]
                         val fileName = match.groupValues[2]
-                        val limit = if (fileName == MANIFEST_FILE) {
+                        if (stagedChapterIds.add(chapterId)) {
+                            require(stagedChapterIds.size <= maxChapters) {
+                                "Comic backup contains too many chapters"
+                            }
+                        }
+                        if (fileName != MANIFEST_FILE) {
+                            val pageCount = (stagedPageCounts[chapterId] ?: 0) + 1
+                            require(pageCount <= MAX_PAGES) { "Comic backup chapter contains too many pages" }
+                            stagedPageCounts[chapterId] = pageCount
+                        }
+                        val entryLimit = if (fileName == MANIFEST_FILE) {
                             MAX_MANIFEST_BYTES.toLong()
                         } else {
                             MAX_PAGE_BYTES.toLong()
+                        }
+                        val chapterBytes = stagedChapterBytes[chapterId] ?: 0L
+                        val remainingChapterBytes = maxChapterBytes - chapterBytes
+                        require(remainingChapterBytes > 0L) {
+                            "Comic backup chapter exceeds the offline chapter limit"
                         }
                         val directory = File(chapterStaging, chapterId)
                         if (!directory.exists()) require(directory.mkdir())
                         val destination = File(directory, fileName)
                         require(destination.parentFile == directory && !destination.exists())
                         val copied = FileOutputStream(destination).use { output ->
-                            copyZipEntryBounded(zip, output, limit)
+                            copyZipEntryBounded(zip, output, minOf(entryLimit, remainingChapterBytes))
                         }
+                        stagedChapterBytes[chapterId] = chapterBytes + copied
                         totalUncompressed += copied
                     }
                     require(
