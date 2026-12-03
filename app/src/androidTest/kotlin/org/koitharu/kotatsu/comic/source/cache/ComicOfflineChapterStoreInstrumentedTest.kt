@@ -30,6 +30,7 @@ class ComicOfflineChapterStoreInstrumentedTest {
     private val validJpeg = byteArrayOf(0xff.toByte(), 0xd8.toByte(), 0xff.toByte(), 1, 2, 3)
     private val sameLengthTamperedJpeg = byteArrayOf(0xff.toByte(), 0xd8.toByte(), 0xff.toByte(), 4, 5, 6)
     private val secondPage = page.copy(url = "https://cdn.example/page/two.jpg", index = 1)
+    private val thirdPage = page.copy(url = "https://cdn.example/page/three.jpg", index = 2)
     private val secondValidJpeg = byteArrayOf(0xff.toByte(), 0xd8.toByte(), 0xff.toByte(), 7, 8, 9)
 
     @Before
@@ -130,6 +131,46 @@ class ComicOfflineChapterStoreInstrumentedTest {
         assertArrayEquals(validJpeg, reopened.readOfflinePage(firstId, 0)?.bytes)
         assertArrayEquals(secondValidJpeg, reopened.readOfflinePage(secondId, 0)?.bytes)
         assertEquals(2, reopened.chapterCount())
+    }
+
+    @Test
+    fun offlineResumeSkipsCorruptPageAndCheckpointsOnlyVerifiedPayloads() {
+        val store = ComicOfflineChapterStore(root)
+        val pages = listOf(page, secondPage, thirdPage)
+        val chapterId = store.registerChapter(
+            pages = pages,
+            sourceScope = sourceScope,
+            workUrl = "https://reader.example/work/resume-integrity",
+            workTitle = "Resume Integrity",
+            chapterTitle = "Chapter 1",
+            chapterOrdinal = 0,
+        )
+        pages.forEachIndexed { index, comicPage ->
+            store.putPage(
+                comicPage,
+                pages.size,
+                sourceScope,
+                "image/jpeg",
+                when (index) {
+                    0 -> validJpeg
+                    1 -> sameLengthTamperedJpeg
+                    else -> secondValidJpeg
+                },
+            )
+        }
+        assertTrue(store.checkpointOfflinePage(chapterId, 2))
+        assertFalse(store.checkpointOfflinePage(chapterId, 1))
+
+        val corruptPageFile = root.walkTopDown().single {
+            it.isFile && it.name.contains(ComicPageCacheKey.create(secondPage, sourceScope))
+        }
+        corruptPageFile.writeBytes(validJpeg)
+
+        assertFalse(store.checkpointOfflinePage(chapterId, 1))
+        assertEquals(0, store.findNearestVerifiedOfflinePage(chapterId, 1))
+        assertArrayEquals(validJpeg, store.readOfflinePage(chapterId, 0)?.bytes)
+        assertNull(store.readOfflinePage(chapterId, 1))
+        assertEquals(0, store.findNearestVerifiedOfflinePage(chapterId, 2) ?: -1)
     }
 
     @Test
