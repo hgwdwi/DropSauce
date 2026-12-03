@@ -2263,9 +2263,10 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
             if (currentBatchJobs.isNotEmpty()) {
                 Text(stringResource(R.string.rc43n_background_jobs), style = MaterialTheme.typography.titleSmall)
                 currentBatchJobs.forEach { job ->
-                    val jobWorkInfo = batchWorkInfos.lastOrNull {
+                    val jobWorkInfos = batchWorkInfos.filter {
                         it.tags.contains("comic_offline_batch:${job.id}")
                     }
+                    val activeWorkInfo = jobWorkInfos.firstOrNull { !it.state.isFinished }
                     val displayState = if (job.state in setOf(
                             ComicOfflineBatchJobState.SUCCEEDED,
                             ComicOfflineBatchJobState.PARTIAL_FAILURE,
@@ -2274,19 +2275,16 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                         )) {
                         job.state
                     } else {
-                        when (jobWorkInfo?.state) {
+                        when (activeWorkInfo?.state) {
                             androidx.work.WorkInfo.State.ENQUEUED,
                             androidx.work.WorkInfo.State.BLOCKED -> ComicOfflineBatchJobState.QUEUED
                             androidx.work.WorkInfo.State.RUNNING -> ComicOfflineBatchJobState.RUNNING
-                            androidx.work.WorkInfo.State.SUCCEEDED -> ComicOfflineBatchJobState.SUCCEEDED
-                            androidx.work.WorkInfo.State.CANCELLED -> ComicOfflineBatchJobState.CANCELLED
-                            androidx.work.WorkInfo.State.FAILED -> ComicOfflineBatchJobState.FAILED
                             else -> job.state
                         }
                     }
-                    val isActive = jobWorkInfo?.let { !it.state.isFinished }
-                        ?: (displayState == ComicOfflineBatchJobState.QUEUED ||
-                            displayState == ComicOfflineBatchJobState.RUNNING)
+                    val isActive = activeWorkInfo != null ||
+                        displayState == ComicOfflineBatchJobState.QUEUED ||
+                        displayState == ComicOfflineBatchJobState.RUNNING
                     val stateResource = when (displayState) {
                         ComicOfflineBatchJobState.QUEUED -> R.string.rc43n_job_queued
                         ComicOfflineBatchJobState.RUNNING -> R.string.rc43n_job_running
