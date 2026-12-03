@@ -74,4 +74,8 @@
     <string name="rc43y_cancel_audit">確認をキャンセル</string>
     <string name="rc43y_audit_progress">%1$d/%2$d 章を確認 · 破損ページ %3$d 件を修復 · 孤立ファイル %4$d 件を削除</string>
     <string name="rc43y_audit_cancelled">確認をキャンセルしました。完了済みの修復は保持されます。再実行すると続きから確認できます。</string>
+    <string name="rc44_filtering">オフライン章を絞り込み中…</string>
+    <string name="rc44_page_status">全 %3$d 章中 %1$d～%2$d 章を表示</string>
+    <string name="rc44_previous_page">前へ</string>
+    <string name="rc44_next_page">次へ</string>
 </resources>
