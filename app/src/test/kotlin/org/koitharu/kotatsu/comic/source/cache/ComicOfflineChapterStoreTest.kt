@@ -36,6 +36,20 @@ class ComicOfflineChapterStoreTest {
     private fun store() = ComicOfflineChapterStore(directory.root)
 
     @Test
+    fun storageBudgetReportsTheConfiguredOfflineComicLimit() {
+        val configuredBudget = 2_048L
+        val configuredStore = ComicOfflineChapterStore(
+            root = directory.newFolder("configured-budget"),
+            maxTotalBytes = configuredBudget,
+            maxChapterBytes = 1_024L,
+            maxChapters = 10,
+        )
+
+        assertEquals(configuredBudget, configuredStore.storageBudgetBytes())
+        assertEquals(1_024L * 1_024L * 1_024L, store().storageBudgetBytes())
+    }
+
+    @Test
     fun pagesSurviveStoreRecreationAndChapterIsMarkedComplete() {
         val pages = listOf(firstPage, secondPage)
         store().putPage(firstPage, pages.size, scope, "image/jpeg", jpegOne)
