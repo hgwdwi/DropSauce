@@ -63,6 +63,59 @@ class ComicOfflineLibraryPresentationTest {
         )
     }
 
+    @Test
+    fun largeLibraryPagesKeepTheRenderedWindowBoundedAndPreserveOrder() {
+        val catalog = (0 until 100_003).toList()
+
+        val first = paginateComicOfflineLibrary(catalog, requestedPage = 0, pageSize = 60)
+        assertEquals((0 until 60).toList(), first.items)
+        assertEquals(1, first.firstItemNumber)
+        assertEquals(60, first.lastItemNumber)
+        assertEquals(1_667, first.pageCount)
+        assertEquals(100_003, first.totalItems)
+
+        val middle = paginateComicOfflineLibrary(catalog, requestedPage = 800, pageSize = 60)
+        assertEquals((48_000 until 48_060).toList(), middle.items)
+        assertEquals(48_001, middle.firstItemNumber)
+        assertEquals(48_060, middle.lastItemNumber)
+
+        val last = paginateComicOfflineLibrary(catalog, requestedPage = 99_999, pageSize = 60)
+        assertEquals((99_960 until 100_003).toList(), last.items)
+        assertEquals(1_667, last.pageIndex + 1)
+        assertEquals(100_003, last.lastItemNumber)
+        assertEquals(43, last.items.size)
+    }
+
+    @Test
+    fun pageIndexIsClampedAfterFilteringOrCatalogShrink() {
+        val catalog = listOf("a", "b", "c", "d", "e")
+
+        val previousPage = paginateComicOfflineLibrary(catalog, requestedPage = -10, pageSize = 2)
+        assertEquals(0, previousPage.pageIndex)
+        assertEquals(listOf("a", "b"), previousPage.items)
+
+        val removedLastPage = paginateComicOfflineLibrary(catalog, requestedPage = 99, pageSize = 2)
+        assertEquals(2, removedLastPage.pageIndex)
+        assertEquals(listOf("e"), removedLastPage.items)
+    }
+
+    @Test
+    fun emptyLibraryHasNoPhantomPage() {
+        val page = paginateComicOfflineLibrary(emptyList<String>(), requestedPage = 10, pageSize = 60)
+
+        assertEquals(emptyList<String>(), page.items)
+        assertEquals(0, page.pageIndex)
+        assertEquals(0, page.pageCount)
+        assertEquals(0, page.firstItemNumber)
+        assertEquals(0, page.lastItemNumber)
+        assertEquals(0, page.totalItems)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun pageSizeMustBePositive() {
+        paginateComicOfflineLibrary(listOf(1), requestedPage = 0, pageSize = 0)
+    }
+
     private fun sampleRecords() = listOf(
         record("a2", "Alpha", "Chapter 2", 2, 100L, 100L),
         record("b1", "Beta", "Special Chapter", 1, 300L, 50L),
