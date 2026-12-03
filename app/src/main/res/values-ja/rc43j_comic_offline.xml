@@ -47,4 +47,18 @@
     <string name="rc43m_batch_result">%1$d/%2$d 章完了 · %3$d/%4$d ページ · 失敗 %5$d 章</string>
     <string name="rc43m_batch_failed_titles">失敗した章：%1$s</string>
     <string name="rc43m_resume_selected">選択した章を再開（%1$d）</string>
+    <string name="rc43n_background_jobs">バックグラウンドダウンロード</string>
+    <string name="rc43n_job_queued">待機中</string>
+    <string name="rc43n_job_running">バックグラウンドでダウンロード中</string>
+    <string name="rc43n_job_succeeded">完了</string>
+    <string name="rc43n_job_partial">一部完了</string>
+    <string name="rc43n_job_cancelled">停止</string>
+    <string name="rc43n_job_failed">失敗</string>
+    <string name="rc43n_job_progress">%1$d/%2$d 章 · %3$d/%4$d ページ · %5$.1f MiB</string>
+    <string name="rc43n_current_chapter">現在の章：%1$s</string>
+    <string name="rc43n_failed_chapters">失敗した章：%1$s</string>
+    <string name="rc43n_stop_job">停止</string>
+    <string name="rc43n_retry_job">再試行</string>
+    <string name="rc43n_remove_job">履歴を削除</string>
+    <string name="rc43n_enqueue_job">バックグラウンドに追加</string>
 </resources>
