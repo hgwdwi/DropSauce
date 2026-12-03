@@ -232,7 +232,7 @@ try {
     Assert-RC48Rejected -Name "UNSUPPORTED_BACKUP_VERSION" -Path $versionPath -ExpectedMessage "unsupported version"
 
     Write-Host "RC48_ZIP_FIXTURE_TESTS=PASS"
-    Write-Host "FIXTURE_CASES=9"
+    Write-Host "FIXTURE_CASES=10"
 } finally {
     if (Test-Path -LiteralPath $tempRoot) {
         Remove-Item -LiteralPath $tempRoot -Recurse -Force
