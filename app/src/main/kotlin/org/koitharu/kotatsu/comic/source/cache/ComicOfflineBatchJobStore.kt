@@ -358,14 +358,14 @@ internal class ComicOfflineBatchJobStore(
         private const val MAX_URL_LENGTH = 8192
         private const val MAX_SOURCE_SCOPE_LENGTH = 131_072
         private const val MAX_FAILURE_TYPE_LENGTH = 128
-        private val UUID_PATTERN = Regex("[0-9a-fA-F-]{36}")
+        private val UUID_PATTERN = Regex("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
         private val SHA256_PATTERN = Regex("[0-9a-f]{64}")
 
         fun fingerprint(sourceScope: String): String {
             require(sourceScope.isNotBlank() && sourceScope.length <= MAX_SOURCE_SCOPE_LENGTH)
             return MessageDigest.getInstance("SHA-256")
                 .digest(sourceScope.toByteArray(Charsets.UTF_8))
-                .joinToString("") { byte -> "%02x".format(byte) }
+                .joinToString("") { byte -> (byte.toInt() and 0xff).toString(16).padStart(2, '0') }
         }
     }
 }
