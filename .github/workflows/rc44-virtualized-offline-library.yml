@@ -1,19 +1,18 @@
-name: RC43-Z offline cache audit and repair
+name: RC44 large offline comic library performance
 
 on:
   push:
     branches:
-      - feat/rc43z-library-audit-progress
+      - feat/rc44-virtualized-offline-library
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  # Isolate each immutable candidate SHA; a stalled previous attempt must not
-  # hold the next candidate's verification run in the same concurrency group.
-  group: rc43z-offline-integrity-${{ github.sha }}
-  cancel-in-progress: false
+  # Only the newest candidate on this branch needs the expensive emulator/build pipeline.
+  group: rc44-offline-library-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   verify:
@@ -115,10 +114,10 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -camera-back none
           script: |
-            mkdir -p build/rc43z
+            mkdir -p build/rc44
             adb wait-for-device
             adb logcat -c
-            set +e; ./gradlew --max-workers=2 :app:connectedGithubDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=org.koitharu.kotatsu.comic.source.cache.ComicOfflineChapterStoreInstrumentedTest,org.koitharu.kotatsu.comic.source.cache.ComicOfflineBatchJobStoreInstrumentedTest,org.koitharu.kotatsu.comic.source.cache.ComicOfflineBatchDownloadSchedulerInstrumentedTest,org.koitharu.kotatsu.legado.MangaWorkshopComicImagePipelineInstrumentedTest --no-daemon --stacktrace --console=plain; result=$?; adb logcat -d > build/rc43z/emulator-logcat.txt 2>&1; adb shell dumpsys meminfo io.github.hgwdwi.tsubakireader.debug > build/rc43z/meminfo.txt 2>&1 || true; exit "$result"
+            set +e; ./gradlew --max-workers=2 :app:connectedGithubDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=org.koitharu.kotatsu.comic.source.cache.ComicOfflineChapterStoreInstrumentedTest,org.koitharu.kotatsu.comic.source.cache.ComicOfflineBatchJobStoreInstrumentedTest,org.koitharu.kotatsu.comic.source.cache.ComicOfflineBatchDownloadSchedulerInstrumentedTest,org.koitharu.kotatsu.legado.MangaWorkshopComicImagePipelineInstrumentedTest --no-daemon --stacktrace --console=plain; result=$?; adb logcat -d > build/rc44/emulator-logcat.txt 2>&1; adb shell dumpsys meminfo io.github.hgwdwi.tsubakireader.debug > build/rc44/meminfo.txt 2>&1 || true; exit "$result"
 
       - name: Build Preview APK
         timeout-minutes: 40
@@ -132,12 +131,12 @@ jobs:
             echo "::error::Expected exactly one universal Preview APK"
             exit 1
           fi
-          mkdir -p build/rc43z-preview
-          dest="DropSauce-RC43Z-preview-${CANDIDATE_SHA:0:12}.apk"
-          cp "${apks[0]}" "build/rc43z-preview/$dest"
-          printf '%s\n' "$CANDIDATE_SHA" > build/rc43z-preview/COMMIT.txt
+          mkdir -p build/rc44-preview
+          dest="DropSauce-RC44-preview-${CANDIDATE_SHA:0:12}.apk"
+          cp "${apks[0]}" "build/rc44-preview/$dest"
+          printf '%s\n' "$CANDIDATE_SHA" > build/rc44-preview/COMMIT.txt
           (
-            cd build/rc43z-preview
+            cd build/rc44-preview
             sha256sum *.apk COMMIT.txt > SHA256SUMS.txt
             sha256sum -c SHA256SUMS.txt
           )
@@ -145,8 +144,8 @@ jobs:
       - name: Upload Preview APK and provenance
         uses: actions/upload-artifact@v4
         with:
-          name: rc43z-preview-${{ env.CANDIDATE_SHA }}
-          path: build/rc43z-preview/
+          name: rc44-preview-${{ env.CANDIDATE_SHA }}
+          path: build/rc44-preview/
           if-no-files-found: error
           retention-days: 14
 
@@ -154,13 +153,13 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: rc43z-diagnostics-${{ env.CANDIDATE_SHA }}
+          name: rc44-diagnostics-${{ env.CANDIDATE_SHA }}
           path: |
             app/build/reports/tests/testGithubDebugUnitTest/
             app/build/test-results/testGithubDebugUnitTest/
             app/build/reports/lint-results-*
             app/build/reports/androidTests/connected/
             app/build/outputs/androidTest-results/connected/
-            build/rc43z/
+            build/rc44/
           if-no-files-found: warn
           retention-days: 14

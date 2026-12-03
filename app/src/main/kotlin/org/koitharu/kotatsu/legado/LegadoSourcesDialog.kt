@@ -57,6 +57,7 @@ import org.koitharu.kotatsu.comic.source.cache.ComicOfflineAuditProgress
 import org.koitharu.kotatsu.comic.source.cache.ComicOfflineChapterRecord
 import org.koitharu.kotatsu.comic.source.cache.ComicOfflineLibrarySortOrder
 import org.koitharu.kotatsu.comic.source.cache.filterAndSortComicOfflineChapters
+import org.koitharu.kotatsu.comic.source.cache.paginateComicOfflineLibrary
 import org.koitharu.kotatsu.comic.source.ComicSourceCapability
 import org.koitharu.kotatsu.comic.source.ComicSourceDescriptor
 import org.koitharu.kotatsu.comic.source.ComicSourceEngine
@@ -1635,14 +1636,22 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
         var searchQuery by remember { mutableStateOf("") }
         var sortOrder by remember { mutableStateOf(ComicOfflineLibrarySortOrder.RECENT) }
         var sortMenuExpanded by remember { mutableStateOf(false) }
+        var visiblePageIndex by remember { mutableIntStateOf(0) }
+        var visibleRecords by remember { mutableStateOf<List<ComicOfflineChapterRecord>>(emptyList()) }
+        var filtering by remember { mutableStateOf(false) }
 
         suspend fun refreshLibrary() {
             val snapshot = withContext(Dispatchers.IO) {
                 comicOfflineChapterStore.listChapters() to comicOfflineChapterStore.totalBytes()
             }
+            val previousSelection = selectedIds
+            val retainedSelection = withContext(Dispatchers.Default) {
+                val validIds = snapshot.first.mapTo(mutableSetOf()) { it.id }
+                previousSelection.intersect(validIds)
+            }
             records = snapshot.first
             totalBytes = snapshot.second
-            selectedIds = selectedIds.intersect(snapshot.first.map { it.id }.toSet())
+            selectedIds = retainedSelection
             onRecordsChanged(snapshot.first)
             loadError = false
         }
@@ -1657,13 +1666,39 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
             }
         }
 
-        val statusFilteredRecords = when (filter) {
-            "complete" -> records.filter { it.isComplete }
-            "partial" -> records.filterNot { it.isComplete }
-            else -> records
+        val sourceRecords = records
+        val selectedFilter = filter
+        val query = searchQuery
+        val selectedSortOrder = sortOrder
+        LaunchedEffect(sourceRecords, selectedFilter, query, selectedSortOrder) {
+            visiblePageIndex = 0
+            visibleRecords = emptyList()
+            filtering = true
+            try {
+                kotlinx.coroutines.delay(120)
+                val result = withContext(Dispatchers.Default) {
+                    val statusFilteredRecords = when (selectedFilter) {
+                        "complete" -> sourceRecords.filter { it.isComplete }
+                        "partial" -> sourceRecords.filterNot { it.isComplete }
+                        else -> sourceRecords
+                    }
+                    filterAndSortComicOfflineChapters(statusFilteredRecords, query, selectedSortOrder)
+                }
+                visibleRecords = result
+                visiblePageIndex = 0
+            } finally {
+                filtering = false
+            }
         }
-        val visibleRecords = remember(statusFilteredRecords, searchQuery, sortOrder) {
-            filterAndSortComicOfflineChapters(statusFilteredRecords, searchQuery, sortOrder)
+        val currentPage = remember(visibleRecords, visiblePageIndex) {
+            paginateComicOfflineLibrary(
+                items = visibleRecords,
+                requestedPage = visiblePageIndex,
+                pageSize = 60,
+            )
+        }
+        val pageWorkGroups = remember(currentPage.items) {
+            currentPage.items.groupBy { Triple(it.sourceId, it.sourceScopeHash, it.workKey) }.values.toList()
         }
         val sortOptions = listOf(
             ComicOfflineLibrarySortOrder.RECENT to R.string.rc43p_sort_recent,
@@ -1673,6 +1708,13 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
         val totalMb = String.format(java.util.Locale.ROOT, "%.1f", totalBytes / (1024f * 1024f))
         Text(stringResource(R.string.rc43k_offline_summary, records.size, totalMb),
             style = MaterialTheme.typography.bodySmall)
+        if (filtering) {
+            Text(
+                stringResource(R.string.rc44_filtering),
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            )
+        }
         OutlinedTextField(
             value = searchQuery,
             onValueChange = {
@@ -1698,8 +1740,8 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
             TextButton(enabled = !auditRunning, onClick = { reload++ }) {
                 Text(stringResource(R.string.rc43k_offline_refresh))
             }
-            TextButton(enabled = visibleRecords.isNotEmpty(), onClick = {
-                selectedIds = visibleRecords.map { it.id }.toSet()
+            TextButton(enabled = currentPage.items.isNotEmpty(), onClick = {
+                selectedIds = currentPage.items.map { it.id }.toSet()
             }) {
                 Text(stringResource(R.string.rc43l_select_visible))
             }
@@ -1834,11 +1876,35 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
         auditMessage?.let {
             Text(it, style = MaterialTheme.typography.bodySmall)
         }
+        if (currentPage.totalItems > 0) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TextButton(
+                    enabled = currentPage.pageIndex > 0,
+                    onClick = { visiblePageIndex = currentPage.pageIndex - 1 },
+                ) { Text(stringResource(R.string.rc44_previous_page)) }
+                Text(
+                    stringResource(
+                        R.string.rc44_page_status,
+                        currentPage.firstItemNumber,
+                        currentPage.lastItemNumber,
+                        currentPage.totalItems,
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                TextButton(
+                    enabled = currentPage.pageIndex < currentPage.pageCount - 1,
+                    onClick = { visiblePageIndex = currentPage.pageIndex + 1 },
+                ) { Text(stringResource(R.string.rc44_next_page)) }
+            }
+        }
         if (loadError) {
             Text(stringResource(R.string.rc43k_offline_load_error), color = MaterialTheme.colorScheme.error)
         } else if (records.isEmpty()) {
             Text(stringResource(R.string.rc43k_offline_empty), style = MaterialTheme.typography.bodySmall)
-        } else if (visibleRecords.isEmpty()) {
+        } else if (visibleRecords.isEmpty() && !filtering) {
             Text(
                 stringResource(
                     if (searchQuery.isBlank()) R.string.rc43l_filter_empty
@@ -1848,9 +1914,9 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
             )
         }
 
-        visibleRecords.groupBy { Triple(it.sourceId, it.sourceScopeHash, it.workKey) }.values.forEach { workRecords ->
+        pageWorkGroups.forEach { workRecords ->
             Text(workRecords.first().workTitle, style = MaterialTheme.typography.titleSmall)
-            workRecords.sortedBy { it.chapterOrdinal }.forEach { record ->
+            workRecords.forEach { record ->
                 Column(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(
