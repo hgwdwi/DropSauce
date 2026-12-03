@@ -119,7 +119,7 @@ class ComicOfflineBatchDownloadSchedulerInstrumentedTest {
     )
 
     private fun sourceScope(registrySourceId: String) =
-        "$registrySourceId\n{\\"schemaVersion\\":1}\nhttps://cdn.example/"
+        "$registrySourceId\nschema-v1\nhttps://cdn.example/"
 
     private fun jobRoot() = File(context.noBackupFilesDir, "comic-offline-jobs")
 
