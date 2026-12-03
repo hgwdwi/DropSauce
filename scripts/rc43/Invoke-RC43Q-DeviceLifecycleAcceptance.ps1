@@ -38,6 +38,7 @@ if ([string]::IsNullOrWhiteSpace($Serial)) {
 } elseif (-not ($onlineDevices | Where-Object { $_ -match ('^' + [regex]::Escape($Serial) + '\s+device(?:\s|$)') })) {
     throw "Requested device '$Serial' is not online. Run adb devices -l and check USB debugging authorization."
 }
+$script:Serial = $Serial
 
 if ([string]::IsNullOrWhiteSpace($OutputDirectory)) {
     $stamp = Get-Date -Format "yyyyMMdd-HHmmss"
