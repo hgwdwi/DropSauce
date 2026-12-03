@@ -50,12 +50,12 @@ private fun moveDirectoryAtomically(source: File, destination: File) {
 
 private fun syncDirectoryMetadata(directory: File) {
     // Gradle JVM unit tests run on a host VM without Android's libcore syscall bridge.
-    // The Android runtime uses Os.fsync on an O_DIRECTORY descriptor, which flushes
-    // directory-entry changes rather than relying on FileChannel's read-only force path.
+    // The Android runtime opens the known directory path read-only and calls Os.fsync
+    // to flush directory-entry changes. O_DIRECTORY is not exposed by all SDK stubs.
     if (!System.getProperty("java.vm.name").orEmpty().contains("Dalvik", ignoreCase = true)) return
     val descriptor = Os.open(
         directory.absolutePath,
-        OsConstants.O_RDONLY or OsConstants.O_DIRECTORY,
+        OsConstants.O_RDONLY,
         0,
     )
     try {
