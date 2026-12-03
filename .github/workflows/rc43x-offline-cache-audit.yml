@@ -1,4 +1,4 @@
-name: RC43-X offline reader recovery consistency
+name: RC43-X offline cache audit and repair
 
 on:
   push:
