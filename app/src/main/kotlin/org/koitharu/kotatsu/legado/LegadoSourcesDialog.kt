@@ -144,7 +144,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
     private var showComicOfflineLibrary by mutableStateOf(false)
     private var comicReaderRightToLeft by mutableStateOf(true)
     private var selectedOfflineComic by mutableStateOf<ComicOfflineChapterRecord?>(null)
-    private var pendingOfflineCbzExport by mutableStateOf<ComicOfflineChapterRecord?>(null)
+    private var pendingOfflineCbzExportId by mutableStateOf<String?>(null)
     private var offlineComicRecords by mutableStateOf<List<ComicOfflineChapterRecord>>(emptyList())
     private val mangaRegistry by lazy {
         MangaWorkshopRegistry(File(requireContext().applicationContext.noBackupFilesDir, "manga-workshop"))
@@ -407,13 +407,17 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
     private val offlineCbzCreator = registerForActivityResult(
         ActivityResultContracts.CreateDocument("application/vnd.comicbook+zip"),
     ) { uri ->
-        val record = pendingOfflineCbzExport
-        pendingOfflineCbzExport = null
-        if (uri != null && record != null) task {
+        val chapterId = pendingOfflineCbzExportId
+        pendingOfflineCbzExportId = null
+        if (uri != null && chapterId != null) task {
             val resolver = requireContext().contentResolver
+            val record = withContext(Dispatchers.IO) {
+                comicOfflineChapterStore.listChapters().firstOrNull { it.id == chapterId }
+                    ?: error("Offline chapter is no longer available")
+            }
             withContext(Dispatchers.IO) {
                 resolver.openOutputStream(uri, "w")?.use { output ->
-                    comicOfflineChapterStore.exportOfflineChapterAsCbz(record.id, output)
+                    comicOfflineChapterStore.exportOfflineChapterAsCbz(chapterId, output)
                 } ?: error("Cannot open CBZ destination")
             }
             Toast.makeText(
@@ -470,6 +474,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
             ?: arguments?.getString(ARG_INITIAL_BATCH_QUERY)).orEmpty().take(256)
         batchOpen = savedInstanceState?.getBoolean("batch_open") ?: batchQuery.isNotBlank()
         batchSourceQuery = savedInstanceState?.getString("batch_source_query").orEmpty().take(128)
+        pendingOfflineCbzExportId = savedInstanceState?.getString("pending_offline_cbz_export_id")
         // A recreated dialog deliberately requires explicit source selection again; no requests start.
     }
 
@@ -480,6 +485,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
         outState.putBoolean("batch_open", batchOpen)
         outState.putString("batch_query", batchQuery)
         outState.putString("batch_source_query", batchSourceQuery)
+        pendingOfflineCbzExportId?.let { outState.putString("pending_offline_cbz_export_id", it) }
         super.onSaveInstanceState(outState)
     }
 
@@ -2109,7 +2115,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                         TextButton(
                             enabled = record.isComplete && !auditRunning && !busy,
                             onClick = {
-                                pendingOfflineCbzExport = record
+                                pendingOfflineCbzExportId = record.id
                                 offlineCbzCreator.launch(offlineCbzDisplayName(record))
                             },
                         ) {
