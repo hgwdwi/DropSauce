@@ -5,6 +5,7 @@ import kotlinx.serialization.json.Json
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.koitharu.kotatsu.comic.source.ComicChapter
+import org.koitharu.kotatsu.comic.source.mangaWorkshopComicSourceId
 import java.io.File
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
@@ -80,7 +81,7 @@ internal class ComicOfflineBatchJobStore(
         require(UUID_PATTERN.matches(registrySourceId))
         UUID.fromString(registrySourceId)
         require(sourceScope.isNotBlank() && sourceScope.length <= MAX_SOURCE_SCOPE_LENGTH)
-        val sourceId = "custom-css:$registrySourceId"
+        val sourceId = mangaWorkshopComicSourceId(registrySourceId)
         validateWork(workUrl, workTitle)
         require(chapters.isNotEmpty() && chapters.size <= MAX_BATCH_CHAPTERS)
         require(chapters.all { chapter ->
