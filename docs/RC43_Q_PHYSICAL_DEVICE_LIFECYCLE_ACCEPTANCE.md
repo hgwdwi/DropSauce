@@ -27,7 +27,7 @@ Run from the repository root in Windows PowerShell 5.1 or PowerShell 7:
 
 ```powershell
 Set-ExecutionPolicy -Scope Process Bypass
-.scriptsc43Invoke-RC43Q-DeviceLifecycleAcceptance.ps1
+.\scripts\rc43\Invoke-RC43Q-DeviceLifecycleAcceptance.ps1
 ```
 
 The script pauses while the operator starts a real offline batch. It proceeds only after the operator types `ACTIVE`.
@@ -50,7 +50,7 @@ Record `PASS`, `FAIL`, or `BLOCKED` only after checking the app UI. If the sourc
 Reboot testing is opt-in because it restarts the connected phone. First complete the force-stop test, then run:
 
 ```powershell
-.scriptsc43Invoke-RC43Q-DeviceLifecycleAcceptance.ps1 -TestReboot
+.\scripts\rc43\Invoke-RC43Q-DeviceLifecycleAcceptance.ps1 -TestReboot
 ```
 
 Start a second real batch when prompted. The script requires the exact confirmation `REBOOT-DEVICE` before issuing `adb reboot`. Keep USB connected, unlock the phone after boot, and inspect the job and notification after relaunch.
