@@ -165,9 +165,10 @@ internal class ComicOfflineBatchDownloadWorker @AssistedInject constructor(
             setProgress(result.toWorkData())
             return if (result.isComplete) Result.success() else Result.failure()
         } catch (error: CancellationException) {
-            withContext(NonCancellable + Dispatchers.IO) {
-                runCatching { jobStore.markCancelled(jobId) }
-            }
+            // WorkManager also cancels the coroutine when constraints become unmet or the
+            // process is being stopped for rescheduling. Do not persist CANCELLED here:
+            // the scheduler reconciles the final WorkInfo state and distinguishes a user
+            // cancellation from a system pause/retry.
             throw error
         } catch (error: Exception) {
             withContext(NonCancellable + Dispatchers.IO) {
