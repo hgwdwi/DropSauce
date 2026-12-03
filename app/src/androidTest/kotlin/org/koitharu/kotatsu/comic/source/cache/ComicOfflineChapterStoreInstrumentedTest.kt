@@ -223,7 +223,7 @@ class ComicOfflineChapterStoreInstrumentedTest {
     fun auditRepairsCorruptPagesAndOrphansIdempotentlyOnAndroid() {
         val store = ComicOfflineChapterStore(root)
         val pages = listOf(page, secondPage)
-        store.registerChapter(
+        val chapterId = store.registerChapter(
             pages = pages,
             sourceScope = sourceScope,
             workUrl = "https://reader.example/work/audit-idempotent",
@@ -238,7 +238,8 @@ class ComicOfflineChapterStoreInstrumentedTest {
             it.isFile && it.name.contains(ComicPageCacheKey.create(page, sourceScope))
         }
         corrupted.writeBytes(sameLengthTamperedJpeg)
-        val orphan = File(root, "orphan-audit.tmp").apply { writeBytes(byteArrayOf(1, 2, 3)) }
+        val orphan = File(root, chapterId).resolve("orphan-audit.tmp")
+            .apply { writeBytes(byteArrayOf(1, 2, 3)) }
 
         val first = store.auditAndRepair()
         assertEquals(1, first.chaptersScanned)
