@@ -1643,13 +1643,13 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
         Text(stringResource(R.string.rc43k_offline_summary, records.size, totalMb),
             style = MaterialTheme.typography.bodySmall)
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            TextButton(onClick = { filter = "all" }) {
+            TextButton(onClick = { filter = "all"; selectedIds = emptySet() }) {
                 Text(stringResource(R.string.rc43l_filter_all))
             }
-            TextButton(onClick = { filter = "complete" }) {
+            TextButton(onClick = { filter = "complete"; selectedIds = emptySet() }) {
                 Text(stringResource(R.string.rc43l_filter_complete))
             }
-            TextButton(onClick = { filter = "partial" }) {
+            TextButton(onClick = { filter = "partial"; selectedIds = emptySet() }) {
                 Text(stringResource(R.string.rc43l_filter_partial))
             }
         }
@@ -1711,7 +1711,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
             Text(stringResource(R.string.rc43l_filter_empty), style = MaterialTheme.typography.bodySmall)
         }
 
-        visibleRecords.groupBy { it.workKey }.values.forEach { workRecords ->
+        visibleRecords.groupBy { Triple(it.sourceId, it.sourceScopeHash, it.workKey) }.values.forEach { workRecords ->
             Text(workRecords.first().workTitle, style = MaterialTheme.typography.titleSmall)
             workRecords.sortedBy { it.chapterOrdinal }.forEach { record ->
                 Column(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
