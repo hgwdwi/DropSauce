@@ -95,6 +95,6 @@
     <string name="rc48_backup_all">Back up all</string>
     <string name="rc48_backup_selected">Back up selected</string>
     <string name="rc48_restore">Restore backup</string>
-    <string name="rc48_backup_success">Backed up %1$d chapters and %2$d pages</string>
+    <string name="rc48_backup_success">Backed up %1$d chapters and %2$d pages; skipped %3$d invalid chapters and %4$d corrupt pages</string>
     <string name="rc48_restore_success">Restored %1$d chapters (%2$d duplicates skipped) · %3$d pages</string>
 </resources>
