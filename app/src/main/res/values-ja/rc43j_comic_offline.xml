@@ -71,4 +71,7 @@
     <string name="rc43p_search_empty">検索条件に一致するオフライン章はありません。</string>
     <string name="rc43x_audit_running">オフライン漫画ファイルを確認中…</string>
     <string name="rc43x_audit_error">オフライン漫画ファイルを検証・修復できませんでした。</string>
+    <string name="rc43y_cancel_audit">確認をキャンセル</string>
+    <string name="rc43y_audit_progress">%1$d/%2$d 章を確認 · 破損ページ %3$d 件を修復 · 孤立ファイル %4$d 件を削除</string>
+    <string name="rc43y_audit_cancelled">確認をキャンセルしました。完了済みの修復は保持されます。再実行すると続きから確認できます。</string>
 </resources>

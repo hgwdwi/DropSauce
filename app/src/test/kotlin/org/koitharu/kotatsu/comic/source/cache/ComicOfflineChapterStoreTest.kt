@@ -1,5 +1,7 @@
 package org.koitharu.kotatsu.comic.source.cache
 
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.runBlocking
 import org.koitharu.kotatsu.comic.source.ComicPage
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -961,6 +963,72 @@ class ComicOfflineChapterStoreTest {
 
         assertTrue(failure is IllegalArgumentException)
         assertNull(bounded.readPage(firstPage, 1, scope))
+    }
+
+    @Test
+    fun cancellableAuditReportsChapterProgressAndResumesAfterCancellation() = runBlocking {
+        val offline = store()
+        val firstPages = listOf(firstPage)
+        val secondPages = listOf(firstPage.copy(
+            chapterUrl = "https://library.example/chapter/2",
+            url = "https://cdn.example/chapter-2.jpg",
+        ))
+        val firstId = offline.registerChapter(
+            pages = firstPages,
+            sourceScope = scope,
+            workUrl = "https://library.example/work/cancellable",
+            workTitle = "Cancellable Audit",
+            chapterTitle = "Chapter 1",
+            chapterOrdinal = 0,
+        )
+        val secondId = offline.registerChapter(
+            pages = secondPages,
+            sourceScope = scope,
+            workUrl = "https://library.example/work/cancellable",
+            workTitle = "Cancellable Audit",
+            chapterTitle = "Chapter 2",
+            chapterOrdinal = 1,
+        )
+        offline.putPage(firstPages.single(), 1, scope, "image/jpeg", jpegOne)
+        offline.putPage(secondPages.single(), 1, scope, "image/jpeg", jpegTwo)
+
+        fun corrupt(chapterId: String): File {
+            val payload = File(directory.root, chapterId).listFiles().orEmpty()
+                .single { it.isFile && it.extension == "jpg" }
+            payload.writeBytes(payload.readBytes() + byteArrayOf(9))
+            return payload
+        }
+        val firstPayload = corrupt(firstId)
+        val secondPayload = corrupt(secondId)
+        val firstAuditId = listOf(firstId, secondId).sorted().first()
+        val firstAuditPayload = if (firstAuditId == firstId) firstPayload else secondPayload
+        val secondAuditPayload = if (firstAuditId == firstId) secondPayload else firstPayload
+
+        val progress = mutableListOf<ComicOfflineAuditProgress>()
+        val cancelled = runCatching {
+            offline.auditAndRepairCancellable { update ->
+                progress += update
+                if (update.processedChapters == 1) {
+                    throw CancellationException("cancel after first chapter")
+                }
+            }
+        }.exceptionOrNull()
+
+        assertTrue(cancelled is CancellationException)
+        assertEquals(listOf(0, 1), progress.map(ComicOfflineAuditProgress::processedChapters))
+        assertEquals(2, progress.last().totalChapters)
+        assertFalse(firstAuditPayload.exists())
+        assertTrue(secondAuditPayload.exists())
+
+        val resumedProgress = mutableListOf<ComicOfflineAuditProgress>()
+        val report = offline.auditAndRepairCancellable { resumedProgress += it }
+        assertEquals(2, report.chaptersScanned)
+        assertEquals(0, report.verifiedPages)
+        assertEquals(1, report.removedCorruptPages)
+        assertEquals(0, report.removedOrphanFiles)
+        assertFalse(secondAuditPayload.exists())
+        assertEquals(2, resumedProgress.last().processedChapters)
+        assertEquals(2, resumedProgress.last().totalChapters)
     }
 
     @Test

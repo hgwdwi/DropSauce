@@ -71,4 +71,7 @@
     <string name="rc43p_search_empty">No offline chapters match your search.</string>
     <string name="rc43x_audit_running">Checking offline comic files…</string>
     <string name="rc43x_audit_error">Could not verify or repair the offline comic files.</string>
+    <string name="rc43y_cancel_audit">Cancel check</string>
+    <string name="rc43y_audit_progress">Scanned %1$d/%2$d chapters · %3$d corrupt pages repaired · %4$d orphan files removed</string>
+    <string name="rc43y_audit_cancelled">Check cancelled. Completed repairs were kept; run it again to continue.</string>
 </resources>

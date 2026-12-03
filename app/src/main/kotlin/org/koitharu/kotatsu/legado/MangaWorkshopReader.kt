@@ -36,6 +36,7 @@ import org.koitharu.kotatsu.comic.source.ComicPage
 import org.koitharu.kotatsu.comic.source.ComicPageContentLoader
 import org.koitharu.kotatsu.comic.source.cache.ComicPageCacheKey
 import org.koitharu.kotatsu.comic.source.cache.ComicPageDiskCache
+import org.koitharu.kotatsu.comic.source.cache.ComicOfflineAuditProgress
 import org.koitharu.kotatsu.comic.source.cache.ComicOfflineAuditReport
 import org.koitharu.kotatsu.comic.source.cache.ComicOfflineChapterStore
 import org.koitharu.kotatsu.comic.source.cache.ComicOfflineDownloadCoordinator
@@ -110,9 +111,13 @@ internal fun MangaWorkshopReader(
     }
     var offlineDownloading by remember(chapter, cacheScope) { mutableStateOf(false) }
     var offlineError by remember(chapter, cacheScope) { mutableStateOf(false) }
-    var offlineAuditing by remember(chapter, cacheScope) { mutableStateOf(false) }
-    var offlineAuditError by remember(chapter, cacheScope) { mutableStateOf(false) }
-    var offlineAuditReport by remember(chapter, cacheScope) { mutableStateOf<ComicOfflineAuditReport?>(null) }
+    // Auditing covers the whole offline library, so its state survives chapter navigation.
+    var offlineAuditing by remember { mutableStateOf(false) }
+    var offlineAuditError by remember { mutableStateOf(false) }
+    var offlineAuditCancelled by remember { mutableStateOf(false) }
+    var offlineAuditProgress by remember { mutableStateOf<ComicOfflineAuditProgress?>(null) }
+    var offlineAuditReport by remember { mutableStateOf<ComicOfflineAuditReport?>(null) }
+    val offlineAuditJob = remember { mutableStateOf<Job?>(null) }
     var offlineResumeReady by remember(chapter, cacheScope, offlineOnly) { mutableStateOf(!offlineOnly) }
     var offlineDeleteConfirm by remember(chapter, cacheScope) { mutableStateOf(false) }
 
@@ -584,24 +589,36 @@ internal fun MangaWorkshopReader(
                     TextButton(
                         enabled = !saving && !offlineDownloading && !offlineAuditing,
                         onClick = {
-                            readerScope.launch {
+                            offlineAuditJob.value = readerScope.launch {
                                 offlineAuditing = true
+                                offlineAuditCancelled = false
                                 offlineAuditError = false
+                                offlineAuditProgress = null
                                 offlineAuditReport = null
                                 try {
-                                    val report = withContext(Dispatchers.IO) {
-                                        offlineStore.auditAndRepair()
+                                    val report = offlineStore.auditAndRepairCancellable { update ->
+                                        offlineAuditProgress = update
                                     }
                                     offlineAuditReport = report
                                     offlineSnapshot = withContext(Dispatchers.IO) {
                                         offlineStore.snapshot(comicPages, cacheScope)
                                     }
+                                    offlineAuditProgress = null
                                 } catch (e: CancellationException) {
+                                    offlineAuditCancelled = true
+                                    try {
+                                        offlineSnapshot = withContext(NonCancellable + Dispatchers.IO) {
+                                            offlineStore.snapshot(comicPages, cacheScope)
+                                        }
+                                    } catch (_: Exception) {
+                                        offlineAuditError = true
+                                    }
                                     throw e
                                 } catch (_: Exception) {
                                     offlineAuditError = true
                                 } finally {
                                     offlineAuditing = false
+                                    offlineAuditJob.value = null
                                 }
                             }
                         },
@@ -609,12 +626,30 @@ internal fun MangaWorkshopReader(
                         Text(stringResource(R.string.rc43l_verify_repair))
                     }
                     if (offlineAuditing) {
-                        Text(
-                            stringResource(R.string.rc43x_audit_running),
-                            style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.padding(start = 8.dp),
-                        )
+                        TextButton(onClick = { offlineAuditJob.value?.cancel() }) {
+                            Text(stringResource(R.string.rc43y_cancel_audit))
+                        }
                     }
+                }
+                offlineAuditProgress?.takeIf { offlineAuditing || offlineAuditCancelled }?.let { progress ->
+                    Text(
+                        stringResource(
+                            R.string.rc43y_audit_progress,
+                            progress.processedChapters,
+                            progress.totalChapters,
+                            progress.removedCorruptPages,
+                            progress.removedOrphanFiles,
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(horizontal = 12.dp),
+                    )
+                }
+                if (offlineAuditCancelled) {
+                    Text(
+                        stringResource(R.string.rc43y_audit_cancelled),
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(horizontal = 12.dp),
+                    )
                 }
                 offlineAuditReport?.let { report ->
                     Text(
