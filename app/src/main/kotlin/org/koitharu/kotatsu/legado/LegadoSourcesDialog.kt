@@ -1773,6 +1773,8 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                         auditError = true
                         try {
                             refreshLibrary()
+                        } catch (e: CancellationException) {
+                            throw e
                         } catch (_: Exception) {
                             loadError = true
                         }
