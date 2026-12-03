@@ -146,6 +146,53 @@ class ComicOfflineBatchDownloadCoordinatorTest {
     }
 
     @Test
+    fun rejectsMoreThanOneHundredChaptersBeforeLoadingAnyPages() = runBlocking {
+        val store = ComicOfflineChapterStore(directory.root)
+        val oversized = List(101) { ordinal ->
+            ComicChapter(
+                sourceId = chapters.first().sourceId,
+                workUrl = workUrl,
+                title = "Chapter ${ordinal + 1}",
+                url = "https://reader.example/chapter/${ordinal + 1}",
+                ordinal = ordinal,
+            )
+        }
+        var loadCount = 0
+        val failure = runCatching {
+            coordinator(store).downloadChapters(
+                chapters = oversized,
+                workTitle = workTitle,
+                sourceScope = sourceScope,
+                loadPages = { chapter -> loadCount++; pages(chapter) },
+                ensurePage = { _, _ -> error("must not be called") },
+            )
+        }.exceptionOrNull()
+
+        assertTrue(failure is IllegalArgumentException)
+        assertEquals(0, loadCount)
+        assertTrue(store.listChapters().isEmpty())
+    }
+
+    @Test
+    fun malformedPageListIsRejectedBeforeChapterRegistration() = runBlocking {
+        val store = ComicOfflineChapterStore(directory.root)
+        val result = coordinator(store).downloadChapters(
+            chapters = chapters.take(1),
+            workTitle = workTitle,
+            sourceScope = sourceScope,
+            loadPages = { chapter ->
+                pages(chapter).map { it.copy(chapterUrl = "https://reader.example/other") }
+            },
+            ensurePage = { _, _ -> error("must not be called") },
+        )
+
+        assertEquals(0, result.completedChapters)
+        assertEquals(1, result.failures.size)
+        assertEquals(0, result.totalPages)
+        assertTrue(store.listChapters().isEmpty())
+    }
+
+    @Test
     fun rejectsMixedWorksBeforeLoadingAnyPages() = runBlocking {
         val store = ComicOfflineChapterStore(directory.root)
         var loadCount = 0
