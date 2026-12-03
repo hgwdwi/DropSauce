@@ -349,8 +349,10 @@ internal class ComicOfflineChapterStore(
      * The store guard remains held for the complete two-pass export so deletion or repair cannot
      * change page payloads between archive preflight and writing.
      */
-    fun exportOfflineChapterAsCbz(chapterId: String, output: OutputStream): Long =
-        synchronized(guard) {
+    fun exportOfflineChapterAsCbz(
+        chapterId: String,
+        outputFactory: () -> OutputStream,
+    ): Long = synchronized(guard) {
             require(CHAPTER_KEY.matches(chapterId)) { "Invalid offline chapter ID" }
             val record = listChapters().firstOrNull { it.id == chapterId }
                 ?: throw IllegalArgumentException("Offline chapter was not found")
@@ -365,7 +367,7 @@ internal class ComicOfflineChapterStore(
                         ComicOfflineCbzPage(page.mime, page.bytes)
                     }
                 },
-                output = output,
+                outputFactory = outputFactory,
             )
         }
 
