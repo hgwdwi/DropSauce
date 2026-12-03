@@ -1,15 +1,15 @@
 package org.koitharu.kotatsu.comic.source.cache
 
+import android.system.Os
+import android.system.OsConstants
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import org.koitharu.kotatsu.comic.source.ComicPage
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
-import java.nio.channels.FileChannel
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
-import java.nio.file.StandardOpenOption
 import java.security.MessageDigest
 
 internal data class ComicOfflineChapterSnapshot(
@@ -49,8 +49,19 @@ private fun moveDirectoryAtomically(source: File, destination: File) {
 }
 
 private fun syncDirectoryMetadata(directory: File) {
-    FileChannel.open(directory.toPath(), StandardOpenOption.READ).use { channel ->
-        channel.force(true)
+    // Gradle JVM unit tests run on a host VM without Android's libcore syscall bridge.
+    // The Android runtime uses Os.fsync on an O_DIRECTORY descriptor, which flushes
+    // directory-entry changes rather than relying on FileChannel's read-only force path.
+    if (!System.getProperty("java.vm.name").orEmpty().contains("Dalvik", ignoreCase = true)) return
+    val descriptor = Os.open(
+        directory.absolutePath,
+        OsConstants.O_RDONLY or OsConstants.O_DIRECTORY,
+        0,
+    )
+    try {
+        Os.fsync(descriptor)
+    } finally {
+        Os.close(descriptor)
     }
 }
 
