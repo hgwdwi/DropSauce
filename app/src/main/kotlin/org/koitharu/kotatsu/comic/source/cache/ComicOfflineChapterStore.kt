@@ -462,6 +462,9 @@ internal class ComicOfflineChapterStore(
         val totalBytes = chapters.sumOf { it.pageBytes }
         require(totalBytes <= maxTotalBytes) { "Offline comic backup exceeds the storage limit" }
         val totalPages = chapters.sumOf { it.pageFiles.size }
+        require(totalPages + chapters.size + 1 <= MAX_BACKUP_ENTRIES) {
+            "Offline comic backup contains too many entries"
+        }
         val document = BackupDocument(
             version = BACKUP_VERSION,
             chapters = chapters.map { chapter ->
