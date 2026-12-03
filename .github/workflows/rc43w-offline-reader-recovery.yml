@@ -1,9 +1,9 @@
-name: RC43-W eviction crash recovery matrix
+name: RC43-W offline reader recovery consistency
 
 on:
   push:
     branches:
-      - feat/rc43w-eviction-crash-recovery-matrix
+      - feat/rc43w-offline-reader-recovery-consistency
   workflow_dispatch:
 
 permissions:
