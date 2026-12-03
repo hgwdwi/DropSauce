@@ -444,7 +444,7 @@ class ComicOfflineChapterStoreTest {
             maxChapters = 1,
             directorySyncer = { events += it },
         )
-        bounded.registerChapter(
+        val incomingId = bounded.registerChapter(
             pages = listOf(incomingPage),
             sourceScope = scope,
             workUrl = "https://library.example/work/sync-incoming",
@@ -457,9 +457,10 @@ class ComicOfflineChapterStoreTest {
         assertEquals(root, events[1])
         val transaction = events[2]
         assertTrue(transaction.name.startsWith(".eviction-txn-"))
-        assertTrue(events.subList(2, 6).all { it == transaction })
-        assertEquals(root, events[6])
-        assertEquals(8, events.size)
+        assertTrue(events.subList(2, 7).all { it == transaction })
+        assertEquals(root, events[7])
+        assertEquals(File(root, incomingId), events[8])
+        assertEquals(9, events.size)
         assertFalse(File(root, firstId).exists())
         assertEquals(1, bounded.chapterCount())
         assertTrue(root.listFiles().orEmpty().none { it.name.startsWith(".eviction-txn-") })
