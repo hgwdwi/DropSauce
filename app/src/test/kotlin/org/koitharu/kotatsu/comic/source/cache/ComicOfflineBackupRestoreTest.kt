@@ -182,7 +182,7 @@ class ComicOfflineBackupRestoreTest {
         source.putPage(otherSecond, 2, sourceScope, "image/png", png)
 
         val output = ByteArrayOutputStream()
-        val report = source.exportBackup({ output }, setOf(selectedId))
+        val report = source.exportBackup(outputFactory = { output }, chapterIds = setOf(selectedId))
 
         assertEquals(1, report.chapters)
         assertEquals(2, report.pages)
