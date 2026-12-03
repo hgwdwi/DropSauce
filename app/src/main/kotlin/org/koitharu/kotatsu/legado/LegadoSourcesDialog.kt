@@ -57,6 +57,7 @@ import org.koitharu.kotatsu.comic.source.cache.ComicOfflineAuditProgress
 import org.koitharu.kotatsu.comic.source.cache.ComicOfflineChapterRecord
 import org.koitharu.kotatsu.comic.source.cache.ComicOfflineLibrarySortOrder
 import org.koitharu.kotatsu.comic.source.cache.filterAndSortComicOfflineChapters
+import org.koitharu.kotatsu.comic.source.cache.paginateComicOfflineLibrary
 import org.koitharu.kotatsu.comic.source.ComicSourceCapability
 import org.koitharu.kotatsu.comic.source.ComicSourceDescriptor
 import org.koitharu.kotatsu.comic.source.ComicSourceEngine
@@ -1643,9 +1644,13 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
             val snapshot = withContext(Dispatchers.IO) {
                 comicOfflineChapterStore.listChapters() to comicOfflineChapterStore.totalBytes()
             }
+            val retainedSelection = withContext(Dispatchers.Default) {
+                val validIds = snapshot.first.mapTo(mutableSetOf()) { it.id }
+                selectedIds.intersect(validIds)
+            }
             records = snapshot.first
             totalBytes = snapshot.second
-            selectedIds = selectedIds.intersect(snapshot.first.map { it.id }.toSet())
+            selectedIds = retainedSelection
             onRecordsChanged(snapshot.first)
             loadError = false
         }
@@ -1661,8 +1666,10 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
         }
 
         LaunchedEffect(records, filter, searchQuery, sortOrder) {
+            visiblePageIndex = 0
             filtering = true
             try {
+                kotlinx.coroutines.delay(120)
                 val result = withContext(Dispatchers.Default) {
                     val statusFilteredRecords = when (filter) {
                         "complete" -> records.filter { it.isComplete }
