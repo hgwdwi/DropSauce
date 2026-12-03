@@ -459,8 +459,9 @@ class ComicOfflineChapterStoreTest {
         assertTrue(transaction.name.startsWith(".eviction-txn-"))
         assertTrue(events.subList(2, 7).all { it == transaction })
         assertEquals(root, events[7])
-        assertEquals(File(root, incomingId), events[8])
-        assertEquals(9, events.size)
+        assertEquals(root, events[8])
+        assertEquals(File(root, incomingId), events[9])
+        assertEquals(10, events.size)
         assertFalse(File(root, firstId).exists())
         assertEquals(1, bounded.chapterCount())
         assertTrue(root.listFiles().orEmpty().none { it.name.startsWith(".eviction-txn-") })
@@ -515,6 +516,31 @@ class ComicOfflineChapterStoreTest {
         assertFalse(File(root, incomingId).exists())
         assertEquals(1, bounded.chapterCount())
         assertTrue(root.listFiles().orEmpty().none { it.name.startsWith(".eviction-txn-") })
+    }
+
+    @Test
+    fun chapterDirectoryCreationAndDeletionSynchronizeParentEntries() {
+        val root = File(directory.root, "new-offline-root")
+        val events = mutableListOf<File>()
+        val offline = ComicOfflineChapterStore(root, directorySyncer = { events += it })
+
+        val chapterId = offline.registerChapter(
+            pages = listOf(firstPage),
+            sourceScope = scope,
+            workUrl = "https://library.example/work/directory-lifecycle",
+            workTitle = "Directory Lifecycle",
+            chapterTitle = "Chapter 1",
+            chapterOrdinal = 0,
+        )
+
+        assertEquals(directory.root, events[0])
+        assertEquals(root, events[1])
+        assertEquals(root, events[2])
+        assertEquals(File(root, chapterId), events[3])
+
+        events.clear()
+        assertTrue(offline.deleteOfflineChapter(chapterId))
+        assertEquals(listOf(root), events)
     }
 
     @Test
