@@ -19,6 +19,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -57,8 +58,6 @@ import org.koitharu.kotatsu.comic.source.cache.ComicOfflineAuditProgress
 import org.koitharu.kotatsu.comic.source.cache.ComicOfflineChapterRecord
 import org.koitharu.kotatsu.comic.source.cache.ComicOfflineLibrarySortOrder
 import org.koitharu.kotatsu.comic.source.cache.filterAndSortComicOfflineChapters
-import org.koitharu.kotatsu.comic.source.cache.ComicOfflineWorkKey
-import org.koitharu.kotatsu.comic.source.cache.comicOfflineWorkKey
 import org.koitharu.kotatsu.comic.source.cache.comicOfflineWorkChapterIds
 import org.koitharu.kotatsu.comic.source.cache.groupComicOfflineChaptersByWork
 import org.koitharu.kotatsu.comic.source.cache.countSelectedComicOfflineWorks
