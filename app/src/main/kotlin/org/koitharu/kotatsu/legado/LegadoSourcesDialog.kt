@@ -57,6 +57,11 @@ import org.koitharu.kotatsu.comic.source.cache.ComicOfflineAuditProgress
 import org.koitharu.kotatsu.comic.source.cache.ComicOfflineChapterRecord
 import org.koitharu.kotatsu.comic.source.cache.ComicOfflineLibrarySortOrder
 import org.koitharu.kotatsu.comic.source.cache.filterAndSortComicOfflineChapters
+import org.koitharu.kotatsu.comic.source.cache.ComicOfflineWorkKey
+import org.koitharu.kotatsu.comic.source.cache.comicOfflineWorkKey
+import org.koitharu.kotatsu.comic.source.cache.comicOfflineWorkChapterIds
+import org.koitharu.kotatsu.comic.source.cache.groupComicOfflineChaptersByWork
+import org.koitharu.kotatsu.comic.source.cache.countSelectedComicOfflineWorks
 import org.koitharu.kotatsu.comic.source.cache.paginateComicOfflineLibrary
 import org.koitharu.kotatsu.comic.source.ComicSourceCapability
 import org.koitharu.kotatsu.comic.source.ComicSourceDescriptor
@@ -1697,8 +1702,14 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                 pageSize = 60,
             )
         }
+        val allWorkGroups = remember(records) {
+            groupComicOfflineChaptersByWork(records)
+        }
+        val selectedWorkCount = remember(allWorkGroups, selectedIds) {
+            countSelectedComicOfflineWorks(allWorkGroups, selectedIds)
+        }
         val pageWorkGroups = remember(currentPage.items) {
-            currentPage.items.groupBy { Triple(it.sourceId, it.sourceScopeHash, it.workKey) }.values.toList()
+            groupComicOfflineChaptersByWork(currentPage.items)
         }
         val sortOptions = listOf(
             ComicOfflineLibrarySortOrder.RECENT to R.string.rc43p_sort_recent,
@@ -1775,7 +1786,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
         }
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             TextButton(enabled = !auditRunning && selectedIds.isNotEmpty(), onClick = { deleteSelectedConfirm = true }) {
-                Text(stringResource(R.string.rc43l_delete_selected, selectedIds.size))
+                Text(stringResource(R.string.rc45_delete_selected, selectedIds.size, selectedWorkCount))
             }
             TextButton(enabled = !auditRunning, onClick = {
                 auditJob = scope.launch(start = CoroutineStart.LAZY) {
@@ -1840,7 +1851,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
             }
         }
         Text(
-            stringResource(R.string.rc43l_selection_count, selectedIds.size),
+            stringResource(R.string.rc45_selection_count, selectedIds.size, selectedWorkCount),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -1914,8 +1925,49 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
             )
         }
 
-        pageWorkGroups.forEach { workRecords ->
-            Text(workRecords.first().workTitle, style = MaterialTheme.typography.titleSmall)
+        pageWorkGroups.forEach { (workKey, workRecords) ->
+            val allWorkRecords = remember(allWorkGroups, workKey) { allWorkGroups[workKey].orEmpty() }
+            val workChapterIds = remember(records, workKey) {
+                comicOfflineWorkChapterIds(records, workKey)
+            }
+            val selectedInWork = workChapterIds.count { it in selectedIds }
+            val allWorkSelected = workChapterIds.isNotEmpty() && selectedInWork == workChapterIds.size
+            val workSizeMb = String.format(
+                java.util.Locale.ROOT,
+                "%.1f",
+                allWorkRecords.sumOf { it.totalBytes } / (1024f * 1024f),
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(
+                    checked = allWorkSelected,
+                    onCheckedChange = { checked ->
+                        selectedIds = if (checked) selectedIds + workChapterIds else selectedIds - workChapterIds
+                    },
+                    modifier = Modifier.semantics {
+                        contentDescription = getString(
+                            R.string.rc45_select_work_accessibility,
+                            allWorkRecords.firstOrNull()?.workTitle.orEmpty(),
+                            workChapterIds.size,
+                        )
+                    },
+                )
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        workRecords.first().workTitle,
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                    Text(
+                        stringResource(
+                            R.string.rc45_work_summary,
+                            workChapterIds.size,
+                            selectedInWork,
+                            workSizeMb,
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
             workRecords.forEach { record ->
                 Column(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1978,7 +2030,9 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
             AlertDialog(
                 onDismissRequest = { deleteSelectedConfirm = false },
                 title = { Text(stringResource(R.string.rc43l_delete_selected_title)) },
-                text = { Text(stringResource(R.string.rc43l_delete_selected_message, selectedIds.size)) },
+                text = {
+                    Text(stringResource(R.string.rc45_delete_selected_message, selectedIds.size, selectedWorkCount))
+                },
                 confirmButton = {
                     TextButton(enabled = !auditRunning, onClick = {
                         deleteSelectedConfirm = false
