@@ -61,6 +61,9 @@ internal data class ComicOfflineBatchJobRecord(
         get() = chapters.size
 }
 
+internal class ComicOfflineBatchSourceChangedException :
+    IllegalStateException("Comic source configuration changed; create a new download queue")
+
 /**
  * Durable orchestration metadata for WorkManager. Raw source JSON, cookies, headers and the
  * source-scope string are deliberately not persisted; only a SHA-256 source fingerprint is stored.
@@ -134,8 +137,8 @@ internal class ComicOfflineBatchJobStore(
 
     fun requireSourceScopeMatches(id: String, sourceScope: String) = synchronized(guard) {
         val record = get(id) ?: error("Comic download job does not exist")
-        require(fingerprint(sourceScope) == record.sourceScopeHash) {
-            "Comic source configuration changed; create a new download queue"
+        if (fingerprint(sourceScope) != record.sourceScopeHash) {
+            throw ComicOfflineBatchSourceChangedException()
         }
     }
 
@@ -233,6 +236,9 @@ internal class ComicOfflineBatchJobStore(
             ComicOfflineBatchJobState.CANCELLED,
             ComicOfflineBatchJobState.FAILED,
         )) { "Only a finished or cancelled comic job can be retried" }
+        require(current.failureType != SOURCE_CHANGED_FAILURE_TYPE) {
+            "Source configuration changed; create a new download queue"
+        }
         current.copy(
             state = ComicOfflineBatchJobState.QUEUED,
             completedChapters = 0,
@@ -375,6 +381,7 @@ internal class ComicOfflineBatchJobStore(
         }
         private const val FILE_EXTENSION = "json"
         private const val CURRENT_SCHEMA_VERSION = 1
+        private val SOURCE_CHANGED_FAILURE_TYPE = ComicOfflineBatchSourceChangedException::class.java.simpleName
         private val TERMINAL_STATES = setOf(
             ComicOfflineBatchJobState.SUCCEEDED,
             ComicOfflineBatchJobState.PARTIAL_FAILURE,
