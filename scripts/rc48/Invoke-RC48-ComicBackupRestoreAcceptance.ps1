@@ -152,7 +152,7 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 function Read-ZipEntryBounded {
     param(
         [Parameter(Mandatory = $true)]
-        [System.IO.Compression.ZipArchiveEntry]$Entry,
+        [object]$Entry,
         [Parameter(Mandatory = $true)]
         [long]$MaximumBytes
     )
@@ -201,7 +201,7 @@ try {
     }
 
     $entryByName = @{}
-    $entryNames = @()
+    $entryNames = New-Object 'System.Collections.Generic.List[string]'
     [long]$declaredUncompressedBytes = 0
     [long]$maximumArchiveBytes = 1GB + (100L * 4MB) + 1MB
     foreach ($entry in $entries) {
@@ -217,7 +217,7 @@ try {
             throw "Backup ZIP contains an unexpected path: $name"
         }
         $entryByName[$name] = $entry
-        $entryNames += $name
+        $entryNames.Add($name)
         $declaredUncompressedBytes += [long]$entry.Length
         if ($declaredUncompressedBytes -gt $maximumArchiveBytes) {
             throw "Backup ZIP exceeds the maximum permitted uncompressed size."
