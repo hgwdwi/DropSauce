@@ -1612,6 +1612,10 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
         var reload by remember { mutableIntStateOf(0) }
         var loadError by remember { mutableStateOf(false) }
         var removal by remember { mutableStateOf<ComicOfflineChapterRecord?>(null) }
+        var filter by remember { mutableStateOf("all") }
+        var selectedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+        var deleteSelectedConfirm by remember { mutableStateOf(false) }
+        var auditMessage by remember { mutableStateOf<String?>(null) }
 
         LaunchedEffect(reload) {
             try {
@@ -1620,6 +1624,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                 }
                 records = snapshot.first
                 totalBytes = snapshot.second
+                selectedIds = selectedIds.intersect(snapshot.first.map { it.id }.toSet())
                 onRecordsChanged(snapshot.first)
                 loadError = false
             } catch (e: CancellationException) {
@@ -1629,39 +1634,114 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
             }
         }
 
+        val visibleRecords = when (filter) {
+            "complete" -> records.filter { it.isComplete }
+            "partial" -> records.filterNot { it.isComplete }
+            else -> records
+        }
         val totalMb = String.format(java.util.Locale.ROOT, "%.1f", totalBytes / (1024f * 1024f))
         Text(stringResource(R.string.rc43k_offline_summary, records.size, totalMb),
             style = MaterialTheme.typography.bodySmall)
-        TextButton(onClick = { reload++ }) {
-            Text(stringResource(R.string.rc43k_offline_refresh))
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            TextButton(onClick = { filter = "all" }) {
+                Text(stringResource(R.string.rc43l_filter_all))
+            }
+            TextButton(onClick = { filter = "complete" }) {
+                Text(stringResource(R.string.rc43l_filter_complete))
+            }
+            TextButton(onClick = { filter = "partial" }) {
+                Text(stringResource(R.string.rc43l_filter_partial))
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            TextButton(onClick = { reload++ }) {
+                Text(stringResource(R.string.rc43k_offline_refresh))
+            }
+            TextButton(enabled = visibleRecords.isNotEmpty(), onClick = {
+                selectedIds = visibleRecords.map { it.id }.toSet()
+            }) {
+                Text(stringResource(R.string.rc43l_select_visible))
+            }
+            TextButton(enabled = selectedIds.isNotEmpty(), onClick = { selectedIds = emptySet() }) {
+                Text(stringResource(R.string.rc43l_clear_selection))
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            TextButton(enabled = selectedIds.isNotEmpty(), onClick = { deleteSelectedConfirm = true }) {
+                Text(stringResource(R.string.rc43l_delete_selected, selectedIds.size))
+            }
+            TextButton(onClick = {
+                scope.launch {
+                    try {
+                        val report = withContext(Dispatchers.IO) {
+                            comicOfflineChapterStore.auditAndRepair()
+                        }
+                        auditMessage = getString(
+                            R.string.rc43l_audit_result,
+                            report.chaptersScanned,
+                            report.verifiedPages,
+                            report.removedCorruptPages,
+                            report.removedOrphanFiles,
+                            report.unreadableManifests,
+                        )
+                        reload++
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        loadError = true
+                    }
+                }
+            }) {
+                Text(stringResource(R.string.rc43l_verify_repair))
+            }
+        }
+        Text(
+            stringResource(R.string.rc43l_selection_count, selectedIds.size),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        auditMessage?.let {
+            Text(it, style = MaterialTheme.typography.bodySmall)
         }
         if (loadError) {
             Text(stringResource(R.string.rc43k_offline_load_error), color = MaterialTheme.colorScheme.error)
         } else if (records.isEmpty()) {
             Text(stringResource(R.string.rc43k_offline_empty), style = MaterialTheme.typography.bodySmall)
+        } else if (visibleRecords.isEmpty()) {
+            Text(stringResource(R.string.rc43l_filter_empty), style = MaterialTheme.typography.bodySmall)
         }
 
-        records.forEach { record ->
-            Column(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
-                Text(record.workTitle, style = MaterialTheme.typography.titleSmall)
-                Text(record.chapterTitle, style = MaterialTheme.typography.bodyMedium)
-                val chapterMb = String.format(java.util.Locale.ROOT, "%.1f", record.totalBytes / (1024f * 1024f))
-                Text(
-                    stringResource(
-                        R.string.rc43k_offline_pages,
-                        record.downloadedPages,
-                        record.pages.size,
-                        chapterMb,
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(enabled = record.isComplete, onClick = { onOpen(record) }) {
-                        Text(stringResource(R.string.rc43k_offline_open))
+        visibleRecords.groupBy { it.workKey }.values.forEach { workRecords ->
+            Text(workRecords.first().workTitle, style = MaterialTheme.typography.titleSmall)
+            workRecords.sortedBy { it.chapterOrdinal }.forEach { record ->
+                Column(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(
+                            checked = record.id in selectedIds,
+                            onCheckedChange = { checked ->
+                                selectedIds = if (checked) selectedIds + record.id else selectedIds - record.id
+                            },
+                        )
+                        Text(record.chapterTitle, style = MaterialTheme.typography.bodyMedium)
                     }
-                    TextButton(onClick = { removal = record }) {
-                        Text(stringResource(R.string.rc43k_offline_delete))
+                    val chapterMb = String.format(java.util.Locale.ROOT, "%.1f", record.totalBytes / (1024f * 1024f))
+                    Text(
+                        stringResource(
+                            R.string.rc43k_offline_pages,
+                            record.downloadedPages,
+                            record.pages.size,
+                            chapterMb,
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(enabled = record.isComplete, onClick = { onOpen(record) }) {
+                            Text(stringResource(R.string.rc43k_offline_open))
+                        }
+                        TextButton(onClick = { removal = record }) {
+                            Text(stringResource(R.string.rc43k_offline_delete))
+                        }
                     }
                 }
             }
@@ -1685,6 +1765,32 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                 },
                 dismissButton = {
                     TextButton(onClick = { removal = null }) {
+                        Text(stringResource(android.R.string.cancel))
+                    }
+                },
+            )
+        }
+
+        if (deleteSelectedConfirm) {
+            AlertDialog(
+                onDismissRequest = { deleteSelectedConfirm = false },
+                title = { Text(stringResource(R.string.rc43l_delete_selected_title)) },
+                text = { Text(stringResource(R.string.rc43l_delete_selected_message, selectedIds.size)) },
+                confirmButton = {
+                    TextButton(onClick = {
+                        deleteSelectedConfirm = false
+                        val ids = selectedIds.toList()
+                        scope.launch {
+                            val deleted = withContext(Dispatchers.IO) {
+                                comicOfflineChapterStore.deleteOfflineChapters(ids)
+                            }
+                            selectedIds = emptySet()
+                            if (deleted > 0) reload++ else loadError = true
+                        }
+                    }) { Text(stringResource(android.R.string.ok)) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { deleteSelectedConfirm = false }) {
                         Text(stringResource(android.R.string.cancel))
                     }
                 },
