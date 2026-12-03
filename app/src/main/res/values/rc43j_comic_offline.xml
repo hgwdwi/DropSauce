@@ -20,4 +20,16 @@
     <string name="rc43k_offline_delete_message">Delete the offline copy of %1$s — %2$s?</string>
     <string name="rc43k_offline_load_error">Could not read the offline comic library.</string>
     <string name="rc43k_chapter_fallback">Chapter %1$d</string>
+    <string name="rc43l_filter_all">All</string>
+    <string name="rc43l_filter_complete">Complete</string>
+    <string name="rc43l_filter_partial">Partial</string>
+    <string name="rc43l_select_visible">Select visible</string>
+    <string name="rc43l_clear_selection">Clear selection</string>
+    <string name="rc43l_delete_selected">Delete selected (%1$d)</string>
+    <string name="rc43l_selection_count">%1$d selected</string>
+    <string name="rc43l_filter_empty">No chapters match this filter.</string>
+    <string name="rc43l_delete_selected_title">Delete selected chapters?</string>
+    <string name="rc43l_delete_selected_message">Delete %1$d selected offline chapters and their saved pages?</string>
+    <string name="rc43l_verify_repair">Verify and repair files</string>
+    <string name="rc43l_audit_result">Scanned %1$d chapters · verified %2$d pages · removed %3$d corrupt pages and %4$d orphan files · unreadable manifests: %5$d</string>
 </resources>
