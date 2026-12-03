@@ -39,7 +39,7 @@
     <string name="rc43m_show_more">显示更多章节</string>
     <string name="rc43m_selection_limit">每批最多选择 100 章。</string>
     <string name="rc43m_confirm_title">下载所选章节？</string>
-    <string name="rc43m_confirm_message">将《%2$s》的 %1$d 章加入下载队列？任务按顺序执行。已校验页面会保留，中断后可以继续下载。</string>
+    <string name="rc43m_confirm_message">将《%2$s》的 %1$d 章加入后台下载队列？仅在非计费网络（通常为 Wi-Fi）下运行。已校验页面会保留，中断后可以继续下载。</string>
     <string name="rc43m_start_queue">开始队列</string>
     <string name="rc43m_cancel_queue">停止队列</string>
     <string name="rc43m_batch_cancelled">队列已停止。已校验页面已保存，重新选择相同章节即可继续。</string>
