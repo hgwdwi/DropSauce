@@ -144,6 +144,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
     private var showComicOfflineLibrary by mutableStateOf(false)
     private var comicReaderRightToLeft by mutableStateOf(true)
     private var selectedOfflineComic by mutableStateOf<ComicOfflineChapterRecord?>(null)
+    private var pendingOfflineCbzExport by mutableStateOf<ComicOfflineChapterRecord?>(null)
     private var offlineComicRecords by mutableStateOf<List<ComicOfflineChapterRecord>>(emptyList())
     private val mangaRegistry by lazy {
         MangaWorkshopRegistry(File(requireContext().applicationContext.noBackupFilesDir, "manga-workshop"))
@@ -401,6 +402,35 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
             pending = imported
             pendingVisibleCount = 100
         }
+    }
+
+    private val offlineCbzCreator = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("application/vnd.comicbook+zip"),
+    ) { uri ->
+        val record = pendingOfflineCbzExport
+        pendingOfflineCbzExport = null
+        if (uri != null && record != null) task {
+            val resolver = requireContext().contentResolver
+            withContext(Dispatchers.IO) {
+                resolver.openOutputStream(uri, "w")?.use { output ->
+                    comicOfflineChapterStore.exportOfflineChapterAsCbz(record.id, output)
+                } ?: error("Cannot open CBZ destination")
+            }
+            Toast.makeText(
+                requireContext(),
+                getString(R.string.rc47_export_success, record.chapterTitle),
+                Toast.LENGTH_SHORT,
+            ).show()
+        }
+    }
+
+    private fun offlineCbzDisplayName(record: ComicOfflineChapterRecord): String {
+        val stem = "${record.workTitle} - ${record.chapterTitle}"
+            .replace(Regex("""[\\/:*?"<>|\\p{Cntrl}]"""), "_")
+            .trim()
+            .trim('.')
+            .take(120)
+        return "${stem.ifBlank { "comic-chapter" }}.cbz"
     }
 
     private fun openExternalSite(url: String) {
@@ -2075,6 +2105,15 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         TextButton(enabled = record.isComplete, onClick = { onOpen(record) }) {
                             Text(stringResource(R.string.rc43k_offline_open))
+                        }
+                        TextButton(
+                            enabled = record.isComplete && !auditRunning && !busy,
+                            onClick = {
+                                pendingOfflineCbzExport = record
+                                offlineCbzCreator.launch(offlineCbzDisplayName(record))
+                            },
+                        ) {
+                            Text(stringResource(R.string.rc47_export_cbz))
                         }
                         TextButton(enabled = !auditRunning, onClick = { removal = record }) {
                             Text(stringResource(R.string.rc43k_offline_delete))
