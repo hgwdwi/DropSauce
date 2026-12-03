@@ -78,4 +78,9 @@
     <string name="rc44_page_status">Showing %1$d–%2$d of %3$d chapters</string>
     <string name="rc44_previous_page">Previous</string>
     <string name="rc44_next_page">Next</string>
+    <string name="rc45_work_summary">%1$d chapters · %2$d selected · %3$s MB</string>
+    <string name="rc45_select_work_accessibility">Select all %2$d offline chapters in %1$s</string>
+    <string name="rc45_selection_count">%1$d chapters selected across %2$d works</string>
+    <string name="rc45_delete_selected">Delete %1$d chapters · %2$d works</string>
+    <string name="rc45_delete_selected_message">Delete %1$d offline chapters from %2$d works and their saved pages?</string>
 </resources>
