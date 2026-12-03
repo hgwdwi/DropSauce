@@ -35,13 +35,23 @@ class ComicOfflineCbzExporterTest {
 
     private fun store() = ComicOfflineChapterStore(directory.root)
 
+    private class CloseTrackingOutputStream : ByteArrayOutputStream() {
+        var wasClosed: Boolean = false
+            private set
+
+        override fun close() {
+            wasClosed = true
+            super.close()
+        }
+    }
+
     private fun createCompleteChapter(store: ComicOfflineChapterStore): String {
         val pages = listOf(firstPage, secondPage)
         val chapterId = store.registerChapter(
             pages = pages,
             sourceScope = sourceScope,
             workUrl = "https://source.example/work/private-token",
-            workTitle = "Series & <Friends>",
+            workTitle = "Series & <Friends>\u0001😀",
             chapterTitle = "Chapter \"1\"",
             chapterOrdinal = 1,
         )
@@ -54,7 +64,7 @@ class ComicOfflineCbzExporterTest {
     fun exportsVerifiedOfflineChapterAsOrderedCbzWithComicInfo() {
         val offline = store()
         val chapterId = createCompleteChapter(offline)
-        val output = ByteArrayOutputStream()
+        val output = CloseTrackingOutputStream()
 
         val exportedBytes = offline.exportOfflineChapterAsCbz(chapterId, output)
         val entries = linkedMapOf<String, ByteArray>()
@@ -67,16 +77,47 @@ class ComicOfflineCbzExporterTest {
         }
 
         assertEquals((jpeg.size + png.size).toLong(), exportedBytes)
+        assertFalse(output.wasClosed)
+        output.write(0x7F)
         assertEquals(listOf("0001.jpg", "0002.png", "ComicInfo.xml"), entries.keys.toList())
         assertArrayEquals(jpeg, entries["0001.jpg"])
         assertArrayEquals(png, entries["0002.png"])
         val comicInfo = requireNotNull(entries["ComicInfo.xml"]).toString(Charsets.UTF_8)
-        assertTrue(comicInfo.contains("<Series>Series &amp; &lt;Friends&gt;</Series>"))
+        assertTrue(comicInfo.contains("<Series>Series &amp; &lt;Friends&gt;😀</Series>"))
+        assertFalse(comicInfo.contains("\u0001"))
         assertTrue(comicInfo.contains("<Title>Chapter &quot;1&quot;</Title>"))
         assertTrue(comicInfo.contains("<Number>1</Number>"))
         assertTrue(comicInfo.contains("<PageCount>2</PageCount>"))
         assertFalse(comicInfo.contains("source.example"))
         assertFalse(comicInfo.contains("private-token"))
+    }
+
+    @Test
+    fun pagePayloadChangedBetweenValidationAndWriteIsRejected() {
+        var reads = 0
+        val output = ByteArrayOutputStream()
+
+        val failure = runCatching {
+            ComicOfflineCbzExporter.write(
+                seriesTitle = "Series",
+                chapterTitle = "Chapter",
+                chapterOrdinal = 1,
+                pageCount = 1,
+                pageReader = {
+                    reads++
+                    ComicOfflineCbzPage(
+                        mime = "image/jpeg",
+                        bytes = if (reads == 1) jpeg else byteArrayOf(
+                            0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 9, 9, 9,
+                        ),
+                    )
+                },
+                output = output,
+            )
+        }.exceptionOrNull()
+
+        assertTrue(failure is IllegalArgumentException)
+        assertEquals(2, reads)
     }
 
     @Test
