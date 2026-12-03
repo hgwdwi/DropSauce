@@ -1,7 +1,6 @@
 package org.koitharu.kotatsu.comic.source.cache
 
 import java.io.BufferedOutputStream
-import java.io.FilterOutputStream
 import java.io.OutputStream
 import java.security.MessageDigest
 import java.util.Locale
@@ -35,7 +34,8 @@ internal object ComicOfflineCbzExporter {
     )
 
     /**
-     * Exports one complete offline chapter. The caller owns and closes [output].
+     * Exports one complete offline chapter. The factory is called only after every page passes
+     * preflight. The exporter owns and closes the stream returned by the factory.
      *
      * @return the total number of uncompressed image bytes written.
      */
@@ -45,7 +45,7 @@ internal object ComicOfflineCbzExporter {
         chapterOrdinal: Int,
         pageCount: Int,
         pageReader: (Int) -> ComicOfflineCbzPage?,
-        output: OutputStream,
+        outputFactory: () -> OutputStream,
     ): Long {
         require(seriesTitle.isNotBlank() && seriesTitle.length <= 512)
         require(chapterTitle.isNotBlank() && chapterTitle.length <= 512)
@@ -71,7 +71,8 @@ internal object ComicOfflineCbzExporter {
         }
 
         val entryWidth = maxOf(4, pageCount.toString().length)
-        ZipOutputStream(BufferedOutputStream(NonClosingOutputStream(output))).use { zip ->
+        val output = outputFactory()
+        ZipOutputStream(BufferedOutputStream(output)).use { zip ->
             repeat(pageCount) { index ->
                 val expected = fingerprints[index]
                 val page = requireNotNull(pageReader(index)) {
@@ -101,12 +102,6 @@ internal object ComicOfflineCbzExporter {
             zip.closeEntry()
         }
         return totalBytes
-    }
-
-    private class NonClosingOutputStream(output: OutputStream) : FilterOutputStream(output) {
-        override fun close() {
-            flush()
-        }
     }
 
     private fun validatePage(page: ComicOfflineCbzPage, index: Int): String {
