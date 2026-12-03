@@ -182,7 +182,7 @@ class ComicOfflineChapterStoreInstrumentedTest {
         assertTrue(source.checkpointOfflinePage(chapterId, 1))
 
         val archive = ByteArrayOutputStream()
-        val export = source.exportBackup { archive }
+        val export = source.exportBackup(outputFactory = { archive })
         assertEquals(1, export.chapters)
         assertEquals(2, export.pages)
 
