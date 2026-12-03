@@ -457,7 +457,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
             val resolver = requireContext().contentResolver
             val report = withContext(Dispatchers.IO) {
                 val input = resolver.openInputStream(uri) ?: error("Cannot open comic backup")
-                comicOfflineChapterStore.restoreBackup(input)
+                input.use(comicOfflineChapterStore::restoreBackup)
             }
             offlineLibraryRefreshVersion++
             Toast.makeText(
