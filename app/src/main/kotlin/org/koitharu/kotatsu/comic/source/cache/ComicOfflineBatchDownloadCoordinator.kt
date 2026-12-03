@@ -170,7 +170,7 @@ internal class ComicOfflineBatchDownloadCoordinator(
                 chapter.workUrl == first.workUrl &&
                 chapter.title.isNotBlank() && chapter.title.length <= MAX_TITLE_LENGTH &&
                 chapter.url.isNotBlank() && chapter.url.length <= MAX_URL_LENGTH &&
-                chapter.ordinal >= 0
+                chapter.ordinal in 0..MAX_PAGES
         }) { "A batch queue must contain chapters from one comic work" }
         require(chapters.map { it.url }.distinct().size == chapters.size) {
             "Duplicate comic chapter URL"
