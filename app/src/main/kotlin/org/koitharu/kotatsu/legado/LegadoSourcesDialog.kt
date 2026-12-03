@@ -1878,13 +1878,6 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
         var liveCdn by remember { mutableStateOf(registered?.cdn.orEmpty()) }
         var liveWorks by remember { mutableStateOf(listOfNotNull(initialBook)) }
         var liveChapters by remember { mutableStateOf<List<MangaWorkshopSource.Item>>(emptyList()) }
-        var batchSelectedChapterUrls by remember(registered?.id, selectedBook?.url) { mutableStateOf<Set<String>>(emptySet()) }
-        var batchVisibleChapterCount by remember(registered?.id, selectedBook?.url) { mutableIntStateOf(20) }
-        var batchDownloadConfirm by remember { mutableStateOf(false) }
-        var batchDownloading by remember { mutableStateOf(false) }
-        var batchDownloadCancelled by remember { mutableStateOf(false) }
-        var batchDownloadProgress by remember { mutableStateOf<ComicOfflineBatchDownloadProgress?>(null) }
-        var batchDownloadResult by remember { mutableStateOf<ComicOfflineBatchDownloadResult?>(null) }
         var liveChapter by remember { mutableStateOf<MangaWorkshopOnline.Chapter?>(null) }
         var liveComicPages by remember { mutableStateOf<List<ComicPage>>(emptyList()) }
         var liveEngine by remember { mutableStateOf<ComicSourceEngine?>(null) }
@@ -1901,6 +1894,13 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
         var stored by remember { mutableStateOf(false) }
         var savedBooks by remember { mutableStateOf<List<MangaWorkshopRegistry.Book>>(emptyList()) }
         var selectedBook by remember { mutableStateOf<MangaWorkshopSource.Item?>(null) }
+        var batchSelectedChapterUrls by remember(registered?.id, selectedBook?.url) { mutableStateOf<Set<String>>(emptySet()) }
+        var batchVisibleChapterCount by remember(registered?.id, selectedBook?.url) { mutableIntStateOf(20) }
+        var batchDownloadConfirm by remember { mutableStateOf(false) }
+        var batchDownloading by remember { mutableStateOf(false) }
+        var batchDownloadCancelled by remember { mutableStateOf(false) }
+        var batchDownloadProgress by remember { mutableStateOf<ComicOfflineBatchDownloadProgress?>(null) }
+        var batchDownloadResult by remember { mutableStateOf<ComicOfflineBatchDownloadResult?>(null) }
         var savedBookRemove by remember { mutableStateOf<MangaWorkshopRegistry.Book?>(null) }
         LaunchedEffect(registered) {
             if (registered != null) {
@@ -2318,6 +2318,9 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                                     withContext(Dispatchers.IO) { mangaRegistry.requireEnabled(activeEntry) }
                                     val sourceScope = "${activeEntry.id}\n${activeEntry.raw}\n${activeEntry.cdn}"
                                     val pageLoader = ComicPageContentLoader(engine)
+                                    require(selected.isNotEmpty() && selected.size == batchSelectedChapterUrls.size) {
+                                        "One or more selected chapters are no longer available"
+                                    }
                                     val queue = selected.map { item ->
                                         ComicChapter(
                                             sourceId = activeEntry.id,
