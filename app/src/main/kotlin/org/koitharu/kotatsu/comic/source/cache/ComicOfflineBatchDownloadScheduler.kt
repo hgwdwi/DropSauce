@@ -26,7 +26,7 @@ import javax.inject.Inject
  * the opaque job UUID; queue data and source fingerprints live in [ComicOfflineBatchJobStore].
  */
 @Reusable
-internal class ComicOfflineBatchDownloadScheduler @Inject constructor(
+class ComicOfflineBatchDownloadScheduler @Inject constructor(
     @ApplicationContext private val context: Context,
     private val workManager: WorkManager,
 ) {
@@ -35,7 +35,7 @@ internal class ComicOfflineBatchDownloadScheduler @Inject constructor(
         ComicOfflineBatchJobStore(File(context.noBackupFilesDir, JOB_DIRECTORY))
     }
 
-    suspend fun enqueue(
+    suspend internal fun enqueue(
         registrySourceId: String,
         sourceScope: String,
         workUrl: String,
@@ -167,10 +167,10 @@ internal class ComicOfflineBatchDownloadScheduler @Inject constructor(
         }
     }
 
-    suspend fun getJob(id: String): ComicOfflineBatchJobRecord? =
+    suspend internal fun getJob(id: String): ComicOfflineBatchJobRecord? =
         withContext(Dispatchers.IO) { jobStore.get(id) }
 
-    suspend fun listJobs(): List<ComicOfflineBatchJobRecord> =
+    suspend internal fun listJobs(): List<ComicOfflineBatchJobRecord> =
         withContext(Dispatchers.IO) { jobStore.list() }
 
     fun observeWorkInfos(): Flow<List<WorkInfo>> =
