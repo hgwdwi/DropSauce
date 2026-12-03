@@ -63,7 +63,7 @@ internal fun <T> paginateComicOfflineLibrary(
     val pageCount = items.size / pageSize + if (items.size % pageSize == 0) 0 else 1
     val pageIndex = if (pageCount == 0) 0 else requestedPage.coerceIn(0, pageCount - 1)
     val start = pageIndex * pageSize
-    val end = (start + pageSize).coerceAtMost(items.size)
+    val end = start + (items.size - start).coerceAtMost(pageSize)
     val pageItems = items.subList(start, end).toList()
     return ComicOfflineLibraryPage(
         items = pageItems,
