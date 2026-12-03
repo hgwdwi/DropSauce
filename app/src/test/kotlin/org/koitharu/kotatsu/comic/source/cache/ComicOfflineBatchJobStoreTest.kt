@@ -67,6 +67,19 @@ class ComicOfflineBatchJobStoreTest {
     }
 
     @Test
+    fun sourceConfigurationFingerprintMustMatchBeforeWorkerCanResume() {
+        val jobStore = store()
+        val job = jobStore.create(registrySourceId, sourceScope, workUrl, workTitle, chapters)
+
+        jobStore.requireSourceScopeMatches(job.id, sourceScope)
+        val failure = runCatching {
+            jobStore.requireSourceScopeMatches(job.id, "$sourceScope\\nchanged")
+        }.exceptionOrNull()
+
+        assertTrue(failure is IllegalArgumentException)
+    }
+
+    @Test
     fun progressAndPartialFailureSurviveReopenAndRetryResetsOnlyJobProgress() {
         val job = store().create(registrySourceId, sourceScope, workUrl, workTitle, chapters)
         val jobStore = store()
