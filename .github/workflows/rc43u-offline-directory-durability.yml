@@ -3,7 +3,7 @@ name: RC43-U offline directory durability and transactional eviction
 on:
   push:
     branches:
-      - feat/rc43u-transactional-offline-eviction
+      - feat/rc43u-offline-directory-durability
   workflow_dispatch:
 
 permissions:
