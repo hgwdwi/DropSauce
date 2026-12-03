@@ -90,4 +90,6 @@
     <string name="rc46_largest_works_title">Largest offline works</string>
     <string name="rc46_largest_work_details">%1$d chapters · %2$s MB of page data</string>
     <string name="rc46_select_for_cleanup">Select</string>
+    <string name="rc47_export_cbz">Export CBZ</string>
+    <string name="rc47_export_success">Exported %1$s as CBZ</string>
 </resources>
