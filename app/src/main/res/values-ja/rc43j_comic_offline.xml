@@ -20,4 +20,16 @@
     <string name="rc43k_offline_delete_message">「%1$s」— %2$s のオフラインコピーを削除しますか？</string>
     <string name="rc43k_offline_load_error">オフライン漫画ライブラリを読み込めませんでした。</string>
     <string name="rc43k_chapter_fallback">第%1$d話</string>
+    <string name="rc43l_filter_all">すべて</string>
+    <string name="rc43l_filter_complete">完了</string>
+    <string name="rc43l_filter_partial">未完了</string>
+    <string name="rc43l_select_visible">表示中をすべて選択</string>
+    <string name="rc43l_clear_selection">選択を解除</string>
+    <string name="rc43l_delete_selected">選択項目を削除（%1$d）</string>
+    <string name="rc43l_selection_count">%1$d 件を選択中</string>
+    <string name="rc43l_filter_empty">この条件に一致する章はありません。</string>
+    <string name="rc43l_delete_selected_title">選択した章を削除しますか？</string>
+    <string name="rc43l_delete_selected_message">選択した %1$d 件のオフライン章と保存ページを削除しますか？</string>
+    <string name="rc43l_verify_repair">ファイルを検証・修復</string>
+    <string name="rc43l_audit_result">%1$d 章を確認 · %2$d ページを検証 · 破損ページ %3$d 件と孤立ファイル %4$d 件を削除 · 読み取れないマニフェスト %5$d 件</string>
 </resources>
