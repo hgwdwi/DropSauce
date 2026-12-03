@@ -45,7 +45,7 @@
 ## Regression gates
 - Round-trip a complete multi-chapter library and verify page hashes, metadata and resume positions.
 - Restore on a fresh store with no source configuration and open pages using opaque chapter IDs.
-- Test duplicate skip, insufficient storage, malformed manifests, traversal, duplicate entries, truncation, corrupt images, zip bombs and interrupted staging recovery.
+- Test selected-only export, duplicate skip, incomplete-chapter preservation, insufficient storage, unsupported versions, path traversal, missing/corrupt page payloads, interrupted staging cleanup, atomic-commit rollback and staged-file sync ordering.
 - Verify export is deterministic in logical content and excludes all source secrets/URLs.
 - Full JVM suite, strict Preview lint, Android 15 instrumentation, exact-commit Preview APK and SHA-256 provenance.
 - Physical iQOO Neo9 validation for SAF backup/restore and a cross-install restore.
