@@ -114,7 +114,7 @@ jobs:
             exit 1
           fi
           mkdir -p build/rc43s-preview
-          dest="DropSauce-RC43R-preview-${CANDIDATE_SHA:0:12}.apk"
+          dest="DropSauce-RC43S-preview-${CANDIDATE_SHA:0:12}.apk"
           cp "${apks[0]}" "build/rc43s-preview/$dest"
           printf '%s\n' "$CANDIDATE_SHA" > build/rc43s-preview/COMMIT.txt
           (
