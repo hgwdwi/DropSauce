@@ -56,7 +56,7 @@ class ComicOfflineBatchDownloadWorker @AssistedInject constructor(
             return Result.failure()
         } ?: return Result.failure()
 
-        val workId = runCatching { UUID.fromString(jobId) }.getOrNull() ?: return Result.failure()
+        if (runCatching { UUID.fromString(jobId) }.isFailure) return Result.failure()
         when (job.state) {
             ComicOfflineBatchJobState.SUCCEEDED -> return Result.success()
             ComicOfflineBatchJobState.PARTIAL_FAILURE,
@@ -158,7 +158,7 @@ class ComicOfflineBatchDownloadWorker @AssistedInject constructor(
             return Result.failure()
         } finally {
             withContext(NonCancellable) {
-                notificationManager.cancel(workId.hashCode())
+                notificationManager.cancel(id.hashCode())
             }
         }
     }
@@ -187,8 +187,7 @@ class ComicOfflineBatchDownloadWorker @AssistedInject constructor(
                 .build(),
         )
         val notification = createNotification(job, progress)
-        val notificationId = job?.id?.let { runCatching { UUID.fromString(it).hashCode() }.getOrNull() }
-            ?: id.hashCode()
+        val notificationId = id.hashCode()
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             ForegroundInfo(
                 notificationId,
