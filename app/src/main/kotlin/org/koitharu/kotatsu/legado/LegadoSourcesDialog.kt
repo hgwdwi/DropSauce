@@ -1644,9 +1644,10 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
             val snapshot = withContext(Dispatchers.IO) {
                 comicOfflineChapterStore.listChapters() to comicOfflineChapterStore.totalBytes()
             }
+            val previousSelection = selectedIds
             val retainedSelection = withContext(Dispatchers.Default) {
                 val validIds = snapshot.first.mapTo(mutableSetOf()) { it.id }
-                selectedIds.intersect(validIds)
+                previousSelection.intersect(validIds)
             }
             records = snapshot.first
             totalBytes = snapshot.second
@@ -1665,18 +1666,22 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
             }
         }
 
-        LaunchedEffect(records, filter, searchQuery, sortOrder) {
+        val sourceRecords = records
+        val selectedFilter = filter
+        val query = searchQuery
+        val selectedSortOrder = sortOrder
+        LaunchedEffect(sourceRecords, selectedFilter, query, selectedSortOrder) {
             visiblePageIndex = 0
             filtering = true
             try {
                 kotlinx.coroutines.delay(120)
                 val result = withContext(Dispatchers.Default) {
-                    val statusFilteredRecords = when (filter) {
-                        "complete" -> records.filter { it.isComplete }
-                        "partial" -> records.filterNot { it.isComplete }
-                        else -> records
+                    val statusFilteredRecords = when (selectedFilter) {
+                        "complete" -> sourceRecords.filter { it.isComplete }
+                        "partial" -> sourceRecords.filterNot { it.isComplete }
+                        else -> sourceRecords
                     }
-                    filterAndSortComicOfflineChapters(statusFilteredRecords, searchQuery, sortOrder)
+                    filterAndSortComicOfflineChapters(statusFilteredRecords, query, selectedSortOrder)
                 }
                 visibleRecords = result
                 visiblePageIndex = 0
