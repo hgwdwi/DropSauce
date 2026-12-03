@@ -97,6 +97,34 @@ internal class ComicOfflineBatchDownloadScheduler @Inject constructor(
         withContext(Dispatchers.IO) { jobStore.delete(id) }
     }
 
+    /**
+     * Repairs the small crash window between writing a QUEUED job record and enqueuing WorkManager,
+     * and resumes RUNNING records whose WorkManager request is no longer active.
+     */
+    suspend fun reconcilePendingJobs() {
+        val jobs = withContext(Dispatchers.IO) { jobStore.list() }
+        for (job in jobs) {
+            if (job.state != ComicOfflineBatchJobState.QUEUED &&
+                job.state != ComicOfflineBatchJobState.RUNNING) {
+                continue
+            }
+            val name = uniqueWorkName(job.id)
+            val infos = workManager.getWorkInfosForUniqueWork(name).await()
+            if (infos.any { !it.state.isFinished }) continue
+            if (infos.any { it.state == WorkInfo.State.CANCELLED }) {
+                withContext(Dispatchers.IO) {
+                    runCatching { jobStore.markCancelled(job.id) }
+                }
+            } else {
+                workManager.enqueueUniqueWork(
+                    name,
+                    ExistingWorkPolicy.KEEP,
+                    createRequest(job.id),
+                ).await()
+            }
+        }
+    }
+
     suspend fun getJob(id: String): ComicOfflineBatchJobRecord? =
         withContext(Dispatchers.IO) { jobStore.get(id) }
 
