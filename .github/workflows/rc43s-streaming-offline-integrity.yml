@@ -4,23 +4,16 @@ on:
   push:
     branches:
       - feat/rc43s-streaming-offline-integrity
-  pull_request:
-    branches:
-      - feat/rc43r-offline-integrity-storage-hardening
-    paths:
-      - app/src/main/kotlin/org/koitharu/kotatsu/comic/source/cache/ComicOfflineChapterStore.kt
-      - app/src/test/kotlin/org/koitharu/kotatsu/comic/source/cache/ComicOfflineChapterStoreTest.kt
-      - app/src/androidTest/kotlin/org/koitharu/kotatsu/comic/source/cache/ComicOfflineChapterStoreInstrumentedTest.kt
-      - docs/RC43_R_OFFLINE_INTEGRITY_STORAGE_HARDENING.md
-      - .github/workflows/rc43s-streaming-offline-integrity.yml
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: rc43s-offline-integrity-${{ github.event.pull_request.head.ref || github.ref_name }}
-  cancel-in-progress: true
+  # Isolate each immutable candidate SHA; a stalled previous attempt must not
+  # hold the next candidate's verification run in the same concurrency group.
+  group: rc43s-offline-integrity-${{ github.sha }}
+  cancel-in-progress: false
 
 jobs:
   verify:
