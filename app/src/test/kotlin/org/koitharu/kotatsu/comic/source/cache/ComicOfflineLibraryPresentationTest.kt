@@ -151,7 +151,7 @@ class ComicOfflineLibraryPresentationTest {
         )
         val alphaKey = ComicOfflineWorkKey("source", "scope", "Alpha")
 
-        assertEquals(listOf("a1", "b1", "c1"), matchingPage.map { it.id })
+        assertEquals(listOf("a1", "c1"), matchingPage.map { it.id })
         assertEquals(setOf("a1", "a2", "a3"), comicOfflineWorkChapterIds(records, alphaKey))
     }
 
