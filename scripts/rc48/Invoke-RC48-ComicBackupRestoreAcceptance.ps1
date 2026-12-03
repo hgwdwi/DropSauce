@@ -147,42 +147,17 @@ if (-not (Test-Path -LiteralPath $hostBackup) -or (Get-Item -LiteralPath $hostBa
     throw "Could not pull a non-empty backup ZIP from the device."
 }
 
-Add-Type -AssemblyName System.IO.Compression
-Add-Type -AssemblyName System.IO.Compression.FileSystem
-$archive = [System.IO.Compression.ZipFile]::OpenRead($hostBackup)
-try {
-    $entryNames = @($archive.Entries | ForEach-Object { $_.FullName })
-    if (@($entryNames | Select-Object -Unique).Count -ne $entryNames.Count) { throw "Backup ZIP contains duplicate entry names." }
-    if ($entryNames -notcontains "backup.json") { throw "Backup ZIP is missing backup.json." }
-    foreach ($name in $entryNames) {
-        if ($name -ne "backup.json" -and
-            $name -notmatch '^chapters/comic-offline-v1-[0-9a-f]{64}/(manifest\.json|comicv1-[0-9a-f]{64}-[0-9a-f]{64}\.(jpg|png))$') {
-            throw "Backup ZIP contains an unexpected path: $name"
-        }
-    }
-    $rootEntry = $archive.GetEntry("backup.json")
-    $reader = New-Object System.IO.StreamReader($rootEntry.Open())
-    try { $rootDocument = $reader.ReadToEnd() | ConvertFrom-Json }
-    finally { $reader.Dispose() }
-    if ($rootDocument.version -ne 1 -or @($rootDocument.chapters).Count -lt 1) {
-        throw "Backup root manifest has an unsupported version or no chapters."
-    }
-    foreach ($chapter in @($rootDocument.chapters)) {
-        if ($chapter.id -notmatch '^comic-offline-v1-[0-9a-f]{64}$') { throw "Invalid chapter ID in backup root manifest." }
-        if ($entryNames -notcontains ("chapters/" + $chapter.id + "/manifest.json")) {
-            throw "Backup is missing chapter manifest for $($chapter.id)."
-        }
-    }
-} finally {
-    $archive.Dispose()
-}
+. (Join-Path $PSScriptRoot "ComicBackupArchiveValidator.ps1")
+$archiveValidation = Test-RC48ComicBackupArchive -Path $hostBackup
 
 $backupInfo = [ordered]@{
     path = $hostBackup
     bytes = (Get-Item -LiteralPath $hostBackup).Length
     sha256 = (Get-FileHash -LiteralPath $hostBackup -Algorithm SHA256).Hash.ToLowerInvariant()
-    entryCount = $entryNames.Count
-    chapterCount = @($rootDocument.chapters).Count
+    entryCount = $archiveValidation.EntryCount
+    chapterCount = $archiveValidation.ChapterCount
+    pageCount = $archiveValidation.PageCount
+    payloadBytes = $archiveValidation.PayloadBytes
 }
 $backupInfo | ConvertTo-Json -Depth 4 | Out-File (Join-Path $OutputDirectory "backup-archive-validation.json") -Encoding utf8
 Invoke-Adb -Arguments @("push", $hostBackup, $BackupDevicePath) | Out-Host
