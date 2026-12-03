@@ -607,7 +607,9 @@ internal class ComicOfflineChapterStore(
                         val destination = File(directory, fileName)
                         require(destination.parentFile == directory && !destination.exists())
                         val copied = FileOutputStream(destination).use { output ->
-                            copyZipEntryBounded(zip, output, minOf(entryLimit, remainingChapterBytes))
+                            val written = copyZipEntryBounded(zip, output, minOf(entryLimit, remainingChapterBytes))
+                            output.fd.sync()
+                            written
                         }
                         stagedChapterBytes[chapterId] = chapterBytes + copied
                         totalUncompressed += copied
@@ -659,7 +661,10 @@ internal class ComicOfflineChapterStore(
                 val chapterSize = directoryBytes(directory)
                 require(chapterSize <= maxChapterBytes) { "Restored chapter exceeds the offline chapter limit" }
                 chapterSizes[chapterDocument.id] = chapterSize
+                // Flush every staged page/manifest directory entry before the chapter becomes visible.
+                directorySyncer(directory)
             }
+            directorySyncer(chapterStaging)
             require(seenEntries == buildSet {
                 add(BACKUP_MANIFEST_FILE)
                 for (id in expectedIds) {
@@ -688,6 +693,7 @@ internal class ComicOfflineChapterStore(
                 check(!destination.exists())
                 directoryMover(source, destination)
                 committed += destination
+                directorySyncer(chapterStaging)
                 directorySyncer(root)
             }
             ComicOfflineBackupRestoreReport(
