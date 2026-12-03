@@ -551,7 +551,7 @@ internal class ComicOfflineChapterStore(
 
                     if (entry.name == BACKUP_MANIFEST_FILE) {
                         require(backupManifest == null) { "Comic backup has multiple root manifests" }
-                        val bytes = readZipEntryBounded(zip, MAX_BACKUP_MANIFEST_BYTES)
+                        val bytes = readZipEntryBounded(zip, MAX_BACKUP_MANIFEST_BYTES.toLong())
                         totalUncompressed += bytes.size
                         backupManifest = bytes
                     } else {
