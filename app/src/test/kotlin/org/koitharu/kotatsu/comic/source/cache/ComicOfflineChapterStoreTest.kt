@@ -375,6 +375,36 @@ class ComicOfflineChapterStoreTest {
     }
 
     @Test
+    fun offlineCatalogStreamsLargePayloadAcrossMultipleBuffers() {
+        val largeJpeg = ByteArray(512 * 1024 + 37) { (it % 251).toByte() }.apply {
+            this[0] = 0xff.toByte()
+            this[1] = 0xd8.toByte()
+            this[2] = 0xff.toByte()
+        }
+        val offline = store()
+        val chapterId = offline.registerChapter(
+            pages = listOf(firstPage),
+            sourceScope = scope,
+            workUrl = "https://library.example/work/large-stream",
+            workTitle = "Large Stream Work",
+            chapterTitle = "Chapter 1",
+            chapterOrdinal = 0,
+        )
+        offline.putPage(firstPage, 1, scope, "image/jpeg", largeJpeg)
+
+        val record = offline.listChapters().single()
+        val audit = offline.auditAndRepair()
+
+        assertEquals(chapterId, record.id)
+        assertEquals(1, record.downloadedPages)
+        assertTrue(record.isComplete)
+        assertEquals(largeJpeg.size.toLong(), record.totalBytes)
+        assertEquals(1, audit.verifiedPages)
+        assertEquals(0, audit.removedCorruptPages)
+        assertArrayEquals(largeJpeg, offline.readOfflinePage(chapterId, 0)?.bytes)
+    }
+
+    @Test
     fun impossiblePinnedCapacityCheckDoesNotEvictUnrelatedOfflineChapters() {
         val root = directory.newFolder("capacity-root")
         val probeRoot = directory.newFolder("capacity-probe")
