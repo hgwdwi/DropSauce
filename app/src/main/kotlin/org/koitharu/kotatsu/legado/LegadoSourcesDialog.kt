@@ -416,9 +416,9 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                     ?: error("Offline chapter is no longer available")
             }
             withContext(Dispatchers.IO) {
-                resolver.openOutputStream(uri, "w")?.use { output ->
-                    comicOfflineChapterStore.exportOfflineChapterAsCbz(chapterId, output)
-                } ?: error("Cannot open CBZ destination")
+                comicOfflineChapterStore.exportOfflineChapterAsCbz(chapterId) {
+                    resolver.openOutputStream(uri, "w") ?: error("Cannot open CBZ destination")
+                }
             }
             Toast.makeText(
                 requireContext(),
