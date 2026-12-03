@@ -10,7 +10,7 @@
 - Export the entire offline comic library or a selected work/chapter set to one portable ZIP backup.
 - Restore a backup on a different device without source rules, source credentials, network access or the original source installation.
 - Preserve the opaque chapter ID and catalog metadata so existing offline reader/resume flows continue to work.
-- Support safe merge restore with explicit duplicate handling; never silently overwrite existing chapters.
+- Support safe merge restore; duplicate chapter IDs are skipped and existing chapters are never overwritten.
 - Report imported, skipped, rejected and restored byte counts.
 
 ## Archive format
@@ -27,9 +27,10 @@
 - Reject path traversal, absolute paths, duplicate ZIP entry names, unexpected files, malformed IDs, invalid page names, unsupported MIME types, oversized manifests, excessive chapters/pages, and ZIP bombs.
 - Stream page payloads to a private staging directory while enforcing per-page and total byte limits and computing SHA-256.
 - Verify every staged page against its manifest and image signature before commit.
-- Commit each chapter directory atomically; never expose a partially restored chapter.
-- Use a journaled restore transaction so interrupted multi-chapter restore can be recovered or rolled back on next store initialization.
-- Default duplicate policy is SKIP. REPLACE is explicit and uses an atomic staged swap with rollback.
+- Stage and validate the complete archive before committing any chapter.
+- Commit each chapter directory with one atomic rename; never expose a partially restored chapter.
+- Roll back chapters committed during the current restore call if a later commit fails. If the process is killed during a multi-chapter commit, already committed chapters remain complete and uncommitted staging is discarded on the next store initialization.
+- Duplicate policy is SKIP only in this release; there is no overwrite/replace path.
 - Keep existing storage quotas and chapter count limits; fail closed when the selected restore cannot fit.
 - Keep the current on-disk chapter manifest schema unchanged.
 
@@ -37,15 +38,14 @@
 - Add backup-all action to the offline comic library.
 - Add backup-selected-work action, including all its chapters.
 - Add restore action using Android Storage Access Framework.
-- Show preflight summary before restore: archive version, chapter count, page count, byte size, duplicate count and available storage.
-- Default to merging new chapters and skipping duplicates. Offer replace-existing only as a deliberate choice.
-- Show progress and a final report; cancellation must leave no partially visible chapters.
+- Merge new chapters and skip duplicates. Show the imported/skipped chapter and restored-page totals after completion.
+- Never evict existing chapters to make room; reject the restore before commit if the storage quota would be exceeded.
 - Localize English, Simplified Chinese and Japanese strings.
 
 ## Regression gates
 - Round-trip a complete multi-chapter library and verify page hashes, metadata and resume positions.
 - Restore on a fresh store with no source configuration and open pages using opaque chapter IDs.
-- Test duplicate skip and explicit replace, insufficient storage, malformed manifests, traversal, duplicate entries, truncation, corrupt images, zip bombs and interrupted restore recovery.
+- Test duplicate skip, insufficient storage, malformed manifests, traversal, duplicate entries, truncation, corrupt images, zip bombs and interrupted staging recovery.
 - Verify export is deterministic in logical content and excludes all source secrets/URLs.
 - Full JVM suite, strict Preview lint, Android 15 instrumentation, exact-commit Preview APK and SHA-256 provenance.
 - Physical iQOO Neo9 validation for SAF backup/restore and a cross-install restore.
