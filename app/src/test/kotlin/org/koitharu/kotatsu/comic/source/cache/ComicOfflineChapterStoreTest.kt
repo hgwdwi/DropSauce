@@ -418,6 +418,132 @@ class ComicOfflineChapterStoreTest {
     }
 
     @Test
+    fun evictionSynchronizesDirectoryEntriesBeforeCommitAndCleanup() {
+        val root = directory.newFolder("eviction-directory-sync-root")
+        val source = ComicOfflineChapterStore(root)
+        val firstId = source.registerChapter(
+            pages = listOf(firstPage),
+            sourceScope = scope,
+            workUrl = "https://library.example/work/sync-first",
+            workTitle = "Sync First",
+            chapterTitle = "Chapter 1",
+            chapterOrdinal = 0,
+        )
+        source.putPage(firstPage, 1, scope, "image/jpeg", jpegOne)
+
+        val incomingPage = firstPage.copy(
+            sourceId = "custom-css:sync-incoming",
+            chapterUrl = "https://library.example/chapter/sync-incoming",
+            url = "https://cdn.example/sync-incoming.jpg",
+        )
+        val events = mutableListOf<File>()
+        val bounded = ComicOfflineChapterStore(
+            root = root,
+            maxTotalBytes = 1024 * 1024,
+            maxChapterBytes = 512 * 1024,
+            maxChapters = 1,
+            directorySyncer = { events += it },
+        )
+        val incomingId = bounded.registerChapter(
+            pages = listOf(incomingPage),
+            sourceScope = scope,
+            workUrl = "https://library.example/work/sync-incoming",
+            workTitle = "Sync Incoming",
+            chapterTitle = "Chapter 1",
+            chapterOrdinal = 0,
+        )
+
+        assertEquals(root, events[0])
+        assertEquals(root, events[1])
+        val transaction = events[2]
+        assertTrue(transaction.name.startsWith(".eviction-txn-"))
+        assertTrue(events.subList(2, 7).all { it == transaction })
+        assertEquals(root, events[7])
+        assertEquals(root, events[8])
+        assertEquals(File(root, incomingId), events[9])
+        assertEquals(10, events.size)
+        assertFalse(File(root, firstId).exists())
+        assertEquals(1, bounded.chapterCount())
+        assertTrue(root.listFiles().orEmpty().none { it.name.startsWith(".eviction-txn-") })
+    }
+
+    @Test
+    fun directorySyncFailureBeforeCommitRollsBackStagedVictim() {
+        val root = directory.newFolder("eviction-directory-sync-failure-root")
+        val source = ComicOfflineChapterStore(root)
+        val firstId = source.registerChapter(
+            pages = listOf(firstPage),
+            sourceScope = scope,
+            workUrl = "https://library.example/work/sync-failure-first",
+            workTitle = "Sync Failure First",
+            chapterTitle = "Chapter 1",
+            chapterOrdinal = 0,
+        )
+        source.putPage(firstPage, 1, scope, "image/jpeg", jpegOne)
+
+        val incomingPage = firstPage.copy(
+            sourceId = "custom-css:sync-failure-incoming",
+            chapterUrl = "https://library.example/chapter/sync-failure-incoming",
+            url = "https://cdn.example/sync-failure-incoming.jpg",
+        )
+        var transactionSyncFailures = 0
+        val bounded = ComicOfflineChapterStore(
+            root = root,
+            maxTotalBytes = 1024 * 1024,
+            maxChapterBytes = 512 * 1024,
+            maxChapters = 1,
+            directorySyncer = { directoryToSync ->
+                if (directoryToSync.name.startsWith(".eviction-txn-") && transactionSyncFailures++ == 0) {
+                    throw IOException("Simulated transaction directory fsync failure")
+                }
+            },
+        )
+        val incomingId = bounded.chapterId(incomingPage.sourceId, incomingPage.chapterUrl, scope)
+        val failure = runCatching {
+            bounded.registerChapter(
+                pages = listOf(incomingPage),
+                sourceScope = scope,
+                workUrl = "https://library.example/work/sync-failure-incoming",
+                workTitle = "Sync Failure Incoming",
+                chapterTitle = "Chapter 1",
+                chapterOrdinal = 0,
+            )
+        }.exceptionOrNull()
+
+        assertTrue(failure is IOException)
+        assertTrue(File(root, firstId).isDirectory)
+        assertArrayEquals(jpegOne, bounded.readOfflinePage(firstId, 0)?.bytes)
+        assertFalse(File(root, incomingId).exists())
+        assertEquals(1, bounded.chapterCount())
+        assertTrue(root.listFiles().orEmpty().none { it.name.startsWith(".eviction-txn-") })
+    }
+
+    @Test
+    fun chapterDirectoryCreationAndDeletionSynchronizeParentEntries() {
+        val root = File(directory.root, "new-offline-root")
+        val events = mutableListOf<File>()
+        val offline = ComicOfflineChapterStore(root, directorySyncer = { events += it })
+
+        val chapterId = offline.registerChapter(
+            pages = listOf(firstPage),
+            sourceScope = scope,
+            workUrl = "https://library.example/work/directory-lifecycle",
+            workTitle = "Directory Lifecycle",
+            chapterTitle = "Chapter 1",
+            chapterOrdinal = 0,
+        )
+
+        assertEquals(directory.root, events[0])
+        assertEquals(root, events[1])
+        assertEquals(root, events[2])
+        assertEquals(File(root, chapterId), events[3])
+
+        events.clear()
+        assertTrue(offline.deleteOfflineChapter(chapterId))
+        assertEquals(listOf(root), events)
+    }
+
+    @Test
     fun perChapterBudgetIncludesTheManifestAndRejectsOversizedChapter() {
         val bounded = ComicOfflineChapterStore(
             root = directory.root,

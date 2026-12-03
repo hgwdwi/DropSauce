@@ -45,6 +45,44 @@ class ComicOfflineChapterStoreInstrumentedTest {
     }
 
     @Test
+    fun atomicEvictionAndDirectoryMetadataSyncWorkOnAndroid() {
+        val store = ComicOfflineChapterStore(
+            root = root,
+            maxTotalBytes = 1024 * 1024,
+            maxChapterBytes = 512 * 1024,
+            maxChapters = 1,
+        )
+        val firstId = store.registerChapter(
+            pages = listOf(page),
+            sourceScope = sourceScope,
+            workUrl = "https://reader.example/work/fsync-first",
+            workTitle = "Filesystem Sync First",
+            chapterTitle = "Chapter 1",
+            chapterOrdinal = 0,
+        )
+        store.putPage(page, 1, sourceScope, "image/jpeg", validJpeg)
+
+        val secondPage = page.copy(
+            chapterUrl = "https://reader.example/chapter/fsync-second",
+            url = "https://cdn.example/page/fsync-second.jpg",
+        )
+        val secondId = store.registerChapter(
+            pages = listOf(secondPage),
+            sourceScope = sourceScope,
+            workUrl = "https://reader.example/work/fsync-second",
+            workTitle = "Filesystem Sync Second",
+            chapterTitle = "Chapter 1",
+            chapterOrdinal = 0,
+        )
+        store.putPage(secondPage, 1, sourceScope, "image/jpeg", secondValidJpeg)
+
+        assertNull(store.readOfflinePage(firstId, 0))
+        assertArrayEquals(secondValidJpeg, store.readOfflinePage(secondId, 0)?.bytes)
+        assertEquals(1, store.chapterCount())
+        assertTrue(root.listFiles().orEmpty().none { it.name.startsWith(".eviction-txn-") })
+    }
+
+    @Test
     fun committedOfflinePageSurvivesStoreRecreationAndRemainsReadable() {
         val store = ComicOfflineChapterStore(root)
         val chapterId = store.registerChapter(

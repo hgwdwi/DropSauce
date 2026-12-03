@@ -1,10 +1,13 @@
 package org.koitharu.kotatsu.comic.source.cache
 
+import android.system.Os
+import android.system.OsConstants
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import org.koitharu.kotatsu.comic.source.ComicPage
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
@@ -45,6 +48,23 @@ private fun moveDirectoryAtomically(source: File, destination: File) {
     Files.move(source.toPath(), destination.toPath(), StandardCopyOption.ATOMIC_MOVE)
 }
 
+private fun syncDirectoryMetadata(directory: File) {
+    // Gradle JVM unit tests run on a host VM without Android's libcore syscall bridge.
+    // The Android runtime opens the known directory path read-only and calls Os.fsync
+    // to flush directory-entry changes. O_DIRECTORY is not exposed by all SDK stubs.
+    if (!System.getProperty("java.vm.name").orEmpty().contains("Dalvik", ignoreCase = true)) return
+    val descriptor = Os.open(
+        directory.absolutePath,
+        OsConstants.O_RDONLY,
+        0,
+    )
+    try {
+        Os.fsync(descriptor)
+    } finally {
+        Os.close(descriptor)
+    }
+}
+
 internal class ComicOfflineChapterStore(
     private val root: File,
     private val maxTotalBytes: Long = DEFAULT_TOTAL_BYTES,
@@ -52,6 +72,7 @@ internal class ComicOfflineChapterStore(
     private val maxChapters: Int = DEFAULT_CHAPTERS,
     private val directoryMover: (File, File) -> Unit = ::moveDirectoryAtomically,
     private val directoryDeleter: (File) -> Boolean = { it.deleteRecursively() },
+    private val directorySyncer: (File) -> Unit = ::syncDirectoryMetadata,
 ) {
     init {
         require(maxTotalBytes > 0 && maxChapterBytes > 0 && maxChapterBytes <= maxTotalBytes)
@@ -92,7 +113,7 @@ internal class ComicOfflineChapterStore(
         require(hasImageSignature(mime, bytes)) { "Comic page MIME signature mismatch" }
 
         val chapterKey = chapterKey(page.sourceId, page.chapterUrl, sourceScope)
-        if (!root.isDirectory) require(root.mkdirs()) { "Cannot create offline comic storage" }
+        ensureRootDirectory()
         val directory = chapterDirectory(chapterKey)
         validateProtectedChapterIds(protectedChapterIds)
 
@@ -124,7 +145,10 @@ internal class ComicOfflineChapterStore(
             "Offline chapter storage limit reached"
         }
         ensureCapacity(directory, delta, protectedChapterIds)
-        if (!directory.isDirectory) require(directory.mkdirs()) { "Cannot create offline chapter directory" }
+        if (!directory.isDirectory) {
+            require(directory.mkdirs()) { "Cannot create offline chapter directory" }
+            directorySyncer(root)
+        }
 
         var createdTarget = false
         try {
@@ -137,7 +161,7 @@ internal class ComicOfflineChapterStore(
             cleanOrphans(directory, updated)
             directory.setLastModified(System.currentTimeMillis())
         } catch (error: Throwable) {
-            if (createdTarget && previousFile != target) target.delete()
+            if (createdTarget && previousFile != target && error !is AtomicWriteDurabilityException) target.delete()
             throw error
         }
     }
@@ -188,7 +212,7 @@ internal class ComicOfflineChapterStore(
 
         val first = pages.first()
         val key = chapterKey(first.sourceId, first.chapterUrl, sourceScope)
-        if (!root.isDirectory) require(root.mkdirs()) { "Cannot create offline comic storage" }
+        ensureRootDirectory()
         val directory = chapterDirectory(key)
         validateProtectedChapterIds(protectedChapterIds)
 
@@ -232,7 +256,10 @@ internal class ComicOfflineChapterStore(
             "Offline chapter storage limit reached"
         }
         ensureCapacity(directory, delta, protectedChapterIds)
-        if (!directory.isDirectory) require(directory.mkdirs()) { "Cannot create offline chapter directory" }
+        if (!directory.isDirectory) {
+            require(directory.mkdirs()) { "Cannot create offline chapter directory" }
+            directorySyncer(root)
+        }
         writeManifest(directory, encoded)
         cleanOrphans(directory, next)
         directory.setLastModified(System.currentTimeMillis())
@@ -383,6 +410,7 @@ internal class ComicOfflineChapterStore(
             val directory = chapterDirectory(chapterId)
             if (directory.isDirectory && directory.deleteRecursively()) {
                 deleted++
+                directorySyncer(root)
             }
         }
         deleted
@@ -391,13 +419,19 @@ internal class ComicOfflineChapterStore(
     fun deleteOfflineChapter(chapterId: String): Boolean = synchronized(guard) {
         if (!CHAPTER_KEY.matches(chapterId)) return@synchronized false
         val directory = chapterDirectory(chapterId)
-        !directory.exists() || directory.deleteRecursively()
+        if (!directory.exists()) return@synchronized true
+        if (!directory.deleteRecursively()) return@synchronized false
+        directorySyncer(root)
+        true
     }
 
     fun deleteChapter(sourceId: String, chapterUrl: String, sourceScope: String): Boolean =
         synchronized(guard) {
             val directory = chapterDirectory(chapterKey(sourceId, chapterUrl, sourceScope))
-            !directory.exists() || directory.deleteRecursively()
+            if (!directory.exists()) return@synchronized true
+            if (!directory.deleteRecursively()) return@synchronized false
+            directorySyncer(root)
+            true
         }
 
     fun totalBytes(): Long = synchronized(guard) {
@@ -409,7 +443,17 @@ internal class ComicOfflineChapterStore(
     }
 
     fun clearAll(): Boolean = synchronized(guard) {
-        !root.exists() || root.deleteRecursively()
+        if (!root.exists()) return@synchronized true
+        if (!root.deleteRecursively()) return@synchronized false
+        root.parentFile?.takeIf(File::isDirectory)?.let(directorySyncer)
+        true
+    }
+
+    private fun ensureRootDirectory() {
+        if (root.isDirectory) return
+        require(root.mkdirs()) { "Cannot create offline comic storage" }
+        root.parentFile?.takeIf(File::isDirectory)?.let(directorySyncer)
+        directorySyncer(root)
     }
 
     private fun ensureCapacity(
@@ -443,12 +487,19 @@ internal class ComicOfflineChapterStore(
         // durable, the transaction is reversible and startup recovery restores staged chapters.
         val transaction = Files.createTempDirectory(root.toPath(), EVICTION_TXN_PREFIX).toFile()
         try {
+            directorySyncer(root)
             for (victim in evictionPlan) {
                 directoryMover(victim, File(transaction, victim.name))
+                directorySyncer(root)
+                directorySyncer(transaction)
             }
             writeAtomically(File(transaction, EVICTION_COMMITTED_FILE), byteArrayOf(1))
         } catch (error: Throwable) {
-            rollbackEvictionTransaction(transaction, error)
+            // A visible commit marker means the logical commit already happened. Leave it
+            // for committed cleanup if the marker's parent-directory sync itself failed.
+            if (!File(transaction, EVICTION_COMMITTED_FILE).isFile) {
+                rollbackEvictionTransaction(transaction, error)
+            }
             throw error
         }
 
@@ -481,10 +532,13 @@ internal class ComicOfflineChapterStore(
                     "Cannot restore an offline comic chapter because its directory already exists"
                 }
                 directoryMover(stagedDirectory, original)
+                directorySyncer(root)
+                directorySyncer(transaction)
             }
             check(transaction.deleteRecursively()) {
                 "Cannot remove a recovered offline comic eviction transaction"
             }
+            directorySyncer(root)
         }
     }
 
@@ -502,6 +556,7 @@ internal class ComicOfflineChapterStore(
             check(directoryDeleter(stagedDirectory)) {
                 "Cannot finish deleting a committed offline comic chapter"
             }
+            directorySyncer(transaction)
         }
         val marker = File(transaction, EVICTION_COMMITTED_FILE)
         val temporaryFiles = transaction.listFiles().orEmpty()
@@ -509,12 +564,15 @@ internal class ComicOfflineChapterStore(
         for (temporaryFile in temporaryFiles) {
             check(temporaryFile.delete()) { "Cannot clean an offline comic eviction temporary file" }
         }
+        directorySyncer(transaction)
         check(!marker.exists() || marker.delete()) {
             "Cannot remove the committed offline comic eviction marker"
         }
+        directorySyncer(transaction)
         check(transaction.delete()) {
             "Cannot remove the completed offline comic eviction transaction"
         }
+        directorySyncer(root)
     }
 
     private fun rollbackEvictionTransaction(transaction: File, cause: Throwable) {
@@ -531,14 +589,18 @@ internal class ComicOfflineChapterStore(
                     "Cannot roll back an offline comic chapter because its directory already exists"
                 }
                 directoryMover(stagedDirectory, original)
+                directorySyncer(root)
+                directorySyncer(transaction)
             } catch (rollbackError: Throwable) {
                 cause.addSuppressed(rollbackError)
             }
         }
-        if (transaction.exists() && transaction.listFiles().orEmpty().isEmpty() &&
-            !transaction.deleteRecursively()
-        ) {
-            cause.addSuppressed(IllegalStateException("Cannot remove the rolled-back eviction transaction"))
+        if (transaction.exists() && transaction.listFiles().orEmpty().isEmpty()) {
+            if (!transaction.delete()) {
+                cause.addSuppressed(IllegalStateException("Cannot remove the rolled-back eviction transaction"))
+            } else {
+                runCatching { directorySyncer(root) }.onFailure(cause::addSuppressed)
+            }
         }
     }
 
@@ -648,6 +710,11 @@ internal class ComicOfflineChapterStore(
         return file.takeIf { it.parentFile == directory }
     }
 
+    private class AtomicWriteDurabilityException(
+        val committedTarget: File,
+        cause: Throwable,
+    ) : IOException("Atomic offline file replacement completed but directory sync failed: $committedTarget", cause)
+
     private fun writeAtomically(target: File, bytes: ByteArray) {
         val directory = requireNotNull(target.parentFile)
         val stage = File.createTempFile("offline-", ".tmp", directory)
@@ -662,6 +729,11 @@ internal class ComicOfflineChapterStore(
                 StandardCopyOption.ATOMIC_MOVE,
                 StandardCopyOption.REPLACE_EXISTING,
             )
+            try {
+                directorySyncer(directory)
+            } catch (error: Throwable) {
+                throw AtomicWriteDurabilityException(target, error)
+            }
         } finally {
             stage.delete()
         }
