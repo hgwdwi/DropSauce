@@ -1,0 +1,92 @@
+package org.koitharu.kotatsu.comic.source.cache
+
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.After
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.koitharu.kotatsu.comic.source.ComicPage
+import java.io.File
+
+@RunWith(AndroidJUnit4::class)
+class ComicOfflineChapterStoreInstrumentedTest {
+
+    private lateinit var root: File
+    private val sourceScope = "rc43r-instrumented-source-scope"
+    private val page = ComicPage(
+        sourceId = "custom-css:rc43r-instrumented",
+        chapterUrl = "https://reader.example/chapter/one",
+        url = "https://cdn.example/page/one.jpg",
+        index = 0,
+    )
+    private val validJpeg = byteArrayOf(0xff.toByte(), 0xd8.toByte(), 0xff.toByte(), 1, 2, 3)
+    private val sameLengthTamperedJpeg = byteArrayOf(0xff.toByte(), 0xd8.toByte(), 0xff.toByte(), 4, 5, 6)
+
+    @Before
+    fun setUp() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        root = File(context.cacheDir, "rc43r-offline-store-instrumented").apply {
+            deleteRecursively()
+            mkdirs()
+        }
+    }
+
+    @After
+    fun tearDown() {
+        root.deleteRecursively()
+    }
+
+    @Test
+    fun committedOfflinePageSurvivesStoreRecreationAndRemainsReadable() {
+        val store = ComicOfflineChapterStore(root)
+        val chapterId = store.registerChapter(
+            pages = listOf(page),
+            sourceScope = sourceScope,
+            workUrl = "https://reader.example/work/one",
+            workTitle = "Instrumented Work",
+            chapterTitle = "Chapter 1",
+            chapterOrdinal = 0,
+        )
+        store.putPage(page, 1, sourceScope, "image/jpeg", validJpeg)
+
+        val coldStore = ComicOfflineChapterStore(root)
+        val record = coldStore.listChapters().single()
+
+        assertEquals(chapterId, record.id)
+        assertEquals(1, record.downloadedPages)
+        assertTrue(record.isComplete)
+        assertArrayEquals(validJpeg, coldStore.readOfflinePage(chapterId, 0)?.bytes)
+    }
+
+    @Test
+    fun sameLengthPayloadTamperingIsNotReportedAsAnOfflineCompleteChapter() {
+        val store = ComicOfflineChapterStore(root)
+        val chapterId = store.registerChapter(
+            pages = listOf(page),
+            sourceScope = sourceScope,
+            workUrl = "https://reader.example/work/one",
+            workTitle = "Instrumented Work",
+            chapterTitle = "Chapter 1",
+            chapterOrdinal = 0,
+        )
+        store.putPage(page, 1, sourceScope, "image/jpeg", validJpeg)
+        assertEquals(validJpeg.size, sameLengthTamperedJpeg.size)
+
+        val payload = root.walkTopDown().first { it.isFile && it.extension == "jpg" }
+        payload.writeBytes(sameLengthTamperedJpeg)
+
+        val coldStore = ComicOfflineChapterStore(root)
+        val record = coldStore.listChapters().single()
+
+        assertEquals(0, record.downloadedPages)
+        assertFalse(record.isComplete)
+        assertNull(coldStore.readOfflinePage(chapterId, 0))
+        assertFalse(coldStore.listChapters().single().isComplete)
+    }
+}
