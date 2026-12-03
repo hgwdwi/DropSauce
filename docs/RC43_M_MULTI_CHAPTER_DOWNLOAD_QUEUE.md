@@ -12,6 +12,7 @@
 - Confirm the selected work and chapter count before any page requests begin.
 - Run a single sequential queue; display chapter/page progress, downloaded bytes, completed count, and failed chapter titles.
 - Stop the active queue from the UI. The active coroutine is cancelled; already verified page files and catalog metadata remain.
+- After stopping a queue, the offline-library catalog is refreshed even though the coroutine is cancelled.
 - To resume after interruption or process recreation, reopen the same source/work and select the same chapters. Verified pages are checked and skipped.
 
 ## Coordinator contract
