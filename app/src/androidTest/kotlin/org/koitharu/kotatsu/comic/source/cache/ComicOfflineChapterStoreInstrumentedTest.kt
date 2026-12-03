@@ -12,6 +12,8 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.koitharu.kotatsu.comic.source.ComicPage
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
@@ -161,6 +163,45 @@ class ComicOfflineChapterStoreInstrumentedTest {
         assertArrayEquals(validJpeg, store.readOfflinePage(chapterId, 0)?.bytes)
         assertNull(store.readOfflinePage(chapterId, 1))
         assertEquals(2, store.findNearestVerifiedOfflinePage(chapterId, 2) ?: -1)
+    }
+
+    @Test
+    fun backupRestoresAcrossFreshAndroidStoreAndSurvivesColdReopen() {
+        val source = ComicOfflineChapterStore(root)
+        val pages = listOf(page, secondPage)
+        val chapterId = source.registerChapter(
+            pages = pages,
+            sourceScope = sourceScope,
+            workUrl = "https://reader.example/work/backup-restore",
+            workTitle = "Android Backup Restore",
+            chapterTitle = "Chapter 1",
+            chapterOrdinal = 1,
+        )
+        source.putPage(page, pages.size, sourceScope, "image/jpeg", validJpeg)
+        source.putPage(secondPage, pages.size, sourceScope, "image/jpeg", secondValidJpeg)
+        assertTrue(source.checkpointOfflinePage(chapterId, 1))
+
+        val archive = ByteArrayOutputStream()
+        val export = source.exportBackup { archive }
+        assertEquals(1, export.chapters)
+        assertEquals(2, export.pages)
+
+        // Restore under a fresh app-private directory, with no source engine/configuration.
+        val restoredRoot = File(root, "fresh-install").apply { deleteRecursively() }
+        val restored = ComicOfflineChapterStore(restoredRoot)
+        val report = restored.restoreBackup(ByteArrayInputStream(archive.toByteArray()))
+
+        assertEquals(1, report.importedChapters)
+        assertEquals(0, report.skippedExistingChapters)
+        assertEquals(2, report.restoredPages)
+        val coldStore = ComicOfflineChapterStore(restoredRoot)
+        val record = coldStore.listChapters().single()
+        assertEquals(chapterId, record.id)
+        assertEquals("Android Backup Restore", record.workTitle)
+        assertEquals(1, record.lastPageIndex)
+        assertTrue(record.isComplete)
+        assertArrayEquals(validJpeg, coldStore.readOfflinePage(chapterId, 0)?.bytes)
+        assertArrayEquals(secondValidJpeg, coldStore.readOfflinePage(chapterId, 1)?.bytes)
     }
 
     @Test
