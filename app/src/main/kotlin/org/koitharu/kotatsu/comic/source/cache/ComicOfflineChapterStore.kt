@@ -78,6 +78,7 @@ internal class ComicOfflineChapterStore(
         sourceScope: String,
         mime: String,
         bytes: ByteArray,
+        protectedChapterIds: Set<String> = emptySet(),
     ) = synchronized(guard) {
         validatePage(page, pageCount)
         require(bytes.size in 1..MAX_PAGE_BYTES) { "Comic page exceeds the offline size limit" }
@@ -86,7 +87,7 @@ internal class ComicOfflineChapterStore(
         val chapterKey = chapterKey(page.sourceId, page.chapterUrl, sourceScope)
         if (!root.isDirectory) require(root.mkdirs()) { "Cannot create offline comic storage" }
         val directory = chapterDirectory(chapterKey)
-        if (!directory.isDirectory) require(directory.mkdirs()) { "Cannot create offline chapter directory" }
+        validateProtectedChapterIds(protectedChapterIds)
 
         val prior = readManifest(directory)
         val manifest = if (prior?.pageCount == pageCount) prior else Manifest(chapterKey, pageCount, emptyMap())
@@ -115,7 +116,8 @@ internal class ComicOfflineChapterStore(
         require(directoryBytes(directory) + delta <= maxChapterBytes) {
             "Offline chapter storage limit reached"
         }
-        ensureCapacity(directory, delta)
+        ensureCapacity(directory, delta, protectedChapterIds)
+        if (!directory.isDirectory) require(directory.mkdirs()) { "Cannot create offline chapter directory" }
 
         var createdTarget = false
         try {
@@ -169,6 +171,7 @@ internal class ComicOfflineChapterStore(
         workTitle: String,
         chapterTitle: String,
         chapterOrdinal: Int,
+        protectedChapterIds: Set<String> = emptySet(),
     ): String = synchronized(guard) {
         validatePages(pages)
         require(workUrl.length in 1..8192)
@@ -180,7 +183,7 @@ internal class ComicOfflineChapterStore(
         val key = chapterKey(first.sourceId, first.chapterUrl, sourceScope)
         if (!root.isDirectory) require(root.mkdirs()) { "Cannot create offline comic storage" }
         val directory = chapterDirectory(key)
-        if (!directory.isDirectory) require(directory.mkdirs()) { "Cannot create offline chapter directory" }
+        validateProtectedChapterIds(protectedChapterIds)
 
         val previousManifest = readManifest(directory)
         val prior = previousManifest?.takeIf { it.pageCount == pages.size }
@@ -221,7 +224,8 @@ internal class ComicOfflineChapterStore(
         require(directoryBytes(directory) + delta <= maxChapterBytes) {
             "Offline chapter storage limit reached"
         }
-        ensureCapacity(directory, delta)
+        ensureCapacity(directory, delta, protectedChapterIds)
+        if (!directory.isDirectory) require(directory.mkdirs()) { "Cannot create offline chapter directory" }
         writeManifest(directory, encoded)
         cleanOrphans(directory, next)
         directory.setLastModified(System.currentTimeMillis())
@@ -406,13 +410,19 @@ internal class ComicOfflineChapterStore(
         !root.exists() || root.deleteRecursively()
     }
 
-    private fun ensureCapacity(current: File, delta: Long) {
+    private fun ensureCapacity(
+        current: File,
+        delta: Long,
+        protectedChapterIds: Set<String> = emptySet(),
+    ) {
         var directories = root.listFiles().orEmpty().filter(File::isDirectory)
         var totalBytes = directories.sumOf(::directoryBytes)
         val additionalDirectory = if (current in directories) 0 else 1
         var overBytes = totalBytes + delta > maxTotalBytes
         var overCount = directories.size + additionalDirectory > maxChapters
-        for (victim in directories.filter { it != current }.sortedBy { it.lastModified() }) {
+        for (victim in directories.filter {
+            it != current && it.name !in protectedChapterIds
+        }.sortedBy { it.lastModified() }) {
             if (!overBytes && !overCount) break
             val victimBytes = directoryBytes(victim)
             if (!victim.deleteRecursively()) continue
@@ -581,6 +591,17 @@ internal class ComicOfflineChapterStore(
 
     private fun directoryBytes(directory: File): Long =
         directory.walkTopDown().filter(File::isFile).sumOf { it.length() }
+
+    /** Stable opaque directory ID, useful for protecting a multi-chapter batch from LRU eviction. */
+    fun chapterId(sourceId: String, chapterUrl: String, sourceScope: String): String = synchronized(guard) {
+        require(sourceId.isNotBlank() && sourceId.length <= 128)
+        require(chapterUrl.length in 1..8192)
+        chapterKey(sourceId, chapterUrl, sourceScope)
+    }
+
+    private fun validateProtectedChapterIds(ids: Set<String>) {
+        require(ids.all(CHAPTER_KEY::matches)) { "Invalid protected offline chapter ID" }
+    }
 
     private fun chapterKey(sourceId: String, chapterUrl: String, sourceScope: String): String =
         "comic-offline-v1-" + hashFields(listOf(sourceId, sourceScope, chapterUrl))
