@@ -129,6 +129,13 @@ internal class ComicOfflineBatchJobStore(
         if (!file.isFile) null else read(file).also { require(it.id == id) }
     }
 
+    fun requireSourceScopeMatches(id: String, sourceScope: String) = synchronized(guard) {
+        val record = get(id) ?: error("Comic download job does not exist")
+        require(fingerprint(sourceScope) == record.sourceScopeHash) {
+            "Comic source configuration changed; create a new download queue"
+        }
+    }
+
     fun list(): List<ComicOfflineBatchJobRecord> = synchronized(guard) {
         if (!root.exists()) return@synchronized emptyList()
         require(root.isDirectory) { "Comic job path is not a directory" }
