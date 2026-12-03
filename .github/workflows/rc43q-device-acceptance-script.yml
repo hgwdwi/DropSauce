@@ -1,0 +1,97 @@
+name: RC43-Q PowerShell device acceptance script validation
+
+on:
+  push:
+    branches:
+      - test/rc43q-physical-device-lifecycle-acceptance
+  pull_request:
+    branches:
+      - feat/rc43p-workmanager-integration-tests
+    paths:
+      - scripts/rc43/Invoke-RC43Q-DeviceLifecycleAcceptance.ps1
+      - docs/RC43_Q_PHYSICAL_DEVICE_LIFECYCLE_ACCEPTANCE.md
+      - .github/workflows/rc43q-device-acceptance-script.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  powershell-parse-and-safety:
+    name: Windows PowerShell 5.1 and PowerShell 7 parse plus safety checks
+    runs-on: windows-latest
+    steps:
+      - name: Checkout exact candidate
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Parse with Windows PowerShell 5.1
+        shell: powershell
+        run: |
+          $path = "scripts/rc43/Invoke-RC43Q-DeviceLifecycleAcceptance.ps1"
+          $tokens = $null
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile(
+            (Resolve-Path $path),
+            [ref]$tokens,
+            [ref]$errors
+          ) | Out-Null
+          if ($errors.Count -gt 0) {
+            $errors | Format-List *
+            throw "Windows PowerShell 5.1 parser reported errors."
+          }
+          Write-Host "WINDOWS_POWERSHELL_5_1_PARSE=PASS"
+
+      - name: Parse with PowerShell 7
+        shell: pwsh
+        run: |
+          $path = "scripts/rc43/Invoke-RC43Q-DeviceLifecycleAcceptance.ps1"
+          $tokens = $null
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile(
+            (Resolve-Path $path),
+            [ref]$tokens,
+            [ref]$errors
+          ) | Out-Null
+          if ($errors.Count -gt 0) {
+            $errors | Format-List *
+            throw "PowerShell 7 parser reported errors."
+          }
+          Write-Host "POWERSHELL_7_PARSE=PASS"
+
+      - name: Verify destructive-operation and privacy guards
+        shell: pwsh
+        run: |
+          $path = "scripts/rc43/Invoke-RC43Q-DeviceLifecycleAcceptance.ps1"
+          $source = Get-Content -Raw $path
+          $required = @(
+            '[switch]$TestReboot',
+            'REBOOT-DEVICE',
+            'am", "force-stop',
+            'acceptance-summary.json',
+            'dumpsys", "notification"'
+          )
+          foreach ($pattern in $required) {
+            if ($source -notmatch [regex]::Escape($pattern)) {
+              throw "Missing required acceptance guard or evidence capture: $pattern"
+            }
+          }
+          $forbidden = @(
+            '--noredact',
+            'pm clear',
+            'pm uninstall',
+            'uninstall '
+          )
+          foreach ($pattern in $forbidden) {
+            if ($source -match [regex]::Escape($pattern)) {
+              throw "Forbidden destructive or privacy-sensitive command found: $pattern"
+            }
+          }
+          if ($source -notmatch 'if\s*\(\$TestReboot\)') {
+            throw "Device reboot must remain behind the explicit -TestReboot switch."
+          }
+          if ($source -notmatch 'Read-Host "Type REBOOT-DEVICE to reboot this phone"') {
+            throw "Device reboot must require the explicit REBOOT-DEVICE confirmation."
+          }
+          Write-Host "DESTRUCTIVE_OPERATION_AND_PRIVACY_GUARDS=PASS"
