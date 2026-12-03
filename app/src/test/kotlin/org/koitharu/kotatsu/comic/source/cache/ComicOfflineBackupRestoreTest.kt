@@ -207,6 +207,29 @@ class ComicOfflineBackupRestoreTest {
     }
 
     @Test
+    fun fsyncsStagedChapterBeforeMakingItVisible() {
+        val source = newStore("source")
+        createCompleteChapter(source)
+        val archive = backup(source)
+        val syncedChapterIds = HashSet<String>()
+        val target = ComicOfflineChapterStore(
+            File(directory.root, "durable-target"),
+            directoryMover = { from, to ->
+                assertTrue("Staged chapter must be synced before commit", from.name in syncedChapterIds)
+                Files.move(from.toPath(), to.toPath(), StandardCopyOption.ATOMIC_MOVE)
+            },
+            directorySyncer = { directory ->
+                if (CHAPTER_KEY.matches(directory.name)) syncedChapterIds += directory.name
+            },
+        )
+
+        val report = target.restoreBackup(ByteArrayInputStream(archive))
+
+        assertEquals(1, report.importedChapters)
+        assertEquals(1, syncedChapterIds.size)
+    }
+
+    @Test
     fun rollsBackEarlierChapterCommitsWhenALaterCommitFails() {
         val source = newStore("source")
         createCompleteChapter(source)
@@ -280,7 +303,7 @@ class ComicOfflineBackupRestoreTest {
             entries.forEach { (name, bytes) ->
                 zip.putNextEntry(ZipEntry(name))
                 if (name == "backup.json") {
-                    zip.write(bytes.toString(Charsets.UTF_8).replace("\\"version\\":1", "\\"version\\":99").toByteArray())
+                    zip.write(bytes.toString(Charsets.UTF_8).replace("\"version\":1", "\"version\":99").toByteArray())
                 } else {
                     zip.write(bytes)
                 }
