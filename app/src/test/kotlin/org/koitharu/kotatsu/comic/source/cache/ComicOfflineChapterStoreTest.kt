@@ -27,6 +27,7 @@ class ComicOfflineChapterStoreTest {
         index = 0,
     )
     private val secondPage = firstPage.copy(url = "https://cdn.example/2.jpg", index = 1)
+    private val thirdPage = firstPage.copy(url = "https://cdn.example/3.jpg", index = 2)
     private val jpegOne = byteArrayOf(0xff.toByte(), 0xd8.toByte(), 0xff.toByte(), 1, 2, 3)
     private val jpegTwo = byteArrayOf(0xff.toByte(), 0xd8.toByte(), 0xff.toByte(), 4, 5, 6)
 
@@ -175,6 +176,141 @@ class ComicOfflineChapterStoreTest {
 
         assertTrue(offline.checkpointOfflinePage(chapterId, 1))
         assertEquals(1, store().listChapters().single().lastPageIndex)
+    }
+
+    @Test
+    fun offlineResumeChoosesNearestVerifiedPageAndRepairsCorruptEntries() {
+        val pages = listOf(firstPage, secondPage, thirdPage)
+        val offline = store()
+        val chapterId = offline.registerChapter(
+            pages = pages,
+            sourceScope = scope,
+            workUrl = "https://library.example/work/resume-fallback",
+            workTitle = "Resume Fallback",
+            chapterTitle = "Chapter 1",
+            chapterOrdinal = 0,
+        )
+        pages.forEach { page ->
+            offline.putPage(
+                page,
+                pages.size,
+                scope,
+                "image/jpeg",
+                when (page.index) {
+                    0 -> jpegOne
+                    1 -> jpegTwo
+                    else -> byteArrayOf(0xff.toByte(), 0xd8.toByte(), 0xff.toByte(), 7, 8, 9)
+                },
+            )
+        }
+
+        assertEquals(1, offline.findNearestVerifiedOfflinePage(chapterId, 1))
+        val middlePageFile = directory.root.walkTopDown().single {
+            it.isFile && it.name.contains(ComicPageCacheKey.create(secondPage, scope))
+        }
+        middlePageFile.writeBytes(jpegOne)
+
+        // The two intact neighbors are equally close; the earlier page wins deterministically.
+        assertEquals(0, offline.findNearestVerifiedOfflinePage(chapterId, 1))
+        assertEquals(2, offline.listChapters().single().downloadedPages)
+        assertNull(offline.readOfflinePage(chapterId, 1))
+    }
+
+    @Test
+    fun offlineCheckpointRejectsMissingOrCorruptPages() {
+        val pages = listOf(firstPage, secondPage, thirdPage)
+        val offline = store()
+        val chapterId = offline.registerChapter(
+            pages = pages,
+            sourceScope = scope,
+            workUrl = "https://library.example/work/checkpoint-verified",
+            workTitle = "Checkpoint Verified",
+            chapterTitle = "Chapter 1",
+            chapterOrdinal = 0,
+        )
+        offline.putPage(firstPage, pages.size, scope, "image/jpeg", jpegOne)
+        offline.putPage(thirdPage, pages.size, scope, "image/jpeg", jpegTwo)
+
+        assertTrue(offline.checkpointOfflinePage(chapterId, 2))
+        assertFalse(offline.checkpointOfflinePage(chapterId, 1))
+        assertEquals(2, offline.listChapters().single().lastPageIndex)
+
+        val lastPageFile = directory.root.walkTopDown().single {
+            it.isFile && it.name.contains(ComicPageCacheKey.create(thirdPage, scope))
+        }
+        lastPageFile.writeBytes(jpegOne)
+
+        assertFalse(offline.checkpointOfflinePage(chapterId, 2))
+        assertEquals(2, offline.listChapters().single().lastPageIndex)
+        assertEquals(0, offline.findNearestVerifiedOfflinePage(chapterId, 2))
+    }
+
+    @Test
+    fun offlineResumeReturnsNullWhenNoVerifiedPageExists() {
+        val offline = store()
+        val chapterId = offline.registerChapter(
+            pages = listOf(firstPage, secondPage),
+            sourceScope = scope,
+            workUrl = "https://library.example/work/no-resume-page",
+            workTitle = "No Resume Page",
+            chapterTitle = "Chapter 1",
+            chapterOrdinal = 0,
+        )
+
+        assertNull(offline.findNearestVerifiedOfflinePage(chapterId, 0))
+        assertFalse(offline.checkpointOfflinePage(chapterId, 0))
+        assertEquals(0, offline.listChapters().single().downloadedPages)
+    }
+
+    @Test
+    fun readingCheckpointNeverEvictsAnotherOfflineChapter() {
+        val root = directory.newFolder("checkpoint-no-eviction-root")
+        val offline = ComicOfflineChapterStore(root)
+        val pages = (0..10).map { index ->
+            firstPage.copy(url = "https://cdn.example/checkpoint/$index.jpg", index = index)
+        }
+        val chapterId = offline.registerChapter(
+            pages = pages,
+            sourceScope = scope,
+            workUrl = "https://library.example/work/checkpoint-main",
+            workTitle = "Checkpoint Main",
+            chapterTitle = "Chapter 1",
+            chapterOrdinal = 0,
+        )
+        pages.forEach { page ->
+            offline.putPage(page, pages.size, scope, "image/jpeg", jpegOne)
+        }
+
+        val otherPage = firstPage.copy(
+            sourceId = "custom-css:checkpoint-protected",
+            chapterUrl = "https://library.example/chapter/checkpoint-protected",
+            url = "https://cdn.example/checkpoint-protected.jpg",
+        )
+        val otherId = offline.registerChapter(
+            pages = listOf(otherPage),
+            sourceScope = scope,
+            workUrl = "https://library.example/work/checkpoint-protected",
+            workTitle = "Checkpoint Protected",
+            chapterTitle = "Chapter 1",
+            chapterOrdinal = 0,
+        )
+        offline.putPage(otherPage, 1, scope, "image/jpeg", jpegTwo)
+        val exactCapacity = offline.totalBytes()
+        val bounded = ComicOfflineChapterStore(
+            root = root,
+            maxTotalBytes = exactCapacity,
+            maxChapterBytes = exactCapacity,
+            maxChapters = 10,
+        )
+
+        // Changing lastPageIndex from 0 to 10 grows the manifest by one byte.
+        assertFalse(bounded.checkpointOfflinePage(chapterId, 10))
+        assertEquals(2, bounded.chapterCount())
+        assertArrayEquals(jpegTwo, bounded.readOfflinePage(otherId, 0)?.bytes)
+        assertEquals(
+            0,
+            bounded.listChapters().single { it.id == chapterId }.lastPageIndex,
+        )
     }
 
     @Test
