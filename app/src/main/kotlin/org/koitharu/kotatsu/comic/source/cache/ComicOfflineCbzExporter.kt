@@ -149,17 +149,21 @@ internal object ComicOfflineCbzExporter {
     }
 
     private fun xmlEscape(value: String): String = buildString(value.length) {
-        value.forEach { char ->
-            append(
-                when (char) {
-                    '&' -> "&amp;"
-                    '<' -> "&lt;"
-                    '>' -> "&gt;"
-                    '"' -> "&quot;"
-                    '\'' -> "&apos;"
-                    else -> char.toString()
-                },
-            )
+        value.codePoints().forEach { codePoint ->
+            val validXmlCharacter = codePoint == 0x9 || codePoint == 0xA || codePoint == 0xD ||
+                codePoint in 0x20..0xD7FF ||
+                codePoint in 0xE000..0xFFFD ||
+                codePoint in 0x10000..0x10FFFF
+            if (validXmlCharacter) {
+                when (codePoint) {
+                    0x26 -> append("&amp;")
+                    0x3C -> append("&lt;")
+                    0x3E -> append("&gt;")
+                    0x22 -> append("&quot;")
+                    0x27 -> append("&apos;")
+                    else -> appendCodePoint(codePoint)
+                }
+            }
         }
     }
 
