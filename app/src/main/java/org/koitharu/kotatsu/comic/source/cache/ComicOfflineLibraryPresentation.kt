@@ -74,3 +74,39 @@ internal fun <T> paginateComicOfflineLibrary(
         totalItems = items.size,
     )
 }
+
+
+/** Stable work identity; titles alone are not unique across sources or source configurations. */
+internal data class ComicOfflineWorkKey(
+    val sourceId: String,
+    val sourceScopeHash: String,
+    val workKey: String,
+)
+
+internal fun comicOfflineWorkKey(record: ComicOfflineChapterRecord) = ComicOfflineWorkKey(
+    sourceId = record.sourceId,
+    sourceScopeHash = record.sourceScopeHash,
+    workKey = record.workKey,
+)
+
+/** Groups chapters without merging same-title works from different source identities. */
+internal fun groupComicOfflineChaptersByWork(
+    records: List<ComicOfflineChapterRecord>,
+): Map<ComicOfflineWorkKey, List<ComicOfflineChapterRecord>> =
+    records.groupBy(::comicOfflineWorkKey)
+
+/** Returns every stored chapter ID for a work, including chapters outside the current page/filter. */
+internal fun comicOfflineWorkChapterIds(
+    records: List<ComicOfflineChapterRecord>,
+    workKey: ComicOfflineWorkKey,
+): Set<String> = records.asSequence()
+    .filter { comicOfflineWorkKey(it) == workKey }
+    .mapTo(linkedSetOf()) { it.id }
+
+/** Counts a partially selected work once, regardless of how many of its chapters are selected. */
+internal fun countSelectedComicOfflineWorks(
+    workGroups: Map<ComicOfflineWorkKey, List<ComicOfflineChapterRecord>>,
+    selectedChapterIds: Set<String>,
+): Int = workGroups.values.count { chapters ->
+    chapters.any { it.id in selectedChapterIds }
+}
