@@ -41,15 +41,22 @@ internal data class ComicOfflineChapterRecord(
     val lastModified: Long,
 )
 
+private fun moveDirectoryAtomically(source: File, destination: File) {
+    Files.move(source.toPath(), destination.toPath(), StandardCopyOption.ATOMIC_MOVE)
+}
+
 internal class ComicOfflineChapterStore(
     private val root: File,
     private val maxTotalBytes: Long = DEFAULT_TOTAL_BYTES,
     private val maxChapterBytes: Long = DEFAULT_CHAPTER_BYTES,
     private val maxChapters: Int = DEFAULT_CHAPTERS,
+    private val directoryMover: (File, File) -> Unit = ::moveDirectoryAtomically,
+    private val directoryDeleter: (File) -> Boolean = { it.deleteRecursively() },
 ) {
     init {
         require(maxTotalBytes > 0 && maxChapterBytes > 0 && maxChapterBytes <= maxTotalBytes)
         require(maxChapters > 0)
+        synchronized(guard) { recoverEvictionTransactions() }
     }
 
     fun readPage(page: ComicPage, pageCount: Int, sourceScope: String): CachedComicPageImage? =
@@ -234,7 +241,7 @@ internal class ComicOfflineChapterStore(
 
     /** Returns only indexed chapters; page bytes are checked lazily when opened. */
     fun listChapters(): List<ComicOfflineChapterRecord> = synchronized(guard) {
-        root.listFiles().orEmpty().asSequence().filter(File::isDirectory)
+        chapterDirectories().asSequence()
             .mapNotNull { directory ->
                 val manifest = readManifest(directory) ?: return@mapNotNull null
                 if (!hasCatalogMetadata(manifest)) return@mapNotNull null
@@ -323,7 +330,7 @@ internal class ComicOfflineChapterStore(
         var removedCorruptPages = 0
         var removedOrphanFiles = 0
         var unreadableManifests = 0
-        val directories = root.listFiles().orEmpty().filter(File::isDirectory)
+        val directories = chapterDirectories()
 
         for (directory in directories) {
             val manifest = readManifest(directory)
@@ -394,11 +401,11 @@ internal class ComicOfflineChapterStore(
         }
 
     fun totalBytes(): Long = synchronized(guard) {
-        root.listFiles().orEmpty().filter(File::isDirectory).sumOf(::directoryBytes)
+        chapterDirectories().sumOf(::directoryBytes)
     }
 
     fun chapterCount(): Int = synchronized(guard) {
-        root.listFiles().orEmpty().count(File::isDirectory)
+        chapterDirectories().size
     }
 
     fun clearAll(): Boolean = synchronized(guard) {
@@ -410,15 +417,14 @@ internal class ComicOfflineChapterStore(
         delta: Long,
         protectedChapterIds: Set<String> = emptySet(),
     ) {
-        val directories = root.listFiles().orEmpty().filter(File::isDirectory)
+        recoverEvictionTransactions()
+        val directories = chapterDirectories()
         val additionalDirectory = if (current in directories) 0 else 1
         val candidates = directories.filter {
             it != current && it.name !in protectedChapterIds
         }.sortedBy { it.lastModified() }
 
-        // Plan the complete eviction set before deleting anything. A batch may pin several
-        // chapters; if those protected chapters plus the incoming chapter cannot fit, fail
-        // without destroying unrelated offline chapters on the way to that same failure.
+        // Plan the complete eviction set before changing the visible offline library.
         var projectedBytes = directories.sumOf(::directoryBytes) + delta
         var projectedCount = directories.size + additionalDirectory
         val evictionPlan = ArrayList<File>()
@@ -431,11 +437,108 @@ internal class ComicOfflineChapterStore(
         require(projectedBytes <= maxTotalBytes && projectedCount <= maxChapters) {
             "Offline comic storage budget is exhausted"
         }
+        if (evictionPlan.isEmpty()) return
 
-        for (victim in evictionPlan) {
-            require(victim.deleteRecursively()) {
-                "Cannot evict an old offline comic chapter to satisfy the storage budget"
+        // Stage every victim with same-filesystem atomic renames. Until the commit marker is
+        // durable, the transaction is reversible and startup recovery restores staged chapters.
+        val transaction = Files.createTempDirectory(root.toPath(), EVICTION_TXN_PREFIX).toFile()
+        try {
+            for (victim in evictionPlan) {
+                directoryMover(victim, File(transaction, victim.name))
             }
+            writeAtomically(File(transaction, EVICTION_COMMITTED_FILE), byteArrayOf(1))
+        } catch (error: Throwable) {
+            rollbackEvictionTransaction(transaction, error)
+            throw error
+        }
+
+        // A committed transaction is logically evicted. If cleanup fails, leave its marker so
+        // the next store open retries cleanup; do not continue with a write against stale space.
+        cleanupCommittedEvictionTransaction(transaction)
+    }
+
+    /**
+     * Recover interrupted eviction transactions before exposing or modifying the offline store.
+     * An uncommitted transaction is rolled back; a committed one is cleanup-only.
+     */
+    private fun recoverEvictionTransactions() {
+        if (!root.isDirectory) return
+        val transactions = root.listFiles().orEmpty()
+            .filter { it.isDirectory && it.name.startsWith(EVICTION_TXN_PREFIX) }
+        for (transaction in transactions) {
+            if (File(transaction, EVICTION_COMMITTED_FILE).isFile) {
+                cleanupCommittedEvictionTransaction(transaction)
+                continue
+            }
+
+            val stagedDirectories = transaction.listFiles().orEmpty().filter(File::isDirectory)
+            for (stagedDirectory in stagedDirectories) {
+                check(CHAPTER_KEY.matches(stagedDirectory.name)) {
+                    "Offline comic eviction transaction contains an invalid chapter directory"
+                }
+                val original = chapterDirectory(stagedDirectory.name)
+                check(!original.exists()) {
+                    "Cannot restore an offline comic chapter because its directory already exists"
+                }
+                directoryMover(stagedDirectory, original)
+            }
+            check(transaction.deleteRecursively()) {
+                "Cannot remove a recovered offline comic eviction transaction"
+            }
+        }
+    }
+
+    /**
+     * Delete staged chapter directories before removing the commit marker. If cleanup is
+     * interrupted, the marker remains and recovery continues deleting rather than restoring
+     * partially deleted chapter data.
+     */
+    private fun cleanupCommittedEvictionTransaction(transaction: File) {
+        val stagedDirectories = transaction.listFiles().orEmpty().filter(File::isDirectory)
+        for (stagedDirectory in stagedDirectories) {
+            check(CHAPTER_KEY.matches(stagedDirectory.name)) {
+                "Committed offline comic eviction contains an invalid chapter directory"
+            }
+            check(directoryDeleter(stagedDirectory)) {
+                "Cannot finish deleting a committed offline comic chapter"
+            }
+        }
+        val marker = File(transaction, EVICTION_COMMITTED_FILE)
+        val temporaryFiles = transaction.listFiles().orEmpty()
+            .filter { it.isFile && it != marker }
+        for (temporaryFile in temporaryFiles) {
+            check(temporaryFile.delete()) { "Cannot clean an offline comic eviction temporary file" }
+        }
+        check(!marker.exists() || marker.delete()) {
+            "Cannot remove the committed offline comic eviction marker"
+        }
+        check(transaction.delete()) {
+            "Cannot remove the completed offline comic eviction transaction"
+        }
+    }
+
+    private fun rollbackEvictionTransaction(transaction: File, cause: Throwable) {
+        val stagedDirectories = transaction.listFiles().orEmpty()
+            .filter(File::isDirectory)
+            .asReversed()
+        for (stagedDirectory in stagedDirectories) {
+            try {
+                check(CHAPTER_KEY.matches(stagedDirectory.name)) {
+                    "Offline comic eviction transaction contains an invalid chapter directory"
+                }
+                val original = chapterDirectory(stagedDirectory.name)
+                check(!original.exists()) {
+                    "Cannot roll back an offline comic chapter because its directory already exists"
+                }
+                directoryMover(stagedDirectory, original)
+            } catch (rollbackError: Throwable) {
+                cause.addSuppressed(rollbackError)
+            }
+        }
+        if (transaction.exists() && transaction.listFiles().orEmpty().isEmpty() &&
+            !transaction.deleteRecursively()
+        ) {
+            cause.addSuppressed(IllegalStateException("Cannot remove the rolled-back eviction transaction"))
         }
     }
 
@@ -628,6 +731,9 @@ internal class ComicOfflineChapterStore(
 
     private fun chapterDirectory(key: String) = File(root, key)
 
+    private fun chapterDirectories(): List<File> =
+        root.listFiles().orEmpty().filter { it.isDirectory && CHAPTER_KEY.matches(it.name) }
+
     private fun directoryBytes(directory: File): Long =
         directory.walkTopDown().filter(File::isFile).sumOf { it.length() }
 
@@ -746,6 +852,8 @@ internal class ComicOfflineChapterStore(
         const val DEFAULT_TOTAL_BYTES = 1024L * 1024 * 1024
         const val DEFAULT_CHAPTER_BYTES = 512L * 1024 * 1024
         const val DEFAULT_CHAPTERS = 100
+        const val EVICTION_TXN_PREFIX = ".eviction-txn-"
+        const val EVICTION_COMMITTED_FILE = "COMMITTED"
         const val MANIFEST_FILE = "manifest.json"
         const val MIME_JPEG = "image/jpeg"
         const val MIME_PNG = "image/png"

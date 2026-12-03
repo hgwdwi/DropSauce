@@ -10,6 +10,9 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 
 class ComicOfflineChapterStoreTest {
 
@@ -212,6 +215,206 @@ class ComicOfflineChapterStoreTest {
         assertNull(bounded.readPage(firstPage, 1, scope))
         assertArrayEquals(jpegTwo, bounded.readPage(other, 1, scope)?.bytes)
         assertEquals(1, bounded.chapterCount())
+    }
+
+    @Test
+    fun evictionRestoresEarlierChaptersWhenStagingAnotherVictimFails() {
+        val root = directory.newFolder("eviction-rollback-root")
+        val probeRoot = directory.newFolder("eviction-rollback-probe")
+        val source = ComicOfflineChapterStore(root)
+        val pageA = firstPage.copy(
+            sourceId = "custom-css:eviction-a",
+            chapterUrl = "https://library.example/chapter/eviction-a",
+            url = "https://cdn.example/eviction-a.jpg",
+        )
+        val pageB = firstPage.copy(
+            sourceId = "custom-css:eviction-b",
+            chapterUrl = "https://library.example/chapter/eviction-b",
+            url = "https://cdn.example/eviction-b.jpg",
+        )
+        val incomingPage = firstPage.copy(
+            sourceId = "custom-css:eviction-incoming",
+            chapterUrl = "https://library.example/chapter/eviction-incoming",
+            url = "https://cdn.example/eviction-incoming.jpg",
+        )
+
+        fun registerAndWrite(
+            target: ComicOfflineChapterStore,
+            page: ComicPage,
+            work: String,
+            bytes: ByteArray,
+        ): String {
+            val id = target.registerChapter(
+                pages = listOf(page),
+                sourceScope = scope,
+                workUrl = "https://library.example/work/$work",
+                workTitle = work,
+                chapterTitle = "Chapter 1",
+                chapterOrdinal = 0,
+            )
+            target.putPage(page, 1, scope, "image/jpeg", bytes)
+            return id
+        }
+
+        val firstId = registerAndWrite(source, pageA, "Eviction A", jpegOne)
+        val secondId = registerAndWrite(source, pageB, "Eviction B", jpegTwo)
+        assertTrue(File(root, firstId).setLastModified(1_000L))
+        assertTrue(File(root, secondId).setLastModified(2_000L))
+
+        val probe = ComicOfflineChapterStore(probeRoot)
+        val incomingId = probe.registerChapter(
+            pages = listOf(incomingPage),
+            sourceScope = scope,
+            workUrl = "https://library.example/work/Eviction Incoming",
+            workTitle = "Eviction Incoming",
+            chapterTitle = "Chapter 1",
+            chapterOrdinal = 0,
+        )
+        val incomingBytes = File(probeRoot, incomingId).walkTopDown()
+            .filter(File::isFile).sumOf(File::length)
+        val secondChapterBytes = File(root, secondId).walkTopDown()
+            .filter(File::isFile).sumOf(File::length)
+        val budget = incomingBytes + secondChapterBytes - 1L
+        assertTrue(budget > incomingBytes)
+
+        var moveCalls = 0
+        val bounded = ComicOfflineChapterStore(
+            root = root,
+            maxTotalBytes = budget,
+            maxChapterBytes = budget,
+            maxChapters = 10,
+            directoryMover = { sourceDirectory, destinationDirectory ->
+                moveCalls++
+                if (moveCalls == 2) throw IOException("Simulated second staging move failure")
+                Files.move(
+                    sourceDirectory.toPath(),
+                    destinationDirectory.toPath(),
+                    StandardCopyOption.ATOMIC_MOVE,
+                )
+                Unit
+            },
+        )
+        val incomingIdInStore = bounded.chapterId(incomingPage.sourceId, incomingPage.chapterUrl, scope)
+        val failure = runCatching {
+            bounded.registerChapter(
+                pages = listOf(incomingPage),
+                sourceScope = scope,
+                workUrl = "https://library.example/work/Eviction Incoming",
+                workTitle = "Eviction Incoming",
+                chapterTitle = "Chapter 1",
+                chapterOrdinal = 0,
+            )
+        }.exceptionOrNull()
+
+        assertTrue(failure is IOException)
+        assertEquals(3, moveCalls)
+        assertTrue(File(root, firstId).isDirectory)
+        assertTrue(File(root, secondId).isDirectory)
+        assertArrayEquals(jpegOne, bounded.readPage(pageA, 1, scope)?.bytes)
+        assertArrayEquals(jpegTwo, bounded.readPage(pageB, 1, scope)?.bytes)
+        assertNull(bounded.readOfflinePage(incomingIdInStore, 0))
+        assertFalse(File(root, incomingIdInStore).exists())
+        assertTrue(root.listFiles().orEmpty().none { it.name.startsWith(".eviction-txn-") })
+        assertEquals(2, bounded.chapterCount())
+    }
+
+    @Test
+    fun uncommittedEvictionTransactionIsRolledBackWhenStoreReopens() {
+        val root = directory.newFolder("eviction-recovery-root")
+        val offline = ComicOfflineChapterStore(root)
+        val chapterId = offline.registerChapter(
+            pages = listOf(firstPage),
+            sourceScope = scope,
+            workUrl = "https://library.example/work/recovery",
+            workTitle = "Recovery Work",
+            chapterTitle = "Chapter 1",
+            chapterOrdinal = 0,
+        )
+        offline.putPage(firstPage, 1, scope, "image/jpeg", jpegOne)
+
+        val transaction = File(root, ".eviction-txn-crash-simulation")
+        assertTrue(transaction.mkdir())
+        Files.move(
+            File(root, chapterId).toPath(),
+            File(transaction, chapterId).toPath(),
+            StandardCopyOption.ATOMIC_MOVE,
+        )
+
+        val reopened = ComicOfflineChapterStore(root)
+        assertFalse(transaction.exists())
+        assertArrayEquals(jpegOne, reopened.readOfflinePage(chapterId, 0)?.bytes)
+    }
+
+    @Test
+    fun committedEvictionTransactionIsCleanedWhenStoreReopens() {
+        val root = directory.newFolder("eviction-commit-recovery-root")
+        val offline = ComicOfflineChapterStore(root)
+        val chapterId = offline.registerChapter(
+            pages = listOf(firstPage),
+            sourceScope = scope,
+            workUrl = "https://library.example/work/committed-recovery",
+            workTitle = "Committed Recovery Work",
+            chapterTitle = "Chapter 1",
+            chapterOrdinal = 0,
+        )
+        offline.putPage(firstPage, 1, scope, "image/jpeg", jpegOne)
+
+        val transaction = File(root, ".eviction-txn-committed-simulation")
+        assertTrue(transaction.mkdir())
+        Files.move(
+            File(root, chapterId).toPath(),
+            File(transaction, chapterId).toPath(),
+            StandardCopyOption.ATOMIC_MOVE,
+        )
+        File(transaction, "COMMITTED").writeBytes(byteArrayOf(1))
+
+        val reopened = ComicOfflineChapterStore(root)
+        assertFalse(transaction.exists())
+        assertTrue(reopened.listChapters().isEmpty())
+    }
+
+    @Test
+    fun committedEvictionMarkerSurvivesCleanupFailureAndRetriesOnReopen() {
+        val root = directory.newFolder("eviction-cleanup-retry-root")
+        val offline = ComicOfflineChapterStore(root)
+        val chapterId = offline.registerChapter(
+            pages = listOf(firstPage),
+            sourceScope = scope,
+            workUrl = "https://library.example/work/cleanup-retry",
+            workTitle = "Cleanup Retry Work",
+            chapterTitle = "Chapter 1",
+            chapterOrdinal = 0,
+        )
+        offline.putPage(firstPage, 1, scope, "image/jpeg", jpegOne)
+
+        val transaction = File(root, ".eviction-txn-cleanup-retry")
+        assertTrue(transaction.mkdir())
+        Files.move(
+            File(root, chapterId).toPath(),
+            File(transaction, chapterId).toPath(),
+            StandardCopyOption.ATOMIC_MOVE,
+        )
+        val marker = File(transaction, "COMMITTED")
+        marker.writeBytes(byteArrayOf(1))
+
+        var deleteCalls = 0
+        val failure = runCatching {
+            ComicOfflineChapterStore(
+                root = root,
+                directoryDeleter = { stagedDirectory ->
+                    deleteCalls++
+                    if (deleteCalls == 1) false else stagedDirectory.deleteRecursively()
+                },
+            )
+        }.exceptionOrNull()
+
+        assertTrue(failure is IllegalStateException)
+        assertTrue(marker.isFile)
+        assertTrue(File(transaction, chapterId).isDirectory)
+
+        val reopened = ComicOfflineChapterStore(root)
+        assertFalse(transaction.exists())
+        assertTrue(reopened.listChapters().isEmpty())
     }
 
     @Test
