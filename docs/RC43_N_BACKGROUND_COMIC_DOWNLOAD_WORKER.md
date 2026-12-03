@@ -37,7 +37,7 @@ Every write uses a temporary file, fsync and atomic replacement. Validate UUIDs,
 
 ## Worker contract
 - Hilt-assisted `CoroutineWorker`; input contains only job UUID.
-- Unique work name per job, `ExistingWorkPolicy.KEEP` on initial enqueue.
+- Unique work name per job, `ExistingWorkPolicy.KEEP` on initial enqueue. The job store also rejects two simultaneously active queues for the same source/work, avoiding duplicate page requests.
 - Unmetered network by default (to avoid unexpected mobile-data use) and storage-not-low constraints.
 - Foreground notification with a data-sync service type and a cancel action.
 - Rebuild the source engine on each worker start; require the source still exists and is enabled.
