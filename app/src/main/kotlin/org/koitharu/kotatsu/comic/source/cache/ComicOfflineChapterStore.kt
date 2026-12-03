@@ -8,9 +8,10 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import org.koitharu.kotatsu.comic.source.ComicPage
-import java.io.File
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
+import java.io.ByteArrayOutputStream
+import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
@@ -582,12 +583,9 @@ internal class ComicOfflineChapterStore(
                 .mapTo(LinkedHashSet()) { it.name }
             require(stagedIds == expectedIds) { "Comic backup chapter index does not match its contents" }
 
-            var restoredPages = 0
-            var restoredBytes = 0L
             val chapterSizes = LinkedHashMap<String, Long>()
             for (chapterDocument in document.chapters) {
                 val directory = File(chapterStaging, chapterDocument.id)
-                val manifestFile = File(directory, MANIFEST_FILE)
                 val manifest = readManifest(directory)
                     ?: throw IllegalArgumentException("Comic backup contains an invalid chapter manifest")
                 require(hasCatalogMetadata(manifest))
@@ -611,8 +609,6 @@ internal class ComicOfflineChapterStore(
                 val chapterSize = directoryBytes(directory)
                 require(chapterSize <= maxChapterBytes) { "Restored chapter exceeds the offline chapter limit" }
                 chapterSizes[chapterDocument.id] = chapterSize
-                restoredPages += manifest.pages.size
-                restoredBytes += pageBytes
             }
             require(seenEntries == buildSet {
                 add(BACKUP_MANIFEST_FILE)
@@ -641,8 +637,8 @@ internal class ComicOfflineChapterStore(
                 val destination = chapterDirectory(chapter.id)
                 check(!destination.exists())
                 directoryMover(source, destination)
-                directorySyncer(root)
                 committed += destination
+                directorySyncer(root)
             }
             ComicOfflineBackupRestoreReport(
                 importedChapters = incoming.size,
@@ -652,23 +648,25 @@ internal class ComicOfflineChapterStore(
                         ?: throw IllegalStateException("Restored chapter failed post-commit validation")
                     manifest.pages.size
                 },
-                restoredBytes = incoming.sumOf { chapterSizes.getValue(it.id) } -
-                    incoming.size * 0L,
+                restoredBytes = incoming.sumOf { chapter ->
+                    document.chapters.first { it.id == chapter.id }.totalBytes
+                },
             )
         } catch (error: Throwable) {
             committed.asReversed().forEach { directory ->
-                runCatching { directoryDeleter(directory) }
-                    .onFailure(error::addSuppressed)
+                runCatching {
+                    check(directoryDeleter(directory)) { "Cannot roll back a restored comic chapter" }
+                }.onFailure(error::addSuppressed)
             }
             throw error
         } finally {
             staging.deleteRecursively()
-            directorySyncer(root)
+            runCatching { directorySyncer(root) }
         }
     }
 
     private fun readZipEntryBounded(input: InputStream, limit: Long): ByteArray {
-        val output = java.io.ByteArrayOutputStream()
+        val output = ByteArrayOutputStream()
         copyZipEntryBounded(input, output, limit)
         return output.toByteArray()
     }
@@ -1429,7 +1427,7 @@ internal class ComicOfflineChapterStore(
         const val MAX_BACKUP_ENTRIES = 100_000
         const val RESTORE_TXN_PREFIX = ".restore-txn-"
         val BACKUP_CHAPTER_ENTRY = Regex(
-            """chapters/(comic-offline-v1-[0-9a-f]{64})/(manifest\\.json|comicv1-[0-9a-f]{64}-[0-9a-f]{64}\\.(jpg|png))""",
+            """chapters/(comic-offline-v1-[0-9a-f]{64})/(manifest\.json|comicv1-[0-9a-f]{64}-[0-9a-f]{64}\.(jpg|png))""",
         )
         const val EVICTION_TXN_PREFIX = ".eviction-txn-"
         const val EVICTION_COMMITTED_FILE = "COMMITTED"
