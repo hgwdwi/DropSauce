@@ -1,9 +1,10 @@
-name: RC43-O comic background worker recovery hardening
+name: RC43-P WorkManager scheduler integration verification
 
 on:
   push:
     branches:
       - feat/rc43o-worker-recovery-hardening
+      - feat/rc43p-workmanager-integration-tests
   workflow_dispatch:
 
 permissions:
@@ -90,7 +91,7 @@ jobs:
             mkdir -p build/rc43o
             adb wait-for-device
             adb logcat -c
-            set +e; ./gradlew :app:connectedGithubDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=org.koitharu.kotatsu.legado.MangaWorkshopComicImagePipelineInstrumentedTest,org.koitharu.kotatsu.comic.source.cache.ComicOfflineBatchJobStoreInstrumentedTest --no-daemon --stacktrace --console=plain; result=$?; adb logcat -d > build/rc43o/emulator-logcat.txt 2>&1; adb shell dumpsys meminfo io.github.hgwdwi.tsubakireader.debug > build/rc43o/meminfo.txt 2>&1 || true; exit "$result"
+            set +e; ./gradlew :app:connectedGithubDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=org.koitharu.kotatsu.legado.MangaWorkshopComicImagePipelineInstrumentedTest,org.koitharu.kotatsu.comic.source.cache.ComicOfflineBatchJobStoreInstrumentedTest,org.koitharu.kotatsu.comic.source.cache.ComicOfflineBatchDownloadSchedulerInstrumentedTest --no-daemon --stacktrace --console=plain; result=$?; adb logcat -d > build/rc43o/emulator-logcat.txt 2>&1; adb shell dumpsys meminfo io.github.hgwdwi.tsubakireader.debug > build/rc43o/meminfo.txt 2>&1 || true; exit "$result"
 
       - name: Build Preview APK
         timeout-minutes: 40
