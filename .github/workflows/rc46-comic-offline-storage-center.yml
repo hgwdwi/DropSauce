@@ -1,0 +1,165 @@
+name: RC46 comic offline storage center
+
+on:
+  push:
+    branches:
+      - feat/rc46-work-level-offline-library-management
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  # Only the newest candidate on this branch needs the expensive emulator/build pipeline.
+  group: rc46-offline-library-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: JVM tests, strict lint, Android 15 offline-store emulator and Preview APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      CANDIDATE_SHA: ${{ github.sha }}
+
+    steps:
+      - name: Checkout exact candidate
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.CANDIDATE_SHA }}
+          persist-credentials: false
+
+      - name: Verify candidate SHA
+        run: test "$(git rev-parse HEAD)" = "$CANDIDATE_SHA"
+
+      - name: Fetch libjxl source
+        run: |
+          git submodule update --init --depth 1 app/src/main/cpp/libjxl
+          git -C app/src/main/cpp/libjxl submodule update --init --depth 1 \
+            third_party/highway third_party/brotli third_party/skcms
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Install Android NDK and CMake
+        run: |
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMANAGER" --licenses >/dev/null
+          "$SDKMANAGER" --install "ndk;28.2.13676358" "cmake;3.31.6"
+
+      - name: Verify Gradle wrapper
+        run: test -x gradlew
+
+      - name: Constrain Gradle memory for hosted runner
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          path = Path("gradle.properties")
+          lines = path.read_text(encoding="utf-8").splitlines()
+          updates = {
+              "org.gradle.jvmargs": "-Xmx4g -Dfile.encoding=UTF-8",
+              "org.gradle.parallel": "false",
+              "org.gradle.workers.max": "2",
+              "kotlin.compiler.execution.strategy": "in-process",
+          }
+          for key, value in updates.items():
+              prefix = key + "="
+              indexes = [i for i, line in enumerate(lines) if line.startswith(prefix)]
+              if indexes:
+                  lines[indexes[0]] = prefix + value
+                  for i in reversed(indexes[1:]):
+                      del lines[i]
+              else:
+                  lines.append(prefix + value)
+          path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+          print("\n".join(line for line in lines if any(line.startswith(k + "=") for k in updates)))
+          PY
+
+      - name: Run complete JVM unit suite
+        timeout-minutes: 60
+        run: ./gradlew --max-workers=2 :app:testGithubDebugUnitTest --no-daemon --stacktrace --console=plain
+
+      - name: Run strict Android Preview lint
+        timeout-minutes: 30
+        run: ./gradlew --max-workers=2 :app:lintGithubPreview --no-daemon --stacktrace --console=plain
+
+      - name: Compile Android instrumentation tests
+        timeout-minutes: 30
+        run: ./gradlew --max-workers=2 :app:assembleGithubDebugAndroidTest --no-daemon --stacktrace --console=plain
+
+      - name: Enable KVM access for hardware-accelerated emulator
+        run: |
+          if [ ! -c /dev/kvm ]; then
+            echo "::error::KVM device is not present on this runner."
+            exit 1
+          fi
+          sudo chmod 666 /dev/kvm
+          test -r /dev/kvm && test -w /dev/kvm
+
+      - name: Run offline-store integrity and comic pipeline tests on Android 15 emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        timeout-minutes: 80
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          disable-linux-hw-accel: false
+          emulator-boot-timeout: 600
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -camera-back none
+          script: |
+            mkdir -p build/rc46
+            adb wait-for-device
+            adb logcat -c
+            set +e; ./gradlew --max-workers=2 :app:connectedGithubDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=org.koitharu.kotatsu.comic.source.cache.ComicOfflineChapterStoreInstrumentedTest,org.koitharu.kotatsu.comic.source.cache.ComicOfflineBatchJobStoreInstrumentedTest,org.koitharu.kotatsu.comic.source.cache.ComicOfflineBatchDownloadSchedulerInstrumentedTest,org.koitharu.kotatsu.legado.MangaWorkshopComicImagePipelineInstrumentedTest --no-daemon --stacktrace --console=plain; result=$?; adb logcat -d > build/rc46/emulator-logcat.txt 2>&1; adb shell dumpsys meminfo io.github.hgwdwi.tsubakireader.debug > build/rc46/meminfo.txt 2>&1 || true; exit "$result"
+
+      - name: Build Preview APK
+        timeout-minutes: 40
+        run: ./gradlew --max-workers=2 :app:assembleGithubPreview --no-daemon --stacktrace --console=plain
+
+      - name: Collect exact-commit Preview APK
+        run: |
+          set -euo pipefail
+          mapfile -t apks < <(find app/build/outputs/apk/github/preview -type f -name '*.apk' | sort)
+          if [ "${#apks[@]}" -ne 1 ]; then
+            echo "::error::Expected exactly one universal Preview APK"
+            exit 1
+          fi
+          mkdir -p build/rc46-preview
+          dest="DropSauce-RC46-preview-${CANDIDATE_SHA:0:12}.apk"
+          cp "${apks[0]}" "build/rc46-preview/$dest"
+          printf '%s\n' "$CANDIDATE_SHA" > build/rc46-preview/COMMIT.txt
+          (
+            cd build/rc46-preview
+            sha256sum *.apk COMMIT.txt > SHA256SUMS.txt
+            sha256sum -c SHA256SUMS.txt
+          )
+
+      - name: Upload Preview APK and provenance
+        uses: actions/upload-artifact@v4
+        with:
+          name: rc46-preview-${{ env.CANDIDATE_SHA }}
+          path: build/rc46-preview/
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload test, emulator and lint diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rc46-diagnostics-${{ env.CANDIDATE_SHA }}
+          path: |
+            app/build/reports/tests/testGithubDebugUnitTest/
+            app/build/test-results/testGithubDebugUnitTest/
+            app/build/reports/lint-results-*
+            app/build/reports/androidTests/connected/
+            app/build/outputs/androidTest-results/connected/
+            build/rc46/
+          if-no-files-found: warn
+          retention-days: 14
