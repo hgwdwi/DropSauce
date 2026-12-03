@@ -7,7 +7,7 @@
 
 ## Changes
 - Expose the configured byte budget from the dedicated offline comic store.
-- Build a storage overview with actual used bytes (chapter manifests plus verified page payloads), budget, remaining capacity, utilization, work count and chapter count.
+- Build a storage overview with actual directory bytes (all files under the dedicated chapter directories, including manifests and any not-yet-audited orphan/corrupt payload files), budget, remaining capacity, utilization, work count and chapter count.
 - Warn at 75% usage and mark critical at 90%; over-budget values clamp remaining capacity to zero and utilization to 100%.
 - Rank all offline works by verified downloaded page payload bytes, with deterministic tie-breaking and a bounded top-five list.
 - Let users select a large work for cleanup from the dashboard; selection includes every stored chapter for that work, even when hidden by the current search or pagination.
@@ -17,8 +17,8 @@
 
 ## Storage accounting boundary
 - The dashboard reports the dedicated offline comic store only.
-- Its total-used figure includes manifest metadata and verified page payload files.
-- Per-work size is the sum of verified downloaded page payload bytes in its chapter records.
+- Its total-used figure is the sum of all files in the dedicated chapter directories. It includes manifests and any orphaned or corrupt payload files until an integrity audit removes them.
+- Per-work size is the sum of verified downloaded page payload bytes reported by the chapter catalog; it can therefore be lower than the total-used figure until an integrity audit runs.
 - The shared generic `PageCache` is deliberately not cleared or counted: it is an LRU cache shared with other app content, and its current API has no per-comic inventory or selective-delete operation. Calling its global clear method here would delete unrelated cached manga pages. A future cache-inventory API must be added before offering safe cache cleanup.
 
 ## Safety
