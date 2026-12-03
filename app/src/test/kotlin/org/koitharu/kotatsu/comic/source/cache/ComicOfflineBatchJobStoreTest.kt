@@ -1,6 +1,7 @@
 package org.koitharu.kotatsu.comic.source.cache
 
 import org.koitharu.kotatsu.comic.source.ComicChapter
+import org.koitharu.kotatsu.comic.source.ComicPage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -174,12 +175,36 @@ class ComicOfflineBatchJobStoreTest {
     }
 
     @Test
-    fun deleteRemovesOnlyJobMetadata() {
+    fun deleteRemovesOnlyJobMetadataAndKeepsVerifiedOfflinePages() {
         val jobStore = store()
         val job = jobStore.create(registrySourceId, sourceScope, workUrl, workTitle, chapters)
+        val page = ComicPage(
+            sourceId = "custom-css:$registrySourceId",
+            chapterUrl = chapters.first().url,
+            url = "https://reader.example/images/1.jpg",
+            index = 0,
+        )
+        val pageStore = ComicOfflineChapterStore(directory.newFolder("offline-pages"))
+        pageStore.registerChapter(
+            pages = listOf(page),
+            sourceScope = sourceScope,
+            workUrl = workUrl,
+            workTitle = workTitle,
+            chapterTitle = chapters.first().title,
+            chapterOrdinal = 0,
+        )
+        pageStore.putPage(
+            page = page,
+            pageCount = 1,
+            sourceScope = sourceScope,
+            mime = "image/jpeg",
+            bytes = byteArrayOf(0xff.toByte(), 0xd8.toByte(), 0xff.toByte(), 1, 2, 3),
+        )
+        assertTrue(pageStore.snapshot(listOf(page), sourceScope).isComplete)
 
         assertTrue(jobStore.delete(job.id))
         assertNull(jobStore.get(job.id))
         assertTrue(jobStore.list().isEmpty())
+        assertTrue(pageStore.snapshot(listOf(page), sourceScope).isComplete)
     }
 }
