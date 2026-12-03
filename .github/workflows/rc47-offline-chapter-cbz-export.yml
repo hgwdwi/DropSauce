@@ -1,9 +1,9 @@
-name: RC47 offline comic chapter CBZ export
+name: RC48 offline comic backup and restore
 
 on:
   push:
     branches:
-      - feat/rc47-offline-chapter-cbz-export
+      - feat/rc48-offline-comic-backup-restore
   workflow_dispatch:
 
 permissions:
@@ -11,7 +11,7 @@ permissions:
 
 concurrency:
   # Only the newest candidate on this branch needs the expensive emulator/build pipeline.
-  group: rc47-offline-chapter-cbz-${{ github.ref }}
+  group: rc48-offline-comic-backup-restore-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -114,7 +114,7 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -camera-back none
           script: |
-            mkdir -p build/rc47
+            mkdir -p build/rc48
             adb wait-for-device
             adb logcat -c
             set +e; ./gradlew --max-workers=2 :app:connectedGithubDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=org.koitharu.kotatsu.comic.source.cache.ComicOfflineChapterStoreInstrumentedTest,org.koitharu.kotatsu.comic.source.cache.ComicOfflineBatchJobStoreInstrumentedTest,org.koitharu.kotatsu.comic.source.cache.ComicOfflineBatchDownloadSchedulerInstrumentedTest,org.koitharu.kotatsu.legado.MangaWorkshopComicImagePipelineInstrumentedTest --no-daemon --stacktrace --console=plain; result=$?; adb logcat -d > build/rc47/emulator-logcat.txt 2>&1; adb shell dumpsys meminfo io.github.hgwdwi.tsubakireader.debug > build/rc47/meminfo.txt 2>&1 || true; exit "$result"
@@ -131,8 +131,8 @@ jobs:
             echo "::error::Expected exactly one universal Preview APK"
             exit 1
           fi
-          mkdir -p build/rc47-preview
-          dest="DropSauce-RC47-preview-${CANDIDATE_SHA:0:12}.apk"
+          mkdir -p build/rc48-preview
+          dest="DropSauce-RC48-preview-${CANDIDATE_SHA:0:12}.apk"
           cp "${apks[0]}" "build/rc47-preview/$dest"
           printf '%s\n' "$CANDIDATE_SHA" > build/rc47-preview/COMMIT.txt
           (
@@ -153,7 +153,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: rc47-diagnostics-${{ env.CANDIDATE_SHA }}
+          name: rc48-diagnostics-${{ env.CANDIDATE_SHA }}
           path: |
             app/build/reports/tests/testGithubDebugUnitTest/
             app/build/test-results/testGithubDebugUnitTest/
