@@ -263,6 +263,57 @@ class ComicOfflineChapterStoreTest {
     }
 
     @Test
+    fun readingCheckpointNeverEvictsAnotherOfflineChapter() {
+        val root = directory.newFolder("checkpoint-no-eviction-root")
+        val offline = ComicOfflineChapterStore(root)
+        val pages = (0..10).map { index ->
+            firstPage.copy(url = "https://cdn.example/checkpoint/$index.jpg", index = index)
+        }
+        val chapterId = offline.registerChapter(
+            pages = pages,
+            sourceScope = scope,
+            workUrl = "https://library.example/work/checkpoint-main",
+            workTitle = "Checkpoint Main",
+            chapterTitle = "Chapter 1",
+            chapterOrdinal = 0,
+        )
+        pages.forEach { page ->
+            offline.putPage(page, pages.size, scope, "image/jpeg", jpegOne)
+        }
+
+        val otherPage = firstPage.copy(
+            sourceId = "custom-css:checkpoint-protected",
+            chapterUrl = "https://library.example/chapter/checkpoint-protected",
+            url = "https://cdn.example/checkpoint-protected.jpg",
+        )
+        val otherId = offline.registerChapter(
+            pages = listOf(otherPage),
+            sourceScope = scope,
+            workUrl = "https://library.example/work/checkpoint-protected",
+            workTitle = "Checkpoint Protected",
+            chapterTitle = "Chapter 1",
+            chapterOrdinal = 0,
+        )
+        offline.putPage(otherPage, 1, scope, "image/jpeg", jpegTwo)
+        val exactCapacity = offline.totalBytes()
+        val bounded = ComicOfflineChapterStore(
+            root = root,
+            maxTotalBytes = exactCapacity,
+            maxChapterBytes = exactCapacity,
+            maxChapters = 10,
+        )
+
+        // Changing lastPageIndex from 0 to 10 grows the manifest by one byte.
+        assertFalse(bounded.checkpointOfflinePage(chapterId, 10))
+        assertEquals(2, bounded.chapterCount())
+        assertArrayEquals(jpegTwo, bounded.readOfflinePage(otherId, 0)?.bytes)
+        assertEquals(
+            0,
+            bounded.listChapters().single { it.id == chapterId }.lastPageIndex,
+        )
+    }
+
+    @Test
     fun offlineChapterCanBeDeletedByOpaqueCatalogId() {
         val pages = listOf(firstPage)
         val offline = store()
