@@ -102,7 +102,7 @@ internal class ComicOfflineChapterStore(
         require(hasImageSignature(mime, bytes)) { "Comic page MIME signature mismatch" }
 
         val chapterKey = chapterKey(page.sourceId, page.chapterUrl, sourceScope)
-        if (!root.isDirectory) require(root.mkdirs()) { "Cannot create offline comic storage" }
+        ensureRootDirectory()
         val directory = chapterDirectory(chapterKey)
         validateProtectedChapterIds(protectedChapterIds)
 
@@ -134,7 +134,10 @@ internal class ComicOfflineChapterStore(
             "Offline chapter storage limit reached"
         }
         ensureCapacity(directory, delta, protectedChapterIds)
-        if (!directory.isDirectory) require(directory.mkdirs()) { "Cannot create offline chapter directory" }
+        if (!directory.isDirectory) {
+            require(directory.mkdirs()) { "Cannot create offline chapter directory" }
+            directorySyncer(root)
+        }
 
         var createdTarget = false
         try {
@@ -198,7 +201,7 @@ internal class ComicOfflineChapterStore(
 
         val first = pages.first()
         val key = chapterKey(first.sourceId, first.chapterUrl, sourceScope)
-        if (!root.isDirectory) require(root.mkdirs()) { "Cannot create offline comic storage" }
+        ensureRootDirectory()
         val directory = chapterDirectory(key)
         validateProtectedChapterIds(protectedChapterIds)
 
@@ -242,7 +245,10 @@ internal class ComicOfflineChapterStore(
             "Offline chapter storage limit reached"
         }
         ensureCapacity(directory, delta, protectedChapterIds)
-        if (!directory.isDirectory) require(directory.mkdirs()) { "Cannot create offline chapter directory" }
+        if (!directory.isDirectory) {
+            require(directory.mkdirs()) { "Cannot create offline chapter directory" }
+            directorySyncer(root)
+        }
         writeManifest(directory, encoded)
         cleanOrphans(directory, next)
         directory.setLastModified(System.currentTimeMillis())
@@ -393,6 +399,7 @@ internal class ComicOfflineChapterStore(
             val directory = chapterDirectory(chapterId)
             if (directory.isDirectory && directory.deleteRecursively()) {
                 deleted++
+                directorySyncer(root)
             }
         }
         deleted
@@ -401,13 +408,19 @@ internal class ComicOfflineChapterStore(
     fun deleteOfflineChapter(chapterId: String): Boolean = synchronized(guard) {
         if (!CHAPTER_KEY.matches(chapterId)) return@synchronized false
         val directory = chapterDirectory(chapterId)
-        !directory.exists() || directory.deleteRecursively()
+        if (!directory.exists()) return@synchronized true
+        if (!directory.deleteRecursively()) return@synchronized false
+        directorySyncer(root)
+        true
     }
 
     fun deleteChapter(sourceId: String, chapterUrl: String, sourceScope: String): Boolean =
         synchronized(guard) {
             val directory = chapterDirectory(chapterKey(sourceId, chapterUrl, sourceScope))
-            !directory.exists() || directory.deleteRecursively()
+            if (!directory.exists()) return@synchronized true
+            if (!directory.deleteRecursively()) return@synchronized false
+            directorySyncer(root)
+            true
         }
 
     fun totalBytes(): Long = synchronized(guard) {
@@ -419,7 +432,17 @@ internal class ComicOfflineChapterStore(
     }
 
     fun clearAll(): Boolean = synchronized(guard) {
-        !root.exists() || root.deleteRecursively()
+        if (!root.exists()) return@synchronized true
+        if (!root.deleteRecursively()) return@synchronized false
+        root.parentFile?.takeIf(File::isDirectory)?.let(directorySyncer)
+        true
+    }
+
+    private fun ensureRootDirectory() {
+        if (root.isDirectory) return
+        require(root.mkdirs()) { "Cannot create offline comic storage" }
+        root.parentFile?.takeIf(File::isDirectory)?.let(directorySyncer)
+        directorySyncer(root)
     }
 
     private fun ensureCapacity(
