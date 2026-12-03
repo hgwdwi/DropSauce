@@ -13,6 +13,7 @@ RC43-T hardens the durable offline comic store's LRU eviction boundary. It build
 - Keep the original chapter directory names so rollback can restore them exactly.
 - Write a durable `COMMITTED` marker only after every victim has been staged successfully.
 - If staging or commit-marker creation fails, restore staged chapters in reverse order and propagate the original failure.
+- During committed cleanup, delete staged chapter directories before removing the commit marker. If cleanup is interrupted, the marker remains so recovery continues deleting rather than restoring partially deleted data.
 
 ### 2. Recover interrupted transactions
 
