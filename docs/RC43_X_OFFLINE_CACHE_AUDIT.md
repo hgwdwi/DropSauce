@@ -14,7 +14,7 @@ RC43-X exposes the existing offline-store integrity audit as an explicit user ac
 
 ## Audit semantics
 
-The store's existing audit verifies committed page payloads with bounded streaming hashes and image signatures, removes corrupt page references and orphan files, and leaves unreadable manifests untouched. The UI reports scanned chapters, verified pages, removed corrupt pages, removed orphan files and unreadable manifests.
+The store's existing audit verifies committed page payloads with bounded streaming hashes and image signatures, removes corrupt page references and orphan files, and leaves unreadable manifests untouched. The UI reports scanned chapters, verified pages, removed corrupt pages, removed orphan files and unreadable manifests. A corrupt page payload is counted only as a corrupt page, not double-counted as an orphan when its manifest reference is removed.
 
 ## Regression coverage
 
