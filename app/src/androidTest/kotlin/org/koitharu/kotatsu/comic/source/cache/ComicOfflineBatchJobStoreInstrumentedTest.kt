@@ -77,7 +77,7 @@ class ComicOfflineBatchJobStoreInstrumentedTest {
             coldStore.requireSourceScopeMatches(job.id, sourceScope)
             assertTrue(runCatching {
                 coldStore.requireSourceScopeMatches(job.id, "$sourceScope\\nchanged")
-            }.exceptionOrNull() is IllegalArgumentException)
+            }.exceptionOrNull() is ComicOfflineBatchSourceChangedException)
         } finally {
             root.deleteRecursively()
         }
