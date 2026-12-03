@@ -374,6 +374,50 @@ class ComicOfflineChapterStoreTest {
     }
 
     @Test
+    fun committedEvictionMarkerSurvivesCleanupFailureAndRetriesOnReopen() {
+        val root = directory.newFolder("eviction-cleanup-retry-root")
+        val offline = ComicOfflineChapterStore(root)
+        val chapterId = offline.registerChapter(
+            pages = listOf(firstPage),
+            sourceScope = scope,
+            workUrl = "https://library.example/work/cleanup-retry",
+            workTitle = "Cleanup Retry Work",
+            chapterTitle = "Chapter 1",
+            chapterOrdinal = 0,
+        )
+        offline.putPage(firstPage, 1, scope, "image/jpeg", jpegOne)
+
+        val transaction = File(root, ".eviction-txn-cleanup-retry")
+        assertTrue(transaction.mkdir())
+        Files.move(
+            File(root, chapterId).toPath(),
+            File(transaction, chapterId).toPath(),
+            StandardCopyOption.ATOMIC_MOVE,
+        )
+        val marker = File(transaction, "COMMITTED")
+        marker.writeBytes(byteArrayOf(1))
+
+        var deleteCalls = 0
+        val failure = runCatching {
+            ComicOfflineChapterStore(
+                root = root,
+                directoryDeleter = { stagedDirectory ->
+                    deleteCalls++
+                    if (deleteCalls == 1) false else stagedDirectory.deleteRecursively()
+                },
+            )
+        }.exceptionOrNull()
+
+        assertTrue(failure is IllegalStateException)
+        assertTrue(marker.isFile)
+        assertTrue(File(transaction, chapterId).isDirectory)
+
+        val reopened = ComicOfflineChapterStore(root)
+        assertFalse(transaction.exists())
+        assertTrue(reopened.listChapters().isEmpty())
+    }
+
+    @Test
     fun perChapterBudgetIncludesTheManifestAndRejectsOversizedChapter() {
         val bounded = ComicOfflineChapterStore(
             root = directory.root,
