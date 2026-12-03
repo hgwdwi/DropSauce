@@ -23,6 +23,7 @@ import kotlinx.coroutines.withContext
 import org.koitharu.kotatsu.R
 import org.koitharu.kotatsu.comic.source.ComicChapter
 import org.koitharu.kotatsu.comic.source.ComicPageContentLoader
+import org.koitharu.kotatsu.comic.source.mangaWorkshopComicSourceId
 import org.koitharu.kotatsu.comic.source.ComicSourceRegistry
 import org.koitharu.kotatsu.core.prefs.AppSettings
 import org.koitharu.kotatsu.legado.MangaWorkshopOnline
@@ -86,7 +87,7 @@ internal class ComicOfflineBatchDownloadWorker @AssistedInject constructor(
             val engine = comicSourceRegistry.createEngine {
                 !settings.isNsfwContentDisabled && !settings.isIncognitoModeEnabled(false)
             }
-            val sourceId = "custom-css:${entry.id}"
+            val sourceId = mangaWorkshopComicSourceId(entry.id)
             check(engine.sources().any { it.id == sourceId && it.enabled }) {
                 "Comic source is disabled by current content or privacy settings"
             }
