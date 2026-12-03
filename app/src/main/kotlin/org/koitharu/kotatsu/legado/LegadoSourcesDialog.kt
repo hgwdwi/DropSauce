@@ -2210,12 +2210,23 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                         stringResource(R.string.rc43m_selection_count, batchSelectedChapterUrls.size),
                         style = MaterialTheme.typography.bodySmall,
                     )
+                    val activeQueueForWork = batchJobRecords.any {
+                        it.registrySourceId == registered.id &&
+                            it.workUrl == selectedBook.url &&
+                            it.state in setOf(
+                                ComicOfflineBatchJobState.QUEUED,
+                                ComicOfflineBatchJobState.RUNNING,
+                            )
+                    }
                     Button(
-                        enabled = !busy && batchSelectedChapterUrls.isNotEmpty() &&
-                            batchSelectedChapterUrls.size <= 100,
+                        enabled = !busy && !activeQueueForWork &&
+                            batchSelectedChapterUrls.isNotEmpty() && batchSelectedChapterUrls.size <= 100,
                         onClick = { batchDownloadConfirm = true },
                     ) {
                         Text(stringResource(R.string.rc43m_download_selected, batchSelectedChapterUrls.size))
+                    }
+                    if (activeQueueForWork) {
+                        Text(stringResource(R.string.rc43n_queue_already_active), style = MaterialTheme.typography.bodySmall)
                     }
                 }
                 visibleChapters.forEach { item ->
