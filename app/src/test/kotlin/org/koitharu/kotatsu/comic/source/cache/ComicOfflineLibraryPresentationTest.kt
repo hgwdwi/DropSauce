@@ -179,7 +179,7 @@ class ComicOfflineLibraryPresentationTest {
         assertEquals(900L, overview.usedBytes)
         assertEquals(1_000L, overview.budgetBytes)
         assertEquals(100L, overview.remainingBytes)
-        assertEquals(0.9f, overview.usedFraction)
+        assertEquals(0.9f, overview.usedFraction, 0.0001f)
         assertEquals(5, overview.chapterCount)
         assertEquals(3, overview.workCount)
         assertEquals(ComicOfflineStorageWarning.CRITICAL, overview.warning)
@@ -213,7 +213,7 @@ class ComicOfflineLibraryPresentationTest {
         )
 
         assertEquals(0L, overview.remainingBytes)
-        assertEquals(1f, overview.usedFraction)
+        assertEquals(1f, overview.usedFraction, 0.0001f)
         assertEquals(0, overview.chapterCount)
         assertEquals(0, overview.workCount)
         assertEquals(emptyList<ComicOfflineWorkStorageUsage>(), overview.largestWorks)
