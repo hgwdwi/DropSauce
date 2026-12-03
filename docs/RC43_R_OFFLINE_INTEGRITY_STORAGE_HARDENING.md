@@ -19,17 +19,24 @@ The catalog now reads each bounded payload and verifies:
 
 A page that fails any check is not counted as downloaded. A chapter with one invalid or missing page is not reported as complete. The reader's existing read path still performs its own validation and invalidates the failed page entry.
 
-### 2. Storage eviction is preflighted
+### 2. Catalog verification uses bounded streaming
+
+`listChapters()" and `auditAndRepair()" now verify committed page files through a fixed 16 KiB buffer instead of allocating a second byte array as large as each image. The verifier checks the initial file length, streamed byte count, SHA-256 digest and JPEG/PNG signature. A file that changes length while being read fails closed.
+
+This keeps offline-library refresh and integrity repair bounded in temporary image memory, including when the library contains many high-resolution pages. Page reads still materialize the selected image because the reader needs its bytes for decoding.
+
+### 3. Storage eviction is preflighted
 
 The previous LRU capacity routine deleted eligible old chapters one by one and only then checked whether the remaining protected chapters plus the incoming write could fit. A batch with pinned chapters could therefore exhaust the budget after unrelated chapters had already been deleted.
 
 The new routine first computes a complete eviction plan in memory. If all unprotected candidates together cannot satisfy both the byte budget and chapter-count limit, it throws before deleting any chapter. When the plan is feasible, it deletes only the minimum oldest-first candidate set needed to satisfy both limits.
 
-### 3. Regression coverage
+### 4. Regression coverage
 
 JVM tests cover:
 
 - Same-length JPEG payload tampering is not counted as downloaded by the offline catalog.
+- Multi-buffer image payloads are verified correctly by the streaming catalog and audit paths.
 - A capacity request that cannot fit alongside protected batch chapters fails without evicting unrelated verified offline chapters.
 
 Android instrumentation tests cover:
