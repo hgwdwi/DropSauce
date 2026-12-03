@@ -39,7 +39,7 @@
     <string name="rc43m_show_more">さらに章を表示</string>
     <string name="rc43m_selection_limit">1 回のキューで選択できるのは最大 100 章です。</string>
     <string name="rc43m_confirm_title">選択した章をダウンロードしますか？</string>
-    <string name="rc43m_confirm_message">「%2$s」の %1$d 章をキューに追加しますか？順番にダウンロードします。検証済みページは保持され、中断後に再開できます。</string>
+    <string name="rc43m_confirm_message">「%2$s」の %1$d 章をバックグラウンドキューに追加しますか？従量制ではないネットワーク（通常は Wi-Fi）で実行します。検証済みページは保持され、中断後に再開できます。</string>
     <string name="rc43m_start_queue">キューを開始</string>
     <string name="rc43m_cancel_queue">キューを停止</string>
     <string name="rc43m_batch_cancelled">キューを停止しました。検証済みページは保存されています。同じ章を再選択すると再開できます。</string>
@@ -47,4 +47,26 @@
     <string name="rc43m_batch_result">%1$d/%2$d 章完了 · %3$d/%4$d ページ · 失敗 %5$d 章</string>
     <string name="rc43m_batch_failed_titles">失敗した章：%1$s</string>
     <string name="rc43m_resume_selected">選択した章を再開（%1$d）</string>
+    <string name="rc43n_background_jobs">バックグラウンドダウンロード</string>
+    <string name="rc43n_job_queued">待機中</string>
+    <string name="rc43n_job_running">バックグラウンドでダウンロード中</string>
+    <string name="rc43n_job_succeeded">完了</string>
+    <string name="rc43n_job_partial">一部完了</string>
+    <string name="rc43n_job_cancelled">停止</string>
+    <string name="rc43n_job_failed">失敗</string>
+    <string name="rc43n_job_progress">%1$d/%2$d 章 · %3$d/%4$d ページ · %5$.1f MiB</string>
+    <string name="rc43n_current_chapter">現在の章：%1$s</string>
+    <string name="rc43n_failed_chapters">失敗した章：%1$s</string>
+    <string name="rc43n_stop_job">停止</string>
+    <string name="rc43n_retry_job">再試行</string>
+    <string name="rc43n_remove_job">履歴を削除</string>
+    <string name="rc43n_enqueue_job">バックグラウンドに追加</string>
+    <string name="rc43n_source_changed">ソース設定が変更されました。章を再選択して新しいキューを作成してください。</string>
+    <string name="rc43n_queue_already_active">この作品には既に実行中のバックグラウンドキューがあります。</string>
+    <string name="rc43p_search_hint">漫画・章を検索</string>
+    <string name="rc43p_sort_label">並べ替え：%1$s</string>
+    <string name="rc43p_sort_recent">更新が新しい順</string>
+    <string name="rc43p_sort_largest">容量が大きい順</string>
+    <string name="rc43p_sort_title">作品名 A–Z</string>
+    <string name="rc43p_search_empty">検索条件に一致するオフライン章はありません。</string>
 </resources>

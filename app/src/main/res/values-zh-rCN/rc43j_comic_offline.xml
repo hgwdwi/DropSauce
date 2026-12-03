@@ -39,7 +39,7 @@
     <string name="rc43m_show_more">显示更多章节</string>
     <string name="rc43m_selection_limit">每批最多选择 100 章。</string>
     <string name="rc43m_confirm_title">下载所选章节？</string>
-    <string name="rc43m_confirm_message">将《%2$s》的 %1$d 章加入下载队列？任务按顺序执行。已校验页面会保留，中断后可以继续下载。</string>
+    <string name="rc43m_confirm_message">将《%2$s》的 %1$d 章加入后台下载队列？仅在非计费网络（通常为 Wi-Fi）下运行。已校验页面会保留，中断后可以继续下载。</string>
     <string name="rc43m_start_queue">开始队列</string>
     <string name="rc43m_cancel_queue">停止队列</string>
     <string name="rc43m_batch_cancelled">队列已停止。已校验页面已保存，重新选择相同章节即可继续。</string>
@@ -47,4 +47,26 @@
     <string name="rc43m_batch_result">完成 %1$d/%2$d 章 · 已下载 %3$d/%4$d 页 · 失败 %5$d 章</string>
     <string name="rc43m_batch_failed_titles">失败章节：%1$s</string>
     <string name="rc43m_resume_selected">继续所选（%1$d）</string>
+    <string name="rc43n_background_jobs">后台下载任务</string>
+    <string name="rc43n_job_queued">等待执行</string>
+    <string name="rc43n_job_running">正在后台下载</string>
+    <string name="rc43n_job_succeeded">已完成</string>
+    <string name="rc43n_job_partial">部分完成</string>
+    <string name="rc43n_job_cancelled">已停止</string>
+    <string name="rc43n_job_failed">失败</string>
+    <string name="rc43n_job_progress">章节 %1$d/%2$d · 页面 %3$d/%4$d · %5$.1f MiB</string>
+    <string name="rc43n_current_chapter">当前章节：%1$s</string>
+    <string name="rc43n_failed_chapters">失败章节：%1$s</string>
+    <string name="rc43n_stop_job">停止</string>
+    <string name="rc43n_retry_job">重试</string>
+    <string name="rc43n_remove_job">删除任务记录</string>
+    <string name="rc43n_enqueue_job">加入后台队列</string>
+    <string name="rc43n_source_changed">书源配置已更改。请重新选择章节并创建新队列。</string>
+    <string name="rc43n_queue_already_active">这部漫画已有正在运行的后台下载队列。</string>
+    <string name="rc43p_search_hint">搜索漫画或章节</string>
+    <string name="rc43p_sort_label">排序：%1$s</string>
+    <string name="rc43p_sort_recent">最近更新</string>
+    <string name="rc43p_sort_largest">占用空间从大到小</string>
+    <string name="rc43p_sort_title">作品名称 A–Z</string>
+    <string name="rc43p_search_empty">没有符合搜索条件的离线章节。</string>
 </resources>

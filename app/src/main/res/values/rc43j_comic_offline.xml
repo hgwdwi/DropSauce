@@ -39,7 +39,7 @@
     <string name="rc43m_show_more">Show more chapters</string>
     <string name="rc43m_selection_limit">A batch can contain up to 100 chapters.</string>
     <string name="rc43m_confirm_title">Download selected chapters?</string>
-    <string name="rc43m_confirm_message">Queue %1$d chapters from “%2$s”? Downloads run sequentially. Completed pages are retained and can be resumed after interruption.</string>
+    <string name="rc43m_confirm_message">Queue %1$d chapters from “%2$s”? Downloads run in the background on an unmetered network (typically Wi-Fi). Completed pages are retained and can be resumed after interruption.</string>
     <string name="rc43m_start_queue">Start queue</string>
     <string name="rc43m_cancel_queue">Stop queue</string>
     <string name="rc43m_batch_cancelled">Queue stopped. Verified pages are saved; select the same chapters to resume.</string>
@@ -47,4 +47,26 @@
     <string name="rc43m_batch_result">%1$d/%2$d chapters complete · %3$d/%4$d pages · %5$d failed</string>
     <string name="rc43m_batch_failed_titles">Failed chapters: %1$s</string>
     <string name="rc43m_resume_selected">Resume selected (%1$d)</string>
+    <string name="rc43n_background_jobs">Background downloads</string>
+    <string name="rc43n_job_queued">Queued</string>
+    <string name="rc43n_job_running">Downloading in background</string>
+    <string name="rc43n_job_succeeded">Completed</string>
+    <string name="rc43n_job_partial">Partially completed</string>
+    <string name="rc43n_job_cancelled">Stopped</string>
+    <string name="rc43n_job_failed">Failed</string>
+    <string name="rc43n_job_progress">%1$d/%2$d chapters · %3$d/%4$d pages · %5$.1f MiB</string>
+    <string name="rc43n_current_chapter">Current: %1$s</string>
+    <string name="rc43n_failed_chapters">Failed chapters: %1$s</string>
+    <string name="rc43n_stop_job">Stop</string>
+    <string name="rc43n_retry_job">Retry</string>
+    <string name="rc43n_remove_job">Remove history</string>
+    <string name="rc43n_enqueue_job">Queue in background</string>
+    <string name="rc43n_source_changed">Source settings changed. Create a new queue to download with the updated source.</string>
+    <string name="rc43n_queue_already_active">A background queue for this comic is already active.</string>
+    <string name="rc43p_search_hint">Search comics or chapters</string>
+    <string name="rc43p_sort_label">Sort: %1$s</string>
+    <string name="rc43p_sort_recent">Recently updated</string>
+    <string name="rc43p_sort_largest">Largest first</string>
+    <string name="rc43p_sort_title">Title A–Z</string>
+    <string name="rc43p_search_empty">No offline chapters match your search.</string>
 </resources>

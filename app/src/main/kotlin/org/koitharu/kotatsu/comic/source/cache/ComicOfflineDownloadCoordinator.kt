@@ -23,7 +23,7 @@ internal class ComicOfflineDownloadCoordinator(
         pages: List<ComicPage>,
         sourceScope: String,
         ensurePage: suspend (ComicPage) -> Unit,
-        onProgress: (ComicOfflineDownloadProgress) -> Unit = {},
+        onProgress: suspend (ComicOfflineDownloadProgress) -> Unit = {},
     ): ComicOfflineChapterSnapshot {
         require(pages.isNotEmpty() && pages.size <= MAX_PAGES)
         require(pages.withIndex().all { (index, page) ->

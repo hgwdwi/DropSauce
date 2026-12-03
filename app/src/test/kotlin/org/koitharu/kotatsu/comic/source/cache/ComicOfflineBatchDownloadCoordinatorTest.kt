@@ -60,7 +60,7 @@ class ComicOfflineBatchDownloadCoordinatorTest {
                     protectedChapterIds = protectedChapterIds,
                 )
             },
-            onProgress = progress::add,
+            onProgress = { progress.add(it) },
         )
 
         assertEquals(listOf(0, 1, 2), loadOrder)
@@ -158,6 +158,88 @@ class ComicOfflineBatchDownloadCoordinatorTest {
         assertEquals(listOf(1 to 0, 1 to 1), resumed)
         assertTrue(result.isComplete)
         assertEquals(4, result.downloadedPages)
+    }
+
+    @Test
+    fun sourceConfigurationChangeDuringChapterLoadingAbortsWholeQueue() = runBlocking {
+        val store = ComicOfflineChapterStore(directory.root)
+        val loadedOrdinals = mutableListOf<Int>()
+
+        val failure = runCatching {
+            coordinator(store).downloadChapters(
+                chapters = chapters.take(2),
+                workTitle = workTitle,
+                sourceScope = sourceScope,
+                loadPages = { chapter ->
+                    loadedOrdinals += chapter.ordinal
+                    if (chapter.ordinal == 0) throw ComicOfflineBatchSourceChangedException()
+                    pages(chapter)
+                },
+                ensurePage = { _, _, _ -> error("must not be called") },
+            )
+        }.exceptionOrNull()
+
+        assertTrue(failure is ComicOfflineBatchSourceChangedException)
+        assertEquals(listOf(0), loadedOrdinals)
+        assertTrue(store.listChapters().isEmpty())
+    }
+
+    @Test
+    fun sourceConfigurationChangeDuringPageTransferAbortsWholeQueue() = runBlocking {
+        val store = ComicOfflineChapterStore(directory.root)
+        val loadedOrdinals = mutableListOf<Int>()
+
+        val failure = runCatching {
+            coordinator(store).downloadChapters(
+                chapters = chapters.take(2),
+                workTitle = workTitle,
+                sourceScope = sourceScope,
+                loadPages = { chapter ->
+                    loadedOrdinals += chapter.ordinal
+                    pages(chapter)
+                },
+                ensurePage = { _, _, _ -> throw ComicOfflineBatchSourceChangedException() },
+            )
+        }.exceptionOrNull()
+
+        assertTrue(failure is ComicOfflineBatchSourceChangedException)
+        assertEquals(listOf(0), loadedOrdinals)
+    }
+
+    @Test
+    fun sourceConfigurationChangeKeepsVerifiedPagesAndStopsLaterChapters() = runBlocking {
+        val store = ComicOfflineChapterStore(directory.root)
+        val loadedOrdinals = mutableListOf<Int>()
+
+        val failure = runCatching {
+            coordinator(store).downloadChapters(
+                chapters = chapters.take(2),
+                workTitle = workTitle,
+                sourceScope = sourceScope,
+                loadPages = { chapter ->
+                    loadedOrdinals += chapter.ordinal
+                    pages(chapter)
+                },
+                ensurePage = { page, pageCount, protectedChapterIds ->
+                    if (page.index == 1) {
+                        throw ComicOfflineBatchSourceChangedException()
+                    }
+                    store.putPage(
+                        page,
+                        pageCount,
+                        sourceScope,
+                        "image/jpeg",
+                        bytes(0, page.index),
+                        protectedChapterIds = protectedChapterIds,
+                    )
+                },
+            )
+        }.exceptionOrNull()
+
+        assertTrue(failure is ComicOfflineBatchSourceChangedException)
+        assertEquals(listOf(0), loadedOrdinals)
+        assertEquals(1, store.snapshot(pages(chapters[0]), sourceScope).downloadedPages)
+        assertEquals(0, store.snapshot(pages(chapters[1]), sourceScope).downloadedPages)
     }
 
     @Test
