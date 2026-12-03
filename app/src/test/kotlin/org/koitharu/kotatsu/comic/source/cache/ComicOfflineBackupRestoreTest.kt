@@ -1,0 +1,202 @@
+package org.koitharu.kotatsu.comic.source.cache
+
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.koitharu.kotatsu.comic.source.ComicPage
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
+
+class ComicOfflineBackupRestoreTest {
+
+    @get:Rule
+    val directory = TemporaryFolder()
+
+    private val sourceScope = "private-source-configuration"
+    private val firstPage = ComicPage(
+        sourceId = "custom-css:backup-test",
+        chapterUrl = "https://source.example/chapter/1",
+        url = "https://cdn.example/page/1.jpg",
+        index = 0,
+    )
+    private val secondPage = firstPage.copy(
+        url = "https://cdn.example/page/2.png",
+        index = 1,
+    )
+    private val jpeg = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 1, 2, 3)
+    private val png = byteArrayOf(
+        0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 4, 5, 6,
+    )
+
+    private fun newStore(name: String) =
+        ComicOfflineChapterStore(File(directory.root, name))
+
+    private fun createCompleteChapter(store: ComicOfflineChapterStore): String {
+        val pages = listOf(firstPage, secondPage)
+        val id = store.registerChapter(
+            pages = pages,
+            sourceScope = sourceScope,
+            workUrl = "https://source.example/work/private-token",
+            workTitle = "Backup Series",
+            chapterTitle = "Chapter 1",
+            chapterOrdinal = 1,
+        )
+        store.putPage(firstPage, 2, sourceScope, "image/jpeg", jpeg)
+        store.putPage(secondPage, 2, sourceScope, "image/png", png)
+        store.checkpointOfflinePage(id, 1)
+        return id
+    }
+
+    private fun backup(store: ComicOfflineChapterStore): ByteArray {
+        val output = ByteArrayOutputStream()
+        val report = store.exportBackup { output }
+        assertEquals(1, report.chapters)
+        assertEquals(2, report.pages)
+        assertEquals((jpeg.size + png.size).toLong(), report.totalBytes)
+        return output.toByteArray()
+    }
+
+    private fun readZip(bytes: ByteArray): LinkedHashMap<String, ByteArray> {
+        val entries = linkedMapOf<String, ByteArray>()
+        ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->
+            while (true) {
+                val entry = zip.nextEntry ?: break
+                entries[entry.name] = zip.readBytes()
+                zip.closeEntry()
+            }
+        }
+        return entries
+    }
+
+    @Test
+    fun roundTripsLibraryToFreshStoreWithoutSourceConfigurationOrSecrets() {
+        val source = newStore("source")
+        val id = createCompleteChapter(source)
+        val archive = backup(source)
+        val entries = readZip(archive)
+
+        assertTrue(entries.containsKey("backup.json"))
+        assertTrue(entries.containsKey("chapters/$id/manifest.json"))
+        val serializedText = entries.filterKeys { it.endsWith(".json") }
+            .values.joinToString("\n") { it.toString(Charsets.UTF_8) }
+        assertFalse(serializedText.contains("https://"))
+        assertFalse(serializedText.contains(sourceScope))
+        assertFalse(serializedText.contains("private-token"))
+
+        // A fresh store has no source engine, credentials or source configuration.
+        val restored = newStore("fresh-install")
+        val report = restored.restoreBackup(ByteArrayInputStream(archive))
+
+        assertEquals(1, report.importedChapters)
+        assertEquals(0, report.skippedExistingChapters)
+        assertEquals(2, report.restoredPages)
+        assertEquals((jpeg.size + png.size).toLong(), report.restoredBytes)
+        val record = restored.listChapters().single()
+        assertEquals(id, record.id)
+        assertEquals("Backup Series", record.workTitle)
+        assertEquals("Chapter 1", record.chapterTitle)
+        assertTrue(record.isComplete)
+        assertEquals(1, record.lastPageIndex)
+        assertArrayEquals(jpeg, restored.readOfflinePage(id, 0)?.bytes)
+        assertArrayEquals(png, restored.readOfflinePage(id, 1)?.bytes)
+    }
+
+    @Test
+    fun restoreSkipsDuplicateChapterWithoutOverwritingExistingData() {
+        val source = newStore("source")
+        createCompleteChapter(source)
+        val archive = backup(source)
+        val restored = newStore("target")
+
+        assertEquals(1, restored.restoreBackup(ByteArrayInputStream(archive)).importedChapters)
+        val second = restored.restoreBackup(ByteArrayInputStream(archive))
+
+        assertEquals(0, second.importedChapters)
+        assertEquals(1, second.skippedExistingChapters)
+        assertEquals(1, restored.chapterCount())
+        assertArrayEquals(jpeg, restored.readOfflinePage(restored.listChapters().single().id, 0)?.bytes)
+    }
+
+    @Test
+    fun preservesIncompleteChapterAndDownloadedPages() {
+        val source = newStore("source")
+        source.registerChapter(
+            pages = listOf(firstPage, secondPage),
+            sourceScope = sourceScope,
+            workUrl = "https://source.example/work/partial",
+            workTitle = "Partial Series",
+            chapterTitle = "Partial Chapter",
+            chapterOrdinal = 2,
+        )
+        source.putPage(firstPage, 2, sourceScope, "image/jpeg", jpeg)
+        val output = ByteArrayOutputStream()
+        val export = source.exportBackup { output }
+        assertEquals(1, export.chapters)
+        assertEquals(1, export.pages)
+
+        val restored = newStore("target")
+        val report = restored.restoreBackup(ByteArrayInputStream(output.toByteArray()))
+        val record = restored.listChapters().single()
+
+        assertEquals(1, report.importedChapters)
+        assertFalse(record.isComplete)
+        assertEquals(1, record.downloadedPages)
+        assertArrayEquals(jpeg, restored.readOfflinePage(record.id, 0)?.bytes)
+        assertEquals(null, restored.readOfflinePage(record.id, 1))
+    }
+
+    @Test
+    fun rejectsPathTraversalBeforeCommittingAnyChapter() {
+        val output = ByteArrayOutputStream()
+        ZipOutputStream(output).use { zip ->
+            zip.putNextEntry(ZipEntry("../evil.txt"))
+            zip.write("not allowed".toByteArray())
+            zip.closeEntry()
+        }
+        val restored = newStore("target")
+
+        val failure = runCatching {
+            restored.restoreBackup(ByteArrayInputStream(output.toByteArray()))
+        }.exceptionOrNull()
+
+        assertTrue(failure is IllegalArgumentException)
+        assertEquals(0, restored.chapterCount())
+        assertFalse(File(directory.root, "evil.txt").exists())
+    }
+
+    @Test
+    fun rejectsCorruptPagePayloadAndLeavesNoVisibleChapter() {
+        val source = newStore("source")
+        createCompleteChapter(source)
+        val original = readZip(backup(source))
+        val corrupted = ByteArrayOutputStream()
+        ZipOutputStream(corrupted).use { zip ->
+            original.forEach { (name, bytes) ->
+                zip.putNextEntry(ZipEntry(name))
+                if (name.endsWith(".jpg")) {
+                    zip.write(bytes.copyOf().also { it[it.lastIndex] = (it.last() + 1).toByte() })
+                } else {
+                    zip.write(bytes)
+                }
+                zip.closeEntry()
+            }
+        }
+        val restored = newStore("target")
+
+        val failure = runCatching {
+            restored.restoreBackup(ByteArrayInputStream(corrupted.toByteArray()))
+        }.exceptionOrNull()
+
+        assertTrue(failure is IllegalArgumentException)
+        assertEquals(0, restored.chapterCount())
+        assertTrue(restored.totalBytes() == 0L)
+    }
+}
