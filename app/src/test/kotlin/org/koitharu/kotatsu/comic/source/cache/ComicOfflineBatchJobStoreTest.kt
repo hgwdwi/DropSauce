@@ -76,7 +76,11 @@ class ComicOfflineBatchJobStoreTest {
             jobStore.requireSourceScopeMatches(job.id, "$sourceScope\\nchanged")
         }.exceptionOrNull()
 
-        assertTrue(failure is IllegalArgumentException)
+        assertTrue(failure is ComicOfflineBatchSourceChangedException)
+        jobStore.markRunning(job.id)
+        jobStore.markFailed(job.id, failure?.javaClass?.simpleName ?: "Exception")
+        val retryFailure = runCatching { jobStore.prepareRetry(job.id) }.exceptionOrNull()
+        assertTrue(retryFailure is IllegalArgumentException)
     }
 
     @Test
