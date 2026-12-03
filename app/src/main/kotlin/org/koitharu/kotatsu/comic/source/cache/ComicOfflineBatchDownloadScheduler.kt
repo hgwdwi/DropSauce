@@ -12,6 +12,7 @@ import androidx.work.WorkManager
 import androidx.work.await
 import dagger.Reusable
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
@@ -51,6 +52,8 @@ internal class ComicOfflineBatchDownloadScheduler @Inject constructor(
                 ExistingWorkPolicy.KEEP,
                 createRequest(job.id),
             ).await()
+        } catch (error: CancellationException) {
+            throw error
         } catch (error: Exception) {
             withContext(Dispatchers.IO) {
                 runCatching { jobStore.markFailed(job.id, error.javaClass.simpleName) }
@@ -77,7 +80,14 @@ internal class ComicOfflineBatchDownloadScheduler @Inject constructor(
 
     suspend fun cancel(id: String) {
         UUID.fromString(id)
-        workManager.cancelUniqueWork(uniqueWorkName(id)).await()
+        val name = uniqueWorkName(id)
+        workManager.cancelUniqueWork(name).await()
+        val infos = workManager.getWorkInfosForUniqueWork(name).await()
+        if (infos.isNotEmpty() && infos.all { it.state == WorkInfo.State.CANCELLED }) {
+            withContext(Dispatchers.IO) {
+                runCatching { jobStore.markCancelled(id) }
+            }
+        }
     }
 
     suspend fun delete(id: String) {
