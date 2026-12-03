@@ -59,7 +59,7 @@ Every write uses a temporary file, fsync and atomic replacement. Validate UUIDs,
 
 ## Failure and safety rules
 - Never persist raw source credentials or headers in WorkManager input, notifications or progress Data.
-- Source removal/disablement or source-scope fingerprint mismatch stops the job before fetching pages.
+- Source removal/disablement or source-scope fingerprint mismatch stops the job before fetching pages. A fingerprint mismatch is non-retryable for that job; the user must create a new queue against the updated source.
 - Cancellation is never converted into a chapter failure.
 - Chapter-level exceptions remain isolated; later chapters continue.
 - Storage budget exhaustion is visible as a failed chapter; pinned chapters are not evicted to make room.
