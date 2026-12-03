@@ -83,4 +83,11 @@
     <string name="rc45_selection_count">%1$d chapters selected across %2$d works</string>
     <string name="rc45_delete_selected">Delete %1$d chapters · %2$d works</string>
     <string name="rc45_delete_selected_message">Delete %1$d offline chapters from %2$d works and their saved pages?</string>
+    <string name="rc46_storage_center_title">Offline comic storage</string>
+    <string name="rc46_storage_usage">%1$s / %2$s MB used (%3$d%%) · %4$s MB remaining · %5$d works / %6$d chapters</string>
+    <string name="rc46_storage_warning_approaching">Storage is approaching its limit. Review the largest works below.</string>
+    <string name="rc46_storage_warning_critical">Storage is nearly full. Select large works for cleanup before downloading more chapters.</string>
+    <string name="rc46_largest_works_title">Largest offline works</string>
+    <string name="rc46_largest_work_details">%1$d chapters · %2$s MB of page data</string>
+    <string name="rc46_select_for_cleanup">Select</string>
 </resources>
