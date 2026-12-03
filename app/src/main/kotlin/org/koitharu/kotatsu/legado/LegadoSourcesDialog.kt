@@ -1672,6 +1672,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
         val selectedSortOrder = sortOrder
         LaunchedEffect(sourceRecords, selectedFilter, query, selectedSortOrder) {
             visiblePageIndex = 0
+            visibleRecords = emptyList()
             filtering = true
             try {
                 kotlinx.coroutines.delay(120)
@@ -1903,7 +1904,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
             Text(stringResource(R.string.rc43k_offline_load_error), color = MaterialTheme.colorScheme.error)
         } else if (records.isEmpty()) {
             Text(stringResource(R.string.rc43k_offline_empty), style = MaterialTheme.typography.bodySmall)
-        } else if (visibleRecords.isEmpty()) {
+        } else if (visibleRecords.isEmpty() && !filtering) {
             Text(
                 stringResource(
                     if (searchQuery.isBlank()) R.string.rc43l_filter_empty
