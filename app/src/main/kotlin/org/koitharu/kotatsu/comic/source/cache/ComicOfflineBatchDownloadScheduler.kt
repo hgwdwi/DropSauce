@@ -1,7 +1,6 @@
 package org.koitharu.kotatsu.comic.source.cache
 
 import android.content.Context
-import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.Data
 import androidx.work.ExistingWorkPolicy
@@ -19,7 +18,6 @@ import kotlinx.coroutines.withContext
 import org.koitharu.kotatsu.comic.source.ComicChapter
 import java.io.File
 import java.util.UUID
-import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 
 /**
@@ -151,7 +149,6 @@ internal class ComicOfflineBatchDownloadScheduler @Inject constructor(
                     .setRequiresStorageNotLow(true)
                     .build(),
             )
-            .setBackoffCriteria(BackoffPolicy.LINEAR, 30, TimeUnit.SECONDS)
             .setInputData(Data.Builder().putString(KEY_JOB_ID, jobId).build())
             .addTag(WORK_TAG)
             .addTag(jobTag(jobId))
