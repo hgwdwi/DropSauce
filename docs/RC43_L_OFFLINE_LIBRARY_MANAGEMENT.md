@@ -10,7 +10,7 @@
 Make a growing offline comic library maintainable without opening online sources. Users can group chapters by work, filter complete and partial downloads, select visible chapters, delete multiple offline copies, and run a local integrity audit.
 
 ## Library management
-- Group catalog rows by opaque work key and display work title once.
+- Group catalog rows by source ID, source-configuration hash, and opaque work key; display the work title once per isolated source scope.
 - Filter all, complete, or partial offline chapters.
 - Select individual chapters or all currently visible results.
 - Delete multiple chapters using validated opaque catalog IDs only.
@@ -18,7 +18,7 @@ Make a growing offline comic library maintainable without opening online sources
 - Keep the offline library usable without source adapters, source rules, headers, cookies, or network access.
 
 ## Integrity audit
-- Verify each committed page's expected length, SHA-256 digest, image MIME signature, and catalog URL fingerprint when present.
+- Verify each committed page's expected length, SHA-256 digest, JPEG/PNG signature, and catalog URL fingerprint when present; actual bitmap decoding remains the reader's responsibility.
 - Remove corrupt or missing page entries from the manifest; unreferenced page files and abandoned stage files are cleaned.
 - Keep unreadable manifests untouched and report them rather than deleting potentially recoverable user data.
 - Continue reading legacy v1 page manifests; legacy pages without catalog URL fingerprints are still checked by size, digest, and MIME signature.
