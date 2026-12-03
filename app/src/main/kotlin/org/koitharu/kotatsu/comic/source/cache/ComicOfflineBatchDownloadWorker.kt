@@ -79,8 +79,8 @@ internal class ComicOfflineBatchDownloadWorker @AssistedInject constructor(
             withContext(Dispatchers.IO) { registry.requireEnabled(entry) }
 
             val sourceScope = "${entry.id}\n${entry.raw}\n${entry.cdn}"
-            require(ComicOfflineBatchJobStore.fingerprint(sourceScope) == job.sourceScopeHash) {
-                "Comic source configuration changed; create a new download queue"
+            withContext(Dispatchers.IO) {
+                jobStore.requireSourceScopeMatches(jobId, sourceScope)
             }
 
             val engine = comicSourceRegistry.createEngine {
