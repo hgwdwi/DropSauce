@@ -10,7 +10,7 @@ RC43-R strengthens the durable offline comic store at the point where the librar
 
 `ComicOfflineChapterStore.listChapters()` previously counted a page as downloaded when the referenced file existed and its byte length matched the manifest. A same-length payload modification could therefore be shown as downloaded, and a chapter could appear complete until the reader attempted to open the page.
 
-The catalog now reads each bounded payload and verifies:
+The catalog now streams each bounded payload through a fixed-size buffer and verifies:
 
 - Exact byte count against the manifest
 - SHA-256 digest against the committed page entry
