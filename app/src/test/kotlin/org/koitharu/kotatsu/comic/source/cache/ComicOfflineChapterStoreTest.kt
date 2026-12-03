@@ -349,4 +349,112 @@ class ComicOfflineChapterStoreTest {
 
         assertTrue(failure is IllegalArgumentException)
     }
+
+    @Test
+    fun offlineLibraryDoesNotCountSameLengthTamperedPayloadAsDownloaded() {
+        val pages = listOf(firstPage)
+        val offline = store()
+        offline.registerChapter(
+            pages = pages,
+            sourceScope = scope,
+            workUrl = "https://library.example/work/tamper",
+            workTitle = "Tamper Work",
+            chapterTitle = "Chapter 1",
+            chapterOrdinal = 0,
+        )
+        offline.putPage(firstPage, pages.size, scope, "image/jpeg", jpegOne)
+        val stored = directory.root.walkTopDown().first { it.isFile && it.name.endsWith(".jpg") }
+        assertEquals(jpegOne.size, jpegTwo.size)
+
+        // Keep the byte count and JPEG signature valid while changing the committed digest.
+        stored.writeBytes(jpegTwo)
+
+        val record = offline.listChapters().single()
+        assertEquals(0, record.downloadedPages)
+        assertFalse(record.isComplete)
+    }
+
+    @Test
+    fun impossiblePinnedCapacityCheckDoesNotEvictUnrelatedOfflineChapters() {
+        val root = directory.newFolder("capacity-root")
+        val probeRoot = directory.newFolder("capacity-probe")
+        val source = ComicOfflineChapterStore(root)
+
+        val unrelatedPage = firstPage.copy(
+            sourceId = "custom-css:unrelated",
+            chapterUrl = "https://library.example/chapter/unrelated",
+            url = "https://cdn.example/unrelated.jpg",
+        )
+        val pinnedPage = firstPage.copy(
+            sourceId = "custom-css:pinned",
+            chapterUrl = "https://library.example/chapter/pinned",
+            url = "https://cdn.example/pinned.jpg",
+        )
+        val incomingPage = firstPage.copy(
+            sourceId = "custom-css:incoming",
+            chapterUrl = "https://library.example/chapter/incoming",
+            url = "https://cdn.example/incoming.jpg",
+        )
+        val unrelatedBytes = byteArrayOf(0xff.toByte(), 0xd8.toByte(), 0xff.toByte(), 7, 8, 9)
+        val pinnedBytes = byteArrayOf(0xff.toByte(), 0xd8.toByte(), 0xff.toByte(), 10, 11, 12)
+
+        fun register(
+            target: ComicOfflineChapterStore,
+            page: ComicPage,
+            workName: String,
+            protectedChapterIds: Set<String> = emptySet(),
+        ): String = target.registerChapter(
+            pages = listOf(page),
+            sourceScope = scope,
+            workUrl = "https://library.example/work/$workName",
+            workTitle = "Capacity Work",
+            chapterTitle = "Chapter 1",
+            chapterOrdinal = 0,
+            protectedChapterIds = protectedChapterIds,
+        )
+
+        val unrelatedId = register(source, unrelatedPage, "unrelated")
+        source.putPage(unrelatedPage, 1, scope, "image/jpeg", unrelatedBytes)
+        val pinnedId = register(source, pinnedPage, "pinned")
+        source.putPage(pinnedPage, 1, scope, "image/jpeg", pinnedBytes)
+
+        // Measure the exact incoming manifest footprint without changing the real store.
+        val probe = ComicOfflineChapterStore(probeRoot)
+        val incomingId = register(probe, incomingPage, "incoming")
+        val pinnedDirectoryBytes = File(root, pinnedId).walkTopDown()
+            .filter(File::isFile).sumOf(File::length)
+        val incomingDirectoryBytes = File(probeRoot, incomingId).walkTopDown()
+            .filter(File::isFile).sumOf(File::length)
+        val impossibleBudget = pinnedDirectoryBytes + incomingDirectoryBytes - 1L
+        assertTrue(impossibleBudget > pinnedDirectoryBytes)
+        assertTrue(impossibleBudget >= incomingDirectoryBytes)
+
+        val bounded = ComicOfflineChapterStore(
+            root = root,
+            maxTotalBytes = impossibleBudget,
+            maxChapterBytes = impossibleBudget,
+            maxChapters = 10,
+        )
+        val incomingIdFromRealStore = bounded.chapterId(
+            incomingPage.sourceId,
+            incomingPage.chapterUrl,
+            scope,
+        )
+        val failure = runCatching {
+            register(
+                bounded,
+                incomingPage,
+                "incoming",
+                protectedChapterIds = setOf(pinnedId, incomingIdFromRealStore),
+            )
+        }.exceptionOrNull()
+
+        assertTrue(failure is IllegalArgumentException)
+        assertTrue(File(root, unrelatedId).isDirectory)
+        assertArrayEquals(unrelatedBytes, bounded.readPage(unrelatedPage, 1, scope)?.bytes)
+        assertTrue(File(root, pinnedId).isDirectory)
+        assertArrayEquals(pinnedBytes, bounded.readPage(pinnedPage, 1, scope)?.bytes)
+        assertFalse(File(root, incomingIdFromRealStore).exists())
+    }
+
 }
