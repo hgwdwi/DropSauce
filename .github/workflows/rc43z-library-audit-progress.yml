@@ -3,7 +3,7 @@ name: RC43-Z offline cache audit and repair
 on:
   push:
     branches:
-      - feat/rc43z-cancellable-offline-audit
+      - feat/rc43z-library-audit-progress
   workflow_dispatch:
 
 permissions:
