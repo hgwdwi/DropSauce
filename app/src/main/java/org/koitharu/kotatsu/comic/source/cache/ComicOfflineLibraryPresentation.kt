@@ -38,3 +38,39 @@ internal fun filterAndSortComicOfflineChapters(
     }
     return orderedGroups.flatMap { group -> group.sortedBy(ComicOfflineChapterRecord::chapterOrdinal) }
 }
+
+
+/** A bounded page of the offline library, keeping large catalogs out of the composition tree. */
+internal data class ComicOfflineLibraryPage<T>(
+    val items: List<T>,
+    val pageIndex: Int,
+    val pageCount: Int,
+    val firstItemNumber: Int,
+    val lastItemNumber: Int,
+    val totalItems: Int,
+)
+
+/**
+ * Returns at most [pageSize] items. The requested page is clamped so a refresh that removes
+ * records cannot leave the library pointing at an empty page beyond the end of the catalog.
+ */
+internal fun <T> paginateComicOfflineLibrary(
+    items: List<T>,
+    requestedPage: Int,
+    pageSize: Int,
+): ComicOfflineLibraryPage<T> {
+    require(pageSize > 0) { "pageSize must be positive" }
+    val pageCount = items.size / pageSize + if (items.size % pageSize == 0) 0 else 1
+    val pageIndex = if (pageCount == 0) 0 else requestedPage.coerceIn(0, pageCount - 1)
+    val start = pageIndex * pageSize
+    val end = (start + pageSize).coerceAtMost(items.size)
+    val pageItems = items.subList(start, end).toList()
+    return ComicOfflineLibraryPage(
+        items = pageItems,
+        pageIndex = pageIndex,
+        pageCount = pageCount,
+        firstItemNumber = if (pageItems.isEmpty()) 0 else start + 1,
+        lastItemNumber = end,
+        totalItems = items.size,
+    )
+}
