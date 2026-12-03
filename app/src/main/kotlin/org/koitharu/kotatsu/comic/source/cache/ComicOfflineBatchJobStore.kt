@@ -79,6 +79,7 @@ internal class ComicOfflineBatchJobStore(
         workTitle: String,
         chapters: List<ComicChapter>,
     ): ComicOfflineBatchJobRecord = synchronized(guard) {
+        cleanTemporaryFiles()
         require(UUID_PATTERN.matches(registrySourceId))
         UUID.fromString(registrySourceId)
         require(sourceScope.isNotBlank() && sourceScope.length <= MAX_SOURCE_SCOPE_LENGTH)
@@ -141,6 +142,7 @@ internal class ComicOfflineBatchJobStore(
     fun list(): List<ComicOfflineBatchJobRecord> = synchronized(guard) {
         if (!root.exists()) return@synchronized emptyList()
         require(root.isDirectory) { "Comic job path is not a directory" }
+        cleanTemporaryFiles()
         val files = root.listFiles { file -> file.isFile && file.extension == FILE_EXTENSION }
             ?: error("Cannot list comic download jobs")
         require(files.size <= MAX_JOBS) { "Comic job history exceeds its limit" }
@@ -351,6 +353,13 @@ internal class ComicOfflineBatchJobStore(
 
     private fun HttpUrl.isSafeHttpsUrl(): Boolean =
         isHttps && username.isEmpty() && password.isEmpty() && fragment == null
+
+    private fun cleanTemporaryFiles() {
+        if (!root.isDirectory) return
+        root.listFiles { file ->
+            file.isFile && file.name.startsWith("comic-job-") && file.extension == "tmp"
+        }?.forEach { it.delete() }
+    }
 
     private fun fileFor(id: String): File {
         require(UUID_PATTERN.matches(id))
