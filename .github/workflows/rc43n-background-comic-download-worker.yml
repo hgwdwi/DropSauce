@@ -12,7 +12,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: rc43n-background-comic-${{ github.ref }}
+  group: rc43n-background-comic-${{ github.event.pull_request.head.ref || github.ref_name }}
   cancel-in-progress: true
 
 jobs:
