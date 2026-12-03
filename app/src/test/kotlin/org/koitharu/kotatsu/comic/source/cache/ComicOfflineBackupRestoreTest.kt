@@ -61,6 +61,8 @@ class ComicOfflineBackupRestoreTest {
         assertEquals(1, report.chapters)
         assertEquals(2, report.pages)
         assertEquals((jpeg.size + png.size).toLong(), report.totalBytes)
+        assertEquals(0, report.skippedInvalidChapters)
+        assertEquals(0, report.skippedInvalidPages)
         return output.toByteArray()
     }
 
@@ -150,7 +152,7 @@ class ComicOfflineBackupRestoreTest {
         assertFalse(record.isComplete)
         assertEquals(1, record.downloadedPages)
         assertArrayEquals(jpeg, restored.readOfflinePage(record.id, 0)?.bytes)
-        assertEquals(null, restored.readOfflinePage(record.id, 1))
+        assertTrue(restored.readOfflinePage(record.id, 1) == null)
     }
 
     @Test
@@ -170,6 +172,54 @@ class ComicOfflineBackupRestoreTest {
         assertTrue(failure is IllegalArgumentException)
         assertEquals(0, restored.chapterCount())
         assertFalse(File(directory.root, "evil.txt").exists())
+    }
+
+    @Test
+    fun rejectsRestoreThatWouldExceedOfflineStorageQuotaBeforeCommit() {
+        val source = newStore("source")
+        createCompleteChapter(source)
+        val archive = backup(source)
+        val constrained = ComicOfflineChapterStore(
+            File(directory.root, "constrained"),
+            maxTotalBytes = 16,
+            maxChapterBytes = 16,
+            maxChapters = 1,
+        )
+
+        val failure = runCatching {
+            constrained.restoreBackup(ByteArrayInputStream(archive))
+        }.exceptionOrNull()
+
+        assertTrue(failure is IllegalArgumentException)
+        assertEquals(0, constrained.chapterCount())
+        assertEquals(0L, constrained.totalBytes())
+    }
+
+    @Test
+    fun rejectsUnsupportedBackupVersionBeforeCommit() {
+        val source = newStore("source")
+        createCompleteChapter(source)
+        val entries = readZip(backup(source))
+        val rewritten = ByteArrayOutputStream()
+        ZipOutputStream(rewritten).use { zip ->
+            entries.forEach { (name, bytes) ->
+                zip.putNextEntry(ZipEntry(name))
+                if (name == "backup.json") {
+                    zip.write(bytes.toString(Charsets.UTF_8).replace("\\"version\\":1", "\\"version\\":99").toByteArray())
+                } else {
+                    zip.write(bytes)
+                }
+                zip.closeEntry()
+            }
+        }
+        val restored = newStore("target")
+
+        val failure = runCatching {
+            restored.restoreBackup(ByteArrayInputStream(rewritten.toByteArray()))
+        }.exceptionOrNull()
+
+        assertTrue(failure is IllegalArgumentException)
+        assertEquals(0, restored.chapterCount())
     }
 
     @Test
