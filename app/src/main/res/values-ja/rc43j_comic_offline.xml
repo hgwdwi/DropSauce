@@ -95,6 +95,6 @@
     <string name="rc48_backup_all">すべてバックアップ</string>
     <string name="rc48_backup_selected">選択項目をバックアップ</string>
     <string name="rc48_restore">バックアップを復元</string>
-    <string name="rc48_backup_success">%1$d 章・%2$d ページをバックアップしました</string>
+    <string name="rc48_backup_success">%1$d 章・%2$d ページをバックアップしました。無効な章 %3$d 章・破損ページ %4$d ページをスキップ</string>
     <string name="rc48_restore_success">%1$d 章を復元しました（重複 %2$d 章をスキップ）・%3$d ページ</string>
 </resources>
