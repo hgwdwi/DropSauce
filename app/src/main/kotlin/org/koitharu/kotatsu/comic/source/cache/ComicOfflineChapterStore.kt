@@ -409,6 +409,7 @@ internal class ComicOfflineChapterStore(
             }
             chaptersScanned++
             val retained = LinkedHashMap(manifest.pages)
+            val corruptPayloadFiles = HashSet<String>()
             for ((index, entry) in manifest.pages) {
                 val catalogHash = manifest.pageUrlHashes.getOrNull(index)
                 val fingerprintMatches = catalogHash == null || entry.urlHash == catalogHash
@@ -418,6 +419,7 @@ internal class ComicOfflineChapterStore(
                     verifiedPages++
                 } else {
                     retained.remove(index)
+                    file?.takeIf(File::isFile)?.name?.let(corruptPayloadFiles::add)
                     removedCorruptPages++
                 }
             }
@@ -426,8 +428,10 @@ internal class ComicOfflineChapterStore(
             if (retained.size != manifest.pages.size) {
                 writeManifest(directory, repaired)
             }
+            // Corrupt payloads are already counted as removedCorruptPages; do not also
+            // report their deletion as an unrelated orphan-file repair.
             val before = directory.listFiles().orEmpty()
-                .count { it.isFile && it.name != MANIFEST_FILE }
+                .count { it.isFile && it.name != MANIFEST_FILE && it.name !in corruptPayloadFiles }
             cleanOrphans(directory, repaired)
             val after = directory.listFiles().orEmpty()
                 .count { it.isFile && it.name != MANIFEST_FILE }
