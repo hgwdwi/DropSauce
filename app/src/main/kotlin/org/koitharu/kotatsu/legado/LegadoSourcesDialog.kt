@@ -2202,14 +2202,9 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                                 .take(remainingSlots)
                                 .toSet()
                             batchSelectedChapterUrls = batchSelectedChapterUrls + additionalUrls
-                            batchDownloadResult = null
-                            batchDownloadCancelled = false
                         }) { Text(stringResource(R.string.rc43m_select_visible)) }
                         TextButton(enabled = !busy && batchSelectedChapterUrls.isNotEmpty(), onClick = {
                             batchSelectedChapterUrls = emptySet()
-                            batchDownloadResult = null
-                            batchDownloadCancelled = false
-                            batchDownloadProgress = null
                         }) { Text(stringResource(R.string.rc43m_clear_selection)) }
                     }
                     Text(
@@ -2221,16 +2216,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                             batchSelectedChapterUrls.size <= 100,
                         onClick = { batchDownloadConfirm = true },
                     ) {
-                        Text(
-                            stringResource(
-                                if (batchDownloadCancelled || batchDownloadResult?.failures?.isNotEmpty() == true) {
-                                    R.string.rc43m_resume_selected
-                                } else {
-                                    R.string.rc43m_download_selected
-                                },
-                                batchSelectedChapterUrls.size,
-                            ),
-                        )
+                        Text(stringResource(R.string.rc43m_download_selected, batchSelectedChapterUrls.size))
                     }
                 }
                 visibleChapters.forEach { item ->
@@ -2246,8 +2232,6 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                                     } else {
                                         batchSelectedChapterUrls - item.url
                                     }
-                                    batchDownloadResult = null
-                                    batchDownloadCancelled = false
                                 },
                             )
                         }
