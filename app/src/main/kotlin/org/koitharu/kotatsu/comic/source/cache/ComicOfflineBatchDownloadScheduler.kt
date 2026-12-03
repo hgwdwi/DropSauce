@@ -46,6 +46,9 @@ internal class ComicOfflineBatchDownloadScheduler @Inject constructor(
             jobStore.create(registrySourceId, sourceScope, workUrl, workTitle, chapters)
         }
         val request = createRequest(job.id)
+        withContext(Dispatchers.IO) {
+            jobStore.setWorkRequestId(job.id, request.id.toString())
+        }
         try {
             workManager.enqueueUniqueWork(
                 uniqueWorkName(job.id),
@@ -73,6 +76,9 @@ internal class ComicOfflineBatchDownloadScheduler @Inject constructor(
         }
         withContext(Dispatchers.IO) { jobStore.prepareRetry(id) }
         val request = createRequest(id)
+        withContext(Dispatchers.IO) {
+            jobStore.setWorkRequestId(id, request.id.toString())
+        }
         workManager.enqueueUniqueWork(
             name,
             ExistingWorkPolicy.REPLACE,
@@ -142,6 +148,9 @@ internal class ComicOfflineBatchDownloadScheduler @Inject constructor(
                 }
                 else -> {
                     val request = createRequest(job.id)
+                    withContext(Dispatchers.IO) {
+                        jobStore.setWorkRequestId(job.id, request.id.toString())
+                    }
                     workManager.enqueueUniqueWork(
                         name,
                         ExistingWorkPolicy.KEEP,
