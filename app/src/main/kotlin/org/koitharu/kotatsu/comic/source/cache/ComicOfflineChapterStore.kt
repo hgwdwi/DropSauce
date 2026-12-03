@@ -2,6 +2,9 @@ package org.koitharu.kotatsu.comic.source.cache
 
 import android.system.Os
 import android.system.OsConstants
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import org.koitharu.kotatsu.comic.source.ComicPage
@@ -11,6 +14,7 @@ import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
+import kotlin.coroutines.coroutineContext
 
 internal data class ComicOfflineChapterSnapshot(
     val totalPages: Int,
@@ -26,6 +30,15 @@ internal data class ComicOfflineAuditReport(
     val removedOrphanFiles: Int,
     val unreadableManifests: Int,
     val totalBytes: Long,
+)
+
+internal data class ComicOfflineAuditProgress(
+    val processedChapters: Int,
+    val totalChapters: Int,
+    val verifiedPages: Int,
+    val removedCorruptPages: Int,
+    val removedOrphanFiles: Int,
+    val unreadableManifests: Int,
 )
 
 internal data class ComicOfflineChapterRecord(
@@ -393,60 +406,128 @@ internal class ComicOfflineChapterStore(
      * Verify every committed page and remove corrupt or orphaned payloads.
      * Legacy v1 page manifests are verified too; unreadable manifests are left untouched.
      */
+    /** Synchronous compatibility entry point for maintenance callers and existing tests. */
     fun auditAndRepair(): ComicOfflineAuditReport = synchronized(guard) {
-        var chaptersScanned = 0
-        var verifiedPages = 0
-        var removedCorruptPages = 0
-        var removedOrphanFiles = 0
-        var unreadableManifests = 0
         val directories = chapterDirectories()
+        var report = emptyAuditReport()
+        for (directory in directories) {
+            report = addAuditReports(report, auditDirectoryLocked(directory))
+        }
+        report.copy(totalBytes = directories.filter(File::isDirectory).sumOf(::directoryBytes))
+    }
+
+    /**
+     * Audits one chapter at a time and reports progress on the caller context.
+     * Cancellation is observed between chapters; each chapter repair remains atomic under
+     * the store guard, so completed repairs are retained and the next run safely resumes.
+     */
+    suspend fun auditAndRepairCancellable(
+        onProgress: suspend (ComicOfflineAuditProgress) -> Unit = {},
+    ): ComicOfflineAuditReport {
+        val directories = withContext(Dispatchers.IO) {
+            synchronized(guard) { chapterDirectories() }
+        }
+        var report = emptyAuditReport()
+        var processedChapters = 0
+        onProgress(report.toProgress(processedChapters, directories.size))
 
         for (directory in directories) {
-            val manifest = readManifest(directory)
-            if (manifest == null) {
-                unreadableManifests++
-                continue
+            coroutineContext.ensureActive()
+            val chapterReport = withContext(Dispatchers.IO) {
+                synchronized(guard) { auditDirectoryLocked(directory) }
             }
-            chaptersScanned++
-            val retained = LinkedHashMap(manifest.pages)
-            val corruptPayloadFiles = HashSet<String>()
-            for ((index, entry) in manifest.pages) {
-                val catalogHash = manifest.pageUrlHashes.getOrNull(index)
-                val fingerprintMatches = catalogHash == null || entry.urlHash == catalogHash
-                val file = pageFile(directory, entry)
-                val valid = fingerprintMatches && file != null && isVerifiedPageFile(file, entry)
-                if (valid) {
-                    verifiedPages++
-                } else {
-                    retained.remove(index)
-                    file?.takeIf(File::isFile)?.name?.let(corruptPayloadFiles::add)
-                    removedCorruptPages++
-                }
-            }
-
-            val repaired = manifest.copy(pages = retained)
-            if (retained.size != manifest.pages.size) {
-                writeManifest(directory, repaired)
-            }
-            // Corrupt payloads are already counted as removedCorruptPages; do not also
-            // report their deletion as an unrelated orphan-file repair.
-            val before = directory.listFiles().orEmpty()
-                .count { it.isFile && it.name != MANIFEST_FILE && it.name !in corruptPayloadFiles }
-            cleanOrphans(directory, repaired)
-            val after = directory.listFiles().orEmpty()
-                .count { it.isFile && it.name != MANIFEST_FILE }
-            removedOrphanFiles += (before - after).coerceAtLeast(0)
+            report = addAuditReports(report, chapterReport)
+            processedChapters++
+            onProgress(report.toProgress(processedChapters, directories.size))
         }
 
-        ComicOfflineAuditReport(
-            chaptersScanned = chaptersScanned,
+        coroutineContext.ensureActive()
+        val totalBytes = withContext(Dispatchers.IO) {
+            synchronized(guard) {
+                directories.filter(File::isDirectory).sumOf(::directoryBytes)
+            }
+        }
+        return report.copy(totalBytes = totalBytes)
+    }
+
+    private fun auditDirectoryLocked(directory: File): ComicOfflineAuditReport {
+        if (!directory.isDirectory) return emptyAuditReport()
+        val manifest = readManifest(directory)
+            ?: return emptyAuditReport().copy(
+                unreadableManifests = 1,
+                totalBytes = directoryBytes(directory),
+            )
+
+        var verifiedPages = 0
+        var removedCorruptPages = 0
+        val retained = LinkedHashMap(manifest.pages)
+        val corruptPayloadFiles = HashSet<String>()
+        for ((index, entry) in manifest.pages) {
+            val catalogHash = manifest.pageUrlHashes.getOrNull(index)
+            val fingerprintMatches = catalogHash == null || entry.urlHash == catalogHash
+            val file = pageFile(directory, entry)
+            val valid = fingerprintMatches && file != null && isVerifiedPageFile(file, entry)
+            if (valid) {
+                verifiedPages++
+            } else {
+                retained.remove(index)
+                file?.takeIf(File::isFile)?.name?.let(corruptPayloadFiles::add)
+                removedCorruptPages++
+            }
+        }
+
+        val repaired = manifest.copy(pages = retained)
+        if (retained.size != manifest.pages.size) writeManifest(directory, repaired)
+        // Corrupt payloads are already counted as removedCorruptPages; do not also
+        // report their deletion as an unrelated orphan-file repair.
+        val before = directory.listFiles().orEmpty()
+            .count { it.isFile && it.name != MANIFEST_FILE && it.name !in corruptPayloadFiles }
+        cleanOrphans(directory, repaired)
+        val after = directory.listFiles().orEmpty()
+            .count { it.isFile && it.name != MANIFEST_FILE }
+
+        return ComicOfflineAuditReport(
+            chaptersScanned = 1,
             verifiedPages = verifiedPages,
             removedCorruptPages = removedCorruptPages,
-            removedOrphanFiles = removedOrphanFiles,
-            unreadableManifests = unreadableManifests,
-            totalBytes = directories.filter(File::isDirectory).sumOf(::directoryBytes),
+            removedOrphanFiles = (before - after).coerceAtLeast(0),
+            unreadableManifests = 0,
+            totalBytes = directoryBytes(directory),
         )
     }
+
+    private fun emptyAuditReport() = ComicOfflineAuditReport(
+        chaptersScanned = 0,
+        verifiedPages = 0,
+        removedCorruptPages = 0,
+        removedOrphanFiles = 0,
+        unreadableManifests = 0,
+        totalBytes = 0L,
+    )
+
+    private fun addAuditReports(
+        first: ComicOfflineAuditReport,
+        second: ComicOfflineAuditReport,
+    ) = ComicOfflineAuditReport(
+        chaptersScanned = first.chaptersScanned + second.chaptersScanned,
+        verifiedPages = first.verifiedPages + second.verifiedPages,
+        removedCorruptPages = first.removedCorruptPages + second.removedCorruptPages,
+        removedOrphanFiles = first.removedOrphanFiles + second.removedOrphanFiles,
+        unreadableManifests = first.unreadableManifests + second.unreadableManifests,
+        totalBytes = first.totalBytes + second.totalBytes,
+    )
+
+    private fun ComicOfflineAuditReport.toProgress(
+        processedChapters: Int,
+        totalChapters: Int,
+    ) = ComicOfflineAuditProgress(
+        processedChapters = processedChapters,
+        totalChapters = totalChapters,
+        verifiedPages = verifiedPages,
+        removedCorruptPages = removedCorruptPages,
+        removedOrphanFiles = removedOrphanFiles,
+        unreadableManifests = unreadableManifests,
+    )
 
     /** Deletes only validated opaque chapter IDs and returns the number of directories removed. */
     fun deleteOfflineChapters(chapterIds: Collection<String>): Int = synchronized(guard) {
@@ -850,7 +931,9 @@ internal class ComicOfflineChapterStore(
     private fun chapterDirectory(key: String) = File(root, key)
 
     private fun chapterDirectories(): List<File> =
-        root.listFiles().orEmpty().filter { it.isDirectory && CHAPTER_KEY.matches(it.name) }
+        root.listFiles().orEmpty()
+            .filter { it.isDirectory && CHAPTER_KEY.matches(it.name) }
+            .sortedBy(File::getName)
 
     private fun directoryBytes(directory: File): Long =
         directory.walkTopDown().filter(File::isFile).sumOf { it.length() }
