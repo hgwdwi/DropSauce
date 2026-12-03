@@ -1901,16 +1901,15 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
         var batchDownloadConfirm by remember { mutableStateOf(false) }
         var batchJobRecords by remember { mutableStateOf<List<ComicOfflineBatchJobRecord>>(emptyList()) }
         val batchWorkInfos by comicOfflineBatchDownloadScheduler.observeWorkInfos().collectAsState(initial = emptyList())
-        LaunchedEffect(registered?.id) {
-            if (registered != null) {
-                try {
-                    comicOfflineBatchDownloadScheduler.reconcilePendingJobs()
-                    batchJobRecords = comicOfflineBatchDownloadScheduler.listJobs()
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    liveError = true
-                }
+        val batchWorkStates = batchWorkInfos.map { it.id to it.state }
+        LaunchedEffect(batchWorkStates) {
+            try {
+                comicOfflineBatchDownloadScheduler.reconcilePendingJobs()
+                batchJobRecords = comicOfflineBatchDownloadScheduler.listJobs()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                liveError = true
             }
         }
         LaunchedEffect(batchWorkInfos) {
