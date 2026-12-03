@@ -60,9 +60,7 @@ internal class ComicOfflineBatchDownloadScheduler @Inject constructor(
             }
             throw error
         }
-        withContext(Dispatchers.IO) {
-            jobStore.setWorkRequestId(job.id, request.id.toString())
-        }
+        persistEffectiveRequestId(job.id, uniqueWorkName(job.id), request.id)
         return job
     }
 
@@ -80,9 +78,7 @@ internal class ComicOfflineBatchDownloadScheduler @Inject constructor(
             ExistingWorkPolicy.REPLACE,
             request,
         ).await()
-        withContext(Dispatchers.IO) {
-            jobStore.setWorkRequestId(id, request.id.toString())
-        }
+        persistEffectiveRequestId(id, name, request.id)
     }
 
     suspend fun cancel(id: String) {
@@ -151,9 +147,7 @@ internal class ComicOfflineBatchDownloadScheduler @Inject constructor(
                         ExistingWorkPolicy.KEEP,
                         request,
                     ).await()
-                    withContext(Dispatchers.IO) {
-                        jobStore.setWorkRequestId(job.id, request.id.toString())
-                    }
+                    persistEffectiveRequestId(job.id, name, request.id)
                 }
             }
         }
@@ -171,6 +165,20 @@ internal class ComicOfflineBatchDownloadScheduler @Inject constructor(
     suspend fun getWorkInfos(id: String): List<WorkInfo> {
         UUID.fromString(id)
         return workManager.getWorkInfosForUniqueWork(uniqueWorkName(id)).await()
+    }
+
+    private suspend fun persistEffectiveRequestId(
+        jobId: String,
+        uniqueWorkName: String,
+        requestedId: UUID,
+    ) {
+        val infos = workManager.getWorkInfosForUniqueWork(uniqueWorkName).await()
+        val effectiveId = infos.firstOrNull { !it.state.isFinished }?.id
+            ?: infos.firstOrNull { it.id == requestedId }?.id
+            ?: requestedId
+        withContext(Dispatchers.IO) {
+            jobStore.setWorkRequestId(jobId, effectiveId.toString())
+        }
     }
 
     private fun createRequest(jobId: String) =
