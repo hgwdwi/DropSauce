@@ -25,7 +25,6 @@ internal data class ComicOfflineBatchDownloadProgress(
 
 internal data class ComicOfflineBatchChapterFailure(
     val chapterTitle: String,
-    val chapterUrl: String,
     val failureType: String,
 )
 
@@ -136,7 +135,6 @@ internal class ComicOfflineBatchDownloadCoordinator(
                 downloadedBytes += currentProgress?.downloadedBytes ?: 0L
                 failures += ComicOfflineBatchChapterFailure(
                     chapterTitle = chapter.title,
-                    chapterUrl = chapter.url,
                     failureType = e::class.simpleName ?: "Exception",
                 )
                 publish(chapter.title)
