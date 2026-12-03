@@ -45,6 +45,7 @@ import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 import org.koitharu.kotatsu.core.nav.AppRouter
 import org.koitharu.kotatsu.comic.source.ComicChapter
+import org.koitharu.kotatsu.comic.source.mangaWorkshopComicSourceId
 import org.koitharu.kotatsu.comic.source.ComicPage
 import org.koitharu.kotatsu.comic.source.ComicPageContentLoader
 import org.koitharu.kotatsu.comic.source.cache.ComicPageDiskCache
@@ -2376,7 +2377,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                                 }
                                 val queue = selected.map { item ->
                                     ComicChapter(
-                                        sourceId = "custom-css:${activeEntry.id}",
+                                        sourceId = mangaWorkshopComicSourceId(activeEntry.id),
                                         workUrl = activeWork.url,
                                         title = item.title,
                                         url = item.url,
