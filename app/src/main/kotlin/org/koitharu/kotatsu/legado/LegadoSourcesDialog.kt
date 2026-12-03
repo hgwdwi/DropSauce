@@ -2342,7 +2342,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                                             }
                                             engine.pages(chapter)
                                         },
-                                        ensurePage = { page, pageCount ->
+                                        ensurePage = { page, pageCount, protectedChapterIds ->
                                             withContext(Dispatchers.IO) {
                                                 mangaRegistry.requireEnabled(activeEntry)
                                             }
@@ -2358,6 +2358,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                                                     sourceScope = sourceScope,
                                                     mime = asset.mime,
                                                     bytes = asset.bytes,
+                                                    protectedChapterIds = protectedChapterIds,
                                                 )
                                             }
                                         },
