@@ -58,7 +58,7 @@ internal class ComicOfflineBatchDownloadCoordinator(
         workTitle: String,
         sourceScope: String,
         loadPages: suspend (ComicChapter) -> List<ComicPage>,
-        ensurePage: suspend (ComicPage) -> Unit,
+        ensurePage: suspend (ComicPage, Int) -> Unit,
         onProgress: (ComicOfflineBatchDownloadProgress) -> Unit = {},
     ): ComicOfflineBatchDownloadResult {
         validateQueue(chapters, workTitle, sourceScope)
@@ -109,7 +109,7 @@ internal class ComicOfflineBatchDownloadCoordinator(
                 val snapshot = chapterCoordinator.downloadChapter(
                     pages = pages,
                     sourceScope = sourceScope,
-                    ensurePage = ensurePage,
+                    ensurePage = { page -> ensurePage(page, pages.size) },
                     onProgress = { progress ->
                         currentProgress = progress
                         onProgress(
@@ -193,7 +193,7 @@ internal class ComicOfflineBatchDownloadCoordinator(
         }
         require(pages.withIndex().all { (index, page) ->
             page.sourceId == chapter.sourceId &&
-                page.chapterUrl.isNotBlank() &&
+                page.chapterUrl == chapter.url &&
                 page.url.isNotBlank() &&
                 page.index == index
         }) { "Comic source returned invalid page data for the selected chapter" }
@@ -208,6 +208,6 @@ internal class ComicOfflineBatchDownloadCoordinator(
         const val MAX_TITLE_LENGTH = 300
         const val MAX_URL_LENGTH = 8192
         const val MAX_SOURCE_ID_LENGTH = 128
-        const val MAX_SOURCE_SCOPE_LENGTH = 16_384
+        const val MAX_SOURCE_SCOPE_LENGTH = 131_072
     }
 }
