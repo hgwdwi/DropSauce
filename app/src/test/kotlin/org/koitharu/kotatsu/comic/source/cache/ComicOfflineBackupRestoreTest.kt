@@ -60,7 +60,7 @@ class ComicOfflineBackupRestoreTest {
 
     private fun backup(store: ComicOfflineChapterStore): ByteArray {
         val output = ByteArrayOutputStream()
-        val report = store.exportBackup { output }
+        val report = store.exportBackup(outputFactory = { output })
         assertEquals(1, report.chapters)
         assertEquals(2, report.pages)
         assertEquals((jpeg.size + png.size).toLong(), report.totalBytes)
@@ -143,7 +143,7 @@ class ComicOfflineBackupRestoreTest {
         )
         source.putPage(firstPage, 2, sourceScope, "image/jpeg", jpeg)
         val output = ByteArrayOutputStream()
-        val export = source.exportBackup { output }
+        val export = source.exportBackup(outputFactory = { output })
         assertEquals(1, export.chapters)
         assertEquals(1, export.pages)
 
@@ -201,7 +201,7 @@ class ComicOfflineBackupRestoreTest {
         corruptPage.writeBytes(byteArrayOf(1, 2, 3, 4))
 
         val output = ByteArrayOutputStream()
-        val report = source.exportBackup { output }
+        val report = source.exportBackup(outputFactory = { output })
 
         assertEquals(1, report.chapters)
         assertEquals(1, report.pages)
@@ -218,10 +218,10 @@ class ComicOfflineBackupRestoreTest {
         var destinationOpened = false
 
         val failure = runCatching {
-            empty.exportBackup {
+            empty.exportBackup(outputFactory = {
                 destinationOpened = true
                 ByteArrayOutputStream()
-            }
+            })
         }.exceptionOrNull()
 
         assertTrue(failure is IllegalArgumentException)
@@ -306,7 +306,7 @@ class ComicOfflineBackupRestoreTest {
         source.putPage(secondFirst, 2, sourceScope, "image/jpeg", jpeg)
         source.putPage(secondPageCopy, 2, sourceScope, "image/png", png)
         val archiveOutput = ByteArrayOutputStream()
-        assertEquals(2, source.exportBackup { archiveOutput }.chapters)
+        assertEquals(2, source.exportBackup(outputFactory = { archiveOutput }).chapters)
 
         var moves = 0
         val target = ComicOfflineChapterStore(
