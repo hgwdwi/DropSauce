@@ -75,6 +75,7 @@ import org.koitharu.kotatsu.local.data.importer.SingleMangaImporter
 import org.koitharu.kotatsu.local.data.input.TxtNovelConverter
 import org.koitharu.kotatsu.local.data.input.IllustratedNovelEpubWriter
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -2364,14 +2365,15 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                                         },
                                         onProgress = { batchDownloadProgress = it },
                                     )
-                                    offlineComicRecords = withContext(Dispatchers.IO) {
-                                        comicOfflineChapterStore.listChapters()
-                                    }
                                 } catch (e: CancellationException) {
                                     batchDownloadCancelled = true
                                     throw e
                                 } finally {
                                     batchDownloading = false
+                                    val refreshedRecords = withContext(NonCancellable + Dispatchers.IO) {
+                                        runCatching { comicOfflineChapterStore.listChapters() }.getOrNull()
+                                    }
+                                    if (refreshedRecords != null) offlineComicRecords = refreshedRecords
                                 }
                             }
                         }) { Text(stringResource(R.string.rc43m_start_queue)) }
