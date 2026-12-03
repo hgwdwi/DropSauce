@@ -60,7 +60,7 @@ class ComicOfflineBatchDownloadCoordinatorTest {
                     protectedChapterIds = protectedChapterIds,
                 )
             },
-            onProgress = progress::add,
+            onProgress = { progress.add(it) },
         )
 
         assertEquals(listOf(0, 1, 2), loadOrder)
