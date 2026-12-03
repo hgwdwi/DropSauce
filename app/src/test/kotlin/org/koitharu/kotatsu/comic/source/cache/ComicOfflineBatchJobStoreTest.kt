@@ -150,6 +150,24 @@ class ComicOfflineBatchJobStoreTest {
     }
 
     @Test
+    fun workManagerRequestIdentityPersistsAndIsClearedBeforeRetry() {
+        val jobStore = store()
+        val job = jobStore.create(registrySourceId, sourceScope, workUrl, workTitle, chapters)
+        val requestId = UUID.randomUUID().toString()
+
+        val recorded = jobStore.setWorkRequestId(job.id, requestId)
+        assertEquals(requestId, recorded.workRequestId)
+        assertEquals(requestId, store().get(job.id)?.workRequestId)
+
+        jobStore.markRunning(job.id)
+        jobStore.markFailed(job.id, "IOException")
+        val retry = jobStore.prepareRetry(job.id)
+
+        assertEquals(ComicOfflineBatchJobState.QUEUED, retry.state)
+        assertNull(retry.workRequestId)
+    }
+
+    @Test
     fun cancellationIsDurableAndCanBePreparedForResume() {
         val jobStore = store()
         val job = jobStore.create(registrySourceId, sourceScope, workUrl, workTitle, chapters)
