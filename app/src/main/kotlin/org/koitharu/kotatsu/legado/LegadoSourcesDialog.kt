@@ -2258,7 +2258,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
             }
             if (currentBatchJobs.isNotEmpty()) {
                 Text(stringResource(R.string.rc43n_background_jobs), style = MaterialTheme.typography.titleSmall)
-                currentBatchJobs.take(5).forEach { job ->
+                currentBatchJobs.forEach { job ->
                     val jobWorkInfo = batchWorkInfos.lastOrNull {
                         it.tags.contains("comic_offline_batch:${job.id}")
                     }
