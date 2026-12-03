@@ -2259,11 +2259,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                     Text(stringResource(R.string.rc43m_selection_limit), style = MaterialTheme.typography.bodySmall)
                 }
             }
-            val currentBatchJobs = if (registered != null) {
-                batchJobRecords.filter { it.registrySourceId == registered.id }
-            } else {
-                emptyList()
-            }
+            val currentBatchJobs = batchJobRecords
             if (currentBatchJobs.isNotEmpty()) {
                 Text(stringResource(R.string.rc43n_background_jobs), style = MaterialTheme.typography.titleSmall)
                 currentBatchJobs.forEach { job ->
