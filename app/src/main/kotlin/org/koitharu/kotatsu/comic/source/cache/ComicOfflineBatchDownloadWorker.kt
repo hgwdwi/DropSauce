@@ -53,6 +53,8 @@ internal class ComicOfflineBatchDownloadWorker @AssistedInject constructor(
             ?: return Result.failure()
         val job = try {
             withContext(Dispatchers.IO) { jobStore.get(jobId) }
+        } catch (error: CancellationException) {
+            throw error
         } catch (_: Exception) {
             return Result.failure()
         } ?: return Result.failure()
@@ -181,7 +183,15 @@ internal class ComicOfflineBatchDownloadWorker @AssistedInject constructor(
 
     override suspend fun getForegroundInfo(): ForegroundInfo {
         val job = inputData.getString(ComicOfflineBatchDownloadScheduler.KEY_JOB_ID)?.let { id ->
-            withContext(Dispatchers.IO) { runCatching { jobStore.get(id) }.getOrNull() }
+            withContext(Dispatchers.IO) {
+                try {
+                    jobStore.get(id)
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (_: Exception) {
+                    null
+                }
+            }
         }
         return createForegroundInfo(job, null)
     }
