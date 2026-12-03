@@ -248,6 +248,9 @@ class ComicOfflineChapterStoreTest {
             .filter { it.isFile && it.name.endsWith(".jpg") }
             .toList()
         assertEquals(2, storedFiles.size)
+        val corruptedPage = pages.single { page ->
+            storedFiles.first().name.contains(ComicPageCacheKey.create(page, scope))
+        }
         storedFiles.first().writeBytes(jpegOne + byteArrayOf(9))
 
         val report = offline.auditAndRepair()
@@ -257,7 +260,7 @@ class ComicOfflineChapterStoreTest {
         assertEquals(1, report.verifiedPages)
         assertEquals(1, record.downloadedPages)
         assertFalse(record.isComplete)
-        assertNull(offline.readOfflinePage(chapterId, storedFiles.indexOfFirst { it.length() > 0 }))
+        assertNull(offline.readOfflinePage(chapterId, corruptedPage.index))
     }
 
     @Test
