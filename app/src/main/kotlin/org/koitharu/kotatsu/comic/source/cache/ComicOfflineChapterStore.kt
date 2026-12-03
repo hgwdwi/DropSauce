@@ -425,9 +425,8 @@ internal class ComicOfflineChapterStore(
 
         data class ExportChapter(
             val id: String,
-            val manifest: Manifest,
-            val encodedManifest: ByteArray,
-            val pageFiles: List<Pair<Int, Pair<PageEntry, File>>>,
+            val pageCount: Int,
+            val downloadedPages: Int,
             val pageBytes: Long,
         )
 
@@ -444,24 +443,25 @@ internal class ComicOfflineChapterStore(
                 val file = pageFile(directory, entry)
                 if (file != null && entry.urlHash == manifest.pageUrlHashes.getOrNull(index) &&
                     isVerifiedPageFile(file, entry)) {
-                    index to (entry to file)
+                    index to entry
                 } else {
                     null
                 }
             }
             skippedPages += manifest.pages.size - verifiedPages.size
-            val safeManifest = manifest.copy(pages = verifiedPages.associate { it.first to it.second.first })
+            val safeManifest = manifest.copy(pages = verifiedPages.toMap())
             val encoded = encodeManifest(safeManifest)
-            val pageBytes = verifiedPages.sumOf { it.second.first.bytes }
-            val chapterBytes = pageBytes + encoded.size
-            require(chapterBytes <= maxChapterBytes) { "Offline chapter exceeds the backup chapter limit" }
-            ExportChapter(directory.name, safeManifest, encoded, verifiedPages, pageBytes)
+            val pageBytes = verifiedPages.sumOf { it.second.bytes }
+            require(pageBytes + encoded.size <= maxChapterBytes) {
+                "Offline chapter exceeds the backup chapter limit"
+            }
+            ExportChapter(directory.name, manifest.pageCount, verifiedPages.size, pageBytes)
         }
         require(chapters.isNotEmpty()) { "There are no valid offline comic chapters to back up" }
         require(chapters.size <= maxChapters)
         val totalBytes = chapters.sumOf { it.pageBytes }
         require(totalBytes <= maxTotalBytes) { "Offline comic backup exceeds the storage limit" }
-        val totalPages = chapters.sumOf { it.pageFiles.size }
+        val totalPages = chapters.sumOf { it.downloadedPages }
         require(totalPages + chapters.size + 1 <= MAX_BACKUP_ENTRIES) {
             "Offline comic backup contains too many entries"
         }
@@ -470,8 +470,8 @@ internal class ComicOfflineChapterStore(
             chapters = chapters.map { chapter ->
                 BackupChapterDocument(
                     id = chapter.id,
-                    pageCount = chapter.manifest.pageCount,
-                    downloadedPages = chapter.pageFiles.size,
+                    pageCount = chapter.pageCount,
+                    downloadedPages = chapter.downloadedPages,
                     totalBytes = chapter.pageBytes,
                 )
             },
@@ -485,12 +485,32 @@ internal class ComicOfflineChapterStore(
             zip.write(rootManifest)
             zip.closeEntry()
             for (chapter in chapters) {
+                val directory = chapterDirectory(chapter.id)
+                val manifest = readManifest(directory)
+                    ?: throw IllegalStateException("Offline chapter changed during backup")
+                val verifiedPages = manifest.pages.toSortedMap().mapNotNull { (index, entry) ->
+                    val file = pageFile(directory, entry)
+                    if (file != null && entry.urlHash == manifest.pageUrlHashes.getOrNull(index) &&
+                        isVerifiedPageFile(file, entry)) {
+                        index to (entry to file)
+                    } else {
+                        null
+                    }
+                }
+                val safeManifest = manifest.copy(pages = verifiedPages.associate { it.first to it.second.first })
+                val encodedManifest = encodeManifest(safeManifest)
+                val pageBytes = verifiedPages.sumOf { it.second.first.bytes }
+                require(manifest.pageCount == chapter.pageCount &&
+                    verifiedPages.size == chapter.downloadedPages &&
+                    pageBytes == chapter.pageBytes) {
+                    "Offline chapter changed during backup"
+                }
                 zip.putNextEntry(
                     ZipEntry("chapters/${chapter.id}/$MANIFEST_FILE").apply { time = 0L },
                 )
-                zip.write(chapter.encodedManifest)
+                zip.write(encodedManifest)
                 zip.closeEntry()
-                for ((_, pair) in chapter.pageFiles) {
+                for ((_, pair) in verifiedPages) {
                     val (entry, file) = pair
                     val path = "chapters/${chapter.id}/${entry.fileName}"
                     zip.putNextEntry(ZipEntry(path).apply { time = 0L })
