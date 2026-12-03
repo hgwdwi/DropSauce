@@ -220,6 +220,46 @@ class ComicOfflineChapterStoreInstrumentedTest {
     }
 
     @Test
+    fun auditRepairsCorruptPagesAndOrphansIdempotentlyOnAndroid() {
+        val store = ComicOfflineChapterStore(root)
+        val pages = listOf(page, secondPage)
+        val chapterId = store.registerChapter(
+            pages = pages,
+            sourceScope = sourceScope,
+            workUrl = "https://reader.example/work/audit-idempotent",
+            workTitle = "Audit Idempotent",
+            chapterTitle = "Chapter 1",
+            chapterOrdinal = 0,
+        )
+        store.putPage(page, pages.size, sourceScope, "image/jpeg", validJpeg)
+        store.putPage(secondPage, pages.size, sourceScope, "image/jpeg", secondValidJpeg)
+
+        val corrupted = root.walkTopDown().single {
+            it.isFile && it.name.contains(ComicPageCacheKey.create(page, sourceScope))
+        }
+        corrupted.writeBytes(sameLengthTamperedJpeg)
+        val orphan = File(root, chapterId).resolve("orphan-audit.tmp")
+            .apply { writeBytes(byteArrayOf(1, 2, 3)) }
+
+        val first = store.auditAndRepair()
+        assertEquals(1, first.chaptersScanned)
+        assertEquals(1, first.verifiedPages)
+        assertEquals(1, first.removedCorruptPages)
+        assertEquals(1, first.removedOrphanFiles)
+        assertEquals(0, first.unreadableManifests)
+        assertFalse(orphan.exists())
+        assertNull(store.readOfflinePage(store.listChapters().single().id, 0))
+        assertArrayEquals(secondValidJpeg, store.readOfflinePage(store.listChapters().single().id, 1)?.bytes)
+
+        val second = store.auditAndRepair()
+        assertEquals(1, second.chaptersScanned)
+        assertEquals(1, second.verifiedPages)
+        assertEquals(0, second.removedCorruptPages)
+        assertEquals(0, second.removedOrphanFiles)
+        assertEquals(0, second.unreadableManifests)
+    }
+
+    @Test
     fun sameLengthPayloadTamperingIsNotReportedAsAnOfflineCompleteChapter() {
         val store = ComicOfflineChapterStore(root)
         val chapterId = store.registerChapter(

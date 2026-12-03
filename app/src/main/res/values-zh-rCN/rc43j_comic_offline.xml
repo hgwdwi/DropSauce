@@ -69,4 +69,6 @@
     <string name="rc43p_sort_largest">占用空间从大到小</string>
     <string name="rc43p_sort_title">作品名称 A–Z</string>
     <string name="rc43p_search_empty">没有符合搜索条件的离线章节。</string>
+    <string name="rc43x_audit_running">正在检查离线漫画文件…</string>
+    <string name="rc43x_audit_error">无法校验或修复离线漫画文件。</string>
 </resources>

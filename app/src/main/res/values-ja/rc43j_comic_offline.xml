@@ -69,4 +69,6 @@
     <string name="rc43p_sort_largest">容量が大きい順</string>
     <string name="rc43p_sort_title">作品名 A–Z</string>
     <string name="rc43p_search_empty">検索条件に一致するオフライン章はありません。</string>
+    <string name="rc43x_audit_running">オフライン漫画ファイルを確認中…</string>
+    <string name="rc43x_audit_error">オフライン漫画ファイルを検証・修復できませんでした。</string>
 </resources>
