@@ -544,6 +544,273 @@ class ComicOfflineChapterStoreTest {
     }
 
     @Test
+    fun emptyInterruptedEvictionTransactionIsRemovedWithoutChangingChapters() {
+        val root = directory.newFolder("eviction-empty-crash-root")
+        val offline = ComicOfflineChapterStore(root)
+        val chapterId = offline.registerChapter(
+            pages = listOf(firstPage),
+            sourceScope = scope,
+            workUrl = "https://library.example/work/empty-crash",
+            workTitle = "Empty Crash",
+            chapterTitle = "Chapter 1",
+            chapterOrdinal = 0,
+        )
+        offline.putPage(firstPage, 1, scope, "image/jpeg", jpegOne)
+
+        val transaction = File(root, ".eviction-txn-empty-crash")
+        assertTrue(transaction.mkdir())
+        File(transaction, "offline-interrupted.tmp").writeBytes(byteArrayOf(1, 2, 3))
+        assertTrue(File(transaction, "offline-interrupted.tmp").isFile)
+
+        val reopened = ComicOfflineChapterStore(root)
+
+        assertFalse(transaction.exists())
+        assertEquals(1, reopened.chapterCount())
+        assertArrayEquals(jpegOne, reopened.readOfflinePage(chapterId, 0)?.bytes)
+    }
+
+    @Test
+    fun partiallyStagedUncommittedTransactionRestoresOnlyMovedChapters() {
+        val root = directory.newFolder("eviction-partial-crash-root")
+        val offline = ComicOfflineChapterStore(root)
+        val pageA = firstPage.copy(
+            sourceId = "custom-css:partial-crash-a",
+            chapterUrl = "https://library.example/chapter/partial-crash-a",
+            url = "https://cdn.example/partial-crash-a.jpg",
+        )
+        val pageB = firstPage.copy(
+            sourceId = "custom-css:partial-crash-b",
+            chapterUrl = "https://library.example/chapter/partial-crash-b",
+            url = "https://cdn.example/partial-crash-b.jpg",
+        )
+        val idA = offline.registerChapter(
+            pages = listOf(pageA),
+            sourceScope = scope,
+            workUrl = "https://library.example/work/partial-crash-a",
+            workTitle = "Partial Crash A",
+            chapterTitle = "Chapter 1",
+            chapterOrdinal = 0,
+        )
+        offline.putPage(pageA, 1, scope, "image/jpeg", jpegOne)
+        val idB = offline.registerChapter(
+            pages = listOf(pageB),
+            sourceScope = scope,
+            workUrl = "https://library.example/work/partial-crash-b",
+            workTitle = "Partial Crash B",
+            chapterTitle = "Chapter 1",
+            chapterOrdinal = 0,
+        )
+        offline.putPage(pageB, 1, scope, "image/jpeg", jpegTwo)
+
+        val transaction = File(root, ".eviction-txn-partial-crash")
+        assertTrue(transaction.mkdir())
+        Files.move(
+            File(root, idA).toPath(),
+            File(transaction, idA).toPath(),
+            StandardCopyOption.ATOMIC_MOVE,
+        )
+        File(transaction, "offline-marker.tmp").writeBytes(byteArrayOf(9))
+        assertTrue(File(transaction, "offline-marker.tmp").isFile)
+
+        val reopened = ComicOfflineChapterStore(root)
+
+        assertFalse(transaction.exists())
+        assertTrue(File(root, idA).isDirectory)
+        assertTrue(File(root, idB).isDirectory)
+        assertArrayEquals(jpegOne, reopened.readOfflinePage(idA, 0)?.bytes)
+        assertArrayEquals(jpegTwo, reopened.readOfflinePage(idB, 0)?.bytes)
+        assertEquals(2, reopened.chapterCount())
+    }
+
+    @Test
+    fun committedTransactionWithPartiallyDeletedVictimsFinishesCleanupOnReopen() {
+        val root = directory.newFolder("eviction-partial-commit-root")
+        val offline = ComicOfflineChapterStore(root)
+        val pageA = firstPage.copy(
+            sourceId = "custom-css:partial-commit-a",
+            chapterUrl = "https://library.example/chapter/partial-commit-a",
+            url = "https://cdn.example/partial-commit-a.jpg",
+        )
+        val pageB = firstPage.copy(
+            sourceId = "custom-css:partial-commit-b",
+            chapterUrl = "https://library.example/chapter/partial-commit-b",
+            url = "https://cdn.example/partial-commit-b.jpg",
+        )
+        val idA = offline.registerChapter(
+            pages = listOf(pageA),
+            sourceScope = scope,
+            workUrl = "https://library.example/work/partial-commit-a",
+            workTitle = "Partial Commit A",
+            chapterTitle = "Chapter 1",
+            chapterOrdinal = 0,
+        )
+        offline.putPage(pageA, 1, scope, "image/jpeg", jpegOne)
+        val idB = offline.registerChapter(
+            pages = listOf(pageB),
+            sourceScope = scope,
+            workUrl = "https://library.example/work/partial-commit-b",
+            workTitle = "Partial Commit B",
+            chapterTitle = "Chapter 1",
+            chapterOrdinal = 0,
+        )
+        offline.putPage(pageB, 1, scope, "image/jpeg", jpegTwo)
+
+        val transaction = File(root, ".eviction-txn-partial-commit")
+        assertTrue(transaction.mkdir())
+        Files.move(
+            File(root, idA).toPath(),
+            File(transaction, idA).toPath(),
+            StandardCopyOption.ATOMIC_MOVE,
+        )
+        Files.move(
+            File(root, idB).toPath(),
+            File(transaction, idB).toPath(),
+            StandardCopyOption.ATOMIC_MOVE,
+        )
+        assertTrue(File(transaction, idA).deleteRecursively())
+        File(transaction, "offline-cleanup.tmp").writeBytes(byteArrayOf(7))
+        assertTrue(File(transaction, "offline-cleanup.tmp").isFile)
+        File(transaction, "COMMITTED").writeBytes(byteArrayOf(1))
+        assertTrue(File(transaction, "COMMITTED").isFile)
+
+        val reopened = ComicOfflineChapterStore(root)
+
+        assertFalse(transaction.exists())
+        assertTrue(reopened.listChapters().isEmpty())
+        assertEquals(0, reopened.chapterCount())
+    }
+
+    @Test
+    fun visibleCommitMarkerSurvivesDirectorySyncFailureAndRecoveryCompletesEviction() {
+        val root = directory.newFolder("eviction-commit-sync-failure-root")
+        val original = ComicOfflineChapterStore(root)
+        val originalId = original.registerChapter(
+            pages = listOf(firstPage),
+            sourceScope = scope,
+            workUrl = "https://library.example/work/commit-sync-original",
+            workTitle = "Commit Sync Original",
+            chapterTitle = "Chapter 1",
+            chapterOrdinal = 0,
+        )
+        original.putPage(firstPage, 1, scope, "image/jpeg", jpegOne)
+
+        val incomingPage = firstPage.copy(
+            sourceId = "custom-css:commit-sync-incoming",
+            chapterUrl = "https://library.example/chapter/commit-sync-incoming",
+            url = "https://cdn.example/commit-sync-incoming.jpg",
+        )
+        val failing = ComicOfflineChapterStore(
+            root = root,
+            maxTotalBytes = 1024 * 1024,
+            maxChapterBytes = 512 * 1024,
+            maxChapters = 1,
+            directorySyncer = { directoryToSync ->
+                if (
+                    directoryToSync.name.startsWith(".eviction-txn-") &&
+                    File(directoryToSync, "COMMITTED").isFile
+                ) {
+                    throw IOException("Simulated commit-marker directory fsync failure")
+                }
+            },
+        )
+        val incomingId = failing.chapterId(incomingPage.sourceId, incomingPage.chapterUrl, scope)
+        val failure = runCatching {
+            failing.registerChapter(
+                pages = listOf(incomingPage),
+                sourceScope = scope,
+                workUrl = "https://library.example/work/commit-sync-incoming",
+                workTitle = "Commit Sync Incoming",
+                chapterTitle = "Chapter 1",
+                chapterOrdinal = 0,
+            )
+        }.exceptionOrNull()
+
+        assertTrue(failure is IOException)
+        val transaction = root.listFiles().orEmpty().single {
+            it.isDirectory && it.name.startsWith(".eviction-txn-")
+        }
+        assertTrue(File(transaction, "COMMITTED").isFile)
+        assertTrue(File(transaction, originalId).isDirectory)
+        assertFalse(File(root, originalId).exists())
+        assertFalse(File(root, incomingId).exists())
+
+        val reopened = ComicOfflineChapterStore(root)
+
+        assertFalse(transaction.exists())
+        assertEquals(0, reopened.chapterCount())
+        assertTrue(reopened.listChapters().isEmpty())
+    }
+
+    @Test
+    fun recoveryCanBeRetriedAfterDirectorySyncFailsMidRollback() {
+        val root = directory.newFolder("eviction-recovery-retry-root")
+        val offline = ComicOfflineChapterStore(root)
+        val pageA = firstPage.copy(
+            sourceId = "custom-css:recovery-retry-a",
+            chapterUrl = "https://library.example/chapter/recovery-retry-a",
+            url = "https://cdn.example/recovery-retry-a.jpg",
+        )
+        val pageB = firstPage.copy(
+            sourceId = "custom-css:recovery-retry-b",
+            chapterUrl = "https://library.example/chapter/recovery-retry-b",
+            url = "https://cdn.example/recovery-retry-b.jpg",
+        )
+        val idA = offline.registerChapter(
+            pages = listOf(pageA),
+            sourceScope = scope,
+            workUrl = "https://library.example/work/recovery-retry-a",
+            workTitle = "Recovery Retry A",
+            chapterTitle = "Chapter 1",
+            chapterOrdinal = 0,
+        )
+        offline.putPage(pageA, 1, scope, "image/jpeg", jpegOne)
+        val idB = offline.registerChapter(
+            pages = listOf(pageB),
+            sourceScope = scope,
+            workUrl = "https://library.example/work/recovery-retry-b",
+            workTitle = "Recovery Retry B",
+            chapterTitle = "Chapter 1",
+            chapterOrdinal = 0,
+        )
+        offline.putPage(pageB, 1, scope, "image/jpeg", jpegTwo)
+
+        val transaction = File(root, ".eviction-txn-recovery-retry")
+        assertTrue(transaction.mkdir())
+        Files.move(
+            File(root, idA).toPath(),
+            File(transaction, idA).toPath(),
+            StandardCopyOption.ATOMIC_MOVE,
+        )
+        Files.move(
+            File(root, idB).toPath(),
+            File(transaction, idB).toPath(),
+            StandardCopyOption.ATOMIC_MOVE,
+        )
+
+        var rootSyncFailures = 0
+        val failure = runCatching {
+            ComicOfflineChapterStore(
+                root = root,
+                directorySyncer = { directoryToSync ->
+                    if (directoryToSync == root && rootSyncFailures++ == 0) {
+                        throw IOException("Simulated recovery directory fsync failure")
+                    }
+                },
+            )
+        }.exceptionOrNull()
+
+        assertTrue(failure is IOException)
+        assertTrue(File(root, idA).isDirectory xor File(root, idB).isDirectory)
+        assertTrue(transaction.isDirectory)
+        val reopened = ComicOfflineChapterStore(root)
+
+        assertFalse(transaction.exists())
+        assertArrayEquals(jpegOne, reopened.readOfflinePage(idA, 0)?.bytes)
+        assertArrayEquals(jpegTwo, reopened.readOfflinePage(idB, 0)?.bytes)
+        assertEquals(2, reopened.chapterCount())
+    }
+
+    @Test
     fun perChapterBudgetIncludesTheManifestAndRejectsOversizedChapter() {
         val bounded = ComicOfflineChapterStore(
             root = directory.root,

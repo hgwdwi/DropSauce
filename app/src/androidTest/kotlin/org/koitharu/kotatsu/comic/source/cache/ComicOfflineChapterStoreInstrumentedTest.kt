@@ -13,6 +13,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.koitharu.kotatsu.comic.source.ComicPage
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 
 @RunWith(AndroidJUnit4::class)
 class ComicOfflineChapterStoreInstrumentedTest {
@@ -80,6 +82,54 @@ class ComicOfflineChapterStoreInstrumentedTest {
         assertArrayEquals(secondValidJpeg, store.readOfflinePage(secondId, 0)?.bytes)
         assertEquals(1, store.chapterCount())
         assertTrue(root.listFiles().orEmpty().none { it.name.startsWith(".eviction-txn-") })
+    }
+
+    @Test
+    fun partiallyStagedUncommittedEvictionIsRecoveredOnAndroidFilesystem() {
+        val store = ComicOfflineChapterStore(root)
+        val firstPage = page.copy(
+            sourceId = "custom-css:android-crash-a",
+            chapterUrl = "https://reader.example/chapter/android-crash-a",
+            url = "https://cdn.example/android-crash-a.jpg",
+        )
+        val secondPage = page.copy(
+            sourceId = "custom-css:android-crash-b",
+            chapterUrl = "https://reader.example/chapter/android-crash-b",
+            url = "https://cdn.example/android-crash-b.jpg",
+        )
+        val firstId = store.registerChapter(
+            pages = listOf(firstPage),
+            sourceScope = sourceScope,
+            workUrl = "https://reader.example/work/android-crash-a",
+            workTitle = "Android Crash A",
+            chapterTitle = "Chapter 1",
+            chapterOrdinal = 0,
+        )
+        store.putPage(firstPage, 1, sourceScope, "image/jpeg", validJpeg)
+        val secondId = store.registerChapter(
+            pages = listOf(secondPage),
+            sourceScope = sourceScope,
+            workUrl = "https://reader.example/work/android-crash-b",
+            workTitle = "Android Crash B",
+            chapterTitle = "Chapter 1",
+            chapterOrdinal = 0,
+        )
+        store.putPage(secondPage, 1, sourceScope, "image/jpeg", secondValidJpeg)
+
+        val transaction = File(root, ".eviction-txn-android-partial")
+        assertTrue(transaction.mkdir())
+        Files.move(
+            File(root, firstId).toPath(),
+            File(transaction, firstId).toPath(),
+            StandardCopyOption.ATOMIC_MOVE,
+        )
+
+        val reopened = ComicOfflineChapterStore(root)
+
+        assertFalse(transaction.exists())
+        assertArrayEquals(validJpeg, reopened.readOfflinePage(firstId, 0)?.bytes)
+        assertArrayEquals(secondValidJpeg, reopened.readOfflinePage(secondId, 0)?.bytes)
+        assertEquals(2, reopened.chapterCount())
     }
 
     @Test
