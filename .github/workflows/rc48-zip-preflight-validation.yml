@@ -4,6 +4,14 @@ on:
   push:
     branches:
       - feat/rc48-zip-independent-preflight
+  pull_request:
+    branches:
+      - feat/rc48-offline-comic-backup-restore
+    paths:
+      - scripts/rc48/ComicBackupArchiveValidator.ps1
+      - scripts/rc48/Test-RC48ComicBackupArchiveValidator.ps1
+      - scripts/rc48/Invoke-RC48-ComicBackupRestoreAcceptance.ps1
+      - .github/workflows/rc48-zip-preflight-validation.yml
   workflow_dispatch:
 
 permissions:
@@ -11,7 +19,7 @@ permissions:
 
 jobs:
   powershell-compatibility:
-    name: PowerShell 5.1 and 7 parser plus ZIP-preflight guard checks
+    name: PowerShell 5.1 and 7 syntax plus adversarial ZIP fixtures
     runs-on: windows-latest
     steps:
       - name: Checkout exact patch
@@ -19,63 +27,91 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Parse with Windows PowerShell 5.1
+      - name: Parse all RC48 scripts with Windows PowerShell 5.1
         shell: powershell
         run: |
-          $path = "scripts/rc48/Invoke-RC48-ComicBackupRestoreAcceptance.ps1"
-          $tokens = $null
-          $errors = $null
-          [System.Management.Automation.Language.Parser]::ParseFile(
-            (Resolve-Path $path),
-            [ref]$tokens,
-            [ref]$errors
-          ) | Out-Null
-          if ($errors.Count -gt 0) {
-            $errors | Format-List *
-            throw "Windows PowerShell 5.1 parser reported errors."
+          $paths = @(
+            "scripts/rc48/ComicBackupArchiveValidator.ps1",
+            "scripts/rc48/Test-RC48ComicBackupArchiveValidator.ps1",
+            "scripts/rc48/Invoke-RC48-ComicBackupRestoreAcceptance.ps1"
+          )
+          foreach ($path in $paths) {
+            $tokens = $null
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile(
+              (Resolve-Path $path),
+              [ref]$tokens,
+              [ref]$errors
+            ) | Out-Null
+            if ($errors.Count -gt 0) {
+              Write-Host "PARSE_ERROR_FILE=$path"
+              $errors | Format-List *
+              throw "Windows PowerShell 5.1 parser reported errors."
+            }
           }
           Write-Host "WINDOWS_POWERSHELL_5_1_PARSE=PASS"
 
-      - name: Parse with PowerShell 7
+      - name: Parse all RC48 scripts with PowerShell 7
         shell: pwsh
         run: |
-          $path = "scripts/rc48/Invoke-RC48-ComicBackupRestoreAcceptance.ps1"
-          $tokens = $null
-          $errors = $null
-          [System.Management.Automation.Language.Parser]::ParseFile(
-            (Resolve-Path $path),
-            [ref]$tokens,
-            [ref]$errors
-          ) | Out-Null
-          if ($errors.Count -gt 0) {
-            $errors | Format-List *
-            throw "PowerShell 7 parser reported errors."
+          $paths = @(
+            "scripts/rc48/ComicBackupArchiveValidator.ps1",
+            "scripts/rc48/Test-RC48ComicBackupArchiveValidator.ps1",
+            "scripts/rc48/Invoke-RC48-ComicBackupRestoreAcceptance.ps1"
+          )
+          foreach ($path in $paths) {
+            $tokens = $null
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile(
+              (Resolve-Path $path),
+              [ref]$tokens,
+              [ref]$errors
+            ) | Out-Null
+            if ($errors.Count -gt 0) {
+              Write-Host "PARSE_ERROR_FILE=$path"
+              $errors | Format-List *
+              throw "PowerShell 7 parser reported errors."
+            }
           }
           Write-Host "POWERSHELL_7_PARSE=PASS"
 
-      - name: Verify independent archive integrity guards
+      - name: Run adversarial ZIP fixtures with Windows PowerShell 5.1
+        shell: powershell
+        run: |
+          & ".\scripts\rc48\Test-RC48ComicBackupArchiveValidator.ps1"
+
+      - name: Run adversarial ZIP fixtures with PowerShell 7
         shell: pwsh
         run: |
-          $path = "scripts/rc48/Invoke-RC48-ComicBackupRestoreAcceptance.ps1"
-          $source = Get-Content -Raw $path
-          $required = @(
-            'Read-ZipEntryBounded',
-            'Get-ByteArraySha256',
+          & ".\scripts\rc48\Test-RC48ComicBackupArchiveValidator.ps1"
+
+      - name: Verify acceptance script safety guards
+        shell: pwsh
+        run: |
+          $script = Get-Content -Raw "scripts/rc48/Invoke-RC48-ComicBackupRestoreAcceptance.ps1"
+          $validator = Get-Content -Raw "scripts/rc48/ComicBackupArchiveValidator.ps1"
+          $requiredValidator = @(
+            'Read-RC48ZipEntryBounded',
+            'Get-RC48ByteArraySha256',
             'System.Collections.Generic.HashSet[string]',
             'Page payload SHA-256 mismatch',
             'image signature does not match',
             'unreferenced entries',
-            'MAXIMUM',
-            'Get-FileHash',
-            'CLEAR-APP-DATA'
+            '512MB',
+            '1GB'
           )
-          foreach ($pattern in $required) {
-            if ($source -notmatch [regex]::Escape($pattern)) {
-              throw "Missing independent archive integrity guard: $pattern"
+          foreach ($pattern in $requiredValidator) {
+            if ($validator -notmatch [regex]::Escape($pattern)) {
+              throw "Missing archive integrity guard: $pattern"
             }
           }
-          if ($source -match [regex]::Escape('pm uninstall') -or
-              $source -match [regex]::Escape('adb shell rm')) {
+          foreach ($pattern in @('Get-FileHash', 'CLEAR-APP-DATA', 'TestFreshInstall')) {
+            if ($script -notmatch [regex]::Escape($pattern)) {
+              throw "Missing acceptance safety guard: $pattern"
+            }
+          }
+          if ($script -match [regex]::Escape('pm uninstall') -or
+              $script -match [regex]::Escape('adb shell rm')) {
             throw "Forbidden destructive command found."
           }
-          Write-Host "INDEPENDENT_ZIP_INTEGRITY_GUARDS=PASS"
+          Write-Host "RC48_ACCEPTANCE_SAFETY_GUARDS=PASS"
