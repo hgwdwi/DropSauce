@@ -16,6 +16,15 @@ internal data class ComicOfflineChapterSnapshot(
     val isComplete: Boolean,
 )
 
+internal data class ComicOfflineAuditReport(
+    val chaptersScanned: Int,
+    val verifiedPages: Int,
+    val removedCorruptPages: Int,
+    val removedOrphanFiles: Int,
+    val unreadableManifests: Int,
+    val totalBytes: Long,
+)
+
 internal data class ComicOfflineChapterRecord(
     val id: String,
     val sourceId: String,
@@ -296,6 +305,81 @@ internal class ComicOfflineChapterStore(
         writeManifest(directory, encoded)
         directory.setLastModified(System.currentTimeMillis())
         true
+    }
+
+    /**
+     * Verify every committed page and remove corrupt or orphaned payloads.
+     * Legacy v1 page manifests are verified too; unreadable manifests are left untouched.
+     */
+    fun auditAndRepair(): ComicOfflineAuditReport = synchronized(guard) {
+        var chaptersScanned = 0
+        var verifiedPages = 0
+        var removedCorruptPages = 0
+        var removedOrphanFiles = 0
+        var unreadableManifests = 0
+        val directories = root.listFiles().orEmpty().filter(File::isDirectory)
+
+        for (directory in directories) {
+            val manifest = readManifest(directory)
+            if (manifest == null) {
+                unreadableManifests++
+                continue
+            }
+            chaptersScanned++
+            val retained = LinkedHashMap(manifest.pages)
+            for ((index, entry) in manifest.pages) {
+                val catalogHash = manifest.pageUrlHashes.getOrNull(index)
+                val fingerprintMatches = catalogHash == null || entry.urlHash == catalogHash
+                val file = pageFile(directory, entry)
+                val bytes = if (fingerprintMatches && file != null) {
+                    readBounded(file, entry.bytes)
+                } else {
+                    null
+                }
+                val valid = bytes != null &&
+                    sha256(bytes) == entry.sha256 &&
+                    hasImageSignature(entry.mime, bytes)
+                if (valid) {
+                    verifiedPages++
+                } else {
+                    retained.remove(index)
+                    removedCorruptPages++
+                }
+            }
+
+            val repaired = manifest.copy(pages = retained)
+            if (retained.size != manifest.pages.size) {
+                writeManifest(directory, repaired)
+            }
+            val before = directory.listFiles().orEmpty()
+                .count { it.isFile && it.name != MANIFEST_FILE }
+            cleanOrphans(directory, repaired)
+            val after = directory.listFiles().orEmpty()
+                .count { it.isFile && it.name != MANIFEST_FILE }
+            removedOrphanFiles += (before - after).coerceAtLeast(0)
+        }
+
+        ComicOfflineAuditReport(
+            chaptersScanned = chaptersScanned,
+            verifiedPages = verifiedPages,
+            removedCorruptPages = removedCorruptPages,
+            removedOrphanFiles = removedOrphanFiles,
+            unreadableManifests = unreadableManifests,
+            totalBytes = directories.filter(File::isDirectory).sumOf(::directoryBytes),
+        )
+    }
+
+    /** Deletes only validated opaque chapter IDs and returns the number of directories removed. */
+    fun deleteOfflineChapters(chapterIds: Collection<String>): Int = synchronized(guard) {
+        var deleted = 0
+        for (chapterId in chapterIds.distinct()) {
+            if (!CHAPTER_KEY.matches(chapterId)) continue
+            val directory = chapterDirectory(chapterId)
+            if (directory.isDirectory && directory.deleteRecursively()) {
+                deleted++
+            }
+        }
+        deleted
     }
 
     fun deleteOfflineChapter(chapterId: String): Boolean = synchronized(guard) {
