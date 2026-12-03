@@ -75,7 +75,7 @@ jobs:
           sudo chmod 666 /dev/kvm
           test -r /dev/kvm && test -w /dev/kvm
 
-      - name: Run comic pipeline and durable job-store cold-start tests on Android emulator
+      - name: Run comic pipeline, durable job-store and scheduler recovery tests on Android emulator
         uses: reactivecircus/android-emulator-runner@v2
         timeout-minutes: 80
         with:
@@ -88,7 +88,7 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -camera-back none
           script: |
-            mkdir -p build/rc43o
+            mkdir -p build/rc43p
             adb wait-for-device
             adb logcat -c
             set +e; ./gradlew :app:connectedGithubDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=org.koitharu.kotatsu.legado.MangaWorkshopComicImagePipelineInstrumentedTest,org.koitharu.kotatsu.comic.source.cache.ComicOfflineBatchJobStoreInstrumentedTest,org.koitharu.kotatsu.comic.source.cache.ComicOfflineBatchDownloadSchedulerInstrumentedTest --no-daemon --stacktrace --console=plain; result=$?; adb logcat -d > build/rc43o/emulator-logcat.txt 2>&1; adb shell dumpsys meminfo io.github.hgwdwi.tsubakireader.debug > build/rc43o/meminfo.txt 2>&1 || true; exit "$result"
@@ -106,7 +106,7 @@ jobs:
             exit 1
           fi
           mkdir -p build/rc43o-preview
-          dest="DropSauce-RC43O-preview-${CANDIDATE_SHA:0:12}.apk"
+          dest="DropSauce-RC43P-preview-${CANDIDATE_SHA:0:12}.apk"
           cp "${apks[0]}" "build/rc43o-preview/$dest"
           printf '%s\n' "$CANDIDATE_SHA" > build/rc43o-preview/COMMIT.txt
           (
@@ -118,7 +118,7 @@ jobs:
       - name: Upload Preview APK and provenance
         uses: actions/upload-artifact@v4
         with:
-          name: rc43o-preview-${{ env.CANDIDATE_SHA }}
+          name: rc43p-preview-${{ env.CANDIDATE_SHA }}
           path: build/rc43o-preview/
           if-no-files-found: error
           retention-days: 14
@@ -127,7 +127,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: rc43o-diagnostics-${{ env.CANDIDATE_SHA }}
+          name: rc43p-diagnostics-${{ env.CANDIDATE_SHA }}
           path: |
             app/build/reports/tests/testGithubDebugUnitTest/
             app/build/test-results/testGithubDebugUnitTest/
