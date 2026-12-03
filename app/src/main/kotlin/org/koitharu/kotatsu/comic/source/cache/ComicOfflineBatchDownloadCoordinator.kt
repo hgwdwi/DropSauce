@@ -133,6 +133,10 @@ internal class ComicOfflineBatchDownloadCoordinator(
                 publish(chapter.title)
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
+            } catch (e: ComicOfflineBatchSourceChangedException) {
+                // Source identity is part of the offline cache key. A changed source invalidates
+                // the entire queue; never downgrade it to a chapter failure or continue fetching.
+                throw e
             } catch (e: Exception) {
                 // Preserve partial progress for retry, and continue with the remaining queue.
                 downloadedPages += currentProgress?.downloadedPages ?: 0

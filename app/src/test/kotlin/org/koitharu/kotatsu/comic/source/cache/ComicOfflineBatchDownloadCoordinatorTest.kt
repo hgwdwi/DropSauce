@@ -161,6 +161,52 @@ class ComicOfflineBatchDownloadCoordinatorTest {
     }
 
     @Test
+    fun sourceConfigurationChangeDuringChapterLoadingAbortsWholeQueue() = runBlocking {
+        val store = ComicOfflineChapterStore(directory.root)
+        val loadedOrdinals = mutableListOf<Int>()
+
+        val failure = runCatching {
+            coordinator(store).downloadChapters(
+                chapters = chapters.take(2),
+                workTitle = workTitle,
+                sourceScope = sourceScope,
+                loadPages = { chapter ->
+                    loadedOrdinals += chapter.ordinal
+                    if (chapter.ordinal == 0) throw ComicOfflineBatchSourceChangedException()
+                    pages(chapter)
+                },
+                ensurePage = { _, _, _ -> error("must not be called") },
+            )
+        }.exceptionOrNull()
+
+        assertTrue(failure is ComicOfflineBatchSourceChangedException)
+        assertEquals(listOf(0), loadedOrdinals)
+        assertTrue(store.listChapters().isEmpty())
+    }
+
+    @Test
+    fun sourceConfigurationChangeDuringPageTransferAbortsWholeQueue() = runBlocking {
+        val store = ComicOfflineChapterStore(directory.root)
+        val loadedOrdinals = mutableListOf<Int>()
+
+        val failure = runCatching {
+            coordinator(store).downloadChapters(
+                chapters = chapters.take(2),
+                workTitle = workTitle,
+                sourceScope = sourceScope,
+                loadPages = { chapter ->
+                    loadedOrdinals += chapter.ordinal
+                    pages(chapter)
+                },
+                ensurePage = { _, _, _ -> throw ComicOfflineBatchSourceChangedException() },
+            )
+        }.exceptionOrNull()
+
+        assertTrue(failure is ComicOfflineBatchSourceChangedException)
+        assertEquals(listOf(0), loadedOrdinals)
+    }
+
+    @Test
     fun rejectsMoreThanOneHundredChaptersBeforeLoadingAnyPages() = runBlocking {
         val store = ComicOfflineChapterStore(directory.root)
         val oversized = List(101) { ordinal ->
