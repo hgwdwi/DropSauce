@@ -2265,51 +2265,98 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                     Text(stringResource(R.string.rc43m_selection_limit), style = MaterialTheme.typography.bodySmall)
                 }
             }
-            batchDownloadProgress?.let { progress ->
-                Text(
-                    stringResource(
-                        R.string.rc43m_batch_progress,
-                        progress.completedChapters,
-                        progress.totalChapters,
-                        progress.currentChapterTitle ?: "",
-                        progress.downloadedPages,
-                        progress.totalPages,
-                        progress.downloadedBytes / (1024f * 1024f),
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
-            batchDownloadResult?.let { result ->
-                Text(
-                    stringResource(
-                        R.string.rc43m_batch_result,
-                        result.completedChapters,
-                        result.totalChapters,
-                        result.downloadedPages,
-                        result.totalPages,
-                        result.failures.size,
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (result.isComplete) MaterialTheme.colorScheme.primary
-                    else MaterialTheme.colorScheme.error,
-                )
-                if (result.failures.isNotEmpty()) {
-                    Text(
-                        stringResource(
-                            R.string.rc43m_batch_failed_titles,
-                            result.failures.joinToString("、") { it.chapterTitle }.take(500),
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                    )
+            val currentBatchJobs = if (registered != null && selectedBook != null) {
+                batchJobRecords.filter {
+                    it.registrySourceId == registered.id && it.workUrl == selectedBook.url
                 }
+            } else {
+                emptyList()
             }
-            if (batchDownloadCancelled) {
-                Text(stringResource(R.string.rc43m_batch_cancelled), style = MaterialTheme.typography.bodySmall)
-            }
-            if (batchDownloading) {
-                TextButton(onClick = { taskJob?.cancel() }) {
-                    Text(stringResource(R.string.rc43m_cancel_queue))
+            if (currentBatchJobs.isNotEmpty()) {
+                Text(stringResource(R.string.rc43n_background_jobs), style = MaterialTheme.typography.titleSmall)
+                currentBatchJobs.take(5).forEach { job ->
+                    val jobWorkInfo = batchWorkInfos.lastOrNull {
+                        it.tags.contains("comic_offline_batch:${job.id}")
+                    }
+                    val displayState = when (jobWorkInfo?.state) {
+                        androidx.work.WorkInfo.State.ENQUEUED,
+                        androidx.work.WorkInfo.State.BLOCKED -> ComicOfflineBatchJobState.QUEUED
+                        androidx.work.WorkInfo.State.RUNNING -> ComicOfflineBatchJobState.RUNNING
+                        androidx.work.WorkInfo.State.SUCCEEDED -> ComicOfflineBatchJobState.SUCCEEDED
+                        androidx.work.WorkInfo.State.CANCELLED -> ComicOfflineBatchJobState.CANCELLED
+                        androidx.work.WorkInfo.State.FAILED -> if (job.state == ComicOfflineBatchJobState.PARTIAL_FAILURE) {
+                            ComicOfflineBatchJobState.PARTIAL_FAILURE
+                        } else {
+                            ComicOfflineBatchJobState.FAILED
+                        }
+                        else -> job.state
+                    }
+                    val isActive = displayState == ComicOfflineBatchJobState.QUEUED ||
+                        displayState == ComicOfflineBatchJobState.RUNNING
+                    val stateResource = when (displayState) {
+                        ComicOfflineBatchJobState.QUEUED -> R.string.rc43n_job_queued
+                        ComicOfflineBatchJobState.RUNNING -> R.string.rc43n_job_running
+                        ComicOfflineBatchJobState.SUCCEEDED -> R.string.rc43n_job_succeeded
+                        ComicOfflineBatchJobState.PARTIAL_FAILURE -> R.string.rc43n_job_partial
+                        ComicOfflineBatchJobState.CANCELLED -> R.string.rc43n_job_cancelled
+                        ComicOfflineBatchJobState.FAILED -> R.string.rc43n_job_failed
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(stringResource(stateResource), style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            stringResource(
+                                R.string.rc43n_job_progress,
+                                job.completedChapters,
+                                job.totalChapters,
+                                job.downloadedPages,
+                                job.totalPages,
+                                job.downloadedBytes / (1024f * 1024f),
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        job.currentChapterTitle?.let { title ->
+                            Text(stringResource(R.string.rc43n_current_chapter, title), style = MaterialTheme.typography.bodySmall)
+                        }
+                        if (job.failures.isNotEmpty()) {
+                            Text(
+                                stringResource(
+                                    R.string.rc43n_failed_chapters,
+                                    job.failures.joinToString("、") { it.chapterTitle }.take(500),
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            if (isActive) {
+                                TextButton(enabled = !busy, onClick = {
+                                    task {
+                                        comicOfflineBatchDownloadScheduler.cancel(job.id)
+                                        batchJobRecords = comicOfflineBatchDownloadScheduler.listJobs()
+                                    }
+                                }) { Text(stringResource(R.string.rc43n_stop_job)) }
+                            } else if (displayState in setOf(
+                                    ComicOfflineBatchJobState.PARTIAL_FAILURE,
+                                    ComicOfflineBatchJobState.CANCELLED,
+                                    ComicOfflineBatchJobState.FAILED,
+                                )) {
+                                TextButton(enabled = !busy, onClick = {
+                                    task {
+                                        comicOfflineBatchDownloadScheduler.retry(job.id)
+                                        batchJobRecords = comicOfflineBatchDownloadScheduler.listJobs()
+                                    }
+                                }) { Text(stringResource(R.string.rc43n_retry_job)) }
+                            }
+                            if (!isActive) {
+                                TextButton(enabled = !busy, onClick = {
+                                    task {
+                                        comicOfflineBatchDownloadScheduler.delete(job.id)
+                                        batchJobRecords = comicOfflineBatchDownloadScheduler.listJobs()
+                                    }
+                                }) { Text(stringResource(R.string.rc43n_remove_job)) }
+                            }
+                        }
+                    }
                 }
             }
             if (batchDownloadConfirm) {
@@ -2332,75 +2379,32 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                             val work = selectedBook
                             val selected = liveChapters.filter { it.url in batchSelectedChapterUrls }
                             task {
-                                batchDownloading = true
-                                batchDownloadCancelled = false
-                                batchDownloadProgress = null
-                                batchDownloadResult = null
-                                try {
-                                    val activeEntry = requireNotNull(sourceEntry) { "Comic source is no longer selected" }
-                                    val activeWork = requireNotNull(work) { "Comic work is no longer selected" }
-                                    val engine = requireNotNull(liveEngine) { "Comic source engine is unavailable" }
-                                    withContext(Dispatchers.IO) { mangaRegistry.requireEnabled(activeEntry) }
-                                    val sourceScope = "${activeEntry.id}\n${activeEntry.raw}\n${activeEntry.cdn}"
-                                    val pageLoader = ComicPageContentLoader(engine)
-                                    require(selected.isNotEmpty() && selected.size == batchSelectedChapterUrls.size) {
-                                        "One or more selected chapters are no longer available"
-                                    }
-                                    val queue = selected.map { item ->
-                                        ComicChapter(
-                                            sourceId = activeEntry.id,
-                                            workUrl = activeWork.url,
-                                            title = item.title,
-                                            url = item.url,
-                                            ordinal = liveChapters.indexOf(item),
-                                        )
-                                    }
-                                    batchDownloadResult = ComicOfflineBatchDownloadCoordinator(
-                                        comicOfflineChapterStore,
-                                    ).downloadChapters(
-                                        chapters = queue,
-                                        workTitle = activeWork.title,
-                                        sourceScope = sourceScope,
-                                        loadPages = { chapter ->
-                                            withContext(Dispatchers.IO) {
-                                                mangaRegistry.requireEnabled(activeEntry)
-                                            }
-                                            engine.pages(chapter)
-                                        },
-                                        ensurePage = { page, pageCount, protectedChapterIds ->
-                                            withContext(Dispatchers.IO) {
-                                                mangaRegistry.requireEnabled(activeEntry)
-                                            }
-                                            val content = requireNotNull(pageLoader.load(page)) {
-                                                "Comic source cannot provide a validated page response"
-                                            }
-                                            val asset = MangaWorkshopOnline.readComicPageAsset(content)
-                                            withContext(Dispatchers.IO) {
-                                                mangaRegistry.requireEnabled(activeEntry)
-                                                comicOfflineChapterStore.putPage(
-                                                    page = page,
-                                                    pageCount = pageCount,
-                                                    sourceScope = sourceScope,
-                                                    mime = asset.mime,
-                                                    bytes = asset.bytes,
-                                                    protectedChapterIds = protectedChapterIds,
-                                                )
-                                            }
-                                        },
-                                        onProgress = { batchDownloadProgress = it },
-                                    )
-                                } catch (e: CancellationException) {
-                                    batchDownloadCancelled = true
-                                    throw e
-                                } finally {
-                                    batchDownloading = false
-                                    val refreshedRecords = withContext(NonCancellable + Dispatchers.IO) {
-                                        runCatching { comicOfflineChapterStore.listChapters() }.getOrNull()
-                                    }
-                                    if (refreshedRecords != null) offlineComicRecords = refreshedRecords
+                                val activeEntry = requireNotNull(sourceEntry) { "Comic source is no longer selected" }
+                                val activeWork = requireNotNull(work) { "Comic work is no longer selected" }
+                                withContext(Dispatchers.IO) { mangaRegistry.requireEnabled(activeEntry) }
+                                require(selected.isNotEmpty() && selected.size == batchSelectedChapterUrls.size) {
+                                    "One or more selected chapters are no longer available"
                                 }
+                                val queue = selected.map { item ->
+                                    ComicChapter(
+                                        sourceId = "custom-css:${activeEntry.id}",
+                                        workUrl = activeWork.url,
+                                        title = item.title,
+                                        url = item.url,
+                                        ordinal = liveChapters.indexOf(item),
+                                    )
+                                }
+                                val sourceScope = "${activeEntry.id}\n${activeEntry.raw}\n${activeEntry.cdn}"
+                                comicOfflineBatchDownloadScheduler.enqueue(
+                                    registrySourceId = activeEntry.id,
+                                    sourceScope = sourceScope,
+                                    workUrl = activeWork.url,
+                                    workTitle = activeWork.title,
+                                    chapters = queue,
+                                )
+                                batchJobRecords = comicOfflineBatchDownloadScheduler.listJobs()
                             }
-                        }) { Text(stringResource(R.string.rc43m_start_queue)) }
+                        }) { Text(stringResource(R.string.rc43n_enqueue_job)) }
                     },
                     dismissButton = {
                         TextButton(onClick = { batchDownloadConfirm = false }) {
