@@ -51,6 +51,7 @@ internal class ComicOfflineChapterStore(
     private val maxChapterBytes: Long = DEFAULT_CHAPTER_BYTES,
     private val maxChapters: Int = DEFAULT_CHAPTERS,
     private val directoryMover: (File, File) -> Unit = ::moveDirectoryAtomically,
+    private val directoryDeleter: (File) -> Boolean = { it.deleteRecursively() },
 ) {
     init {
         require(maxTotalBytes > 0 && maxChapterBytes > 0 && maxChapterBytes <= maxTotalBytes)
@@ -453,9 +454,7 @@ internal class ComicOfflineChapterStore(
 
         // A committed transaction is logically evicted. If cleanup fails, leave its marker so
         // the next store open retries cleanup; do not continue with a write against stale space.
-        check(transaction.deleteRecursively()) {
-            "Cannot finalize offline comic eviction; reopen the offline library to retry cleanup"
-        }
+        cleanupCommittedEvictionTransaction(transaction)
     }
 
     /**
@@ -468,9 +467,7 @@ internal class ComicOfflineChapterStore(
             .filter { it.isDirectory && it.name.startsWith(EVICTION_TXN_PREFIX) }
         for (transaction in transactions) {
             if (File(transaction, EVICTION_COMMITTED_FILE).isFile) {
-                check(transaction.deleteRecursively()) {
-                    "Cannot clean a committed offline comic eviction transaction"
-                }
+                cleanupCommittedEvictionTransaction(transaction)
                 continue
             }
 
@@ -488,6 +485,35 @@ internal class ComicOfflineChapterStore(
             check(transaction.deleteRecursively()) {
                 "Cannot remove a recovered offline comic eviction transaction"
             }
+        }
+    }
+
+    /**
+     * Delete staged chapter directories before removing the commit marker. If cleanup is
+     * interrupted, the marker remains and recovery continues deleting rather than restoring
+     * partially deleted chapter data.
+     */
+    private fun cleanupCommittedEvictionTransaction(transaction: File) {
+        val stagedDirectories = transaction.listFiles().orEmpty().filter(File::isDirectory)
+        for (stagedDirectory in stagedDirectories) {
+            check(CHAPTER_KEY.matches(stagedDirectory.name)) {
+                "Committed offline comic eviction contains an invalid chapter directory"
+            }
+            check(directoryDeleter(stagedDirectory)) {
+                "Cannot finish deleting a committed offline comic chapter"
+            }
+        }
+        val marker = File(transaction, EVICTION_COMMITTED_FILE)
+        val temporaryFiles = transaction.listFiles().orEmpty()
+            .filter { it.isFile && it != marker }
+        for (temporaryFile in temporaryFiles) {
+            check(temporaryFile.delete()) { "Cannot clean an offline comic eviction temporary file" }
+        }
+        check(!marker.exists() || marker.delete()) {
+            "Cannot remove the committed offline comic eviction marker"
+        }
+        check(transaction.delete()) {
+            "Cannot remove the completed offline comic eviction transaction"
         }
     }
 
