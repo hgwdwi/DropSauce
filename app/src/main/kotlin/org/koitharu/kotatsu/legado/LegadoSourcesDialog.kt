@@ -60,6 +60,8 @@ import org.koitharu.kotatsu.comic.source.cache.ComicOfflineLibrarySortOrder
 import org.koitharu.kotatsu.comic.source.cache.filterAndSortComicOfflineChapters
 import org.koitharu.kotatsu.comic.source.cache.groupComicOfflineChaptersByWork
 import org.koitharu.kotatsu.comic.source.cache.countSelectedComicOfflineWorks
+import org.koitharu.kotatsu.comic.source.cache.buildComicOfflineStorageOverview
+import org.koitharu.kotatsu.comic.source.cache.ComicOfflineStorageWarning
 import org.koitharu.kotatsu.comic.source.cache.paginateComicOfflineLibrary
 import org.koitharu.kotatsu.comic.source.ComicSourceCapability
 import org.koitharu.kotatsu.comic.source.ComicSourceDescriptor
@@ -1623,6 +1625,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
         val scope = rememberCoroutineScope()
         var records by remember { mutableStateOf<List<ComicOfflineChapterRecord>>(emptyList()) }
         var totalBytes by remember { mutableStateOf(0L) }
+        var budgetBytes by remember { mutableStateOf(0L) }
         var reload by remember { mutableIntStateOf(0) }
         var loadError by remember { mutableStateOf(false) }
         var removal by remember { mutableStateOf<ComicOfflineChapterRecord?>(null) }
@@ -1645,7 +1648,11 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
 
         suspend fun refreshLibrary() {
             val snapshot = withContext(Dispatchers.IO) {
-                comicOfflineChapterStore.listChapters() to comicOfflineChapterStore.totalBytes()
+                Triple(
+                    comicOfflineChapterStore.listChapters(),
+                    comicOfflineChapterStore.totalBytes(),
+                    comicOfflineChapterStore.storageBudgetBytes(),
+                )
             }
             val previousSelection = selectedIds
             val retainedSelection = withContext(Dispatchers.Default) {
@@ -1654,6 +1661,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
             }
             records = snapshot.first
             totalBytes = snapshot.second
+            budgetBytes = snapshot.third
             selectedIds = retainedSelection
             onRecordsChanged(snapshot.first)
             loadError = false
@@ -1709,12 +1717,88 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
         val pageWorkGroups = remember(currentPage.items) {
             groupComicOfflineChaptersByWork(currentPage.items)
         }
+        val storageOverview = remember(records, totalBytes, budgetBytes) {
+            if (budgetBytes > 0L) {
+                buildComicOfflineStorageOverview(records, totalBytes, budgetBytes)
+            } else {
+                null
+            }
+        }
         val sortOptions = listOf(
             ComicOfflineLibrarySortOrder.RECENT to R.string.rc43p_sort_recent,
             ComicOfflineLibrarySortOrder.LARGEST to R.string.rc43p_sort_largest,
             ComicOfflineLibrarySortOrder.TITLE to R.string.rc43p_sort_title,
         )
         val totalMb = String.format(java.util.Locale.ROOT, "%.1f", totalBytes / (1024f * 1024f))
+        storageOverview?.let { overview ->
+            val usedMb = String.format(java.util.Locale.ROOT, "%.1f", overview.usedBytes / (1024f * 1024f))
+            val budgetMb = String.format(java.util.Locale.ROOT, "%.1f", overview.budgetBytes / (1024f * 1024f))
+            val remainingMb = String.format(java.util.Locale.ROOT, "%.1f", overview.remainingBytes / (1024f * 1024f))
+            val percent = (overview.usedFraction * 100f).toInt()
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.medium,
+                color = MaterialTheme.colorScheme.surfaceContainer,
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(stringResource(R.string.rc46_storage_center_title), style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        stringResource(
+                            R.string.rc46_storage_usage,
+                            usedMb,
+                            budgetMb,
+                            percent,
+                            remainingMb,
+                            overview.workCount,
+                            overview.chapterCount,
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    when (overview.warning) {
+                        ComicOfflineStorageWarning.NORMAL -> Unit
+                        ComicOfflineStorageWarning.APPROACHING_LIMIT -> Text(
+                            stringResource(R.string.rc46_storage_warning_approaching),
+                            color = MaterialTheme.colorScheme.tertiary,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        ComicOfflineStorageWarning.CRITICAL -> Text(
+                            stringResource(R.string.rc46_storage_warning_critical),
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                    if (overview.largestWorks.isNotEmpty()) {
+                        Text(stringResource(R.string.rc46_largest_works_title), style = MaterialTheme.typography.labelLarge)
+                        overview.largestWorks.forEach { work ->
+                            val workMb = String.format(
+                                java.util.Locale.ROOT,
+                                "%.1f",
+                                work.pageBytes / (1024f * 1024f),
+                            )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(work.title, style = MaterialTheme.typography.bodyMedium)
+                                    Text(
+                                        stringResource(R.string.rc46_largest_work_details, work.chapterCount, workMb),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                TextButton(
+                                    enabled = !auditRunning,
+                                    onClick = { selectedIds = selectedIds + work.chapterIds },
+                                ) {
+                                    Text(stringResource(R.string.rc46_select_for_cleanup))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
         Text(stringResource(R.string.rc43k_offline_summary, records.size, totalMb),
             style = MaterialTheme.typography.bodySmall)
         if (filtering) {
