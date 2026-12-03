@@ -455,7 +455,7 @@ internal class ComicOfflineChapterStore(
         val manifest = readManifest(directory)
             ?: return emptyAuditReport().copy(
                 unreadableManifests = 1,
-                totalBytes = directoryBytes(directory),
+                totalBytes = 0L,
             )
 
         var verifiedPages = 0
@@ -492,7 +492,7 @@ internal class ComicOfflineChapterStore(
             removedCorruptPages = removedCorruptPages,
             removedOrphanFiles = (before - after).coerceAtLeast(0),
             unreadableManifests = 0,
-            totalBytes = directoryBytes(directory),
+            totalBytes = 0L,
         )
     }
 
