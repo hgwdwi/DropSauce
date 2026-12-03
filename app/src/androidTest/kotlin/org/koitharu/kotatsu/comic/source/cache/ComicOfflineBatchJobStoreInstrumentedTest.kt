@@ -51,6 +51,8 @@ class ComicOfflineBatchJobStoreInstrumentedTest {
                 workTitle = "Instrumented Work",
                 chapters = chapters,
             )
+            val workRequestId = UUID.randomUUID().toString()
+            firstStore.setWorkRequestId(job.id, workRequestId)
             firstStore.markRunning(job.id)
             firstStore.updateProgress(
                 job.id,
@@ -70,6 +72,7 @@ class ComicOfflineBatchJobStoreInstrumentedTest {
             val persistedJson = File(root, "${job.id}.json").readText()
 
             assertEquals(ComicOfflineBatchJobState.RUNNING, reopened.state)
+            assertEquals(workRequestId, reopened.workRequestId)
             assertEquals(1, reopened.completedChapters)
             assertEquals(4, reopened.downloadedPages)
             assertEquals(6, reopened.totalPages)
