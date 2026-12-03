@@ -375,6 +375,53 @@ class ComicOfflineBackupRestoreTest {
     }
 
     @Test
+    fun rejectsOversizedCompressedPageEntryBeforeCommit() {
+        val source = newStore("source")
+        val id = createCompleteChapter(source)
+        val original = readZip(backup(source))
+        val oversized = ByteArray(16 * 1024 * 1024 + 1)
+        val malicious = ByteArrayOutputStream()
+        ZipOutputStream(malicious).use { zip ->
+            original.forEach { (name, bytes) ->
+                zip.putNextEntry(ZipEntry(name))
+                zip.write(bytes)
+                zip.closeEntry()
+            }
+            zip.putNextEntry(
+                ZipEntry("chapters/$id/comicv1-${"a".repeat(64)}-${"b".repeat(64)}.jpg"),
+            )
+            zip.write(oversized)
+            zip.closeEntry()
+        }
+        val restored = newStore("target")
+
+        val failure = runCatching {
+            restored.restoreBackup(ByteArrayInputStream(malicious.toByteArray()))
+        }.exceptionOrNull()
+
+        assertTrue(failure is IllegalArgumentException)
+        assertEquals(0, restored.chapterCount())
+        assertEquals(0L, restored.totalBytes())
+    }
+
+    @Test
+    fun rejectsTruncatedBackupWithoutExposingStagedChapter() {
+        val source = newStore("source")
+        createCompleteChapter(source)
+        val archive = backup(source)
+        val truncated = archive.copyOf(archive.size / 2)
+        val restored = newStore("target")
+
+        val failure = runCatching {
+            restored.restoreBackup(ByteArrayInputStream(truncated))
+        }.exceptionOrNull()
+
+        assertTrue("Truncated archive must fail closed", failure != null)
+        assertEquals(0, restored.chapterCount())
+        assertEquals(0L, restored.totalBytes())
+    }
+
+    @Test
     fun rejectsBackupWithMissingReferencedPagePayload() {
         val source = newStore("source")
         createCompleteChapter(source)
