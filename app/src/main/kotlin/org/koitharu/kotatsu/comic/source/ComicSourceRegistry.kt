@@ -9,10 +9,11 @@ import org.koitharu.kotatsu.comic.source.adapter.mihon.MihonComicSourceAdapterFa
 import org.koitharu.kotatsu.legado.MangaWorkshopRegistry
 import java.io.File
 
-/** Stable source identity shared by the registry, queue and offline cache. */
-internal fun mangaWorkshopComicSourceId(registrySourceId: String): String = "custom-css:$registrySourceId"
 import javax.inject.Inject
 import javax.inject.Singleton
+
+/** Stable source identity shared by the registry, queue and offline cache. */
+internal fun mangaWorkshopComicSourceId(registrySourceId: String): String = "custom-css:$registrySourceId"
 
 /**
  * Creates one source-neutral engine from the installed Mihon catalogue and user-configured CSS
