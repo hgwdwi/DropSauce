@@ -36,6 +36,7 @@ import org.koitharu.kotatsu.comic.source.ComicPage
 import org.koitharu.kotatsu.comic.source.ComicPageContentLoader
 import org.koitharu.kotatsu.comic.source.cache.ComicPageCacheKey
 import org.koitharu.kotatsu.comic.source.cache.ComicPageDiskCache
+import org.koitharu.kotatsu.comic.source.cache.ComicOfflineAuditReport
 import org.koitharu.kotatsu.comic.source.cache.ComicOfflineChapterStore
 import org.koitharu.kotatsu.comic.source.cache.ComicOfflineDownloadCoordinator
 import org.koitharu.kotatsu.comic.source.cache.ComicOfflineDownloadProgress
@@ -109,6 +110,9 @@ internal fun MangaWorkshopReader(
     }
     var offlineDownloading by remember(chapter, cacheScope) { mutableStateOf(false) }
     var offlineError by remember(chapter, cacheScope) { mutableStateOf(false) }
+    var offlineAuditing by remember(chapter, cacheScope) { mutableStateOf(false) }
+    var offlineAuditError by remember(chapter, cacheScope) { mutableStateOf(false) }
+    var offlineAuditReport by remember(chapter, cacheScope) { mutableStateOf<ComicOfflineAuditReport?>(null) }
     var offlineResumeReady by remember(chapter, cacheScope, offlineOnly) { mutableStateOf(!offlineOnly) }
     var offlineDeleteConfirm by remember(chapter, cacheScope) { mutableStateOf(false) }
 
@@ -572,6 +576,67 @@ internal fun MangaWorkshopReader(
                             )
                         }
                     }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    TextButton(
+                        enabled = !saving && !offlineDownloading && !offlineAuditing,
+                        onClick = {
+                            readerScope.launch {
+                                offlineAuditing = true
+                                offlineAuditError = false
+                                offlineAuditReport = null
+                                try {
+                                    val report = withContext(Dispatchers.IO) {
+                                        offlineStore.auditAndRepair()
+                                    }
+                                    offlineAuditReport = report
+                                    offlineSnapshot = withContext(Dispatchers.IO) {
+                                        offlineStore.snapshot(comicPages, cacheScope)
+                                    }
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (_: Exception) {
+                                    offlineAuditError = true
+                                } finally {
+                                    offlineAuditing = false
+                                }
+                            }
+                        },
+                    ) {
+                        Text(stringResource(R.string.rc43l_verify_repair))
+                    }
+                    if (offlineAuditing) {
+                        Text(
+                            stringResource(R.string.rc43x_audit_running),
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(start = 8.dp),
+                        )
+                    }
+                }
+                offlineAuditReport?.let { report ->
+                    Text(
+                        stringResource(
+                            R.string.rc43l_audit_result,
+                            report.chaptersScanned,
+                            report.verifiedPages,
+                            report.removedCorruptPages,
+                            report.removedOrphanFiles,
+                            report.unreadableManifests,
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(horizontal = 12.dp),
+                    )
+                }
+                if (offlineAuditError) {
+                    Text(
+                        stringResource(R.string.rc43x_audit_error),
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(horizontal = 12.dp),
+                    )
                 }
                 if (offlineError) {
                     Text(
