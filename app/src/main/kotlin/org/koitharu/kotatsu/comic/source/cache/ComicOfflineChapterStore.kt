@@ -330,12 +330,52 @@ internal class ComicOfflineChapterStore(
             CachedComicPageImage(entry.mime, bytes)
         }
 
+    /**
+     * Finds the closest intact page for an offline resume point without loading image payloads
+     * into memory. Invalid entries encountered on the way are removed from the catalog.
+     * Ties prefer the earlier page so resume behavior is deterministic.
+     */
+    fun findNearestVerifiedOfflinePage(chapterId: String, preferredIndex: Int): Int? =
+        synchronized(guard) {
+            if (!CHAPTER_KEY.matches(chapterId)) return@synchronized null
+            val directory = chapterDirectory(chapterId)
+            var manifest = readManifest(directory) ?: return@synchronized null
+            if (!hasCatalogMetadata(manifest) || preferredIndex !in manifest.pageUrlHashes.indices) {
+                return@synchronized null
+            }
+
+            val candidates = manifest.pageUrlHashes.indices.sortedWith(
+                compareBy<Int> { kotlin.math.abs(it - preferredIndex) }.thenBy { it },
+            )
+            for (index in candidates) {
+                val entry = manifest.pages[index] ?: continue
+                val file = pageFile(directory, entry)
+                val isValid = entry.urlHash == manifest.pageUrlHashes[index] &&
+                    file != null && isVerifiedPageFile(file, entry)
+                if (isValid) {
+                    directory.setLastModified(System.currentTimeMillis())
+                    return@synchronized index
+                }
+
+                invalidate(directory, manifest, index, entry)
+                manifest = manifest.copy(pages = manifest.pages - index)
+            }
+            null
+        }
+
     /** Persist last-read page after navigation so offline resume survives force-stop/reboot. */
     fun checkpointOfflinePage(chapterId: String, pageIndex: Int): Boolean = synchronized(guard) {
         if (!CHAPTER_KEY.matches(chapterId)) return@synchronized false
         val directory = chapterDirectory(chapterId)
         val manifest = readManifest(directory) ?: return@synchronized false
         if (!hasCatalogMetadata(manifest) || pageIndex !in manifest.pageUrlHashes.indices) return@synchronized false
+        val entry = manifest.pages[pageIndex] ?: return@synchronized false
+        val file = pageFile(directory, entry)
+        if (entry.urlHash != manifest.pageUrlHashes[pageIndex] ||
+            file == null || !isVerifiedPageFile(file, entry)) {
+            invalidate(directory, manifest, pageIndex, entry)
+            return@synchronized false
+        }
         val next = manifest.copy(lastPageIndex = pageIndex)
         val encoded = encodeManifest(next)
         val oldSize = File(directory, MANIFEST_FILE).length()
