@@ -27,6 +27,8 @@ class ComicOfflineChapterStoreInstrumentedTest {
     )
     private val validJpeg = byteArrayOf(0xff.toByte(), 0xd8.toByte(), 0xff.toByte(), 1, 2, 3)
     private val sameLengthTamperedJpeg = byteArrayOf(0xff.toByte(), 0xd8.toByte(), 0xff.toByte(), 4, 5, 6)
+    private val secondPage = page.copy(url = "https://cdn.example/page/two.jpg", index = 1)
+    private val secondValidJpeg = byteArrayOf(0xff.toByte(), 0xd8.toByte(), 0xff.toByte(), 7, 8, 9)
 
     @Before
     fun setUp() {
@@ -62,6 +64,40 @@ class ComicOfflineChapterStoreInstrumentedTest {
         assertEquals(1, record.downloadedPages)
         assertTrue(record.isComplete)
         assertArrayEquals(validJpeg, coldStore.readOfflinePage(chapterId, 0)?.bytes)
+    }
+
+    @Test
+    fun auditRemovesSameLengthTamperedPageAndKeepsVerifiedPageOnAndroid() {
+        val store = ComicOfflineChapterStore(root)
+        val pages = listOf(page, secondPage)
+        val chapterId = store.registerChapter(
+            pages = pages,
+            sourceScope = sourceScope,
+            workUrl = "https://reader.example/work/audit",
+            workTitle = "Instrumented Audit Work",
+            chapterTitle = "Chapter 1",
+            chapterOrdinal = 0,
+        )
+        store.putPage(page, pages.size, sourceScope, "image/jpeg", validJpeg)
+        store.putPage(secondPage, pages.size, sourceScope, "image/jpeg", secondValidJpeg)
+        assertEquals(validJpeg.size, sameLengthTamperedJpeg.size)
+
+        val corruptedPayload = root.walkTopDown().single {
+            it.isFile && it.extension == "jpg" &&
+                it.name.startsWith(ComicPageCacheKey.create(page, sourceScope))
+        }
+        corruptedPayload.writeBytes(sameLengthTamperedJpeg)
+
+        val coldStore = ComicOfflineChapterStore(root)
+        val report = coldStore.auditAndRepair()
+        val record = coldStore.listChapters().single()
+
+        assertEquals(1, report.removedCorruptPages)
+        assertEquals(1, report.verifiedPages)
+        assertEquals(1, record.downloadedPages)
+        assertFalse(record.isComplete)
+        assertNull(coldStore.readOfflinePage(chapterId, page.index))
+        assertArrayEquals(secondValidJpeg, coldStore.readOfflinePage(chapterId, secondPage.index)?.bytes)
     }
 
     @Test
