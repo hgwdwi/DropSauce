@@ -2288,8 +2288,9 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                             else -> job.state
                         }
                     }
-                    val isActive = displayState == ComicOfflineBatchJobState.QUEUED ||
-                        displayState == ComicOfflineBatchJobState.RUNNING
+                    val isActive = jobWorkInfo?.let { !it.state.isFinished }
+                        ?: (displayState == ComicOfflineBatchJobState.QUEUED ||
+                            displayState == ComicOfflineBatchJobState.RUNNING)
                     val stateResource = when (displayState) {
                         ComicOfflineBatchJobState.QUEUED -> R.string.rc43n_job_queued
                         ComicOfflineBatchJobState.RUNNING -> R.string.rc43n_job_running
