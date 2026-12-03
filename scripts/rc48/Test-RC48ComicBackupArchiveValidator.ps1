@@ -80,14 +80,16 @@ function New-RC48FixtureArchive {
         $pageBytes = $ManifestPayload.Length
     }
 
+    $sourceScopeHash = Get-FixtureSha256 -Bytes ([System.Text.Encoding]::UTF8.GetBytes("fixture-scope"))
+    $workKey = Get-FixtureSha256 -Bytes ([System.Text.Encoding]::UTF8.GetBytes("fixture-work"))
     $chapterManifest = [ordered]@{
         version = 2
         chapterKey = $chapterId
         pageCount = 1
         pages = $pageRows
         sourceId = "fixture-source"
-        sourceScopeHash = Get-FixtureSha256 -Bytes ([System.Text.Encoding]::UTF8.GetBytes("fixture-scope"))
-        workKey = Get-FixtureSha256 -Bytes ([System.Text.Encoding]::UTF8.GetBytes("fixture-work"))
+        sourceScopeHash = $sourceScopeHash
+        workKey = $workKey
         workTitle = "Fixture Comic"
         chapterTitle = "Chapter 1"
         chapterOrdinal = 0
