@@ -2171,7 +2171,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                         Text(stringResource(R.string.rc41e3_resume, match.title))
                     }
                 }
-                val visibleChapters = liveChapters.take(batchVisibleChapterCount.coerceAtMost(100))
+                val visibleChapters = liveChapters.take(batchVisibleChapterCount.coerceAtMost(liveChapters.size))
                 if (registered != null && selectedBook != null) {
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         TextButton(enabled = !busy && visibleChapters.isNotEmpty(), onClick = {
@@ -2231,9 +2231,9 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                         }
                     }
                 }
-                if (liveChapters.size > visibleChapters.size && batchVisibleChapterCount < 100) {
+                if (liveChapters.size > visibleChapters.size) {
                     TextButton(enabled = !busy, onClick = {
-                        batchVisibleChapterCount = (batchVisibleChapterCount + 20).coerceAtMost(100)
+                        batchVisibleChapterCount = (batchVisibleChapterCount + 20).coerceAtMost(liveChapters.size)
                     }) { Text(stringResource(R.string.rc43m_show_more)) }
                 }
                 if (liveChapters.size > 100) {
