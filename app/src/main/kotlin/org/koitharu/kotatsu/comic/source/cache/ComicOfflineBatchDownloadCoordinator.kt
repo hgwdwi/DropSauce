@@ -61,7 +61,7 @@ internal class ComicOfflineBatchDownloadCoordinator(
         onProgress: (ComicOfflineBatchDownloadProgress) -> Unit = {},
     ): ComicOfflineBatchDownloadResult {
         validateQueue(chapters, workTitle, sourceScope)
-        val protectedChapterIds = chapters.mapTo(LinkedHashSet()) { chapter ->
+        val protectedChapterIds = chapters.mapTo(LinkedHashSet<String>()) { chapter ->
             store.chapterId(chapter.sourceId, chapter.url, sourceScope)
         }
 
