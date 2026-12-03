@@ -1,6 +1,7 @@
 package org.koitharu.kotatsu.comic.source.cache
 
 import java.io.BufferedOutputStream
+import java.io.FilterOutputStream
 import java.io.OutputStream
 import java.security.MessageDigest
 import java.util.zip.ZipEntry
@@ -33,7 +34,7 @@ internal object ComicOfflineCbzExporter {
     )
 
     /**
-     * Exports one complete offline chapter. This function owns and closes [output].
+     * Exports one complete offline chapter. The caller owns and closes [output].
      *
      * @return the total number of uncompressed image bytes written.
      */
@@ -68,7 +69,7 @@ internal object ComicOfflineCbzExporter {
             )
         }
 
-        ZipOutputStream(BufferedOutputStream(output)).use { zip ->
+        ZipOutputStream(BufferedOutputStream(NonClosingOutputStream(output))).use { zip ->
             repeat(pageCount) { index ->
                 val expected = fingerprints[index]
                 val page = requireNotNull(pageReader(index)) {
@@ -98,6 +99,12 @@ internal object ComicOfflineCbzExporter {
             zip.closeEntry()
         }
         return totalBytes
+    }
+
+    private class NonClosingOutputStream(output: OutputStream) : FilterOutputStream(output) {
+        override fun close() {
+            flush()
+        }
     }
 
     private fun validatePage(page: ComicOfflineCbzPage, index: Int): String {
