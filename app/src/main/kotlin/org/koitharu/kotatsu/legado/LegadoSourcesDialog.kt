@@ -2249,10 +2249,8 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                     Text(stringResource(R.string.rc43m_selection_limit), style = MaterialTheme.typography.bodySmall)
                 }
             }
-            val currentBatchJobs = if (registered != null && selectedBook != null) {
-                batchJobRecords.filter {
-                    it.registrySourceId == registered.id && it.workUrl == selectedBook.url
-                }
+            val currentBatchJobs = if (registered != null) {
+                batchJobRecords.filter { it.registrySourceId == registered.id }
             } else {
                 emptyList()
             }
@@ -2291,7 +2289,8 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                         ComicOfflineBatchJobState.FAILED -> R.string.rc43n_job_failed
                     }
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(stringResource(stateResource), style = MaterialTheme.typography.titleSmall)
+                        Text(job.workTitle, style = MaterialTheme.typography.titleSmall)
+                        Text(stringResource(stateResource), style = MaterialTheme.typography.bodySmall)
                         Text(
                             stringResource(
                                 R.string.rc43n_job_progress,
