@@ -264,6 +264,30 @@ class ComicOfflineChapterStoreTest {
     }
 
     @Test
+    fun auditRemovesOrphanFilesWithoutChangingVerifiedPages() {
+        val offline = store()
+        val chapterId = offline.registerChapter(
+            pages = listOf(firstPage),
+            sourceScope = scope,
+            workUrl = "https://library.example/work/orphan",
+            workTitle = "Orphan Work",
+            chapterTitle = "Chapter 1",
+            chapterOrdinal = 0,
+        )
+        offline.putPage(firstPage, 1, scope, "image/jpeg", jpegOne)
+        val chapterDirectory = directory.root.listFiles().orEmpty().single { it.isDirectory }
+        val orphan = java.io.File(chapterDirectory, "abandoned-stage.tmp")
+        orphan.writeBytes(byteArrayOf(1, 2, 3))
+
+        val report = offline.auditAndRepair()
+
+        assertEquals(1, report.removedOrphanFiles)
+        assertEquals(1, report.verifiedPages)
+        assertFalse(orphan.exists())
+        assertArrayEquals(jpegOne, offline.readOfflinePage(chapterId, 0)?.bytes)
+    }
+
+    @Test
     fun batchDeletionAcceptsOnlyOpaqueIdsAndCountsExistingChapters() {
         val offline = store()
         val firstId = offline.registerChapter(
