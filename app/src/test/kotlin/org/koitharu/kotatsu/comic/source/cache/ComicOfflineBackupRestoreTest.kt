@@ -159,6 +159,39 @@ class ComicOfflineBackupRestoreTest {
     }
 
     @Test
+    fun selectedExportIncludesOnlyTheRequestedChapter() {
+        val source = newStore("source")
+        val selectedId = createCompleteChapter(source)
+        val otherFirst = firstPage.copy(
+            chapterUrl = "https://source.example/chapter/other",
+            url = "https://cdn.example/page/other-1.jpg",
+        )
+        val otherSecond = secondPage.copy(
+            chapterUrl = otherFirst.chapterUrl,
+            url = "https://cdn.example/page/other-2.png",
+        )
+        source.registerChapter(
+            pages = listOf(otherFirst, otherSecond),
+            sourceScope = sourceScope,
+            workUrl = "https://source.example/work/other",
+            workTitle = "Other Series",
+            chapterTitle = "Chapter 1",
+            chapterOrdinal = 1,
+        )
+        source.putPage(otherFirst, 2, sourceScope, "image/jpeg", jpeg)
+        source.putPage(otherSecond, 2, sourceScope, "image/png", png)
+
+        val output = ByteArrayOutputStream()
+        val report = source.exportBackup({ output }, setOf(selectedId))
+
+        assertEquals(1, report.chapters)
+        assertEquals(2, report.pages)
+        val restored = newStore("selected-target")
+        assertEquals(1, restored.restoreBackup(ByteArrayInputStream(output.toByteArray())).importedChapters)
+        assertEquals(listOf(selectedId), restored.listChapters().map { it.id })
+    }
+
+    @Test
     fun exportSkipsCorruptPageAndReportsItInsteadOfPackagingBadData() {
         val sourceRoot = File(directory.root, "source")
         val source = ComicOfflineChapterStore(sourceRoot)
@@ -339,6 +372,30 @@ class ComicOfflineBackupRestoreTest {
 
         assertTrue(failure is IllegalArgumentException)
         assertEquals(0, restored.chapterCount())
+    }
+
+    @Test
+    fun rejectsBackupWithMissingReferencedPagePayload() {
+        val source = newStore("source")
+        createCompleteChapter(source)
+        val original = readZip(backup(source))
+        val incomplete = ByteArrayOutputStream()
+        ZipOutputStream(incomplete).use { zip ->
+            original.filterKeys { !it.endsWith(".png") }.forEach { (name, bytes) ->
+                zip.putNextEntry(ZipEntry(name))
+                zip.write(bytes)
+                zip.closeEntry()
+            }
+        }
+        val restored = newStore("target")
+
+        val failure = runCatching {
+            restored.restoreBackup(ByteArrayInputStream(incomplete.toByteArray()))
+        }.exceptionOrNull()
+
+        assertTrue(failure is IllegalArgumentException)
+        assertEquals(0, restored.chapterCount())
+        assertEquals(0L, restored.totalBytes())
     }
 
     @Test
