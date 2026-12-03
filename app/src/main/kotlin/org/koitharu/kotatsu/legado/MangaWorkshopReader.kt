@@ -606,8 +606,12 @@ internal fun MangaWorkshopReader(
                                     offlineAuditProgress = null
                                 } catch (e: CancellationException) {
                                     offlineAuditCancelled = true
-                                    offlineSnapshot = withContext(NonCancellable + Dispatchers.IO) {
-                                        offlineStore.snapshot(comicPages, cacheScope)
+                                    try {
+                                        offlineSnapshot = withContext(NonCancellable + Dispatchers.IO) {
+                                            offlineStore.snapshot(comicPages, cacheScope)
+                                        }
+                                    } catch (_: Exception) {
+                                        offlineError = true
                                     }
                                     throw e
                                 } catch (_: Exception) {
