@@ -231,6 +231,65 @@ class ComicOfflineChapterStoreTest {
     }
 
     @Test
+    fun auditRemovesTamperedPagesAndKeepsTheVerifiedChapterPages() {
+        val pages = listOf(firstPage, secondPage)
+        val offline = store()
+        val chapterId = offline.registerChapter(
+            pages = pages,
+            sourceScope = scope,
+            workUrl = "https://library.example/work/audit",
+            workTitle = "Audit Work",
+            chapterTitle = "Chapter 1",
+            chapterOrdinal = 0,
+        )
+        offline.putPage(firstPage, pages.size, scope, "image/jpeg", jpegOne)
+        offline.putPage(secondPage, pages.size, scope, "image/jpeg", jpegTwo)
+        val storedFiles = directory.root.walkTopDown()
+            .filter { it.isFile && it.name.endsWith(".jpg") }
+            .toList()
+        assertEquals(2, storedFiles.size)
+        storedFiles.first().writeBytes(jpegOne + byteArrayOf(9))
+
+        val report = offline.auditAndRepair()
+        val record = offline.listChapters().single()
+
+        assertEquals(1, report.removedCorruptPages)
+        assertEquals(1, report.verifiedPages)
+        assertEquals(1, record.downloadedPages)
+        assertFalse(record.isComplete)
+        assertNull(offline.readOfflinePage(chapterId, storedFiles.indexOfFirst { it.length() > 0 }))
+    }
+
+    @Test
+    fun batchDeletionAcceptsOnlyOpaqueIdsAndCountsExistingChapters() {
+        val offline = store()
+        val firstId = offline.registerChapter(
+            pages = listOf(firstPage),
+            sourceScope = scope,
+            workUrl = "https://library.example/work/first",
+            workTitle = "First Work",
+            chapterTitle = "Chapter 1",
+            chapterOrdinal = 0,
+        )
+        val secondPage = firstPage.copy(
+            sourceId = "custom-css:second",
+            chapterUrl = "https://library.example/chapter/second",
+            url = "https://cdn.example/second.jpg",
+        )
+        val secondId = offline.registerChapter(
+            pages = listOf(secondPage),
+            sourceScope = scope,
+            workUrl = "https://library.example/work/second",
+            workTitle = "Second Work",
+            chapterTitle = "Chapter 1",
+            chapterOrdinal = 0,
+        )
+
+        assertEquals(2, offline.deleteOfflineChapters(listOf(firstId, secondId, firstId, "../outside")))
+        assertTrue(offline.listChapters().isEmpty())
+    }
+
+    @Test
     fun rejectsUnorderedAndDuplicatePageLists() {
         val failure = runCatching {
             store().snapshot(listOf(secondPage, firstPage), scope)
