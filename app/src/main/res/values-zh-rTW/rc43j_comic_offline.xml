@@ -32,4 +32,19 @@
     <string name="rc43l_delete_selected_message">確定刪除選取的 %1$d 個離線章節及其已儲存頁面嗎？</string>
     <string name="rc43l_verify_repair">驗證並修復檔案</string>
     <string name="rc43l_audit_result">掃描 %1$d 個章節 · 驗證通過 %2$d 頁 · 移除損壞頁面 %3$d 個、孤立檔案 %4$d 個 · 無法讀取的清單 %5$d 個</string>
+    <string name="rc43m_select_visible">選取目前顯示章節</string>
+    <string name="rc43m_clear_selection">清除選取</string>
+    <string name="rc43m_selection_count">已選取 %1$d 章</string>
+    <string name="rc43m_download_selected">下載所選（%1$d）</string>
+    <string name="rc43m_show_more">顯示更多章節</string>
+    <string name="rc43m_selection_limit">每批最多選取 100 章。</string>
+    <string name="rc43m_confirm_title">下載所選章節？</string>
+    <string name="rc43m_confirm_message">要將《%2$s》的 %1$d 章加入下載佇列嗎？工作會依序執行。已驗證頁面會保留，中斷後可以繼續下載。</string>
+    <string name="rc43m_start_queue">開始佇列</string>
+    <string name="rc43m_cancel_queue">停止佇列</string>
+    <string name="rc43m_batch_cancelled">佇列已停止。已驗證頁面已儲存，重新選取相同章節即可繼續。</string>
+    <string name="rc43m_batch_progress">已完成 %1$d/%2$d 章 · %3$s · 頁面 %4$d/%5$d · %6$.1f MiB</string>
+    <string name="rc43m_batch_result">完成 %1$d/%2$d 章 · 已下載 %3$d/%4$d 頁 · 失敗 %5$d 章</string>
+    <string name="rc43m_batch_failed_titles">失敗章節：%1$s</string>
+    <string name="rc43m_resume_selected">繼續所選（%1$d）</string>
 </resources>

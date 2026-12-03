@@ -49,6 +49,9 @@ import org.koitharu.kotatsu.comic.source.ComicPage
 import org.koitharu.kotatsu.comic.source.ComicPageContentLoader
 import org.koitharu.kotatsu.comic.source.cache.ComicPageDiskCache
 import org.koitharu.kotatsu.comic.source.cache.ComicOfflineChapterStore
+import org.koitharu.kotatsu.comic.source.cache.ComicOfflineBatchDownloadCoordinator
+import org.koitharu.kotatsu.comic.source.cache.ComicOfflineBatchDownloadProgress
+import org.koitharu.kotatsu.comic.source.cache.ComicOfflineBatchDownloadResult
 import org.koitharu.kotatsu.comic.source.cache.ComicOfflineChapterRecord
 import org.koitharu.kotatsu.comic.source.ComicSourceCapability
 import org.koitharu.kotatsu.comic.source.ComicSourceDescriptor
@@ -72,6 +75,7 @@ import org.koitharu.kotatsu.local.data.importer.SingleMangaImporter
 import org.koitharu.kotatsu.local.data.input.TxtNovelConverter
 import org.koitharu.kotatsu.local.data.input.IllustratedNovelEpubWriter
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -1891,6 +1895,13 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
         var stored by remember { mutableStateOf(false) }
         var savedBooks by remember { mutableStateOf<List<MangaWorkshopRegistry.Book>>(emptyList()) }
         var selectedBook by remember { mutableStateOf<MangaWorkshopSource.Item?>(null) }
+        var batchSelectedChapterUrls by remember(registered?.id, selectedBook?.url) { mutableStateOf<Set<String>>(emptySet()) }
+        var batchVisibleChapterCount by remember(registered?.id, selectedBook?.url) { mutableIntStateOf(20) }
+        var batchDownloadConfirm by remember { mutableStateOf(false) }
+        var batchDownloading by remember { mutableStateOf(false) }
+        var batchDownloadCancelled by remember { mutableStateOf(false) }
+        var batchDownloadProgress by remember { mutableStateOf<ComicOfflineBatchDownloadProgress?>(null) }
+        var batchDownloadResult by remember { mutableStateOf<ComicOfflineBatchDownloadResult?>(null) }
         var savedBookRemove by remember { mutableStateOf<MangaWorkshopRegistry.Book?>(null) }
         LaunchedEffect(registered) {
             if (registered != null) {
@@ -1905,6 +1916,9 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
             liveWorks = emptyList(); liveChapters = emptyList(); liveChapter = null
             liveComicPages = emptyList(); liveEngine = null; liveEngineKey = ""
             liveImage = null; liveIndex = 0; liveError = false; liveConfirm = null
+            batchSelectedChapterUrls = emptySet(); batchVisibleChapterCount = 20
+            batchDownloadConfirm = false; batchDownloadCancelled = false
+            batchDownloadProgress = null; batchDownloadResult = null
             readerConfirm = false; readerOpen = false
         }
         fun resetEvidence() {
@@ -2158,9 +2172,223 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                         Text(stringResource(R.string.rc41e3_resume, match.title))
                     }
                 }
-                liveChapters.take(20).forEach { item ->
-                    TextButton(enabled = !busy, onClick = { liveConfirm = "chapter" to item.url }) { Text(item.title) }
+                val visibleChapters = liveChapters.take(batchVisibleChapterCount.coerceAtMost(liveChapters.size))
+                if (registered != null && selectedBook != null) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        TextButton(enabled = !busy && visibleChapters.isNotEmpty(), onClick = {
+                            val remainingSlots = (100 - batchSelectedChapterUrls.size).coerceAtLeast(0)
+                            val additionalUrls = visibleChapters.asSequence()
+                                .map { it.url }
+                                .filterNot { it in batchSelectedChapterUrls }
+                                .take(remainingSlots)
+                                .toSet()
+                            batchSelectedChapterUrls = batchSelectedChapterUrls + additionalUrls
+                            batchDownloadResult = null
+                            batchDownloadCancelled = false
+                        }) { Text(stringResource(R.string.rc43m_select_visible)) }
+                        TextButton(enabled = !busy && batchSelectedChapterUrls.isNotEmpty(), onClick = {
+                            batchSelectedChapterUrls = emptySet()
+                            batchDownloadResult = null
+                            batchDownloadCancelled = false
+                            batchDownloadProgress = null
+                        }) { Text(stringResource(R.string.rc43m_clear_selection)) }
+                    }
+                    Text(
+                        stringResource(R.string.rc43m_selection_count, batchSelectedChapterUrls.size),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Button(
+                        enabled = !busy && batchSelectedChapterUrls.isNotEmpty() &&
+                            batchSelectedChapterUrls.size <= 100,
+                        onClick = { batchDownloadConfirm = true },
+                    ) {
+                        Text(
+                            stringResource(
+                                if (batchDownloadCancelled || batchDownloadResult?.failures?.isNotEmpty() == true) {
+                                    R.string.rc43m_resume_selected
+                                } else {
+                                    R.string.rc43m_download_selected
+                                },
+                                batchSelectedChapterUrls.size,
+                            ),
+                        )
+                    }
                 }
+                visibleChapters.forEach { item ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (registered != null && selectedBook != null) {
+                            Checkbox(
+                                checked = item.url in batchSelectedChapterUrls,
+                                enabled = !busy && (item.url in batchSelectedChapterUrls ||
+                                    batchSelectedChapterUrls.size < 100),
+                                onCheckedChange = { checked ->
+                                    batchSelectedChapterUrls = if (checked) {
+                                        batchSelectedChapterUrls + item.url
+                                    } else {
+                                        batchSelectedChapterUrls - item.url
+                                    }
+                                    batchDownloadResult = null
+                                    batchDownloadCancelled = false
+                                },
+                            )
+                        }
+                        TextButton(enabled = !busy, onClick = { liveConfirm = "chapter" to item.url }) {
+                            Text(item.title)
+                        }
+                    }
+                }
+                if (liveChapters.size > visibleChapters.size) {
+                    TextButton(enabled = !busy, onClick = {
+                        batchVisibleChapterCount = (batchVisibleChapterCount + 20).coerceAtMost(liveChapters.size)
+                    }) { Text(stringResource(R.string.rc43m_show_more)) }
+                }
+                if (liveChapters.size > 100 || batchSelectedChapterUrls.size >= 100) {
+                    Text(stringResource(R.string.rc43m_selection_limit), style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            batchDownloadProgress?.let { progress ->
+                Text(
+                    stringResource(
+                        R.string.rc43m_batch_progress,
+                        progress.completedChapters,
+                        progress.totalChapters,
+                        progress.currentChapterTitle ?: "",
+                        progress.downloadedPages,
+                        progress.totalPages,
+                        progress.downloadedBytes / (1024f * 1024f),
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            batchDownloadResult?.let { result ->
+                Text(
+                    stringResource(
+                        R.string.rc43m_batch_result,
+                        result.completedChapters,
+                        result.totalChapters,
+                        result.downloadedPages,
+                        result.totalPages,
+                        result.failures.size,
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (result.isComplete) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.error,
+                )
+                if (result.failures.isNotEmpty()) {
+                    Text(
+                        stringResource(
+                            R.string.rc43m_batch_failed_titles,
+                            result.failures.joinToString("、") { it.chapterTitle }.take(500),
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+            if (batchDownloadCancelled) {
+                Text(stringResource(R.string.rc43m_batch_cancelled), style = MaterialTheme.typography.bodySmall)
+            }
+            if (batchDownloading) {
+                TextButton(onClick = { taskJob?.cancel() }) {
+                    Text(stringResource(R.string.rc43m_cancel_queue))
+                }
+            }
+            if (batchDownloadConfirm) {
+                AlertDialog(
+                    onDismissRequest = { batchDownloadConfirm = false },
+                    title = { Text(stringResource(R.string.rc43m_confirm_title)) },
+                    text = {
+                        Text(
+                            stringResource(
+                                R.string.rc43m_confirm_message,
+                                batchSelectedChapterUrls.size,
+                                selectedBook?.title.orEmpty(),
+                            ),
+                        )
+                    },
+                    confirmButton = {
+                        TextButton(enabled = !busy, onClick = {
+                            batchDownloadConfirm = false
+                            val sourceEntry = registered
+                            val work = selectedBook
+                            val selected = liveChapters.filter { it.url in batchSelectedChapterUrls }
+                            task {
+                                batchDownloading = true
+                                batchDownloadCancelled = false
+                                batchDownloadProgress = null
+                                batchDownloadResult = null
+                                try {
+                                    val activeEntry = requireNotNull(sourceEntry) { "Comic source is no longer selected" }
+                                    val activeWork = requireNotNull(work) { "Comic work is no longer selected" }
+                                    val engine = requireNotNull(liveEngine) { "Comic source engine is unavailable" }
+                                    withContext(Dispatchers.IO) { mangaRegistry.requireEnabled(activeEntry) }
+                                    val sourceScope = "${activeEntry.id}\n${activeEntry.raw}\n${activeEntry.cdn}"
+                                    val pageLoader = ComicPageContentLoader(engine)
+                                    require(selected.isNotEmpty() && selected.size == batchSelectedChapterUrls.size) {
+                                        "One or more selected chapters are no longer available"
+                                    }
+                                    val queue = selected.map { item ->
+                                        ComicChapter(
+                                            sourceId = "custom-css:${activeEntry.id}",
+                                            workUrl = activeWork.url,
+                                            title = item.title,
+                                            url = item.url,
+                                            ordinal = liveChapters.indexOf(item),
+                                        )
+                                    }
+                                    batchDownloadResult = ComicOfflineBatchDownloadCoordinator(
+                                        comicOfflineChapterStore,
+                                    ).downloadChapters(
+                                        chapters = queue,
+                                        workTitle = activeWork.title,
+                                        sourceScope = sourceScope,
+                                        loadPages = { chapter ->
+                                            withContext(Dispatchers.IO) {
+                                                mangaRegistry.requireEnabled(activeEntry)
+                                            }
+                                            engine.pages(chapter)
+                                        },
+                                        ensurePage = { page, pageCount, protectedChapterIds ->
+                                            withContext(Dispatchers.IO) {
+                                                mangaRegistry.requireEnabled(activeEntry)
+                                            }
+                                            val content = requireNotNull(pageLoader.load(page)) {
+                                                "Comic source cannot provide a validated page response"
+                                            }
+                                            val asset = MangaWorkshopOnline.readComicPageAsset(content)
+                                            withContext(Dispatchers.IO) {
+                                                mangaRegistry.requireEnabled(activeEntry)
+                                                comicOfflineChapterStore.putPage(
+                                                    page = page,
+                                                    pageCount = pageCount,
+                                                    sourceScope = sourceScope,
+                                                    mime = asset.mime,
+                                                    bytes = asset.bytes,
+                                                    protectedChapterIds = protectedChapterIds,
+                                                )
+                                            }
+                                        },
+                                        onProgress = { batchDownloadProgress = it },
+                                    )
+                                } catch (e: CancellationException) {
+                                    batchDownloadCancelled = true
+                                    throw e
+                                } finally {
+                                    batchDownloading = false
+                                    val refreshedRecords = withContext(NonCancellable + Dispatchers.IO) {
+                                        runCatching { comicOfflineChapterStore.listChapters() }.getOrNull()
+                                    }
+                                    if (refreshedRecords != null) offlineComicRecords = refreshedRecords
+                                }
+                            }
+                        }) { Text(stringResource(R.string.rc43m_start_queue)) }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { batchDownloadConfirm = false }) {
+                            Text(stringResource(android.R.string.cancel))
+                        }
+                    },
+                )
             }
             liveChapter?.let { chapter ->
                 resumeNotice?.let { Text(stringResource(it), style = MaterialTheme.typography.bodySmall) }
