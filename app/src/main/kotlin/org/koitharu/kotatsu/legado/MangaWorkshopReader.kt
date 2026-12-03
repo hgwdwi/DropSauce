@@ -611,7 +611,7 @@ internal fun MangaWorkshopReader(
                                             offlineStore.snapshot(comicPages, cacheScope)
                                         }
                                     } catch (_: Exception) {
-                                        offlineError = true
+                                        offlineAuditError = true
                                     }
                                     throw e
                                 } catch (_: Exception) {
