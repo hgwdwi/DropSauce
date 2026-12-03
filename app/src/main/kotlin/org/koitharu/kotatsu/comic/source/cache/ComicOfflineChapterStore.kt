@@ -248,9 +248,12 @@ internal class ComicOfflineChapterStore(
                     if (pages.getOrNull(index) == null ||
                         entry.urlHash != manifest.pageUrlHashes.getOrNull(index)) continue
                     val file = pageFile(directory, entry) ?: continue
-                    if (file.isFile && file.length() == entry.bytes) {
+                    val payload = readBounded(file, entry.bytes) ?: continue
+                    // A matching length alone is not proof of a committed offline page.
+                    // The library must not advertise a chapter as complete after same-size tampering.
+                    if (sha256(payload) == entry.sha256 && hasImageSignature(entry.mime, payload)) {
                         downloaded++
-                        bytes += file.length()
+                        bytes += payload.size
                     }
                 }
                 ComicOfflineChapterRecord(
@@ -415,23 +418,33 @@ internal class ComicOfflineChapterStore(
         delta: Long,
         protectedChapterIds: Set<String> = emptySet(),
     ) {
-        var directories = root.listFiles().orEmpty().filter(File::isDirectory)
-        var totalBytes = directories.sumOf(::directoryBytes)
+        val directories = root.listFiles().orEmpty().filter(File::isDirectory)
         val additionalDirectory = if (current in directories) 0 else 1
-        var overBytes = totalBytes + delta > maxTotalBytes
-        var overCount = directories.size + additionalDirectory > maxChapters
-        for (victim in directories.filter {
+        val candidates = directories.filter {
             it != current && it.name !in protectedChapterIds
-        }.sortedBy { it.lastModified() }) {
-            if (!overBytes && !overCount) break
-            val victimBytes = directoryBytes(victim)
-            if (!victim.deleteRecursively()) continue
-            totalBytes -= victimBytes
-            directories = directories - victim
-            overBytes = totalBytes + delta > maxTotalBytes
-            overCount = directories.size + additionalDirectory > maxChapters
+        }.sortedBy { it.lastModified() }
+
+        // Plan the complete eviction set before deleting anything. A batch may pin several
+        // chapters; if those protected chapters plus the incoming chapter cannot fit, fail
+        // without destroying unrelated offline chapters on the way to that same failure.
+        var projectedBytes = directories.sumOf(::directoryBytes) + delta
+        var projectedCount = directories.size + additionalDirectory
+        val evictionPlan = ArrayList<File>()
+        for (candidate in candidates) {
+            if (projectedBytes <= maxTotalBytes && projectedCount <= maxChapters) break
+            projectedBytes -= directoryBytes(candidate)
+            projectedCount--
+            evictionPlan += candidate
         }
-        require(!overBytes && !overCount) { "Offline comic storage budget is exhausted" }
+        require(projectedBytes <= maxTotalBytes && projectedCount <= maxChapters) {
+            "Offline comic storage budget is exhausted"
+        }
+
+        for (victim in evictionPlan) {
+            require(victim.deleteRecursively()) {
+                "Cannot evict an old offline comic chapter to satisfy the storage budget"
+            }
+        }
     }
 
     private fun invalidate(directory: File, manifest: Manifest, index: Int, entry: PageEntry) {
