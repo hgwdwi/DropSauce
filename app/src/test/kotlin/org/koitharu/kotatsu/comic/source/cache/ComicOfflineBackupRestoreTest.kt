@@ -219,7 +219,7 @@ class ComicOfflineBackupRestoreTest {
                 Files.move(from.toPath(), to.toPath(), StandardCopyOption.ATOMIC_MOVE)
             },
             directorySyncer = { directory ->
-                if (CHAPTER_KEY.matches(directory.name)) syncedChapterIds += directory.name
+                if (directory.name.startsWith("comic-offline-v1-")) syncedChapterIds += directory.name
             },
         )
 
