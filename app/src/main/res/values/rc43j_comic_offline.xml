@@ -47,4 +47,18 @@
     <string name="rc43m_batch_result">%1$d/%2$d chapters complete · %3$d/%4$d pages · %5$d failed</string>
     <string name="rc43m_batch_failed_titles">Failed chapters: %1$s</string>
     <string name="rc43m_resume_selected">Resume selected (%1$d)</string>
+    <string name="rc43n_background_jobs">Background downloads</string>
+    <string name="rc43n_job_queued">Queued</string>
+    <string name="rc43n_job_running">Downloading in background</string>
+    <string name="rc43n_job_succeeded">Completed</string>
+    <string name="rc43n_job_partial">Partially completed</string>
+    <string name="rc43n_job_cancelled">Stopped</string>
+    <string name="rc43n_job_failed">Failed</string>
+    <string name="rc43n_job_progress">%1$d/%2$d chapters · %3$d/%4$d pages · %5$.1f MiB</string>
+    <string name="rc43n_current_chapter">Current: %1$s</string>
+    <string name="rc43n_failed_chapters">Failed chapters: %1$s</string>
+    <string name="rc43n_stop_job">Stop</string>
+    <string name="rc43n_retry_job">Retry</string>
+    <string name="rc43n_remove_job">Remove history</string>
+    <string name="rc43n_enqueue_job">Queue in background</string>
 </resources>
