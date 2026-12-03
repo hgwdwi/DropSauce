@@ -12,14 +12,12 @@ function Resolve-Adb {
     $command = Get-Command adb -ErrorAction SilentlyContinue
     if ($command) { return $command.Source }
 
-    $candidates = @(
-        (Join-Path $env:ANDROID_HOME "platform-tools\adb.exe"),
-        (Join-Path $env:ANDROID_SDK_ROOT "platform-tools\adb.exe"),
-        "E:\Tools\Android\Sdk\platform-tools\adb.exe",
-        "E:\Android\Sdk\platform-tools\adb.exe"
-    ) | Where-Object { $_ -and (Test-Path $_) }
-
-    if ($candidates.Count -gt 0) { return $candidates[0] }
+    $sdkRoots = @($env:ANDROID_HOME, $env:ANDROID_SDK_ROOT, "E:\Tools\Android\Sdk", "E:\Android\Sdk")
+    foreach ($root in $sdkRoots) {
+        if ([string]::IsNullOrWhiteSpace($root)) { continue }
+        $candidate = Join-Path $root "platform-tools\adb.exe"
+        if (Test-Path $candidate) { return $candidate }
+    }
     throw "adb.exe was not found. Add Android platform-tools to PATH or set ANDROID_HOME."
 }
 
@@ -92,8 +90,8 @@ function Start-AppAndCapture {
     Save-DeviceCapture -Name "$Phase-pid.txt" -Arguments @("shell", "pidof", $PackageName) -AllowFailure
     Save-DeviceCapture -Name "$Phase-jobscheduler.txt" -Arguments @("shell", "dumpsys", "jobscheduler") -AllowFailure
     Save-DeviceCapture -Name "$Phase-activity-services.txt" -Arguments @("shell", "dumpsys", "activity", "services", $PackageName) -AllowFailure
-    Save-DeviceCapture -Name "$Phase-notifications.txt" -Arguments @("shell", "dumpsys", "notification", "--noredact") -AllowFailure
-    Save-DeviceCapture -Name "$Phase-logcat.txt" -Arguments @("logcat", "-d", "-v", "time") -AllowFailure
+    Save-DeviceCapture -Name "$Phase-notifications.txt" -Arguments @("shell", "dumpsys", "notification") -AllowFailure
+    Save-DeviceCapture -Name "$Phase-logcat.txt" -Arguments @("logcat", "-d", "-v", "time", "-s", "ComicDownloadRecovery:*", "WM-WorkerWrapper:*", "WM-SystemJobScheduler:*", "WM-Processor:*", "WM-WorkManagerImpl:*") -AllowFailure
 }
 
 $packagePath = Invoke-DeviceAdb @("shell", "pm", "path", $PackageName) -AllowFailure
@@ -120,7 +118,7 @@ if ($confirmation -cne "ACTIVE") { throw "Acceptance stopped: user did not confi
 
 Invoke-DeviceAdb @("logcat", "-c") | Out-Null
 Save-DeviceCapture -Name "before-force-stop-jobscheduler.txt" -Arguments @("shell", "dumpsys", "jobscheduler") -AllowFailure
-Save-DeviceCapture -Name "before-force-stop-notifications.txt" -Arguments @("shell", "dumpsys", "notification", "--noredact") -AllowFailure
+Save-DeviceCapture -Name "before-force-stop-notifications.txt" -Arguments @("shell", "dumpsys", "notification") -AllowFailure
 
 Write-Host "Force-stopping the app process (this does not clear app data)..."
 Invoke-DeviceAdb @("shell", "am", "force-stop", $PackageName) | Out-Null
