@@ -172,6 +172,7 @@ internal class ComicOfflineBatchJobStore(
         id: String,
         result: ComicOfflineBatchDownloadResult,
     ): ComicOfflineBatchJobRecord = update(id) { current ->
+        require(current.state == ComicOfflineBatchJobState.RUNNING)
         require(result.totalChapters == current.totalChapters)
         require(result.completedChapters in 0..current.totalChapters)
         require(result.downloadedPages >= 0 && result.totalPages >= result.downloadedPages)
@@ -204,11 +205,15 @@ internal class ComicOfflineBatchJobStore(
     }
 
     fun markFailed(id: String, failureType: String): ComicOfflineBatchJobRecord = update(id) { current ->
-        current.copy(
-            state = ComicOfflineBatchJobState.FAILED,
-            currentChapterTitle = null,
-            failureType = failureType.take(MAX_FAILURE_TYPE_LENGTH).ifBlank { "Exception" },
-        )
+        if (current.state in TERMINAL_STATES) {
+            current
+        } else {
+            current.copy(
+                state = ComicOfflineBatchJobState.FAILED,
+                currentChapterTitle = null,
+                failureType = failureType.take(MAX_FAILURE_TYPE_LENGTH).ifBlank { "Exception" },
+            )
+        }
     }
 
     fun prepareRetry(id: String): ComicOfflineBatchJobRecord = update(id) { current ->
@@ -350,6 +355,12 @@ internal class ComicOfflineBatchJobStore(
             ignoreUnknownKeys = false
         }
         private const val FILE_EXTENSION = "json"
+        private val TERMINAL_STATES = setOf(
+            ComicOfflineBatchJobState.SUCCEEDED,
+            ComicOfflineBatchJobState.PARTIAL_FAILURE,
+            ComicOfflineBatchJobState.CANCELLED,
+            ComicOfflineBatchJobState.FAILED,
+        )
         private const val MAX_JOBS = 50
         private const val MAX_JOB_BYTES = 2 * 1024 * 1024
         private const val MAX_BATCH_CHAPTERS = 100
