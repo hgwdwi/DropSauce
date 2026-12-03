@@ -67,6 +67,26 @@ class ComicOfflineBatchJobStoreTest {
     }
 
     @Test
+    fun preventsTwoActiveQueuesForTheSameComicWork() {
+        val jobStore = store()
+        val first = jobStore.create(registrySourceId, sourceScope, workUrl, workTitle, chapters)
+        val queuedFailure = runCatching {
+            jobStore.create(registrySourceId, sourceScope, workUrl, workTitle, chapters)
+        }.exceptionOrNull()
+        assertTrue(queuedFailure is IllegalArgumentException)
+
+        jobStore.markRunning(first.id)
+        val runningFailure = runCatching {
+            jobStore.create(registrySourceId, sourceScope, workUrl, workTitle, chapters)
+        }.exceptionOrNull()
+        assertTrue(runningFailure is IllegalArgumentException)
+
+        jobStore.markCancelled(first.id)
+        val next = jobStore.create(registrySourceId, sourceScope, workUrl, workTitle, chapters)
+        assertTrue(next.id != first.id)
+    }
+
+    @Test
     fun sourceConfigurationFingerprintMustMatchBeforeWorkerCanResume() {
         val jobStore = store()
         val job = jobStore.create(registrySourceId, sourceScope, workUrl, workTitle, chapters)
