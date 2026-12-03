@@ -19,6 +19,7 @@
 - Chapters are sorted by their source-provided ordinal.
 - Page lists are loaded just-in-time per chapter so source adapters with bounded page-reference state are not invalidated by preloading a whole work.
 - Each chapter is registered in the offline catalog before page transfer.
+- All selected chapter directory IDs are pinned for the duration of the batch so later queue entries cannot evict earlier selected chapters through the store's LRU capacity policy. If the storage budget cannot hold another pinned chapter, that chapter fails explicitly rather than silently deleting an earlier queue result.
 - Existing `ComicOfflineDownloadCoordinator` verifies and skips completed pages, persists each newly fetched page, and preserves partial progress on cancellation.
 - A non-cancellation failure is isolated to that chapter; later chapters continue. Failures report only the chapter title and exception type, not raw URLs, headers, or exception text.
 - Limits: 100 chapters per batch, 50,000 total pages per batch, 10,000 pages per chapter.
