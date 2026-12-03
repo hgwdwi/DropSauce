@@ -63,4 +63,10 @@
     <string name="rc43n_enqueue_job">Queue in background</string>
     <string name="rc43n_source_changed">Source settings changed. Create a new queue to download with the updated source.</string>
     <string name="rc43n_queue_already_active">A background queue for this comic is already active.</string>
+    <string name="rc43p_search_hint">Search comics or chapters</string>
+    <string name="rc43p_sort_label">Sort: %1$s</string>
+    <string name="rc43p_sort_recent">Recently updated</string>
+    <string name="rc43p_sort_largest">Largest first</string>
+    <string name="rc43p_sort_title">Title A–Z</string>
+    <string name="rc43p_search_empty">No offline chapters match your search.</string>
 </resources>

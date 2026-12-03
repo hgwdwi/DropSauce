@@ -63,4 +63,10 @@
     <string name="rc43n_enqueue_job">加入后台队列</string>
     <string name="rc43n_source_changed">书源配置已更改。请重新选择章节并创建新队列。</string>
     <string name="rc43n_queue_already_active">这部漫画已有正在运行的后台下载队列。</string>
+    <string name="rc43p_search_hint">搜索漫画或章节</string>
+    <string name="rc43p_sort_label">排序：%1$s</string>
+    <string name="rc43p_sort_recent">最近更新</string>
+    <string name="rc43p_sort_largest">占用空间从大到小</string>
+    <string name="rc43p_sort_title">作品名称 A–Z</string>
+    <string name="rc43p_search_empty">没有符合搜索条件的离线章节。</string>
 </resources>

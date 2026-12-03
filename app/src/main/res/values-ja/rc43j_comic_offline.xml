@@ -63,4 +63,10 @@
     <string name="rc43n_enqueue_job">バックグラウンドに追加</string>
     <string name="rc43n_source_changed">ソース設定が変更されました。章を再選択して新しいキューを作成してください。</string>
     <string name="rc43n_queue_already_active">この作品には既に実行中のバックグラウンドキューがあります。</string>
+    <string name="rc43p_search_hint">漫画・章を検索</string>
+    <string name="rc43p_sort_label">並べ替え：%1$s</string>
+    <string name="rc43p_sort_recent">更新が新しい順</string>
+    <string name="rc43p_sort_largest">容量が大きい順</string>
+    <string name="rc43p_sort_title">作品名 A–Z</string>
+    <string name="rc43p_search_empty">検索条件に一致するオフライン章はありません。</string>
 </resources>
