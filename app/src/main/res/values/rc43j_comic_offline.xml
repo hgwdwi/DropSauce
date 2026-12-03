@@ -39,7 +39,7 @@
     <string name="rc43m_show_more">Show more chapters</string>
     <string name="rc43m_selection_limit">A batch can contain up to 100 chapters.</string>
     <string name="rc43m_confirm_title">Download selected chapters?</string>
-    <string name="rc43m_confirm_message">Queue %1$d chapters from “%2$s”? Downloads run sequentially. Completed pages are retained and can be resumed after interruption.</string>
+    <string name="rc43m_confirm_message">Queue %1$d chapters from “%2$s”? Downloads run in the background on an unmetered network (typically Wi-Fi). Completed pages are retained and can be resumed after interruption.</string>
     <string name="rc43m_start_queue">Start queue</string>
     <string name="rc43m_cancel_queue">Stop queue</string>
     <string name="rc43m_batch_cancelled">Queue stopped. Verified pages are saved; select the same chapters to resume.</string>
