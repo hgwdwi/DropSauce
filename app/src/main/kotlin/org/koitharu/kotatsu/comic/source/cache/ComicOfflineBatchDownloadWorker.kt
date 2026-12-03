@@ -104,6 +104,7 @@ internal class ComicOfflineBatchDownloadWorker @AssistedInject constructor(
 
             var lastUiUpdate = 0L
             var lastCompletedChapters = -1
+            var lastCurrentChapterTitle: String? = null
             val result = ComicOfflineBatchDownloadCoordinator(chapterStore).downloadChapters(
                 chapters = chapters,
                 workTitle = job.workTitle,
@@ -133,8 +134,9 @@ internal class ComicOfflineBatchDownloadWorker @AssistedInject constructor(
                 onProgress = { progress ->
                     val now = SystemClock.elapsedRealtime()
                     val chapterChanged = progress.completedChapters != lastCompletedChapters
+                    val titleChanged = progress.currentChapterTitle != lastCurrentChapterTitle
                     val shouldPublish = now - lastUiUpdate >= PROGRESS_UPDATE_INTERVAL_MS ||
-                        chapterChanged || progress.currentChapterTitle == null
+                        chapterChanged || titleChanged
                     if (shouldPublish) {
                         withContext(Dispatchers.IO) {
                             jobStore.updateProgress(jobId, progress)
@@ -143,6 +145,7 @@ internal class ComicOfflineBatchDownloadWorker @AssistedInject constructor(
                         setForeground(createForegroundInfo(job, progress))
                         lastUiUpdate = now
                         lastCompletedChapters = progress.completedChapters
+                        lastCurrentChapterTitle = progress.currentChapterTitle
                     }
                 },
             )
