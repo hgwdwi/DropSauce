@@ -1,12 +1,10 @@
 name: RC43-N persistent background comic download worker verification
 
 on:
-  push:
-    branches:
-      - feat/rc43n-background-comic-download-worker
   pull_request:
     branches:
       - feat/rc43m-multi-chapter-download-queue
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -21,7 +19,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 180
     env:
-      CANDIDATE_SHA: ${{ github.sha }}
+      CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
 
     steps:
       - name: Checkout exact candidate
