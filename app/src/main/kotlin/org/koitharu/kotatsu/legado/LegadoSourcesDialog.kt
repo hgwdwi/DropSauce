@@ -2304,6 +2304,13 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                         job.currentChapterTitle?.let { title ->
                             Text(stringResource(R.string.rc43n_current_chapter, title), style = MaterialTheme.typography.bodySmall)
                         }
+                        if (job.failureType == "ComicOfflineBatchSourceChangedException") {
+                            Text(
+                                stringResource(R.string.rc43n_source_changed),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
                         if (job.failures.isNotEmpty()) {
                             Text(
                                 stringResource(
@@ -2326,7 +2333,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                                     ComicOfflineBatchJobState.PARTIAL_FAILURE,
                                     ComicOfflineBatchJobState.CANCELLED,
                                     ComicOfflineBatchJobState.FAILED,
-                                )) {
+                                ) && job.failureType != "ComicOfflineBatchSourceChangedException") {
                                 TextButton(enabled = !busy, onClick = {
                                     task {
                                         comicOfflineBatchDownloadScheduler.retry(job.id)
