@@ -7,6 +7,7 @@ RC43-U builds on RC43-T by explicitly syncing filesystem directory metadata arou
 ## Changes
 
 - Add a directory-sync abstraction backed by `FileChannel.force(true)` on the directory handle.
+- Sync the parent when the offline-store root is first created, and sync the store root when a chapter directory is created or explicitly deleted.
 - Sync the store root after creating a transaction directory.
 - After each staged or restored chapter-directory rename, sync both the source and destination parent directories.
 - Sync the transaction directory after publishing the commit marker.
@@ -19,6 +20,7 @@ RC43-U builds on RC43-T by explicitly syncing filesystem directory metadata arou
 
 JVM tests cover:
 - Exact directory-sync ordering across transaction creation, victim staging, commit-marker publication, committed cleanup and transaction removal.
+- New store-root/chapter-directory creation and explicit chapter deletion sync the containing parent directory.
 - An injected transaction-directory sync failure before commit rolls back the staged victim and preserves its page bytes.
 - Existing rollback, interrupted-process recovery, cleanup retry, quota, manifest, source-scope and page-integrity tests remain in the full suite.
 
