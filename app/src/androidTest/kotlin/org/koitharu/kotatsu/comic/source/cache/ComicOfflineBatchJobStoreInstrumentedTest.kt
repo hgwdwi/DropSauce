@@ -9,7 +9,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.koitharu.kotatsu.comic.source.ComicChapter
-import org.koitharu.kotatsu.comic.source.ComicOfflineBatchJobStoreTestFixture
 import org.koitharu.kotatsu.comic.source.mangaWorkshopComicSourceId
 import java.io.File
 import java.util.UUID
