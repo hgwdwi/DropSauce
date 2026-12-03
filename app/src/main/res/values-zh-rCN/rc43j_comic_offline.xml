@@ -47,4 +47,18 @@
     <string name="rc43m_batch_result">完成 %1$d/%2$d 章 · 已下载 %3$d/%4$d 页 · 失败 %5$d 章</string>
     <string name="rc43m_batch_failed_titles">失败章节：%1$s</string>
     <string name="rc43m_resume_selected">继续所选（%1$d）</string>
+    <string name="rc43n_background_jobs">后台下载任务</string>
+    <string name="rc43n_job_queued">等待执行</string>
+    <string name="rc43n_job_running">正在后台下载</string>
+    <string name="rc43n_job_succeeded">已完成</string>
+    <string name="rc43n_job_partial">部分完成</string>
+    <string name="rc43n_job_cancelled">已停止</string>
+    <string name="rc43n_job_failed">失败</string>
+    <string name="rc43n_job_progress">章节 %1$d/%2$d · 页面 %3$d/%4$d · %5$.1f MiB</string>
+    <string name="rc43n_current_chapter">当前章节：%1$s</string>
+    <string name="rc43n_failed_chapters">失败章节：%1$s</string>
+    <string name="rc43n_stop_job">停止</string>
+    <string name="rc43n_retry_job">重试</string>
+    <string name="rc43n_remove_job">删除任务记录</string>
+    <string name="rc43n_enqueue_job">加入后台队列</string>
 </resources>
