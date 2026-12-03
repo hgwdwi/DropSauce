@@ -265,6 +265,40 @@ class ComicOfflineChapterStoreTest {
     }
 
     @Test
+    fun auditRemovesSameLengthTamperedPageAndKeepsVerifiedChapterPage() {
+        val pages = listOf(firstPage, secondPage)
+        val offline = store()
+        val chapterId = offline.registerChapter(
+            pages = pages,
+            sourceScope = scope,
+            workUrl = "https://library.example/work/same-length-audit",
+            workTitle = "Same Length Audit Work",
+            chapterTitle = "Chapter 1",
+            chapterOrdinal = 0,
+        )
+        offline.putPage(firstPage, pages.size, scope, "image/jpeg", jpegOne)
+        offline.putPage(secondPage, pages.size, scope, "image/jpeg", jpegTwo)
+        assertEquals(jpegOne.size, jpegTwo.size)
+
+        // Preserve the byte count and JPEG signature while changing the first page digest.
+        val corruptedFile = directory.root.walkTopDown().single {
+            it.isFile && it.name.endsWith(".jpg") &&
+                it.name.contains(ComicPageCacheKey.create(firstPage, scope))
+        }
+        corruptedFile.writeBytes(jpegTwo)
+
+        val report = offline.auditAndRepair()
+        val record = offline.listChapters().single()
+
+        assertEquals(1, report.removedCorruptPages)
+        assertEquals(1, report.verifiedPages)
+        assertEquals(1, record.downloadedPages)
+        assertFalse(record.isComplete)
+        assertNull(offline.readOfflinePage(chapterId, firstPage.index))
+        assertArrayEquals(jpegTwo, offline.readOfflinePage(chapterId, secondPage.index)?.bytes)
+    }
+
+    @Test
     fun auditRemovesOrphanFilesWithoutChangingVerifiedPages() {
         val offline = store()
         val chapterId = offline.registerChapter(

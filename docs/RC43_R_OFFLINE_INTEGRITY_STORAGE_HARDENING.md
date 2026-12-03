@@ -1,8 +1,8 @@
-# RC43-R — Offline comic integrity and storage hardening
+# RC43-S — Streaming offline comic integrity and storage hardening
 
 ## Scope
 
-RC43-R strengthens the durable offline comic store at the point where the library decides whether a chapter is complete and where LRU eviction is planned.
+RC43-S builds on RC43-R and strengthens the durable offline comic store at the point where the library decides whether a chapter is complete and where LRU eviction is planned.
 
 ## Changes
 
@@ -19,7 +19,7 @@ The catalog now streams each bounded payload through a fixed-size buffer and ver
 
 A page that fails any check is not counted as downloaded. A chapter with one invalid or missing page is not reported as complete. The reader's existing read path still performs its own validation and invalidates the failed page entry.
 
-### 2. Catalog verification uses bounded streaming
+### 2. Bounded-memory verification
 
 `listChapters()` and `auditAndRepair()` now verify committed page files through a fixed 16 KiB buffer instead of allocating a second byte array as large as each image. The verifier checks the initial file length, streamed byte count, SHA-256 digest and JPEG/PNG signature. A file that changes length while being read fails closed.
 
@@ -37,6 +37,7 @@ JVM tests cover:
 
 - Same-length JPEG payload tampering is not counted as downloaded by the offline catalog.
 - Multi-buffer image payloads are verified correctly by the streaming catalog and audit paths.
+- `auditAndRepair()` removes same-length tampered pages while preserving other verified pages in the same chapter.
 - A capacity request that cannot fit alongside protected batch chapters fails without evicting unrelated verified offline chapters.
 
 Android instrumentation tests cover:
@@ -46,7 +47,7 @@ Android instrumentation tests cover:
 
 ## CI gate
 
-The RC43-R workflow runs:
+The RC43-S workflow runs:
 
 1. Complete JVM unit suite
 2. Strict Android Preview lint
@@ -58,11 +59,11 @@ The RC43-R workflow runs:
 
 ## Explicit limits
 
-- The catalog listing now performs bounded file reads and SHA-256 verification. Callers should keep this operation off the main thread.
+- Catalog listing and integrity repair perform streamed SHA-256 verification with a fixed 16 KiB buffer. Callers should keep these operations off the main thread.
 - The capacity preflight prevents predictable partial eviction when a request is impossible. A low-level filesystem deletion failure during execution of an otherwise feasible plan can still produce a partial eviction; the operation fails closed rather than claiming the write succeeded.
 - Emulator coverage does not replace the RC43-Q physical-device force-stop, reboot, notification-cancellation and airplane-mode acceptance.
 - No existing offline data is migrated or deleted by this change. The new integrity check only changes how the catalog counts existing page files.
 
 ## Release gate
 
-Keep this change in Draft until the full JVM, lint, instrumentation and exact-commit APK gates pass. Do not claim a physical-device result until RC43-Q is executed against the exact Preview APK and its evidence is reviewed.
+Keep PR #60 in Draft until the full JVM, lint, instrumentation and exact-commit APK gates pass. Do not claim a physical-device result until RC43-Q is executed against the exact Preview APK and its evidence is reviewed.
