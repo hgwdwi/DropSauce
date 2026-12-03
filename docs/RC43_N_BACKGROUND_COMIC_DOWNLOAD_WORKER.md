@@ -9,6 +9,12 @@
 ## Objective
 Move the RC43-M sequential multi-chapter queue out of the dialog lifecycle and into Android WorkManager. A queued download must continue when the dialog closes, survive process death, and be resumable without refetching verified pages.
 
+## Implementation status
+- Durable JSON job store, source-scope fingerprinting, UUID-only WorkManager input, unique scheduler, foreground worker and persistent job controls are implemented on the RC43-N branch.
+- The batch coordinator now exposes a suspending progress callback so WorkManager progress and durable job state can be written in order.
+- Unit and Android cold-start tests cover job persistence, retry state, cancellation state, source fingerprint mismatch and preservation of offline page assets.
+- CI, Android 15 process-restart validation and physical-device verification are still required; this branch is not a release candidate yet.
+
 ## Existing building blocks
 - `ComicOfflineBatchDownloadCoordinator`: stable chapter ordering, just-in-time page loading, per-chapter failure isolation, cancellation propagation and LRU pinning.
 - `ComicOfflineChapterStore`: atomic page files, SHA-256 validation, durable chapter catalog, resume-by-verified-page.
@@ -32,7 +38,7 @@ Every write uses a temporary file, fsync and atomic replacement. Validate UUIDs,
 ## Worker contract
 - Hilt-assisted `CoroutineWorker`; input contains only job UUID.
 - Unique work name per job, `ExistingWorkPolicy.KEEP` on initial enqueue.
-- Connected network and storage-not-low constraints.
+- Unmetered network by default (to avoid unexpected mobile-data use) and storage-not-low constraints.
 - Foreground notification with a data-sync service type and a cancel action.
 - Rebuild the source engine on each worker start; require the source still exists and is enabled.
 - Recompute the source-scope fingerprint and reject changed source configuration before network access.
@@ -47,7 +53,7 @@ Every write uses a temporary file, fsync and atomic replacement. Validate UUIDs,
 - Replace RC43-M's dialog-scoped coroutine with scheduler enqueue.
 - Observe the tagged WorkManager jobs and combine them with durable job records.
 - Show queued/running/paused-by-constraints/succeeded/partial-failure/cancelled states.
-- Provide Stop, Retry and Remove actions with state-aware enablement.
+- Provide Stop, Retry and Remove actions with state-aware enablement. Removing history deletes only the job record, never offline page assets.
 - Keep per-page offline catalog records as the source of truth; the job record is orchestration metadata only.
 - A closed dialog must not cancel work. Fragment/view lifecycle must not own the worker coroutine.
 
