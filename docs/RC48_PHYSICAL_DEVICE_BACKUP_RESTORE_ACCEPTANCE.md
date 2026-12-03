@@ -24,7 +24,12 @@ Before installing:
 
 ## Run the guarded acceptance script
 
-From the repository root in Windows PowerShell 5.1 or PowerShell 7:
+From the repository root in Windows PowerShell 5.1 or PowerShell 7. Keep these two files together in `scripts/rc48/`:
+- `Invoke-RC48-ComicBackupRestoreAcceptance.ps1`
+- `ComicBackupArchiveValidator.ps1`
+
+The acceptance script dot-sources the validator from its own directory. If downloading the scripts individually instead of cloning the repository, download both files into the same folder.
+
 
 ```powershell
 $apk = (Resolve-Path ".\path\to\app-preview.apk").Path
@@ -49,7 +54,9 @@ When prompted:
 3. In the Android SAF picker, save to `Download/RC48-offline-comic-backup.zip`.
 4. Type `BACKUP-SAVED` only after the file picker reports success.
 
-The script pulls the ZIP to the host, calculates its SHA-256, checks the root manifest and chapter paths, rejects duplicate or unexpected ZIP entries, then pushes the exact host copy back to the device Downloads folder for the restore phase.
+The script pulls the ZIP to the host and runs the independent `ComicBackupArchiveValidator.ps1` preflight before pushing the exact host copy back to the device Downloads folder. The validator checks root/chapter manifest versions and metadata, exact ZIP-entry-to-manifest correspondence, duplicate and unreferenced entries, page indexes, payload lengths, each page's content SHA-256, JPEG/PNG signatures, and archive/chapter/storage size limits. It uses the Android store's actual filename convention: the page filename contains the payload-content SHA-256, while the manifest separately records the source-page URL hash.
+
+The validator is covered by nine generated ZIP fixtures on both Windows PowerShell 5.1 and PowerShell 7. Fixtures include a valid Android-format archive, an incomplete chapter with zero downloaded pages, a same-length tampered page, missing payload and manifest, duplicate ZIP entries, unreferenced page entries, invalid image signatures, oversized page metadata, and an unsupported backup version.
 
 ## Restore on the same installation
 
@@ -89,7 +96,7 @@ After the app launches again:
 The script writes a timestamped evidence directory with:
 - Device model, manufacturer, Android release, SDK and build fingerprint
 - Exact APK SHA-256 and expected commit
-- Backup ZIP SHA-256, byte size, entry count and chapter count
+- Backup ZIP SHA-256, byte size, entry count, chapter count, verified page count and payload byte total
 - Package and storage snapshots before and after
 - Filtered comic backup/restore logcat
 - Operator-entered acceptance results
