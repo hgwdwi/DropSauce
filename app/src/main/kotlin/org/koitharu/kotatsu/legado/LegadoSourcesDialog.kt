@@ -2262,18 +2262,23 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                     val jobWorkInfo = batchWorkInfos.lastOrNull {
                         it.tags.contains("comic_offline_batch:${job.id}")
                     }
-                    val displayState = when (jobWorkInfo?.state) {
-                        androidx.work.WorkInfo.State.ENQUEUED,
-                        androidx.work.WorkInfo.State.BLOCKED -> ComicOfflineBatchJobState.QUEUED
-                        androidx.work.WorkInfo.State.RUNNING -> ComicOfflineBatchJobState.RUNNING
-                        androidx.work.WorkInfo.State.SUCCEEDED -> ComicOfflineBatchJobState.SUCCEEDED
-                        androidx.work.WorkInfo.State.CANCELLED -> ComicOfflineBatchJobState.CANCELLED
-                        androidx.work.WorkInfo.State.FAILED -> if (job.state == ComicOfflineBatchJobState.PARTIAL_FAILURE) {
-                            ComicOfflineBatchJobState.PARTIAL_FAILURE
-                        } else {
-                            ComicOfflineBatchJobState.FAILED
+                    val displayState = if (job.state in setOf(
+                            ComicOfflineBatchJobState.SUCCEEDED,
+                            ComicOfflineBatchJobState.PARTIAL_FAILURE,
+                            ComicOfflineBatchJobState.CANCELLED,
+                            ComicOfflineBatchJobState.FAILED,
+                        )) {
+                        job.state
+                    } else {
+                        when (jobWorkInfo?.state) {
+                            androidx.work.WorkInfo.State.ENQUEUED,
+                            androidx.work.WorkInfo.State.BLOCKED -> ComicOfflineBatchJobState.QUEUED
+                            androidx.work.WorkInfo.State.RUNNING -> ComicOfflineBatchJobState.RUNNING
+                            androidx.work.WorkInfo.State.SUCCEEDED -> ComicOfflineBatchJobState.SUCCEEDED
+                            androidx.work.WorkInfo.State.CANCELLED -> ComicOfflineBatchJobState.CANCELLED
+                            androidx.work.WorkInfo.State.FAILED -> ComicOfflineBatchJobState.FAILED
+                            else -> job.state
                         }
-                        else -> job.state
                     }
                     val isActive = displayState == ComicOfflineBatchJobState.QUEUED ||
                         displayState == ComicOfflineBatchJobState.RUNNING
