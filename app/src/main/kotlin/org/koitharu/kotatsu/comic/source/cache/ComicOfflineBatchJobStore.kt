@@ -103,8 +103,8 @@ internal class ComicOfflineBatchJobStore(
             file.isFile && file.extension == FILE_EXTENSION
         }.orEmpty()
         require(existingFiles.size < MAX_JOBS) { "Too many retained comic download jobs" }
-        val existingJobs = existingFiles.map(::read)
-        require(existingJobs.none { existing ->
+        require(existingFiles.none { file ->
+            val existing = read(file)
             existing.registrySourceId == registrySourceId &&
                 existing.workUrl == workUrl &&
                 existing.state in ACTIVE_STATES
