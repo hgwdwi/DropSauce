@@ -246,6 +246,23 @@ class ComicOfflineChapterStoreTest {
     }
 
     @Test
+    fun offlineResumeReturnsNullWhenNoVerifiedPageExists() {
+        val offline = store()
+        val chapterId = offline.registerChapter(
+            pages = listOf(firstPage, secondPage),
+            sourceScope = scope,
+            workUrl = "https://library.example/work/no-resume-page",
+            workTitle = "No Resume Page",
+            chapterTitle = "Chapter 1",
+            chapterOrdinal = 0,
+        )
+
+        assertNull(offline.findNearestVerifiedOfflinePage(chapterId, 0))
+        assertFalse(offline.checkpointOfflinePage(chapterId, 0))
+        assertEquals(0, offline.listChapters().single().downloadedPages)
+    }
+
+    @Test
     fun offlineChapterCanBeDeletedByOpaqueCatalogId() {
         val pages = listOf(firstPage)
         val offline = store()
