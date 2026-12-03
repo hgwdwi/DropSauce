@@ -35,7 +35,7 @@ class ComicOfflineBatchDownloadScheduler @Inject constructor(
         ComicOfflineBatchJobStore(File(context.noBackupFilesDir, JOB_DIRECTORY))
     }
 
-    suspend internal fun enqueue(
+    internal suspend fun enqueue(
         registrySourceId: String,
         sourceScope: String,
         workUrl: String,
@@ -167,10 +167,10 @@ class ComicOfflineBatchDownloadScheduler @Inject constructor(
         }
     }
 
-    suspend internal fun getJob(id: String): ComicOfflineBatchJobRecord? =
+    internal suspend fun getJob(id: String): ComicOfflineBatchJobRecord? =
         withContext(Dispatchers.IO) { jobStore.get(id) }
 
-    suspend internal fun listJobs(): List<ComicOfflineBatchJobRecord> =
+    internal suspend fun listJobs(): List<ComicOfflineBatchJobRecord> =
         withContext(Dispatchers.IO) { jobStore.list() }
 
     fun observeWorkInfos(): Flow<List<WorkInfo>> =
