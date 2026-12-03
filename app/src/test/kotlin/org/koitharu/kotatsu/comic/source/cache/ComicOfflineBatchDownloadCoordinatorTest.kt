@@ -52,10 +52,13 @@ class ComicOfflineBatchDownloadCoordinatorTest {
                 loadOrder += chapter.ordinal
                 pages(chapter)
             },
-            ensurePage = { page, pageCount ->
+            ensurePage = { page, pageCount, protectedChapterIds ->
                 val ordinal = chapters.single { it.url == page.chapterUrl }.ordinal
                 fetchOrder += ordinal to page.index
-                store.putPage(page, pageCount, sourceScope, "image/jpeg", bytes(ordinal, page.index))
+                store.putPage(
+                    page, pageCount, sourceScope, "image/jpeg", bytes(ordinal, page.index),
+                    protectedChapterIds = protectedChapterIds,
+                )
             },
             onProgress = progress::add,
         )
@@ -84,10 +87,13 @@ class ComicOfflineBatchDownloadCoordinatorTest {
             workTitle = workTitle,
             sourceScope = sourceScope,
             loadPages = ::pages,
-            ensurePage = { page, pageCount ->
+            ensurePage = { page, pageCount, protectedChapterIds ->
                 val ordinal = chapters.single { it.url == page.chapterUrl }.ordinal
                 if (ordinal == 0) throw IllegalStateException("simulated source failure")
-                store.putPage(page, pageCount, sourceScope, "image/jpeg", bytes(ordinal, page.index))
+                store.putPage(
+                    page, pageCount, sourceScope, "image/jpeg", bytes(ordinal, page.index),
+                    protectedChapterIds = protectedChapterIds,
+                )
             },
         )
 
@@ -111,12 +117,15 @@ class ComicOfflineBatchDownloadCoordinatorTest {
                 workTitle = workTitle,
                 sourceScope = sourceScope,
                 loadPages = ::pages,
-                ensurePage = { page, pageCount ->
+                ensurePage = { page, pageCount, protectedChapterIds ->
                     val ordinal = chapters.single { it.url == page.chapterUrl }.ordinal
                     if (ordinal == 1 && page.index == 0) {
                         throw CancellationException("simulated interruption")
                     }
-                    store.putPage(page, pageCount, sourceScope, "image/jpeg", bytes(ordinal, page.index))
+                    store.putPage(
+                    page, pageCount, sourceScope, "image/jpeg", bytes(ordinal, page.index),
+                    protectedChapterIds = protectedChapterIds,
+                )
                 },
             )
         }.exceptionOrNull()
@@ -133,10 +142,13 @@ class ComicOfflineBatchDownloadCoordinatorTest {
             workTitle = workTitle,
             sourceScope = sourceScope,
             loadPages = ::pages,
-            ensurePage = { page, pageCount ->
+            ensurePage = { page, pageCount, protectedChapterIds ->
                 val ordinal = chapters.single { it.url == page.chapterUrl }.ordinal
                 resumed += ordinal to page.index
-                store.putPage(page, pageCount, sourceScope, "image/jpeg", bytes(ordinal, page.index))
+                store.putPage(
+                    page, pageCount, sourceScope, "image/jpeg", bytes(ordinal, page.index),
+                    protectedChapterIds = protectedChapterIds,
+                )
             },
         )
 
@@ -164,7 +176,7 @@ class ComicOfflineBatchDownloadCoordinatorTest {
                 workTitle = workTitle,
                 sourceScope = sourceScope,
                 loadPages = { chapter -> loadCount++; pages(chapter) },
-                ensurePage = { _, _ -> error("must not be called") },
+                ensurePage = { _, _, _ -> error("must not be called") },
             )
         }.exceptionOrNull()
 
@@ -183,13 +195,42 @@ class ComicOfflineBatchDownloadCoordinatorTest {
             loadPages = { chapter ->
                 pages(chapter).map { it.copy(chapterUrl = "https://reader.example/other") }
             },
-            ensurePage = { _, _ -> error("must not be called") },
+            ensurePage = { _, _, _ -> error("must not be called") },
         )
 
         assertEquals(0, result.completedChapters)
         assertEquals(1, result.failures.size)
         assertEquals(0, result.totalPages)
         assertTrue(store.listChapters().isEmpty())
+    }
+
+    @Test
+    fun batchPinsEarlierChaptersInsteadOfEvictingThemWhenStoreBudgetIsFull() = runBlocking {
+        val store = ComicOfflineChapterStore(directory.root, maxChapters = 1)
+        val result = coordinator(store).downloadChapters(
+            chapters = chapters.take(2),
+            workTitle = workTitle,
+            sourceScope = sourceScope,
+            loadPages = ::pages,
+            ensurePage = { page, pageCount, protectedChapterIds ->
+                val ordinal = chapters.single { it.url == page.chapterUrl }.ordinal
+                store.putPage(
+                    page,
+                    pageCount,
+                    sourceScope,
+                    "image/jpeg",
+                    bytes(ordinal, page.index),
+                    protectedChapterIds = protectedChapterIds,
+                )
+            },
+        )
+
+        assertEquals(1, result.completedChapters)
+        assertEquals(1, result.failures.size)
+        val retained = store.listChapters().single()
+        assertEquals(0, retained.chapterOrdinal)
+        assertTrue(retained.isComplete)
+        assertEquals(1, store.chapterCount())
     }
 
     @Test
@@ -203,7 +244,7 @@ class ComicOfflineBatchDownloadCoordinatorTest {
                 workTitle = workTitle,
                 sourceScope = sourceScope,
                 loadPages = { chapter -> loadCount++; pages(chapter) },
-                ensurePage = { _, _ -> error("must not be called") },
+                ensurePage = { _, _, _ -> error("must not be called") },
             )
         }.exceptionOrNull()
 
