@@ -49,9 +49,9 @@ import org.koitharu.kotatsu.comic.source.ComicPage
 import org.koitharu.kotatsu.comic.source.ComicPageContentLoader
 import org.koitharu.kotatsu.comic.source.cache.ComicPageDiskCache
 import org.koitharu.kotatsu.comic.source.cache.ComicOfflineChapterStore
-import org.koitharu.kotatsu.comic.source.cache.ComicOfflineBatchDownloadCoordinator
-import org.koitharu.kotatsu.comic.source.cache.ComicOfflineBatchDownloadProgress
-import org.koitharu.kotatsu.comic.source.cache.ComicOfflineBatchDownloadResult
+import org.koitharu.kotatsu.comic.source.cache.ComicOfflineBatchDownloadScheduler
+import org.koitharu.kotatsu.comic.source.cache.ComicOfflineBatchJobRecord
+import org.koitharu.kotatsu.comic.source.cache.ComicOfflineBatchJobState
 import org.koitharu.kotatsu.comic.source.cache.ComicOfflineChapterRecord
 import org.koitharu.kotatsu.comic.source.ComicSourceCapability
 import org.koitharu.kotatsu.comic.source.ComicSourceDescriptor
@@ -106,6 +106,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
     @Inject lateinit var importer: SingleMangaImporter
     @Inject lateinit var settings: org.koitharu.kotatsu.core.prefs.AppSettings
     @Inject internal lateinit var comicSourceRegistry: ComicSourceRegistry
+    @Inject internal lateinit var comicOfflineBatchDownloadScheduler: ComicOfflineBatchDownloadScheduler
     @Inject @PageCache internal lateinit var comicPageStorageCache: LocalStorageCache
 
     private val comicPageDiskCache by lazy { ComicPageDiskCache(comicPageStorageCache) }
@@ -1898,10 +1899,29 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
         var batchSelectedChapterUrls by remember(registered?.id, selectedBook?.url) { mutableStateOf<Set<String>>(emptySet()) }
         var batchVisibleChapterCount by remember(registered?.id, selectedBook?.url) { mutableIntStateOf(20) }
         var batchDownloadConfirm by remember { mutableStateOf(false) }
-        var batchDownloading by remember { mutableStateOf(false) }
-        var batchDownloadCancelled by remember { mutableStateOf(false) }
-        var batchDownloadProgress by remember { mutableStateOf<ComicOfflineBatchDownloadProgress?>(null) }
-        var batchDownloadResult by remember { mutableStateOf<ComicOfflineBatchDownloadResult?>(null) }
+        var batchJobRecords by remember { mutableStateOf<List<ComicOfflineBatchJobRecord>>(emptyList()) }
+        val batchWorkInfos by comicOfflineBatchDownloadScheduler.observeWorkInfos().collectAsState(initial = emptyList())
+        LaunchedEffect(registered?.id) {
+            if (registered != null) {
+                try {
+                    comicOfflineBatchDownloadScheduler.reconcilePendingJobs()
+                    batchJobRecords = comicOfflineBatchDownloadScheduler.listJobs()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    liveError = true
+                }
+            }
+        }
+        LaunchedEffect(batchWorkInfos) {
+            try {
+                batchJobRecords = comicOfflineBatchDownloadScheduler.listJobs()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                liveError = true
+            }
+        }
         var savedBookRemove by remember { mutableStateOf<MangaWorkshopRegistry.Book?>(null) }
         LaunchedEffect(registered) {
             if (registered != null) {
@@ -1917,8 +1937,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
             liveComicPages = emptyList(); liveEngine = null; liveEngineKey = ""
             liveImage = null; liveIndex = 0; liveError = false; liveConfirm = null
             batchSelectedChapterUrls = emptySet(); batchVisibleChapterCount = 20
-            batchDownloadConfirm = false; batchDownloadCancelled = false
-            batchDownloadProgress = null; batchDownloadResult = null
+            batchDownloadConfirm = false
             readerConfirm = false; readerOpen = false
         }
         fun resetEvidence() {
