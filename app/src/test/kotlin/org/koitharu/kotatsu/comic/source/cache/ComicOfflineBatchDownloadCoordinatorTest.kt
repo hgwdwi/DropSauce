@@ -89,7 +89,9 @@ class ComicOfflineBatchDownloadCoordinatorTest {
             loadPages = ::pages,
             ensurePage = { page, pageCount, protectedChapterIds ->
                 val ordinal = chapters.single { it.url == page.chapterUrl }.ordinal
-                if (ordinal == 0) throw IllegalStateException("simulated source failure")
+                if (ordinal == 0 && page.index == 1) {
+                    throw IllegalStateException("simulated source failure after one persisted page")
+                }
                 store.putPage(
                     page, pageCount, sourceScope, "image/jpeg", bytes(ordinal, page.index),
                     protectedChapterIds = protectedChapterIds,
@@ -102,9 +104,10 @@ class ComicOfflineBatchDownloadCoordinatorTest {
         assertEquals(1, result.failures.size)
         assertEquals("Chapter 1", result.failures.single().chapterTitle)
         assertEquals("IllegalStateException", result.failures.single().failureType)
-        assertEquals(2, result.downloadedPages)
+        assertEquals(3, result.downloadedPages)
         assertEquals(4, result.totalPages)
         assertFalse(result.isComplete)
+        assertEquals(1, store.listChapters().single { it.chapterOrdinal == 0 }.downloadedPages)
         assertEquals(2, store.listChapters().single { it.chapterOrdinal == 1 }.downloadedPages)
     }
 
