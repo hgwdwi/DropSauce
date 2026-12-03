@@ -26,7 +26,7 @@ import javax.inject.Inject
  * the opaque job UUID; queue data and source fingerprints live in [ComicOfflineBatchJobStore].
  */
 @Reusable
-internal class ComicOfflineBatchDownloadScheduler @Inject constructor(
+class ComicOfflineBatchDownloadScheduler @Inject constructor(
     @ApplicationContext private val context: Context,
     private val workManager: WorkManager,
 ) {
@@ -35,7 +35,7 @@ internal class ComicOfflineBatchDownloadScheduler @Inject constructor(
         ComicOfflineBatchJobStore(File(context.noBackupFilesDir, JOB_DIRECTORY))
     }
 
-    suspend fun enqueue(
+    internal suspend fun enqueue(
         registrySourceId: String,
         sourceScope: String,
         workUrl: String,
@@ -126,27 +126,32 @@ internal class ComicOfflineBatchDownloadScheduler @Inject constructor(
             }
             val name = uniqueWorkName(job.id)
             val infos = workManager.getWorkInfosForUniqueWork(name).await()
-            val active = infos.firstOrNull { !it.state.isFinished }
-            if (active != null) {
-                if (job.workRequestId != active.id.toString()) {
-                    withContext(Dispatchers.IO) {
-                        runCatching { jobStore.setWorkRequestId(job.id, active.id.toString()) }
+            val decision = decideComicOfflineBatchRecovery(
+                recordedRequestId = job.workRequestId,
+                workInfos = infos.map { info ->
+                    ComicOfflineBatchWorkSnapshot(
+                        id = info.id.toString(),
+                        state = info.state,
+                    )
+                },
+            )
+            when (decision) {
+                is ComicOfflineBatchRecoveryDecision.KeepActiveRequest -> {
+                    if (job.workRequestId != decision.requestId) {
+                        withContext(Dispatchers.IO) {
+                            runCatching {
+                                jobStore.setWorkRequestId(job.id, decision.requestId)
+                            }
+                        }
                     }
                 }
-                continue
-            }
-            val currentRequest = job.workRequestId?.let { requestId ->
-                infos.firstOrNull { it.id.toString() == requestId }
-            }
-            when (currentRequest?.state) {
-                WorkInfo.State.CANCELLED -> withContext(Dispatchers.IO) {
+                ComicOfflineBatchRecoveryDecision.MarkCancelled -> withContext(Dispatchers.IO) {
                     runCatching { jobStore.markCancelled(job.id) }
                 }
-                WorkInfo.State.FAILED,
-                WorkInfo.State.SUCCEEDED -> withContext(Dispatchers.IO) {
+                ComicOfflineBatchRecoveryDecision.MarkFailed -> withContext(Dispatchers.IO) {
                     runCatching { jobStore.markFailed(job.id, "WorkerStateMismatch") }
                 }
-                else -> {
+                ComicOfflineBatchRecoveryDecision.EnqueueReplacement -> {
                     val request = createRequest(job.id)
                     withContext(Dispatchers.IO) {
                         jobStore.setWorkRequestId(job.id, request.id.toString())
@@ -162,10 +167,10 @@ internal class ComicOfflineBatchDownloadScheduler @Inject constructor(
         }
     }
 
-    suspend fun getJob(id: String): ComicOfflineBatchJobRecord? =
+    internal suspend fun getJob(id: String): ComicOfflineBatchJobRecord? =
         withContext(Dispatchers.IO) { jobStore.get(id) }
 
-    suspend fun listJobs(): List<ComicOfflineBatchJobRecord> =
+    internal suspend fun listJobs(): List<ComicOfflineBatchJobRecord> =
         withContext(Dispatchers.IO) { jobStore.list() }
 
     fun observeWorkInfos(): Flow<List<WorkInfo>> =
