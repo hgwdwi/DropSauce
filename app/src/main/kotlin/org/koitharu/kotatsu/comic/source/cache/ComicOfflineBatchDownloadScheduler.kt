@@ -82,9 +82,16 @@ internal class ComicOfflineBatchDownloadScheduler @Inject constructor(
         val name = uniqueWorkName(id)
         workManager.cancelUniqueWork(name).await()
         val infos = workManager.getWorkInfosForUniqueWork(name).await()
-        if (infos.lastOrNull()?.state == WorkInfo.State.CANCELLED) {
+        val hasNoActiveWork = infos.none { !it.state.isFinished }
+        if (hasNoActiveWork && infos.any { it.state == WorkInfo.State.CANCELLED }) {
             withContext(Dispatchers.IO) {
-                runCatching { jobStore.markCancelled(id) }
+                runCatching {
+                    val job = jobStore.get(id)
+                    if (job?.state == ComicOfflineBatchJobState.QUEUED ||
+                        job?.state == ComicOfflineBatchJobState.RUNNING) {
+                        jobStore.markCancelled(id)
+                    }
+                }
             }
         }
     }
@@ -109,8 +116,8 @@ internal class ComicOfflineBatchDownloadScheduler @Inject constructor(
             }
             val name = uniqueWorkName(job.id)
             val infos = workManager.getWorkInfosForUniqueWork(name).await()
+            if (infos.any { !it.state.isFinished }) continue
             val latest = infos.lastOrNull()
-            if (latest != null && !latest.state.isFinished) continue
             when (latest?.state) {
                 WorkInfo.State.CANCELLED -> withContext(Dispatchers.IO) {
                     runCatching { jobStore.markCancelled(job.id) }
