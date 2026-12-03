@@ -75,9 +75,18 @@ internal class ComicOfflineBatchDownloadWorker @AssistedInject constructor(
             )
             val entry = withContext(Dispatchers.IO) {
                 registry.list().singleOrNull { it.id == job.registrySourceId }
-                    ?: error("Comic source no longer exists")
+                    ?: throw ComicOfflineBatchSourceChangedException()
             }
-            withContext(Dispatchers.IO) { registry.requireEnabled(entry) }
+            suspend fun ensureSourceCurrent() {
+                withContext(Dispatchers.IO) {
+                    try {
+                        registry.requireEnabled(entry)
+                    } catch (_: IllegalArgumentException) {
+                        throw ComicOfflineBatchSourceChangedException()
+                    }
+                }
+            }
+            ensureSourceCurrent()
 
             val sourceScope = "${entry.id}\n${entry.raw}\n${entry.cdn}"
             withContext(Dispatchers.IO) {
@@ -110,17 +119,17 @@ internal class ComicOfflineBatchDownloadWorker @AssistedInject constructor(
                 workTitle = job.workTitle,
                 sourceScope = sourceScope,
                 loadPages = { chapter ->
-                    withContext(Dispatchers.IO) { registry.requireEnabled(entry) }
+                    ensureSourceCurrent()
                     engine.pages(chapter)
                 },
                 ensurePage = { page, pageCount, protectedChapterIds ->
-                    withContext(Dispatchers.IO) { registry.requireEnabled(entry) }
+                    ensureSourceCurrent()
                     val content = requireNotNull(pageLoader.load(page)) {
                         "Comic source cannot provide a validated page response"
                     }
                     val asset = MangaWorkshopOnline.readComicPageAsset(content)
+                    ensureSourceCurrent()
                     withContext(Dispatchers.IO) {
-                        registry.requireEnabled(entry)
                         chapterStore.putPage(
                             page = page,
                             pageCount = pageCount,
