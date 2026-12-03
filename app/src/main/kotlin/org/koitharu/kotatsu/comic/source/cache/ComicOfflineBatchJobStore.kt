@@ -39,6 +39,7 @@ internal data class ComicOfflineBatchJobFailure(
 @Serializable
 internal data class ComicOfflineBatchJobRecord(
     val id: String,
+    val workRequestId: String? = null,
     val schemaVersion: Int = 1,
     val registrySourceId: String,
     val sourceScopeHash: String,
@@ -159,6 +160,12 @@ internal class ComicOfflineBatchJobStore(
         files.map(::read).sortedByDescending(ComicOfflineBatchJobRecord::updatedAtEpochMillis)
     }
 
+    fun setWorkRequestId(id: String, workRequestId: String): ComicOfflineBatchJobRecord {
+        require(UUID_PATTERN.matches(workRequestId))
+        UUID.fromString(workRequestId)
+        return update(id) { current -> current.copy(workRequestId = workRequestId) }
+    }
+
     fun markRunning(id: String): ComicOfflineBatchJobRecord = update(id) { current ->
         require(current.state == ComicOfflineBatchJobState.QUEUED ||
             current.state == ComicOfflineBatchJobState.RUNNING) {
@@ -248,6 +255,7 @@ internal class ComicOfflineBatchJobStore(
         }
         current.copy(
             state = ComicOfflineBatchJobState.QUEUED,
+            workRequestId = null,
             completedChapters = 0,
             downloadedPages = 0,
             totalPages = 0,
@@ -321,6 +329,8 @@ internal class ComicOfflineBatchJobStore(
         require(record.schemaVersion == CURRENT_SCHEMA_VERSION)
         require(UUID_PATTERN.matches(record.id))
         UUID.fromString(record.id)
+        require(record.workRequestId == null || UUID_PATTERN.matches(record.workRequestId))
+        record.workRequestId?.let(UUID::fromString)
         require(UUID_PATTERN.matches(record.registrySourceId))
         UUID.fromString(record.registrySourceId)
         require(SHA256_PATTERN.matches(record.sourceScopeHash))
