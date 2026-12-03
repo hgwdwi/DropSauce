@@ -330,7 +330,7 @@ internal class ComicOfflineBatchJobStore(
         require(UUID_PATTERN.matches(record.id))
         UUID.fromString(record.id)
         require(record.workRequestId == null || UUID_PATTERN.matches(record.workRequestId))
-        record.workRequestId?.let(UUID::fromString)
+        record.workRequestId?.let { UUID.fromString(it) }
         require(UUID_PATTERN.matches(record.registrySourceId))
         UUID.fromString(record.registrySourceId)
         require(SHA256_PATTERN.matches(record.sourceScopeHash))
