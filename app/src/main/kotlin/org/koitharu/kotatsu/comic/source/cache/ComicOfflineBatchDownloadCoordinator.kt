@@ -57,10 +57,13 @@ internal class ComicOfflineBatchDownloadCoordinator(
         workTitle: String,
         sourceScope: String,
         loadPages: suspend (ComicChapter) -> List<ComicPage>,
-        ensurePage: suspend (ComicPage, Int) -> Unit,
+        ensurePage: suspend (ComicPage, Int, Set<String>) -> Unit,
         onProgress: (ComicOfflineBatchDownloadProgress) -> Unit = {},
     ): ComicOfflineBatchDownloadResult {
         validateQueue(chapters, workTitle, sourceScope)
+        val protectedChapterIds = chapters.mapTo(LinkedHashSet()) { chapter ->
+            store.chapterId(chapter.sourceId, chapter.url, sourceScope)
+        }
 
         var completedChapters = 0
         var downloadedPages = 0
@@ -101,13 +104,14 @@ internal class ComicOfflineBatchDownloadCoordinator(
                         workTitle = workTitle,
                         chapterTitle = chapter.title,
                         chapterOrdinal = chapter.ordinal,
+                        protectedChapterIds = protectedChapterIds,
                     )
                 }
 
                 val snapshot = chapterCoordinator.downloadChapter(
                     pages = pages,
                     sourceScope = sourceScope,
-                    ensurePage = { page -> ensurePage(page, pages.size) },
+                    ensurePage = { page -> ensurePage(page, pages.size, protectedChapterIds) },
                     onProgress = { progress ->
                         currentProgress = progress
                         onProgress(
