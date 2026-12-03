@@ -8,6 +8,9 @@ import org.koitharu.kotatsu.comic.source.adapter.customcss.MangaWorkshopCssAdapt
 import org.koitharu.kotatsu.comic.source.adapter.mihon.MihonComicSourceAdapterFactory
 import org.koitharu.kotatsu.legado.MangaWorkshopRegistry
 import java.io.File
+
+/** Stable source identity shared by the registry, queue and offline cache. */
+internal fun mangaWorkshopComicSourceId(registrySourceId: String): String = "custom-css:$registrySourceId"
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -49,7 +52,7 @@ internal class ComicSourceRegistry @Inject constructor(
         allowed: () -> Boolean,
     ): List<ComicSourceAdapter> = entries.map { entry ->
         MangaWorkshopCssAdapter(
-            sourceId = "custom-css:${entry.id}",
+            sourceId = mangaWorkshopComicSourceId(entry.id),
             raw = entry.raw,
             cdnRaw = entry.cdn,
             enabled = entry.enabled && allowed(),
