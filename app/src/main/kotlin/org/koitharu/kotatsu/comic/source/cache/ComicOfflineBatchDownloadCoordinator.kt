@@ -87,12 +87,11 @@ internal class ComicOfflineBatchDownloadCoordinator(
         for (chapter in chapters.sortedBy(ComicChapter::ordinal)) {
             coroutineContext.ensureActive()
             var currentProgress: ComicOfflineDownloadProgress? = null
-            var currentTotalPages = 0
             publish(chapter.title)
             try {
                 val pages = loadPages(chapter)
                 validatePages(chapter, pages)
-                currentTotalPages = pages.size
+                require(totalPages + pages.size <= MAX_BATCH_PAGES) { "Batch page limit exceeded" }
                 totalPages += pages.size
 
                 withContext(Dispatchers.IO) {
@@ -135,10 +134,6 @@ internal class ComicOfflineBatchDownloadCoordinator(
                 // Preserve partial progress for retry, and continue with the remaining queue.
                 downloadedPages += currentProgress?.downloadedPages ?: 0
                 downloadedBytes += currentProgress?.downloadedBytes ?: 0L
-                if (currentProgress == null && currentTotalPages > 0) {
-                    // The page list was resolved but the first coordinator callback was not reached.
-                    totalPages = (totalPages - currentTotalPages).coerceAtLeast(0)
-                }
                 failures += ComicOfflineBatchChapterFailure(
                     chapterTitle = chapter.title,
                     chapterUrl = chapter.url,
@@ -194,7 +189,7 @@ internal class ComicOfflineBatchDownloadCoordinator(
         require(pages.withIndex().all { (index, page) ->
             page.sourceId == chapter.sourceId &&
                 page.chapterUrl == chapter.url &&
-                page.url.isNotBlank() &&
+                page.url.isNotBlank() && page.url.length <= MAX_URL_LENGTH &&
                 page.index == index
         }) { "Comic source returned invalid page data for the selected chapter" }
         require(pages.map { it.url }.distinct().size == pages.size) {
@@ -204,6 +199,7 @@ internal class ComicOfflineBatchDownloadCoordinator(
 
     private companion object {
         const val MAX_BATCH_CHAPTERS = 100
+        const val MAX_BATCH_PAGES = 50_000
         const val MAX_PAGES = 10_000
         const val MAX_TITLE_LENGTH = 300
         const val MAX_URL_LENGTH = 8192
