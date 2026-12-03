@@ -230,10 +230,23 @@ internal class ComicOfflineBatchDownloadWorker @AssistedInject constructor(
         job: ComicOfflineBatchJobRecord?,
         progress: ComicOfflineBatchDownloadProgress?,
     ): Notification {
+        val progressSummary = progress?.let {
+            applicationContext.getString(
+                R.string.rc43n_job_progress,
+                it.completedChapters,
+                it.totalChapters,
+                it.downloadedPages,
+                it.totalPages,
+                it.downloadedBytes / (1024f * 1024f),
+            )
+        }
+        val currentChapter = progress?.currentChapterTitle?.let {
+            applicationContext.getString(R.string.rc43n_current_chapter, it)
+        }
         val builder = NotificationCompat.Builder(applicationContext, CHANNEL_ID)
             .setContentTitle(job?.workTitle ?: applicationContext.getString(R.string.downloads))
             .setContentText(
-                progress?.currentChapterTitle
+                currentChapter ?: progressSummary
                     ?: applicationContext.getString(R.string.preparing_),
             )
             .setSmallIcon(R.drawable.general_notification)
@@ -247,6 +260,11 @@ internal class ComicOfflineBatchDownloadWorker @AssistedInject constructor(
                 applicationContext.getString(android.R.string.cancel),
                 workManager.createCancelPendingIntent(id),
             )
+        if (progressSummary != null) {
+            val expandedText = listOfNotNull(progressSummary, currentChapter)
+                .joinToString(separator = "\n")
+            builder.setStyle(NotificationCompat.BigTextStyle().bigText(expandedText))
+        }
         if (progress == null || progress.totalPages <= 0) {
             builder.setProgress(0, 0, true)
         } else {
