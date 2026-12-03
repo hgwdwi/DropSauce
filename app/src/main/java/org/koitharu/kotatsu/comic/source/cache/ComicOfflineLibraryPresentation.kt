@@ -110,3 +110,83 @@ internal fun countSelectedComicOfflineWorks(
 ): Int = workGroups.values.count { chapters ->
     chapters.any { it.id in selectedChapterIds }
 }
+
+
+internal enum class ComicOfflineStorageWarning {
+    NORMAL,
+    APPROACHING_LIMIT,
+    CRITICAL,
+}
+
+internal data class ComicOfflineWorkStorageUsage(
+    val key: ComicOfflineWorkKey,
+    val title: String,
+    val chapterCount: Int,
+    val pageBytes: Long,
+    val chapterIds: Set<String>,
+)
+
+internal data class ComicOfflineStorageOverview(
+    val usedBytes: Long,
+    val budgetBytes: Long,
+    val remainingBytes: Long,
+    val usedFraction: Float,
+    val chapterCount: Int,
+    val workCount: Int,
+    val warning: ComicOfflineStorageWarning,
+    val largestWorks: List<ComicOfflineWorkStorageUsage>,
+)
+
+/**
+ * Builds a storage dashboard from the dedicated offline comic store.
+ * [usedBytes] includes manifests and verified page payloads; per-work sizes are the verified
+ * page payload bytes exposed by the chapter catalog. The shared general-purpose PageCache is
+ * intentionally excluded because it has no safe per-comic inventory or selective deletion API.
+ */
+internal fun buildComicOfflineStorageOverview(
+    records: List<ComicOfflineChapterRecord>,
+    usedBytes: Long,
+    budgetBytes: Long,
+    topWorkLimit: Int = 5,
+): ComicOfflineStorageOverview {
+    require(budgetBytes > 0L) { "budgetBytes must be positive" }
+    require(topWorkLimit >= 0) { "topWorkLimit must not be negative" }
+
+    val safeUsedBytes = usedBytes.coerceAtLeast(0L)
+    val fraction = (safeUsedBytes.toDouble() / budgetBytes.toDouble())
+        .coerceIn(0.0, 1.0)
+        .toFloat()
+    val warning = when {
+        safeUsedBytes.toDouble() / budgetBytes.toDouble() >= 0.90 ->
+            ComicOfflineStorageWarning.CRITICAL
+        safeUsedBytes.toDouble() / budgetBytes.toDouble() >= 0.75 ->
+            ComicOfflineStorageWarning.APPROACHING_LIMIT
+        else -> ComicOfflineStorageWarning.NORMAL
+    }
+    val works = groupComicOfflineChaptersByWork(records).map { (key, chapters) ->
+        ComicOfflineWorkStorageUsage(
+            key = key,
+            title = chapters.firstOrNull()?.workTitle.orEmpty(),
+            chapterCount = chapters.size,
+            pageBytes = chapters.sumOf { it.totalBytes.coerceAtLeast(0L) },
+            chapterIds = chapters.mapTo(linkedSetOf()) { it.id },
+        )
+    }.sortedWith(
+        compareByDescending<ComicOfflineWorkStorageUsage> { it.pageBytes }
+            .thenBy { it.title.lowercase(Locale.ROOT) }
+            .thenBy { it.key.sourceId }
+            .thenBy { it.key.sourceScopeHash }
+            .thenBy { it.key.workKey },
+    )
+
+    return ComicOfflineStorageOverview(
+        usedBytes = safeUsedBytes,
+        budgetBytes = budgetBytes,
+        remainingBytes = (budgetBytes - safeUsedBytes).coerceAtLeast(0L),
+        usedFraction = fraction,
+        chapterCount = records.size,
+        workCount = works.size,
+        warning = warning,
+        largestWorks = works.take(topWorkLimit),
+    )
+}

@@ -165,6 +165,71 @@ class ComicOfflineLibraryPresentationTest {
         assertEquals(3, countSelectedComicOfflineWorks(groups, setOf("a1", "b1", "c1")))
     }
 
+    @Test
+    fun storageOverviewAggregatesWorksAndRanksLargestFirst() {
+        val records = sampleRecords() + record("a3", "Alpha", "Chapter 3", 3, 100L, 70L)
+
+        val overview = buildComicOfflineStorageOverview(
+            records = records,
+            usedBytes = 900L,
+            budgetBytes = 1_000L,
+            topWorkLimit = 2,
+        )
+
+        assertEquals(900L, overview.usedBytes)
+        assertEquals(1_000L, overview.budgetBytes)
+        assertEquals(100L, overview.remainingBytes)
+        assertEquals(0.9f, overview.usedFraction, 0.0001f)
+        assertEquals(5, overview.chapterCount)
+        assertEquals(3, overview.workCount)
+        assertEquals(ComicOfflineStorageWarning.CRITICAL, overview.warning)
+        assertEquals(listOf("Alpha", "Gamma"), overview.largestWorks.map { it.title })
+        assertEquals(setOf("a1", "a2", "a3"), overview.largestWorks.first().chapterIds)
+        assertEquals(470L, overview.largestWorks.first().pageBytes)
+    }
+
+    @Test
+    fun storageWarningsUseSeventyFiveAndNinetyPercentThresholds() {
+        assertEquals(
+            ComicOfflineStorageWarning.NORMAL,
+            buildComicOfflineStorageOverview(emptyList(), 749L, 1_000L).warning,
+        )
+        assertEquals(
+            ComicOfflineStorageWarning.APPROACHING_LIMIT,
+            buildComicOfflineStorageOverview(emptyList(), 750L, 1_000L).warning,
+        )
+        assertEquals(
+            ComicOfflineStorageWarning.CRITICAL,
+            buildComicOfflineStorageOverview(emptyList(), 900L, 1_000L).warning,
+        )
+    }
+
+    @Test
+    fun storageOverviewClampsOverBudgetUsageAndSupportsEmptyCatalog() {
+        val overview = buildComicOfflineStorageOverview(
+            records = emptyList(),
+            usedBytes = 1_500L,
+            budgetBytes = 1_000L,
+        )
+
+        assertEquals(0L, overview.remainingBytes)
+        assertEquals(1f, overview.usedFraction, 0.0001f)
+        assertEquals(0, overview.chapterCount)
+        assertEquals(0, overview.workCount)
+        assertEquals(emptyList<ComicOfflineWorkStorageUsage>(), overview.largestWorks)
+        assertEquals(ComicOfflineStorageWarning.CRITICAL, overview.warning)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun storageOverviewRequiresPositiveBudget() {
+        buildComicOfflineStorageOverview(emptyList(), 0L, 0L)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun storageOverviewRejectsNegativeLargestWorkLimit() {
+        buildComicOfflineStorageOverview(emptyList(), 0L, 1L, topWorkLimit = -1)
+    }
+
     private fun sampleRecords() = listOf(
         record("a2", "Alpha", "Chapter 2", 2, 100L, 100L),
         record("b1", "Beta", "Special Chapter", 1, 300L, 50L),
