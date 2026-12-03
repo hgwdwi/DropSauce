@@ -177,9 +177,8 @@ internal fun MangaWorkshopReader(
             throw e
         } catch (_: Exception) {
             // The normal page loader reports a readable error if no intact page can be resumed.
-        } finally {
-            offlineResumeReady = true
         }
+        offlineResumeReady = true
     }
     LaunchedEffect(loaded, index, persistedOfflineChapterId) {
         val chapterId = persistedOfflineChapterId ?: return@LaunchedEffect
