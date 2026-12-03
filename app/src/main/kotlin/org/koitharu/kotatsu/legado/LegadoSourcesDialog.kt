@@ -2175,8 +2175,8 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                 if (registered != null && selectedBook != null) {
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         TextButton(enabled = !busy && visibleChapters.isNotEmpty(), onClick = {
-                            batchSelectedChapterUrls = batchSelectedChapterUrls + visibleChapters.map { it.url }
-                                .take(100).toSet()
+                            batchSelectedChapterUrls = (batchSelectedChapterUrls + visibleChapters.map { it.url })
+                                .toList().take(100).toSet()
                         }) { Text(stringResource(R.string.rc43m_select_visible)) }
                         TextButton(enabled = !busy && batchSelectedChapterUrls.isNotEmpty(), onClick = {
                             batchSelectedChapterUrls = emptySet()
@@ -2191,7 +2191,16 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                             batchSelectedChapterUrls.size <= 100,
                         onClick = { batchDownloadConfirm = true },
                     ) {
-                        Text(stringResource(R.string.rc43m_download_selected, batchSelectedChapterUrls.size))
+                        Text(
+                            stringResource(
+                                if (batchDownloadCancelled || batchDownloadResult?.failures?.isNotEmpty() == true) {
+                                    R.string.rc43m_resume_selected
+                                } else {
+                                    R.string.rc43m_download_selected
+                                },
+                                batchSelectedChapterUrls.size,
+                            ),
+                        )
                     }
                 }
                 visibleChapters.forEach { item ->
