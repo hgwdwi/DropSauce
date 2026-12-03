@@ -91,8 +91,8 @@ internal fun MangaWorkshopReader(
         )
     }
     var retry by remember { mutableIntStateOf(0) }
-    var loaded by remember { mutableStateOf<Pair<Int, MangaWorkshopOnline.PagePreview>?>(null) }
-    var failed by remember { mutableStateOf(false) }
+    var loaded by remember(chapter, cacheScope) { mutableStateOf<Pair<Int, MangaWorkshopOnline.PagePreview>?>(null) }
+    var failed by remember(chapter, cacheScope) { mutableStateOf(false) }
     var prefetch by remember(chapter) { mutableStateOf(false) }
     var prefetchPrevious by remember(chapter) { mutableStateOf(false) }
     var prefetchDepth by remember(chapter) { mutableIntStateOf(1) }
@@ -109,6 +109,7 @@ internal fun MangaWorkshopReader(
     }
     var offlineDownloading by remember(chapter, cacheScope) { mutableStateOf(false) }
     var offlineError by remember(chapter, cacheScope) { mutableStateOf(false) }
+    var offlineResumeReady by remember(chapter, cacheScope, offlineOnly) { mutableStateOf(!offlineOnly) }
     var offlineDeleteConfirm by remember(chapter, cacheScope) { mutableStateOf(false) }
 
     var persistedOfflineChapterId by remember(chapter, cacheScope, offlineChapterId) {
@@ -157,8 +158,33 @@ internal fun MangaWorkshopReader(
             offlineError = true
         }
     }
-    LaunchedEffect(index, persistedOfflineChapterId) {
+    LaunchedEffect(chapter, cacheScope, offlineOnly, offlineChapterId, initialIndex) {
+        if (!offlineOnly) {
+            offlineResumeReady = true
+            return@LaunchedEffect
+        }
+        offlineResumeReady = false
+        try {
+            val preferredIndex = index
+            val nearest = withContext(Dispatchers.IO) {
+                offlineStore.findNearestVerifiedOfflinePage(
+                    chapterId = requireNotNull(offlineChapterId),
+                    preferredIndex = preferredIndex,
+                )
+            }
+            if (nearest != null && nearest != index) index = nearest
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // The normal page loader reports a readable error if no intact page can be resumed.
+        } finally {
+            offlineResumeReady = true
+        }
+    }
+    LaunchedEffect(loaded, index, persistedOfflineChapterId) {
         val chapterId = persistedOfflineChapterId ?: return@LaunchedEffect
+        // Only persist a page after its image passed integrity verification and decoded.
+        if (loaded?.first != index) return@LaunchedEffect
         try {
             withContext(Dispatchers.IO) {
                 offlineStore.checkpointOfflinePage(chapterId, index)
@@ -258,7 +284,8 @@ internal fun MangaWorkshopReader(
         }
     }
 
-    LaunchedEffect(chapter, index, retry) {
+    LaunchedEffect(chapter, index, retry, offlineResumeReady) {
+        if (offlineOnly && !offlineResumeReady) return@LaunchedEffect
         loaded = null
         failed = false
         progressStatus = null
