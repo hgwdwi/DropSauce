@@ -53,6 +53,7 @@ import org.koitharu.kotatsu.comic.source.cache.ComicOfflineChapterStore
 import org.koitharu.kotatsu.comic.source.cache.ComicOfflineBatchDownloadScheduler
 import org.koitharu.kotatsu.comic.source.cache.ComicOfflineBatchJobRecord
 import org.koitharu.kotatsu.comic.source.cache.ComicOfflineBatchJobState
+import org.koitharu.kotatsu.comic.source.cache.ComicOfflineAuditProgress
 import org.koitharu.kotatsu.comic.source.cache.ComicOfflineChapterRecord
 import org.koitharu.kotatsu.comic.source.cache.ComicOfflineLibrarySortOrder
 import org.koitharu.kotatsu.comic.source.cache.filterAndSortComicOfflineChapters
@@ -78,8 +79,10 @@ import org.koitharu.kotatsu.local.data.importer.SingleMangaImporter
 import org.koitharu.kotatsu.local.data.input.TxtNovelConverter
 import org.koitharu.kotatsu.local.data.input.IllustratedNovelEpubWriter
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koitharu.kotatsu.R
@@ -1623,20 +1626,30 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
         var selectedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
         var deleteSelectedConfirm by remember { mutableStateOf(false) }
         var auditMessage by remember { mutableStateOf<String?>(null) }
+        var auditRunning by remember { mutableStateOf(false) }
+        var auditCancelled by remember { mutableStateOf(false) }
+        var auditCancelRequested by remember { mutableStateOf(false) }
+        var auditError by remember { mutableStateOf(false) }
+        var auditProgress by remember { mutableStateOf<ComicOfflineAuditProgress?>(null) }
+        var auditJob by remember { mutableStateOf<Job?>(null) }
         var searchQuery by remember { mutableStateOf("") }
         var sortOrder by remember { mutableStateOf(ComicOfflineLibrarySortOrder.RECENT) }
         var sortMenuExpanded by remember { mutableStateOf(false) }
 
+        suspend fun refreshLibrary() {
+            val snapshot = withContext(Dispatchers.IO) {
+                comicOfflineChapterStore.listChapters() to comicOfflineChapterStore.totalBytes()
+            }
+            records = snapshot.first
+            totalBytes = snapshot.second
+            selectedIds = selectedIds.intersect(snapshot.first.map { it.id }.toSet())
+            onRecordsChanged(snapshot.first)
+            loadError = false
+        }
+
         LaunchedEffect(reload) {
             try {
-                val snapshot = withContext(Dispatchers.IO) {
-                    comicOfflineChapterStore.listChapters() to comicOfflineChapterStore.totalBytes()
-                }
-                records = snapshot.first
-                totalBytes = snapshot.second
-                selectedIds = selectedIds.intersect(snapshot.first.map { it.id }.toSet())
-                onRecordsChanged(snapshot.first)
-                loadError = false
+                refreshLibrary()
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -1682,7 +1695,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            TextButton(onClick = { reload++ }) {
+            TextButton(enabled = !auditRunning, onClick = { reload++ }) {
                 Text(stringResource(R.string.rc43k_offline_refresh))
             }
             TextButton(enabled = visibleRecords.isNotEmpty(), onClick = {
@@ -1719,14 +1732,20 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            TextButton(enabled = selectedIds.isNotEmpty(), onClick = { deleteSelectedConfirm = true }) {
+            TextButton(enabled = !auditRunning && selectedIds.isNotEmpty(), onClick = { deleteSelectedConfirm = true }) {
                 Text(stringResource(R.string.rc43l_delete_selected, selectedIds.size))
             }
-            TextButton(onClick = {
-                scope.launch {
+            TextButton(enabled = !auditRunning, onClick = {
+                auditJob = scope.launch(start = CoroutineStart.LAZY) {
+                    auditRunning = true
+                    auditCancelled = false
+                    auditCancelRequested = false
+                    auditError = false
+                    auditMessage = null
+                    auditProgress = null
                     try {
-                        val report = withContext(Dispatchers.IO) {
-                            comicOfflineChapterStore.auditAndRepair()
+                        val report = comicOfflineChapterStore.auditAndRepairCancellable { progress ->
+                            auditProgress = progress
                         }
                         auditMessage = getString(
                             R.string.rc43l_audit_result,
@@ -1736,15 +1755,39 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                             report.removedOrphanFiles,
                             report.unreadableManifests,
                         )
-                        reload++
+                        auditProgress = null
+                        refreshLibrary()
                     } catch (e: CancellationException) {
+                        if (auditCancelRequested) {
+                            auditCancelled = true
+                            withContext(NonCancellable) {
+                                try {
+                                    refreshLibrary()
+                                } catch (_: Exception) {
+                                    loadError = true
+                                }
+                            }
+                        }
                         throw e
                     } catch (_: Exception) {
-                        loadError = true
+                        auditError = true
+                    } finally {
+                        auditRunning = false
+                        auditJob = null
+                        auditCancelRequested = false
                     }
                 }
+                auditJob?.start()
             }) {
                 Text(stringResource(R.string.rc43l_verify_repair))
+            }
+            if (auditRunning) {
+                TextButton(onClick = {
+                    auditCancelRequested = true
+                    auditJob?.cancel()
+                }) {
+                    Text(stringResource(R.string.rc43y_cancel_audit))
+                }
             }
         }
         Text(
@@ -1752,6 +1795,35 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        if (auditRunning || auditCancelled) {
+            auditProgress?.let { progress ->
+                Text(
+                    stringResource(
+                        R.string.rc43y_audit_progress,
+                        progress.processedChapters,
+                        progress.totalChapters,
+                        progress.removedCorruptPages,
+                        progress.removedOrphanFiles,
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                )
+            }
+        }
+        if (auditCancelled) {
+            Text(
+                stringResource(R.string.rc43y_audit_cancelled),
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            )
+        }
+        if (auditError) {
+            Text(
+                stringResource(R.string.rc43x_audit_error),
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            )
+        }
         auditMessage?.let {
             Text(it, style = MaterialTheme.typography.bodySmall)
         }
@@ -1797,7 +1869,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                         TextButton(enabled = record.isComplete, onClick = { onOpen(record) }) {
                             Text(stringResource(R.string.rc43k_offline_open))
                         }
-                        TextButton(onClick = { removal = record }) {
+                        TextButton(enabled = !auditRunning, onClick = { removal = record }) {
                             Text(stringResource(R.string.rc43k_offline_delete))
                         }
                     }
@@ -1835,7 +1907,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                 title = { Text(stringResource(R.string.rc43l_delete_selected_title)) },
                 text = { Text(stringResource(R.string.rc43l_delete_selected_message, selectedIds.size)) },
                 confirmButton = {
-                    TextButton(onClick = {
+                    TextButton(enabled = !auditRunning, onClick = {
                         deleteSelectedConfirm = false
                         val ids = selectedIds.toList()
                         scope.launch {
