@@ -61,4 +61,5 @@
     <string name="rc43n_retry_job">重試</string>
     <string name="rc43n_remove_job">刪除工作記錄</string>
     <string name="rc43n_enqueue_job">加入背景佇列</string>
+    <string name="rc43n_source_changed">書源設定已變更。請重新選取章節並建立新佇列。</string>
 </resources>
