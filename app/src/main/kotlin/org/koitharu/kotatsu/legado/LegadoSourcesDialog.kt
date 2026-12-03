@@ -2191,7 +2191,8 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                     }
                 }
                 val visibleChapters = liveChapters.take(batchVisibleChapterCount.coerceAtMost(liveChapters.size))
-                if (registered != null && selectedBook != null) {
+                val activeSelectedBook = selectedBook
+                if (registered != null && activeSelectedBook != null) {
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         TextButton(enabled = !busy && visibleChapters.isNotEmpty(), onClick = {
                             val remainingSlots = (100 - batchSelectedChapterUrls.size).coerceAtLeast(0)
@@ -2212,7 +2213,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                     )
                     val activeQueueForWork = batchJobRecords.any {
                         it.registrySourceId == registered.id &&
-                            it.workUrl == selectedBook.url &&
+                            it.workUrl == activeSelectedBook.url &&
                             it.state in setOf(
                                 ComicOfflineBatchJobState.QUEUED,
                                 ComicOfflineBatchJobState.RUNNING,
