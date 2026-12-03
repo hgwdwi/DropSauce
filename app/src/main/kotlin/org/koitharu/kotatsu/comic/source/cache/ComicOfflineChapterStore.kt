@@ -381,7 +381,9 @@ internal class ComicOfflineChapterStore(
         val oldSize = File(directory, MANIFEST_FILE).length()
         val delta = encoded.size.toLong() - oldSize
         if (directoryBytes(directory) + delta > maxChapterBytes) return@synchronized false
-        ensureCapacity(directory, delta)
+        // Reading progress is best-effort metadata; never evict another chapter to save it.
+        val projectedTotalBytes = chapterDirectories().sumOf(::directoryBytes) + delta
+        if (projectedTotalBytes > maxTotalBytes) return@synchronized false
         writeManifest(directory, encoded)
         directory.setLastModified(System.currentTimeMillis())
         true
