@@ -288,6 +288,30 @@ class ComicOfflineChapterStoreTest {
     }
 
     @Test
+    fun auditLeavesUnreadableManifestAndItsFilesUntouched() {
+        val offline = store()
+        offline.registerChapter(
+            pages = listOf(firstPage),
+            sourceScope = scope,
+            workUrl = "https://library.example/work/unreadable",
+            workTitle = "Unreadable Work",
+            chapterTitle = "Chapter 1",
+            chapterOrdinal = 0,
+        )
+        offline.putPage(firstPage, 1, scope, "image/jpeg", jpegOne)
+        val chapterDirectory = directory.root.listFiles().orEmpty().single { it.isDirectory }
+        val manifest = java.io.File(chapterDirectory, "manifest.json")
+        val payload = chapterDirectory.listFiles().orEmpty().single { it.extension == "jpg" }
+        manifest.writeText("{broken-json")
+
+        val report = offline.auditAndRepair()
+
+        assertEquals(1, report.unreadableManifests)
+        assertTrue(manifest.isFile)
+        assertArrayEquals(jpegOne, payload.readBytes())
+    }
+
+    @Test
     fun batchDeletionAcceptsOnlyOpaqueIdsAndCountsExistingChapters() {
         val offline = store()
         val firstId = offline.registerChapter(
