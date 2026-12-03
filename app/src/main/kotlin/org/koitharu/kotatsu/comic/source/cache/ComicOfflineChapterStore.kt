@@ -71,6 +71,7 @@ internal data class ComicOfflineBackupExportReport(
     val pages: Int,
     val totalBytes: Long,
     val skippedInvalidChapters: Int,
+    val skippedInvalidPages: Int,
 )
 
 internal data class ComicOfflineBackupRestoreReport(
@@ -405,20 +406,21 @@ internal class ComicOfflineChapterStore(
         outputFactory: () -> OutputStream,
         chapterIds: Set<String>? = null,
     ): ComicOfflineBackupExportReport = synchronized(guard) {
-        chapterIds?.let { ids ->
+        val selectedIds = chapterIds?.toSet()
+        selectedIds?.let { ids ->
             require(ids.isNotEmpty() && ids.all(CHAPTER_KEY::matches)) {
                 "Invalid offline comic backup selection"
             }
         }
         val directories = chapterDirectories().sortedBy(File::getName)
-        val selectedDirectories = if (chapterIds == null) {
+        val selectedDirectories = if (selectedIds == null) {
             directories
         } else {
             val byId = directories.associateBy(File::getName)
-            require(chapterIds.all { byId.containsKey(it) }) {
+            require(selectedIds.all { byId.containsKey(it) }) {
                 "One or more selected offline chapters no longer exist"
             }
-            chapterIds.sorted().map { byId.getValue(it) }
+            selectedIds.sorted().map { byId.getValue(it) }
         }
 
         data class ExportChapter(
@@ -430,11 +432,12 @@ internal class ComicOfflineChapterStore(
         )
 
         var skipped = 0
+        var skippedPages = 0
         val chapters = selectedDirectories.mapNotNull { directory ->
             val manifest = readManifest(directory)
             if (manifest == null || !hasCatalogMetadata(manifest)) {
                 skipped++
-                require(chapterIds == null) { "A selected chapter has an invalid manifest" }
+                require(selectedIds == null) { "A selected chapter has an invalid manifest" }
                 return@mapNotNull null
             }
             val verifiedPages = manifest.pages.toSortedMap().mapNotNull { (index, entry) ->
@@ -446,6 +449,7 @@ internal class ComicOfflineChapterStore(
                     null
                 }
             }
+            skippedPages += manifest.pages.size - verifiedPages.size
             val safeManifest = manifest.copy(pages = verifiedPages.associate { it.first to it.second.first })
             val encoded = encodeManifest(safeManifest)
             val pageBytes = verifiedPages.sumOf { it.second.first.bytes }
@@ -512,6 +516,7 @@ internal class ComicOfflineChapterStore(
             pages = totalPages,
             totalBytes = totalBytes,
             skippedInvalidChapters = skipped,
+            skippedInvalidPages = skippedPages,
         )
     }
 
@@ -565,7 +570,10 @@ internal class ComicOfflineChapterStore(
                         }
                         totalUncompressed += copied
                     }
-                    require(totalUncompressed <= maxTotalBytes + maxChapters.toLong() * MAX_MANIFEST_BYTES) {
+                    require(
+                totalUncompressed <= maxTotalBytes +
+                    maxChapters.toLong() * MAX_MANIFEST_BYTES + MAX_BACKUP_MANIFEST_BYTES,
+            ) {
                         "Comic backup exceeds the restore size limit"
                     }
                     zip.closeEntry()
