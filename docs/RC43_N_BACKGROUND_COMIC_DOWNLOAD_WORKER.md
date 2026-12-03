@@ -29,7 +29,7 @@ A bounded atomic JSON job record under `noBackupFilesDir/comic-offline-jobs` wil
 - UUID job ID and registry source UUID.
 - Source-scope SHA-256 fingerprint, not the raw source configuration.
 - Work URL and title.
-- Ordered chapter title, URL and ordinal records (maximum 100).
+- Ordered chapter title, URL and ordinal records (maximum 100). URLs are required to resume the selected queue and stay only in app-private `noBackupFilesDir` job metadata; they are not copied into WorkManager input/progress Data or notifications.
 - State: QUEUED, RUNNING, SUCCEEDED, PARTIAL_FAILURE, CANCELLED or FAILED.
 - Aggregate progress, safe failure titles/types, creation and update timestamps.
 
