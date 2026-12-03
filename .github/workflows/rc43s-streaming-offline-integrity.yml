@@ -77,10 +77,9 @@ jobs:
                       del lines[i]
               else:
                   lines.append(prefix + value)
-          path.write_text("\\n".join(lines) + "\\n", encoding="utf-8")
-          print("\\n".join(line for line in lines if any(line.startswith(k + "=") for k in updates)))
+          path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+          print("\n".join(line for line in lines if any(line.startswith(k + "=") for k in updates)))
           PY
-
 
       - name: Run complete JVM unit suite
         timeout-minutes: 60
