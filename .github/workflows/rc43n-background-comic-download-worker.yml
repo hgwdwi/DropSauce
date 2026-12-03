@@ -92,7 +92,7 @@ jobs:
             mkdir -p build/rc43n
             adb wait-for-device
             adb logcat -c
-            set +e; ./gradlew :app:connectedGithubDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=org.koitharu.kotatsu.legado.MangaWorkshopComicImagePipelineInstrumentedTest,org.koitharu.kotatsu.comic.source.cache.ComicOfflineBatchJobStoreInstrumentedTest --no-daemon --stacktrace --console=plain; result=$?; adb logcat -d > build/rc43m/emulator-logcat.txt 2>&1; adb shell dumpsys meminfo io.github.hgwdwi.tsubakireader.debug > build/rc43m/meminfo.txt 2>&1 || true; exit "$result"
+            set +e; ./gradlew :app:connectedGithubDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=org.koitharu.kotatsu.legado.MangaWorkshopComicImagePipelineInstrumentedTest,org.koitharu.kotatsu.comic.source.cache.ComicOfflineBatchJobStoreInstrumentedTest --no-daemon --stacktrace --console=plain; result=$?; adb logcat -d > build/rc43n/emulator-logcat.txt 2>&1; adb shell dumpsys meminfo io.github.hgwdwi.tsubakireader.debug > build/rc43n/meminfo.txt 2>&1 || true; exit "$result"
 
       - name: Build Preview APK
         timeout-minutes: 40
@@ -106,12 +106,12 @@ jobs:
             echo "::error::Expected exactly one universal Preview APK"
             exit 1
           fi
-          mkdir -p build/rc43m-preview
+          mkdir -p build/rc43n-preview
           dest="DropSauce-RC43N-preview-${CANDIDATE_SHA:0:12}.apk"
-          cp "${apks[0]}" "build/rc43m-preview/$dest"
-          printf '%s\n' "$CANDIDATE_SHA" > build/rc43m-preview/COMMIT.txt
+          cp "${apks[0]}" "build/rc43n-preview/$dest"
+          printf '%s\n' "$CANDIDATE_SHA" > build/rc43n-preview/COMMIT.txt
           (
-            cd build/rc43m-preview
+            cd build/rc43n-preview
             sha256sum *.apk COMMIT.txt > SHA256SUMS.txt
             sha256sum -c SHA256SUMS.txt
           )
@@ -120,7 +120,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: rc43n-preview-${{ env.CANDIDATE_SHA }}
-          path: build/rc43m-preview/
+          path: build/rc43n-preview/
           if-no-files-found: error
           retention-days: 14
 
@@ -135,6 +135,6 @@ jobs:
             app/build/reports/lint-results-*
             app/build/reports/androidTests/connected/
             app/build/outputs/androidTest-results/connected/
-            build/rc43m/
+            build/rc43n/
           if-no-files-found: warn
           retention-days: 14
