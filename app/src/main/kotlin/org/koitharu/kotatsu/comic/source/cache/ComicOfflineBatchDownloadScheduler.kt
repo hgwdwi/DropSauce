@@ -45,11 +45,12 @@ internal class ComicOfflineBatchDownloadScheduler @Inject constructor(
         val job = withContext(Dispatchers.IO) {
             jobStore.create(registrySourceId, sourceScope, workUrl, workTitle, chapters)
         }
+        val request = createRequest(job.id)
         try {
             workManager.enqueueUniqueWork(
                 uniqueWorkName(job.id),
                 ExistingWorkPolicy.KEEP,
-                createRequest(job.id),
+                request,
             ).await()
         } catch (error: CancellationException) {
             throw error
@@ -58,6 +59,9 @@ internal class ComicOfflineBatchDownloadScheduler @Inject constructor(
                 runCatching { jobStore.markFailed(job.id, error.javaClass.simpleName) }
             }
             throw error
+        }
+        withContext(Dispatchers.IO) {
+            jobStore.setWorkRequestId(job.id, request.id.toString())
         }
         return job
     }
@@ -70,11 +74,15 @@ internal class ComicOfflineBatchDownloadScheduler @Inject constructor(
             "Comic download job is still active"
         }
         withContext(Dispatchers.IO) { jobStore.prepareRetry(id) }
+        val request = createRequest(id)
         workManager.enqueueUniqueWork(
             name,
             ExistingWorkPolicy.REPLACE,
-            createRequest(id),
+            request,
         ).await()
+        withContext(Dispatchers.IO) {
+            jobStore.setWorkRequestId(id, request.id.toString())
+        }
     }
 
     suspend fun cancel(id: String) {
@@ -83,7 +91,7 @@ internal class ComicOfflineBatchDownloadScheduler @Inject constructor(
         workManager.cancelUniqueWork(name).await()
         val infos = workManager.getWorkInfosForUniqueWork(name).await()
         val hasNoActiveWork = infos.none { !it.state.isFinished }
-        if (hasNoActiveWork && (infos.isEmpty() || infos.any { it.state == WorkInfo.State.CANCELLED })) {
+        if (hasNoActiveWork) {
             withContext(Dispatchers.IO) {
                 runCatching {
                     val job = jobStore.get(id)
@@ -116,9 +124,19 @@ internal class ComicOfflineBatchDownloadScheduler @Inject constructor(
             }
             val name = uniqueWorkName(job.id)
             val infos = workManager.getWorkInfosForUniqueWork(name).await()
-            if (infos.any { !it.state.isFinished }) continue
-            val latest = infos.lastOrNull()
-            when (latest?.state) {
+            val active = infos.firstOrNull { !it.state.isFinished }
+            if (active != null) {
+                if (job.workRequestId != active.id.toString()) {
+                    withContext(Dispatchers.IO) {
+                        runCatching { jobStore.setWorkRequestId(job.id, active.id.toString()) }
+                    }
+                }
+                continue
+            }
+            val currentRequest = job.workRequestId?.let { requestId ->
+                infos.firstOrNull { it.id.toString() == requestId }
+            }
+            when (currentRequest?.state) {
                 WorkInfo.State.CANCELLED -> withContext(Dispatchers.IO) {
                     runCatching { jobStore.markCancelled(job.id) }
                 }
@@ -126,11 +144,17 @@ internal class ComicOfflineBatchDownloadScheduler @Inject constructor(
                 WorkInfo.State.SUCCEEDED -> withContext(Dispatchers.IO) {
                     runCatching { jobStore.markFailed(job.id, "WorkerStateMismatch") }
                 }
-                else -> workManager.enqueueUniqueWork(
-                    name,
-                    ExistingWorkPolicy.KEEP,
-                    createRequest(job.id),
-                ).await()
+                else -> {
+                    val request = createRequest(job.id)
+                    workManager.enqueueUniqueWork(
+                        name,
+                        ExistingWorkPolicy.KEEP,
+                        request,
+                    ).await()
+                    withContext(Dispatchers.IO) {
+                        jobStore.setWorkRequestId(job.id, request.id.toString())
+                    }
+                }
             }
         }
     }
