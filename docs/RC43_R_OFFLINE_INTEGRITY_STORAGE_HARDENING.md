@@ -21,7 +21,7 @@ A page that fails any check is not counted as downloaded. A chapter with one inv
 
 ### 2. Catalog verification uses bounded streaming
 
-`listChapters()" and `auditAndRepair()" now verify committed page files through a fixed 16 KiB buffer instead of allocating a second byte array as large as each image. The verifier checks the initial file length, streamed byte count, SHA-256 digest and JPEG/PNG signature. A file that changes length while being read fails closed.
+`listChapters()` and `auditAndRepair()` now verify committed page files through a fixed 16 KiB buffer instead of allocating a second byte array as large as each image. The verifier checks the initial file length, streamed byte count, SHA-256 digest and JPEG/PNG signature. A file that changes length while being read fails closed.
 
 This keeps offline-library refresh and integrity repair bounded in temporary image memory, including when the library contains many high-resolution pages. Page reads still materialize the selected image because the reader needs its bytes for decoding.
 
