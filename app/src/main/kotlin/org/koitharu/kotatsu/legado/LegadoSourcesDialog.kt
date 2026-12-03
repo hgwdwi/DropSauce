@@ -426,7 +426,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
 
     private fun offlineCbzDisplayName(record: ComicOfflineChapterRecord): String {
         val stem = "${record.workTitle} - ${record.chapterTitle}"
-            .replace(Regex("""[\\/:*?"<>|\\p{Cntrl}]"""), "_")
+            .replace(Regex("""[\\/:*?"<>|\p{Cntrl}]"""), "_")
             .trim()
             .trim('.')
             .take(120)
