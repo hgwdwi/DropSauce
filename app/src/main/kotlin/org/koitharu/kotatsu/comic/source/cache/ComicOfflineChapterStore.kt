@@ -248,12 +248,11 @@ internal class ComicOfflineChapterStore(
                     if (pages.getOrNull(index) == null ||
                         entry.urlHash != manifest.pageUrlHashes.getOrNull(index)) continue
                     val file = pageFile(directory, entry) ?: continue
-                    val payload = readBounded(file, entry.bytes) ?: continue
-                    // A matching length alone is not proof of a committed offline page.
-                    // The library must not advertise a chapter as complete after same-size tampering.
-                    if (sha256(payload) == entry.sha256 && hasImageSignature(entry.mime, payload)) {
+                    // Stream the digest with a fixed buffer: catalog refresh must not allocate
+                    // another full-size image for every page in a large offline library.
+                    if (isVerifiedPageFile(file, entry)) {
                         downloaded++
-                        bytes += payload.size
+                        bytes += entry.bytes
                     }
                 }
                 ComicOfflineChapterRecord(
@@ -338,14 +337,7 @@ internal class ComicOfflineChapterStore(
                 val catalogHash = manifest.pageUrlHashes.getOrNull(index)
                 val fingerprintMatches = catalogHash == null || entry.urlHash == catalogHash
                 val file = pageFile(directory, entry)
-                val bytes = if (fingerprintMatches && file != null) {
-                    readBounded(file, entry.bytes)
-                } else {
-                    null
-                }
-                val valid = bytes != null &&
-                    sha256(bytes) == entry.sha256 &&
-                    hasImageSignature(entry.mime, bytes)
+                val valid = fingerprintMatches && file != null && isVerifiedPageFile(file, entry)
                 if (valid) {
                     verifiedPages++
                 } else {
@@ -572,6 +564,40 @@ internal class ComicOfflineChapterStore(
         }
     }
 
+    /**
+     * Verify a committed image without allocating a second ByteArray as large as the page.
+     * The file length is checked before reading and the streamed byte count is checked again
+     * to fail closed if the file changes while it is being verified.
+     */
+    private fun isVerifiedPageFile(file: File, entry: PageEntry): Boolean {
+        if (!file.isFile || entry.bytes !in 1..MAX_PAGE_BYTES.toLong() ||
+            file.length() != entry.bytes) return false
+        return runCatching {
+            val digest = MessageDigest.getInstance("SHA-256")
+            val signature = ByteArray(PNG_SIGNATURE.size)
+            var signatureBytes = 0
+            var totalBytes = 0L
+            file.inputStream().buffered().use { input ->
+                val buffer = ByteArray(HASH_BUFFER_BYTES)
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    totalBytes += count
+                    if (totalBytes > entry.bytes) return@runCatching false
+                    digest.update(buffer, 0, count)
+                    val copyCount = minOf(count, signature.size - signatureBytes)
+                    if (copyCount > 0) {
+                        System.arraycopy(buffer, 0, signature, signatureBytes, copyCount)
+                        signatureBytes += copyCount
+                    }
+                }
+            }
+            totalBytes == entry.bytes &&
+                digest.digest().toHex() == entry.sha256 &&
+                hasImageSignature(entry.mime, signature)
+        }.getOrDefault(false)
+    }
+
     private fun readBounded(file: File, expectedBytes: Long): ByteArray? {
         if (!file.isFile || expectedBytes !in 1..MAX_PAGE_BYTES.toLong() ||
             file.length() != expectedBytes) return null
@@ -715,6 +741,7 @@ internal class ComicOfflineChapterStore(
         const val MAX_TITLE_LENGTH = 300
         const val MAX_PAGES = 10_000
         const val MAX_PAGE_BYTES = 16 * 1024 * 1024
+        const val HASH_BUFFER_BYTES = 16 * 1024
         const val MAX_MANIFEST_BYTES = 4 * 1024 * 1024
         const val DEFAULT_TOTAL_BYTES = 1024L * 1024 * 1024
         const val DEFAULT_CHAPTER_BYTES = 512L * 1024 * 1024

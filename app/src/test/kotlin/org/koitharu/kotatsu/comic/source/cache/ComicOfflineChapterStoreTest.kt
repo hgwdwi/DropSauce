@@ -265,6 +265,40 @@ class ComicOfflineChapterStoreTest {
     }
 
     @Test
+    fun auditRemovesSameLengthTamperedPageAndKeepsVerifiedChapterPage() {
+        val pages = listOf(firstPage, secondPage)
+        val offline = store()
+        val chapterId = offline.registerChapter(
+            pages = pages,
+            sourceScope = scope,
+            workUrl = "https://library.example/work/same-length-audit",
+            workTitle = "Same Length Audit Work",
+            chapterTitle = "Chapter 1",
+            chapterOrdinal = 0,
+        )
+        offline.putPage(firstPage, pages.size, scope, "image/jpeg", jpegOne)
+        offline.putPage(secondPage, pages.size, scope, "image/jpeg", jpegTwo)
+        assertEquals(jpegOne.size, jpegTwo.size)
+
+        // Preserve the byte count and JPEG signature while changing the first page digest.
+        val corruptedFile = directory.root.walkTopDown().single {
+            it.isFile && it.name.endsWith(".jpg") &&
+                it.name.contains(ComicPageCacheKey.create(firstPage, scope))
+        }
+        corruptedFile.writeBytes(jpegTwo)
+
+        val report = offline.auditAndRepair()
+        val record = offline.listChapters().single()
+
+        assertEquals(1, report.removedCorruptPages)
+        assertEquals(1, report.verifiedPages)
+        assertEquals(1, record.downloadedPages)
+        assertFalse(record.isComplete)
+        assertNull(offline.readOfflinePage(chapterId, firstPage.index))
+        assertArrayEquals(jpegTwo, offline.readOfflinePage(chapterId, secondPage.index)?.bytes)
+    }
+
+    @Test
     fun auditRemovesOrphanFilesWithoutChangingVerifiedPages() {
         val offline = store()
         val chapterId = offline.registerChapter(
@@ -372,6 +406,36 @@ class ComicOfflineChapterStoreTest {
         val record = offline.listChapters().single()
         assertEquals(0, record.downloadedPages)
         assertFalse(record.isComplete)
+    }
+
+    @Test
+    fun offlineCatalogStreamsLargePayloadAcrossMultipleBuffers() {
+        val largeJpeg = ByteArray(512 * 1024 + 37) { (it % 251).toByte() }.apply {
+            this[0] = 0xff.toByte()
+            this[1] = 0xd8.toByte()
+            this[2] = 0xff.toByte()
+        }
+        val offline = store()
+        val chapterId = offline.registerChapter(
+            pages = listOf(firstPage),
+            sourceScope = scope,
+            workUrl = "https://library.example/work/large-stream",
+            workTitle = "Large Stream Work",
+            chapterTitle = "Chapter 1",
+            chapterOrdinal = 0,
+        )
+        offline.putPage(firstPage, 1, scope, "image/jpeg", largeJpeg)
+
+        val record = offline.listChapters().single()
+        val audit = offline.auditAndRepair()
+
+        assertEquals(chapterId, record.id)
+        assertEquals(1, record.downloadedPages)
+        assertTrue(record.isComplete)
+        assertEquals(largeJpeg.size.toLong(), record.totalBytes)
+        assertEquals(1, audit.verifiedPages)
+        assertEquals(0, audit.removedCorruptPages)
+        assertArrayEquals(largeJpeg, offline.readOfflinePage(chapterId, 0)?.bytes)
     }
 
     @Test
