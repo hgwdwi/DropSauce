@@ -444,7 +444,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
             }
             Toast.makeText(
                 requireContext(),
-                getString(R.string.rc48_backup_success, report.chapters, report.pages),
+                getString(R.string.rc48_backup_success, report.chapters, report.pages, report.skippedInvalidChapters, report.skippedInvalidPages),
                 Toast.LENGTH_LONG,
             ).show()
         }
