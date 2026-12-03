@@ -58,7 +58,6 @@ import org.koitharu.kotatsu.comic.source.cache.ComicOfflineAuditProgress
 import org.koitharu.kotatsu.comic.source.cache.ComicOfflineChapterRecord
 import org.koitharu.kotatsu.comic.source.cache.ComicOfflineLibrarySortOrder
 import org.koitharu.kotatsu.comic.source.cache.filterAndSortComicOfflineChapters
-import org.koitharu.kotatsu.comic.source.cache.comicOfflineWorkChapterIds
 import org.koitharu.kotatsu.comic.source.cache.groupComicOfflineChaptersByWork
 import org.koitharu.kotatsu.comic.source.cache.countSelectedComicOfflineWorks
 import org.koitharu.kotatsu.comic.source.cache.paginateComicOfflineLibrary
@@ -1926,8 +1925,8 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
 
         pageWorkGroups.forEach { (workKey, workRecords) ->
             val allWorkRecords = remember(allWorkGroups, workKey) { allWorkGroups[workKey].orEmpty() }
-            val workChapterIds = remember(records, workKey) {
-                comicOfflineWorkChapterIds(records, workKey)
+            val workChapterIds = remember(allWorkRecords) {
+                allWorkRecords.mapTo(linkedSetOf()) { it.id }
             }
             val selectedInWork = workChapterIds.count { it in selectedIds }
             val allWorkSelected = workChapterIds.isNotEmpty() && selectedInWork == workChapterIds.size
