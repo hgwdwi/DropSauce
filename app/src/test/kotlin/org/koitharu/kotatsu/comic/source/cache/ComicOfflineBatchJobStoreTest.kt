@@ -9,6 +9,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.io.File
 import java.util.UUID
 
 class ComicOfflineBatchJobStoreTest {
@@ -147,6 +148,19 @@ class ComicOfflineBatchJobStoreTest {
         assertTrue(retry.failures.isEmpty())
         assertNull(retry.failureType)
         assertEquals(chapters.size, retry.chapters.size)
+    }
+
+    @Test
+    fun recordsWithoutWorkManagerRequestIdentityRemainReadable() {
+        val job = store().create(registrySourceId, sourceScope, workUrl, workTitle, chapters)
+        val recordFile = File(directory.root, "${job.id}.json")
+        val legacyJson = recordFile.readText().replace("\"workRequestId\":null,", "")
+        recordFile.writeText(legacyJson)
+
+        val reopened = store().get(job.id)
+
+        assertEquals(job.id, reopened?.id)
+        assertNull(reopened?.workRequestId)
     }
 
     @Test
