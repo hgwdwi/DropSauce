@@ -63,7 +63,7 @@ class ComicOfflineBatchJobStoreTest {
             .single()
             .readText()
         assertFalse(persistedText.contains(sourceScope))
-        assertTrue(persistedText.contains("\\"schemaVersion\\":1"))
+        assertTrue(persistedText.contains("\"schemaVersion\":1"))
     }
 
     @Test
