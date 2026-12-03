@@ -1702,6 +1702,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
         )
     }
 
+    @OptIn(ExperimentalLayoutApi::class)
     @Composable
     private fun ComicOfflineLibraryContent(
         onRecordsChanged: (List<ComicOfflineChapterRecord>) -> Unit,
@@ -1914,7 +1915,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                 Text(stringResource(R.string.rc43l_filter_partial))
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             TextButton(
                 enabled = records.isNotEmpty() && !auditRunning && !busy,
                 onClick = {
