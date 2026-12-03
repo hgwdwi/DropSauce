@@ -55,17 +55,44 @@ jobs:
       - name: Verify Gradle wrapper
         run: test -x gradlew
 
+      - name: Constrain Gradle memory for hosted runner
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          path = Path("gradle.properties")
+          lines = path.read_text(encoding="utf-8").splitlines()
+          updates = {
+              "org.gradle.jvmargs": "-Xmx4g -Dfile.encoding=UTF-8",
+              "org.gradle.parallel": "false",
+              "org.gradle.workers.max": "2",
+              "kotlin.compiler.execution.strategy": "in-process",
+          }
+          for key, value in updates.items():
+              prefix = key + "="
+              indexes = [i for i, line in enumerate(lines) if line.startswith(prefix)]
+              if indexes:
+                  lines[indexes[0]] = prefix + value
+                  for i in reversed(indexes[1:]):
+                      del lines[i]
+              else:
+                  lines.append(prefix + value)
+          path.write_text("\\n".join(lines) + "\\n", encoding="utf-8")
+          print("\\n".join(line for line in lines if any(line.startswith(k + "=") for k in updates)))
+          PY
+
+
       - name: Run complete JVM unit suite
         timeout-minutes: 60
-        run: ./gradlew :app:testGithubDebugUnitTest --no-daemon --stacktrace --console=plain
+        run: ./gradlew --max-workers=2 :app:testGithubDebugUnitTest --no-daemon --stacktrace --console=plain
 
       - name: Run strict Android Preview lint
         timeout-minutes: 30
-        run: ./gradlew :app:lintGithubPreview --no-daemon --stacktrace --console=plain
+        run: ./gradlew --max-workers=2 :app:lintGithubPreview --no-daemon --stacktrace --console=plain
 
       - name: Compile Android instrumentation tests
         timeout-minutes: 30
-        run: ./gradlew :app:assembleGithubDebugAndroidTest --no-daemon --stacktrace --console=plain
+        run: ./gradlew --max-workers=2 :app:assembleGithubDebugAndroidTest --no-daemon --stacktrace --console=plain
 
       - name: Enable KVM access for hardware-accelerated emulator
         run: |
@@ -92,11 +119,11 @@ jobs:
             mkdir -p build/rc43s
             adb wait-for-device
             adb logcat -c
-            set +e; ./gradlew :app:connectedGithubDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=org.koitharu.kotatsu.comic.source.cache.ComicOfflineChapterStoreInstrumentedTest,org.koitharu.kotatsu.comic.source.cache.ComicOfflineBatchJobStoreInstrumentedTest,org.koitharu.kotatsu.comic.source.cache.ComicOfflineBatchDownloadSchedulerInstrumentedTest,org.koitharu.kotatsu.legado.MangaWorkshopComicImagePipelineInstrumentedTest --no-daemon --stacktrace --console=plain; result=$?; adb logcat -d > build/rc43s/emulator-logcat.txt 2>&1; adb shell dumpsys meminfo io.github.hgwdwi.tsubakireader.debug > build/rc43s/meminfo.txt 2>&1 || true; exit "$result"
+            set +e; ./gradlew --max-workers=2 :app:connectedGithubDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=org.koitharu.kotatsu.comic.source.cache.ComicOfflineChapterStoreInstrumentedTest,org.koitharu.kotatsu.comic.source.cache.ComicOfflineBatchJobStoreInstrumentedTest,org.koitharu.kotatsu.comic.source.cache.ComicOfflineBatchDownloadSchedulerInstrumentedTest,org.koitharu.kotatsu.legado.MangaWorkshopComicImagePipelineInstrumentedTest --no-daemon --stacktrace --console=plain; result=$?; adb logcat -d > build/rc43s/emulator-logcat.txt 2>&1; adb shell dumpsys meminfo io.github.hgwdwi.tsubakireader.debug > build/rc43s/meminfo.txt 2>&1 || true; exit "$result"
 
       - name: Build Preview APK
         timeout-minutes: 40
-        run: ./gradlew :app:assembleGithubPreview --no-daemon --stacktrace --console=plain
+        run: ./gradlew --max-workers=2 :app:assembleGithubPreview --no-daemon --stacktrace --console=plain
 
       - name: Collect exact-commit Preview APK
         run: |
