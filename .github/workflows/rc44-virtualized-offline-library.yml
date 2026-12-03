@@ -10,10 +10,9 @@ permissions:
   contents: read
 
 concurrency:
-  # Isolate each immutable candidate SHA; a stalled previous attempt must not
-  # hold the next candidate's verification run in the same concurrency group.
-  group: rc44-offline-integrity-${{ github.sha }}
-  cancel-in-progress: false
+  # Only the newest candidate on this branch needs the expensive emulator/build pipeline.
+  group: rc44-offline-library-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   verify:
