@@ -16,6 +16,7 @@ Harden the recovery boundary between the durable comic job record and Android Wo
 
 - Extracted WorkManager reconciliation decisions into `ComicOfflineBatchRecoveryPolicy.kt`.
 - Scheduler recovery now delegates to the policy rather than mixing decision logic with file persistence and WorkManager operations.
+- App startup launches reconciliation on an IO dispatcher through a lazy Hilt provider, repairing the persist-before-enqueue crash window without requiring the user to reopen the manga source dialog. Cancellation is rethrown; other failures are logged without crashing startup.
 - Added JVM coverage for RUNNING, ENQUEUED, BLOCKED, CANCELLED, FAILED and SUCCEEDED request states.
 - Added regression coverage proving an active request wins over a stale terminal request ID. This prevents a replaced/updated unique-work chain from being incorrectly marked cancelled or failed.
 - Added an RC43-O CI workflow that runs the full JVM suite, strict Preview lint, instrumentation compilation, Android 15 comic pipeline/job-store tests and an exact-commit Preview APK with SHA-256 provenance.
