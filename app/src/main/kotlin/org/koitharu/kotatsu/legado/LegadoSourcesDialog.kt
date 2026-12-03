@@ -2177,9 +2177,14 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                         TextButton(enabled = !busy && visibleChapters.isNotEmpty(), onClick = {
                             batchSelectedChapterUrls = (batchSelectedChapterUrls + visibleChapters.map { it.url })
                                 .toList().take(100).toSet()
+                            batchDownloadResult = null
+                            batchDownloadCancelled = false
                         }) { Text(stringResource(R.string.rc43m_select_visible)) }
                         TextButton(enabled = !busy && batchSelectedChapterUrls.isNotEmpty(), onClick = {
                             batchSelectedChapterUrls = emptySet()
+                            batchDownloadResult = null
+                            batchDownloadCancelled = false
+                            batchDownloadProgress = null
                         }) { Text(stringResource(R.string.rc43m_clear_selection)) }
                     }
                     Text(
@@ -2217,6 +2222,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                                         batchSelectedChapterUrls - item.url
                                     }
                                     batchDownloadResult = null
+                                    batchDownloadCancelled = false
                                 },
                             )
                         }
