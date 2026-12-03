@@ -116,6 +116,55 @@ class ComicOfflineLibraryPresentationTest {
         paginateComicOfflineLibrary(listOf(1), requestedPage = 0, pageSize = 0)
     }
 
+    @Test
+    fun workGroupingNeverMergesSameTitleAcrossSourceOrScopeIdentity() {
+        val records = sampleRecords() + listOf(
+            record("other-source", "Alpha", "Chapter 1", 1, 400L, 40L).copy(sourceId = "other-source"),
+            record("other-scope", "Alpha", "Chapter 1", 1, 500L, 50L).copy(sourceScopeHash = "other-scope"),
+            record("other-work-key", "Alpha", "Chapter 1", 1, 600L, 60L).copy(workKey = "different-key"),
+        )
+
+        val groups = groupComicOfflineChaptersByWork(records)
+
+        assertEquals(6, groups.size)
+        assertEquals(
+            setOf("a1", "a2"),
+            groups[ComicOfflineWorkKey("source", "scope", "Alpha")]?.map { it.id }?.toSet(),
+        )
+        assertEquals(
+            listOf("other-source"),
+            groups[ComicOfflineWorkKey("other-source", "scope", "Alpha")]?.map { it.id },
+        )
+        assertEquals(
+            listOf("other-scope"),
+            groups[ComicOfflineWorkKey("source", "other-scope", "Alpha")]?.map { it.id },
+        )
+    }
+
+    @Test
+    fun selectingAWorkIncludesChaptersOutsideCurrentPageAndSearchResult() {
+        val records = sampleRecords() + record("a3", "Alpha", "Chapter 3", 3, 100L, 70L)
+        val matchingPage = filterAndSortComicOfflineChapters(
+            records,
+            "Chapter 1",
+            ComicOfflineLibrarySortOrder.TITLE,
+        )
+        val alphaKey = ComicOfflineWorkKey("source", "scope", "Alpha")
+
+        assertEquals(listOf("a1", "b1", "c1"), matchingPage.map { it.id })
+        assertEquals(setOf("a1", "a2", "a3"), comicOfflineWorkChapterIds(records, alphaKey))
+    }
+
+    @Test
+    fun partiallySelectedChaptersCountAsOneSelectedWork() {
+        val records = sampleRecords()
+        val groups = groupComicOfflineChaptersByWork(records)
+
+        assertEquals(2, countSelectedComicOfflineWorks(groups, setOf("a1", "a2", "b1")))
+        assertEquals(0, countSelectedComicOfflineWorks(groups, emptySet()))
+        assertEquals(3, countSelectedComicOfflineWorks(groups, setOf("a1", "b1", "c1")))
+    }
+
     private fun sampleRecords() = listOf(
         record("a2", "Alpha", "Chapter 2", 2, 100L, 100L),
         record("b1", "Beta", "Special Chapter", 1, 300L, 50L),
