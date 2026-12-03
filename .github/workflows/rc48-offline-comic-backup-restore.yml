@@ -3,7 +3,7 @@ name: RC48 offline comic backup and restore
 on:
   push:
     branches:
-      - feat/rc48-offline-comic-backup-restore-export
+      - feat/rc48-offline-comic-backup-restore
   workflow_dispatch:
 
 permissions:
