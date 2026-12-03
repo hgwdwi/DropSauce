@@ -3,7 +3,7 @@ name: RC43-V eviction crash recovery matrix
 on:
   push:
     branches:
-      - feat/rc43v-offline-directory-durability
+      - feat/rc43v-eviction-crash-recovery-matrix
   workflow_dispatch:
 
 permissions:
