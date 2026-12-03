@@ -11,6 +11,9 @@ import org.koitharu.kotatsu.comic.source.ComicPage
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
@@ -201,6 +204,49 @@ class ComicOfflineBackupRestoreTest {
         assertTrue(failure is IllegalArgumentException)
         assertEquals(0, restored.chapterCount())
         assertFalse(File(directory.root, "evil.txt").exists())
+    }
+
+    @Test
+    fun rollsBackEarlierChapterCommitsWhenALaterCommitFails() {
+        val source = newStore("source")
+        createCompleteChapter(source)
+        val secondFirst = firstPage.copy(
+            chapterUrl = "https://source.example/chapter/2",
+            url = "https://cdn.example/page/3.jpg",
+        )
+        val secondPageCopy = secondPage.copy(
+            chapterUrl = secondFirst.chapterUrl,
+            url = "https://cdn.example/page/4.png",
+        )
+        source.registerChapter(
+            pages = listOf(secondFirst, secondPageCopy),
+            sourceScope = sourceScope,
+            workUrl = "https://source.example/work/private-token",
+            workTitle = "Backup Series",
+            chapterTitle = "Chapter 2",
+            chapterOrdinal = 2,
+        )
+        source.putPage(secondFirst, 2, sourceScope, "image/jpeg", jpeg)
+        source.putPage(secondPageCopy, 2, sourceScope, "image/png", png)
+        val archiveOutput = ByteArrayOutputStream()
+        assertEquals(2, source.exportBackup { archiveOutput }.chapters)
+
+        var moves = 0
+        val target = ComicOfflineChapterStore(
+            File(directory.root, "rollback-target"),
+            directoryMover = { from, to ->
+                moves++
+                if (moves == 2) throw IOException("Injected commit failure")
+                Files.move(from.toPath(), to.toPath(), StandardCopyOption.ATOMIC_MOVE)
+            },
+        )
+        val failure = runCatching {
+            target.restoreBackup(ByteArrayInputStream(archiveOutput.toByteArray()))
+        }.exceptionOrNull()
+
+        assertTrue(failure is IOException)
+        assertEquals(0, target.chapterCount())
+        assertEquals(0L, target.totalBytes())
     }
 
     @Test
