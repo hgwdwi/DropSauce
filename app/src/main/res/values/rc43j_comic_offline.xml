@@ -92,4 +92,9 @@
     <string name="rc46_select_for_cleanup">Select</string>
     <string name="rc47_export_cbz">Export CBZ</string>
     <string name="rc47_export_success">Exported %1$s as CBZ</string>
+    <string name="rc48_backup_all">Back up all</string>
+    <string name="rc48_backup_selected">Back up selected</string>
+    <string name="rc48_restore">Restore backup</string>
+    <string name="rc48_backup_success">Backed up %1$d chapters and %2$d pages</string>
+    <string name="rc48_restore_success">Restored %1$d chapters (%2$d duplicates skipped) · %3$d pages</string>
 </resources>
