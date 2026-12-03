@@ -4,6 +4,7 @@ import java.io.BufferedOutputStream
 import java.io.FilterOutputStream
 import java.io.OutputStream
 import java.security.MessageDigest
+import java.util.Locale
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
@@ -69,6 +70,7 @@ internal object ComicOfflineCbzExporter {
             )
         }
 
+        val entryWidth = maxOf(4, pageCount.toString().length)
         ZipOutputStream(BufferedOutputStream(NonClosingOutputStream(output))).use { zip ->
             repeat(pageCount) { index ->
                 val expected = fingerprints[index]
@@ -82,7 +84,7 @@ internal object ComicOfflineCbzExporter {
                     "Offline page changed during export at page ${index + 1}"
                 }
 
-                val entryName = "${(index + 1).toString().padStart(4, '0')}.$extension"
+                val entryName = "${(index + 1).toString().padStart(entryWidth, '0')}.$extension"
                 zip.putNextEntry(ZipEntry(entryName).apply { time = 0L })
                 zip.write(page.bytes)
                 zip.closeEntry()
@@ -110,7 +112,7 @@ internal object ComicOfflineCbzExporter {
     private fun validatePage(page: ComicOfflineCbzPage, index: Int): String {
         val bytes = page.bytes
         require(bytes.isNotEmpty()) { "Offline page ${index + 1} is empty" }
-        return when (page.mime.lowercase()) {
+        return when (page.mime.lowercase(Locale.ROOT)) {
             "image/jpeg", "image/jpg" -> {
                 require(bytes.size >= 3 &&
                     bytes[0] == 0xFF.toByte() &&
