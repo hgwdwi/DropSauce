@@ -144,7 +144,7 @@ internal class ComicOfflineBatchDownloadScheduler @Inject constructor(
         OneTimeWorkRequestBuilder<ComicOfflineBatchDownloadWorker>()
             .setConstraints(
                 Constraints.Builder()
-                    .setRequiredNetworkType(NetworkType.CONNECTED)
+                    .setRequiredNetworkType(NetworkType.UNMETERED)
                     .setRequiresStorageNotLow(true)
                     .build(),
             )
