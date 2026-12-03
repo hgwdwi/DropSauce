@@ -3,7 +3,7 @@ name: RC46 comic offline storage center
 on:
   push:
     branches:
-      - feat/rc46-work-level-offline-library-management
+      - feat/rc46-comic-offline-storage-center
   workflow_dispatch:
 
 permissions:
