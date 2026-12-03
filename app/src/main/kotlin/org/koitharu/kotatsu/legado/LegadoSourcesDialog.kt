@@ -144,6 +144,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
     private var showComicOfflineLibrary by mutableStateOf(false)
     private var comicReaderRightToLeft by mutableStateOf(true)
     private var selectedOfflineComic by mutableStateOf<ComicOfflineChapterRecord?>(null)
+    private var pendingOfflineCbzExportId by mutableStateOf<String?>(null)
     private var offlineComicRecords by mutableStateOf<List<ComicOfflineChapterRecord>>(emptyList())
     private val mangaRegistry by lazy {
         MangaWorkshopRegistry(File(requireContext().applicationContext.noBackupFilesDir, "manga-workshop"))
@@ -403,6 +404,39 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
         }
     }
 
+    private val offlineCbzCreator = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("application/vnd.comicbook+zip"),
+    ) { uri ->
+        val chapterId = pendingOfflineCbzExportId
+        pendingOfflineCbzExportId = null
+        if (uri != null && chapterId != null) task {
+            val resolver = requireContext().contentResolver
+            val record = withContext(Dispatchers.IO) {
+                comicOfflineChapterStore.listChapters().firstOrNull { it.id == chapterId }
+                    ?: error("Offline chapter is no longer available")
+            }
+            withContext(Dispatchers.IO) {
+                comicOfflineChapterStore.exportOfflineChapterAsCbz(chapterId) {
+                    resolver.openOutputStream(uri, "w") ?: error("Cannot open CBZ destination")
+                }
+            }
+            Toast.makeText(
+                requireContext(),
+                getString(R.string.rc47_export_success, record.chapterTitle),
+                Toast.LENGTH_SHORT,
+            ).show()
+        }
+    }
+
+    private fun offlineCbzDisplayName(record: ComicOfflineChapterRecord): String {
+        val stem = "${record.workTitle} - ${record.chapterTitle}"
+            .replace(Regex("""[\\/:*?"<>|\p{Cntrl}]"""), "_")
+            .trim()
+            .trim('.')
+            .take(120)
+        return "${stem.ifBlank { "comic-chapter" }}.cbz"
+    }
+
     private fun openExternalSite(url: String) {
         try {
             check(AppRouter(this).openExternalBrowser(url)) { "No external browser" }
@@ -440,6 +474,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
             ?: arguments?.getString(ARG_INITIAL_BATCH_QUERY)).orEmpty().take(256)
         batchOpen = savedInstanceState?.getBoolean("batch_open") ?: batchQuery.isNotBlank()
         batchSourceQuery = savedInstanceState?.getString("batch_source_query").orEmpty().take(128)
+        pendingOfflineCbzExportId = savedInstanceState?.getString("pending_offline_cbz_export_id")
         // A recreated dialog deliberately requires explicit source selection again; no requests start.
     }
 
@@ -450,6 +485,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
         outState.putBoolean("batch_open", batchOpen)
         outState.putString("batch_query", batchQuery)
         outState.putString("batch_source_query", batchSourceQuery)
+        pendingOfflineCbzExportId?.let { outState.putString("pending_offline_cbz_export_id", it) }
         super.onSaveInstanceState(outState)
     }
 
@@ -2075,6 +2111,15 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         TextButton(enabled = record.isComplete, onClick = { onOpen(record) }) {
                             Text(stringResource(R.string.rc43k_offline_open))
+                        }
+                        TextButton(
+                            enabled = record.isComplete && !auditRunning && !busy,
+                            onClick = {
+                                pendingOfflineCbzExportId = record.id
+                                offlineCbzCreator.launch(offlineCbzDisplayName(record))
+                            },
+                        ) {
+                            Text(stringResource(R.string.rc47_export_cbz))
                         }
                         TextButton(enabled = !auditRunning, onClick = { removal = record }) {
                             Text(stringResource(R.string.rc43k_offline_delete))

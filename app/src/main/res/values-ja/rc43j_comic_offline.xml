@@ -90,4 +90,6 @@
     <string name="rc46_largest_works_title">容量の大きいオフライン作品</string>
     <string name="rc46_largest_work_details">%1$d 章 · 画像データ %2$s MB</string>
     <string name="rc46_select_for_cleanup">選択</string>
+    <string name="rc47_export_cbz">CBZ にエクスポート</string>
+    <string name="rc47_export_success">%1$s を CBZ としてエクスポートしました</string>
 </resources>
