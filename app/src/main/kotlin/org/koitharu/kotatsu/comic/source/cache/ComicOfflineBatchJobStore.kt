@@ -39,6 +39,7 @@ internal data class ComicOfflineBatchJobFailure(
 @Serializable
 internal data class ComicOfflineBatchJobRecord(
     val id: String,
+    val schemaVersion: Int = 1,
     val registrySourceId: String,
     val sourceScopeHash: String,
     val workUrl: String,
@@ -302,6 +303,7 @@ internal class ComicOfflineBatchJobStore(
     }
 
     private fun validateRecord(record: ComicOfflineBatchJobRecord) {
+        require(record.schemaVersion == CURRENT_SCHEMA_VERSION)
         require(UUID_PATTERN.matches(record.id))
         UUID.fromString(record.id)
         require(UUID_PATTERN.matches(record.registrySourceId))
@@ -363,6 +365,7 @@ internal class ComicOfflineBatchJobStore(
             ignoreUnknownKeys = false
         }
         private const val FILE_EXTENSION = "json"
+        private const val CURRENT_SCHEMA_VERSION = 1
         private val TERMINAL_STATES = setOf(
             ComicOfflineBatchJobState.SUCCEEDED,
             ComicOfflineBatchJobState.PARTIAL_FAILURE,
