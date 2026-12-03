@@ -66,10 +66,9 @@ class ComicOfflineCbzExporterTest {
         val chapterId = createCompleteChapter(offline)
         val output = CloseTrackingOutputStream()
 
-        val exportedBytes = offline.exportOfflineChapterAsCbz(chapterId, output)
+        val exportedBytes = offline.exportOfflineChapterAsCbz(chapterId) { output }
         val archiveBytes = output.toByteArray()
-        assertFalse(output.wasClosed)
-        output.write(0x7F)
+        assertTrue(output.wasClosed)
         val entries = linkedMapOf<String, ByteArray>()
         ZipInputStream(ByteArrayInputStream(archiveBytes)).use { zip ->
             while (true) {
@@ -113,7 +112,7 @@ class ComicOfflineCbzExporterTest {
                         ),
                     )
                 },
-                output = output,
+                outputFactory = { output },
             )
         }.exceptionOrNull()
 
@@ -133,14 +132,17 @@ class ComicOfflineCbzExporterTest {
             chapterOrdinal = 2,
         )
         offline.putPage(firstPage, 2, sourceScope, "image/jpeg", jpeg)
-        val output = ByteArrayOutputStream()
+        var outputOpened = false
 
         val failure = runCatching {
-            offline.exportOfflineChapterAsCbz(chapterId, output)
+            offline.exportOfflineChapterAsCbz(chapterId) {
+                outputOpened = true
+                ByteArrayOutputStream()
+            }
         }.exceptionOrNull()
 
         assertTrue(failure is IllegalArgumentException)
-        assertEquals(0, output.size())
+        assertFalse(outputOpened)
     }
 
     @Test
@@ -151,14 +153,17 @@ class ComicOfflineCbzExporterTest {
             it.isFile && it.extension == "png"
         }
         pageFile.writeBytes(jpeg)
-        val output = ByteArrayOutputStream()
+        var outputOpened = false
 
         val failure = runCatching {
-            offline.exportOfflineChapterAsCbz(chapterId, output)
+            offline.exportOfflineChapterAsCbz(chapterId) {
+                outputOpened = true
+                ByteArrayOutputStream()
+            }
         }.exceptionOrNull()
 
         assertTrue(failure is IllegalArgumentException)
-        assertEquals(0, output.size())
+        assertFalse(outputOpened)
         assertEquals(1, offline.listChapters().single().downloadedPages)
     }
 }
