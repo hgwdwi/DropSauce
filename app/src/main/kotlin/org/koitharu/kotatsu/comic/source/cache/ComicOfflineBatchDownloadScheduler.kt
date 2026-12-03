@@ -11,8 +11,6 @@ import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.await
 import dagger.Reusable
-import dagger.assisted.Assisted
-import dagger.assisted.AssistedInject
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -66,7 +64,7 @@ internal class ComicOfflineBatchDownloadScheduler @Inject constructor(
         UUID.fromString(id)
         val name = uniqueWorkName(id)
         val existing = workManager.getWorkInfosForUniqueWork(name).await()
-        require(existing.all(WorkInfo::getState).all(WorkInfo.State::isFinished)) {
+        require(existing.all { it.state.isFinished }) {
             "Comic download job is still active"
         }
         withContext(Dispatchers.IO) { jobStore.prepareRetry(id) }
