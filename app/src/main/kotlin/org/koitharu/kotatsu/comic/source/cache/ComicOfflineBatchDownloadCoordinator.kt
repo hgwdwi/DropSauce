@@ -139,7 +139,7 @@ internal class ComicOfflineBatchDownloadCoordinator(
                 downloadedBytes += currentProgress?.downloadedBytes ?: 0L
                 failures += ComicOfflineBatchChapterFailure(
                     chapterTitle = chapter.title,
-                    failureType = e::class.simpleName ?: "Exception",
+                    failureType = e.javaClass.simpleName.ifBlank { "Exception" },
                 )
                 publish(chapter.title)
             }
