@@ -26,6 +26,7 @@ JVM tests cover:
 - Corrupt preferred page is invalidated and the nearest verified page is selected.
 - Equal-distance fallback is deterministic.
 - Missing/corrupt page cannot advance the saved checkpoint.
+- A checkpoint that would exceed the storage budget never evicts an unrelated offline chapter.
 - No valid page returns no resume target.
 
 Android 15 instrumentation repeats corruption, resume selection and checkpoint rejection against the actual app filesystem.
