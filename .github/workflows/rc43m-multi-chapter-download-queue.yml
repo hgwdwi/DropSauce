@@ -3,7 +3,7 @@ name: RC43-M multi-chapter download queue verification
 on:
   push:
     branches:
-      - feat/rc43m-batch-download-management
+      - feat/rc43m-multi-chapter-download-queue
   pull_request:
     branches:
       - feat/rc43l-offline-library-management
