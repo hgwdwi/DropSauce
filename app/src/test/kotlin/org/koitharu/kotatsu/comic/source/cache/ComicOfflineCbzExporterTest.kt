@@ -67,8 +67,11 @@ class ComicOfflineCbzExporterTest {
         val output = CloseTrackingOutputStream()
 
         val exportedBytes = offline.exportOfflineChapterAsCbz(chapterId, output)
+        val archiveBytes = output.toByteArray()
+        assertFalse(output.wasClosed)
+        output.write(0x7F)
         val entries = linkedMapOf<String, ByteArray>()
-        ZipInputStream(ByteArrayInputStream(output.toByteArray())).use { zip ->
+        ZipInputStream(ByteArrayInputStream(archiveBytes)).use { zip ->
             while (true) {
                 val entry = zip.nextEntry ?: break
                 entries[entry.name] = zip.readBytes()
@@ -77,8 +80,6 @@ class ComicOfflineCbzExporterTest {
         }
 
         assertEquals((jpeg.size + png.size).toLong(), exportedBytes)
-        assertFalse(output.wasClosed)
-        output.write(0x7F)
         assertEquals(listOf("0001.jpg", "0002.png", "ComicInfo.xml"), entries.keys.toList())
         assertArrayEquals(jpeg, entries["0001.jpg"])
         assertArrayEquals(png, entries["0002.png"])
