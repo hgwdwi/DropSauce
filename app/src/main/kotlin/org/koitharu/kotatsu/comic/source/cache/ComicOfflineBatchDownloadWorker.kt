@@ -31,7 +31,7 @@ import java.io.File
 import java.util.UUID
 
 @HiltWorker
-class ComicOfflineBatchDownloadWorker @AssistedInject constructor(
+internal class ComicOfflineBatchDownloadWorker @AssistedInject constructor(
     @Assisted appContext: Context,
     @Assisted params: WorkerParameters,
     private val comicSourceRegistry: ComicSourceRegistry,
