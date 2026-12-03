@@ -62,4 +62,5 @@
     <string name="rc43n_remove_job">履歴を削除</string>
     <string name="rc43n_enqueue_job">バックグラウンドに追加</string>
     <string name="rc43n_source_changed">ソース設定が変更されました。章を再選択して新しいキューを作成してください。</string>
+    <string name="rc43n_queue_already_active">この作品には既に実行中のバックグラウンドキューがあります。</string>
 </resources>
