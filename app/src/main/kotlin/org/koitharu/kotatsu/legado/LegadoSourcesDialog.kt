@@ -1915,7 +1915,6 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
         }
         LaunchedEffect(batchWorkInfos) {
             try {
-                comicOfflineBatchDownloadScheduler.reconcilePendingJobs()
                 batchJobRecords = comicOfflineBatchDownloadScheduler.listJobs()
             } catch (e: CancellationException) {
                 throw e
