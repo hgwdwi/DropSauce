@@ -86,8 +86,11 @@ internal class ComicOfflineBatchDownloadWorker @AssistedInject constructor(
             val engine = comicSourceRegistry.createEngine {
                 !settings.isNsfwContentDisabled && !settings.isIncognitoModeEnabled(false)
             }
-            val pageLoader = ComicPageContentLoader(engine)
             val sourceId = "custom-css:${entry.id}"
+            check(engine.sources().any { it.id == sourceId && it.enabled }) {
+                "Comic source is disabled by current content or privacy settings"
+            }
+            val pageLoader = ComicPageContentLoader(engine)
             val chapters = job.chapters.map { chapter ->
                 ComicChapter(
                     sourceId = sourceId,
