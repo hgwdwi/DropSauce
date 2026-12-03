@@ -126,9 +126,9 @@ class ComicOfflineBatchDownloadCoordinatorTest {
                         throw CancellationException("simulated interruption")
                     }
                     store.putPage(
-                    page, pageCount, sourceScope, "image/jpeg", bytes(ordinal, page.index),
-                    protectedChapterIds = protectedChapterIds,
-                )
+                        page, pageCount, sourceScope, "image/jpeg", bytes(ordinal, page.index),
+                        protectedChapterIds = protectedChapterIds,
+                    )
                 },
             )
         }.exceptionOrNull()
