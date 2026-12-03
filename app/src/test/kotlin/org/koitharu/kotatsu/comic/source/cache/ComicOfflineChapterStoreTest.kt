@@ -559,7 +559,8 @@ class ComicOfflineChapterStoreTest {
 
         val transaction = File(root, ".eviction-txn-empty-crash")
         assertTrue(transaction.mkdir())
-        assertTrue(File(transaction, "offline-interrupted.tmp").writeBytes(byteArrayOf(1, 2, 3)) > 0)
+        File(transaction, "offline-interrupted.tmp").writeBytes(byteArrayOf(1, 2, 3))
+        assertTrue(File(transaction, "offline-interrupted.tmp").isFile)
 
         val reopened = ComicOfflineChapterStore(root)
 
@@ -608,7 +609,8 @@ class ComicOfflineChapterStoreTest {
             File(transaction, idA).toPath(),
             StandardCopyOption.ATOMIC_MOVE,
         )
-        assertTrue(File(transaction, "offline-marker.tmp").writeBytes(byteArrayOf(9)) > 0)
+        File(transaction, "offline-marker.tmp").writeBytes(byteArrayOf(9))
+        assertTrue(File(transaction, "offline-marker.tmp").isFile)
 
         val reopened = ComicOfflineChapterStore(root)
 
@@ -666,8 +668,10 @@ class ComicOfflineChapterStoreTest {
             StandardCopyOption.ATOMIC_MOVE,
         )
         assertTrue(File(transaction, idA).deleteRecursively())
-        assertTrue(File(transaction, "offline-cleanup.tmp").writeBytes(byteArrayOf(7)) > 0)
-        assertTrue(File(transaction, "COMMITTED").writeBytes(byteArrayOf(1)) > 0)
+        File(transaction, "offline-cleanup.tmp").writeBytes(byteArrayOf(7))
+        assertTrue(File(transaction, "offline-cleanup.tmp").isFile)
+        File(transaction, "COMMITTED").writeBytes(byteArrayOf(1))
+        assertTrue(File(transaction, "COMMITTED").isFile)
 
         val reopened = ComicOfflineChapterStore(root)
 
