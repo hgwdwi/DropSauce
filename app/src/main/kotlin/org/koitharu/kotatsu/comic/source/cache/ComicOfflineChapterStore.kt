@@ -11,6 +11,7 @@ import org.koitharu.kotatsu.comic.source.ComicPage
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
+import java.io.OutputStream
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
@@ -341,6 +342,31 @@ internal class ComicOfflineChapterStore(
             }
             directory.setLastModified(System.currentTimeMillis())
             CachedComicPageImage(entry.mime, bytes)
+        }
+
+    /**
+     * Exports one complete offline chapter as a CBZ without consulting its source or network.
+     * The store guard remains held for the complete two-pass export so deletion or repair cannot
+     * change page payloads between archive preflight and writing.
+     */
+    fun exportOfflineChapterAsCbz(chapterId: String, output: OutputStream): Long =
+        synchronized(guard) {
+            require(CHAPTER_KEY.matches(chapterId)) { "Invalid offline chapter ID" }
+            val record = listChapters().firstOrNull { it.id == chapterId }
+                ?: throw IllegalArgumentException("Offline chapter was not found")
+            require(record.isComplete) { "Only complete offline chapters can be exported" }
+            ComicOfflineCbzExporter.write(
+                seriesTitle = record.workTitle,
+                chapterTitle = record.chapterTitle,
+                chapterOrdinal = record.chapterOrdinal,
+                pageCount = record.pages.size,
+                pageReader = { index ->
+                    readOfflinePage(chapterId, index)?.let { page ->
+                        ComicOfflineCbzPage(page.mime, page.bytes)
+                    }
+                },
+                output = output,
+            )
         }
 
     /**
