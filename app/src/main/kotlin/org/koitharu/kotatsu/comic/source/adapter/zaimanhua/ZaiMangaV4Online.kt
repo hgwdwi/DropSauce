@@ -140,4 +140,4 @@ private fun requireV4ApiUrl(url: HttpUrl) {
     }
 }
 
-private val TOKEN_PATTERN = Regex("[A-Za-z0-9._~-]{1,4096}")
+private val TOKEN_PATTERN = Regex("[A-Za-z0-9._~+/-]{1,4096}={0,}")
