@@ -44,6 +44,7 @@ on:
       - feat/rc54u-form-search
       - feat/rc54v-local-search-pagination
       - feat/rc54w-parent-id-mapping
+      - feat/rc54x-integrated-acceptance
   workflow_dispatch:
 
 permissions:
