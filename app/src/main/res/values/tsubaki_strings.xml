@@ -440,4 +440,14 @@
     <string name="rc56d_apply">Use configuration draft</string>
     <string name="rc56d_export">Export API source JSON</string>
     <string name="rc56d_export_done">API source JSON exported</string>
+    <string name="rc56e_wizard">Novel API source wizard</string>
+    <string name="rc56e_notice">Use known HTTPS endpoints and local JSON samples. Field paths are relative to the selected object. For a combined detail and directory response, leave the detail sample blank. No requests are sent.</string>
+    <string name="rc56e_page_parameter">Search page parameter (optional)</string>
+    <string name="rc56e_details">Work details (optional)</string>
+    <string name="rc56e_toc_link">Directory URL field (optional)</string>
+    <string name="rc56e_intro">Description field (optional)</string>
+    <string name="rc56e_next_toc">Next directory page URL field (optional)</string>
+    <string name="rc56e_next_body">Next content page URL field (optional)</string>
+    <string name="rc56e_result">Sample: %1$d works, %2$d chapters, %3$d directory links, %4$d content links</string>
+    <string name="rc56e_review">Review disabled source for import</string>
 </resources>
