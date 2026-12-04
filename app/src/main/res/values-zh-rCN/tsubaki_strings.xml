@@ -422,4 +422,12 @@
     <string name="rc56b_manga_import">打开漫画 JSON（替换草稿）</string>
     <string name="rc56b_manga_export">导出漫画书源草稿 JSON</string>
     <string name="rc56b_manga_export_done">漫画书源草稿已导出</string>
+    <string name="rc56c_analyzer">JSON 接口样本分析器</string>
+    <string name="rc56c_notice">粘贴本地样本。候选仅描述字段路径，接口地址、来源限制和实际解析结果需要另行核验。不会发送网络请求。</string>
+    <string name="rc56c_sample">JSON 响应样本</string>
+    <string name="rc56c_analyze">分析字段</string>
+    <string name="rc56c_report">候选字段映射报告</string>
+    <string name="rc56c_copy_report">复制分析报告</string>
+    <string name="rc56c_copy_list">复制列表映射</string>
+    <string name="rc56c_copy_pages">复制图片页映射</string>
 </resources>
