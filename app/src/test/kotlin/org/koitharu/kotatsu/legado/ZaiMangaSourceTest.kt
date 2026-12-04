@@ -24,7 +24,7 @@ class ZaiMangaSourceTest {
                 <img src="/cover/a.jpg">
               </li>
               <li>
-                <div class="title"><a href="/other-info.xyz-9.html">作品乙</a></div>
+                <div class="title"><a href="/other-info.xyz_9.html">作品乙</a></div>
                 <div class="auth">作者乙</div>
                 <img data-src="/cover/b.jpg">
               </li>
@@ -32,7 +32,7 @@ class ZaiMangaSourceTest {
         """.trimIndent()
         val items = ZaiMangaSource.searchItems(html, base)
         assertEquals(listOf("作品甲", "作品乙"), items.map { it.title })
-        assertEquals(listOf("abc_123", "xyz-9"), items.map { it.slug })
+        assertEquals(listOf("abc_123", "xyz_9"), items.map { it.slug })
         assertEquals("作者甲", items.first().author)
         assertEquals("https://manhua.zaimanhua.com/cover/b.jpg", items.last().coverUrl)
     }
