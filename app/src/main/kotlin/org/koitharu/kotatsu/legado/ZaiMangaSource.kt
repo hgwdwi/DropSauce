@@ -73,9 +73,7 @@ internal object ZaiMangaSource {
             val detail = LegadoUrl.resolve(responseUrl, anchor.attr("href"))
                 ?: error("Invalid manga detail link")
             requireSameOrigin(detail)
-            val slug = slugPattern.find(detail.encodedPath)?.groupValues?.get(1)
-                ?: error("Unsupported manga detail URL")
-            require(idPattern.matches(slug))
+            val slug = slugFromDetailUrl(detail.toString())
             val author = row.selectFirst(".auth")?.text()?.let { cleanOptionalText(it, 200) }
             val image = row.selectFirst("img[src], img[data-src]")
             val cover = image?.let {
@@ -90,6 +88,14 @@ internal object ZaiMangaSource {
         }.also { items ->
             require(items.map { it.url }.distinct().size == items.size) { "Duplicate manga search results" }
         }
+    }
+
+    /** Extracts only the word-like slug accepted by the original source's detail URL rule. */
+    fun slugFromDetailUrl(raw: String): String {
+        val url = LegadoUrl.parse(raw)
+        requireSameOrigin(url)
+        return slugPattern.find(url.encodedPath)?.groupValues?.get(1)
+            ?.takeIf(idPattern::matches) ?: error("Unsupported manga detail URL")
     }
 
     /** Fixed detail API: /api/v1/comic1/comic/detail?channel=%20pc&app_name=zmh&version=1.0.0&comic_py=... */
