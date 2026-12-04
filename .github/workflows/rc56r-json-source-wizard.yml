@@ -51,6 +51,10 @@ jobs:
           ./gradlew :app:testGithubDebugUnitTest \
             --tests "*MangaJsonSourceDraftTest" \
             --tests "*MangaJsonRegistryTest" \
+            --tests "*MangaJsonSampleAnalyzerTest" \
+            --tests "*ComicSourceHealthCheckTest" \
+            --tests "*ExtensionStoreRegistryTest" \
+            --tests "*ExtensionStoreManagerTest" \
             --no-daemon --stacktrace --console=plain
       - name: Compile Github Debug
         run: ./gradlew :app:assembleGithubDebug --no-daemon --stacktrace --console=plain
