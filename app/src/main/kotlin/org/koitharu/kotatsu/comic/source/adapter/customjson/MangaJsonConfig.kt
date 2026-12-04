@@ -24,11 +24,15 @@ internal data class MangaJsonConfig(
     val searchMode: String = "query",
 ) {
     @Serializable
-    data class ListFields(val rows: String, val title: String, val link: String, val format: String = "json") {
-        fun rules() = MangaJsonResponse.ListRules(rows, title, link)
+    data class ListFields(val rows: String, val title: String, val link: String, val format: String = "json",
+        val groupRows: String? = null, val reverseGroups: Boolean = false, val reverseItems: Boolean = false) {
+        fun rules() = MangaJsonResponse.ListRules(rows, title, link, groupRows, reverseGroups, reverseItems)
         fun htmlRules(): MangaWorkshopSource.ListRules? = when (format) {
             "json" -> null
-            "html" -> MangaWorkshopSource.validatedListRules(MangaWorkshopSource.ListRules(rows, title, link))
+            "html" -> {
+                require(groupRows == null && !reverseGroups && !reverseItems) { "Grouping and ordering require JSON" }
+                MangaWorkshopSource.validatedListRules(MangaWorkshopSource.ListRules(rows, title, link))
+            }
             else -> error("Unsupported response format")
         }
     }
