@@ -22,6 +22,7 @@ on:
       - feat/rc51e-static-webp-comic-pipeline
       - feat/rc51f-comic-integration-gates
       - feat/rc52b-mihon-image-request-parity
+      - feat/rc52c-extension-diagnostic-accuracy
   workflow_dispatch:
 
 permissions:

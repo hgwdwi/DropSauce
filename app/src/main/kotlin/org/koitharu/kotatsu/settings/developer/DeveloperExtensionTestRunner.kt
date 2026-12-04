@@ -81,6 +81,12 @@ internal fun searchQueryForTitle(title: String): String {
 		?: title.trim()
 }
 
+/** A completed search request alone is not proof that the source returns readable work metadata. */
+internal fun <T> requireUsableExtensionSearch(results: List<T>, usable: (T) -> Boolean): List<T> {
+	require(results.any(usable)) { "Search returned no usable manga" }
+	return results
+}
+
 internal fun isBlockedTestFailure(error: Throwable): Boolean {
 	return generateSequence(error) { it.cause }.any { cause ->
 		cause is CloudFlareException ||
@@ -203,11 +209,12 @@ class DeveloperExtensionTestRunner @Inject constructor(
 		} ?: return result(target, source, stages, started)
 
 		requiredStage(stages, STAGE_SEARCH) {
-			repository.getList(
+			val results = repository.getList(
 				offset = 0,
 				order = SortOrder.RELEVANCE,
 				filter = MangaListFilter(query = searchQueryForTitle(details.title)),
 			)
+			requireUsableExtensionSearch(results) { it.title.isNotBlank() && it.url.isNotBlank() }
 		}
 
 		val pages = requiredStage(stages, STAGE_PAGES) {
