@@ -1,5 +1,6 @@
 package org.koitharu.kotatsu.legado
 
+import org.koitharu.kotatsu.search.domain.SearchFailure
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -18,6 +19,7 @@ internal object LegadoBatchSearch {
         val source: LegadoSourcePreflight.Inspection,
         val status: Status,
         val books: List<LegadoCssReader.Book> = emptyList(),
+        val failure: SearchFailure? = null,
     )
     data class Result(val query: String, val probes: List<Probe>)
 
@@ -40,12 +42,12 @@ internal object LegadoBatchSearch {
                             val books = fetch(source, query).asSequence().distinctBy { it.url }
                                 .take(MAX_BOOKS_PER_SOURCE).toList()
                             Probe(source, if (books.isEmpty()) Status.EMPTY else Status.RESULTS, books)
-                        } ?: Probe(source, Status.TIMEOUT)
+                        } ?: Probe(source, Status.TIMEOUT, failure = SearchFailure.TIMEOUT)
                     } catch (e: CancellationException) {
                         throw e
-                    } catch (_: Exception) {
+                    } catch (e: Exception) {
                         // Do not surface raw URLs, credentials or response data in a batch report.
-                        Probe(source, Status.FAILED)
+                        Probe(source, Status.FAILED, failure = SearchFailure.classify(e))
                     }
                 }
             }.awaitAll())
