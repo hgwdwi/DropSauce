@@ -19,6 +19,7 @@ import okhttp3.Response
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.koitharu.kotatsu.comic.source.ComicPageContent
+import org.koitharu.kotatsu.comic.source.ComicImageFormat
 import org.koitharu.kotatsu.core.image.BitmapDecoderCompat
 import org.koitharu.kotatsu.local.data.input.NovelIllustration
 import java.io.ByteArrayInputStream
@@ -112,7 +113,7 @@ internal object MangaWorkshopOnline {
 
     /** Reads a larger, bounded JPEG/PNG page for tiled comic rendering. */
     internal suspend fun readComicPageAsset(content: ComicPageContent): ComicPageAsset {
-        val payload = readOwnedImagePayload(content, ComicPageAsset.MAX_BYTES)
+        val payload = readOwnedImagePayload(content, ComicPageAsset.MAX_BYTES, ComicImageFormat.ACCEPT)
         return withContext(Dispatchers.Default) {
             ComicPageAsset.fromBytes(payload.mime, payload.bytes)
         }
@@ -120,7 +121,7 @@ internal object MangaWorkshopOnline {
 
     /** Reads and validates a source-owned response before it can enter the persistent cache. */
     internal suspend fun readImageAsset(content: ComicPageContent): NovelIllustration {
-        val payload = readOwnedImagePayload(content, NovelIllustration.MAX_BYTES)
+        val payload = readOwnedImagePayload(content, NovelIllustration.MAX_BYTES, "image/jpeg,image/png")
         return withContext(Dispatchers.Default) {
             val bounds = androidIllustrationBounds(payload.bytes)
             require(bounds.mime == payload.mime)
@@ -129,7 +130,7 @@ internal object MangaWorkshopOnline {
     }
 
     /** Establish response ownership before the cancellable dispatcher switch. */
-    private suspend fun readOwnedImagePayload(content: ComicPageContent, limit: Int): Payload {
+    private suspend fun readOwnedImagePayload(content: ComicPageContent, limit: Int, accept: String): Payload {
         val response = requireNotNull(content.response) {
             "This reader requires a source-owned validated image response"
         }
@@ -140,7 +141,7 @@ internal object MangaWorkshopOnline {
                 val body = requireNotNull(response.body)
                 val media = requireNotNull(body.contentType())
                 val mime = "${media.type}/${media.subtype}"
-                require(mime in setOf("image/jpeg", "image/png"))
+                require(mime in accept.split(','))
                 val length = body.contentLength()
                 require(length in 1..limit.toLong())
                 val output = ByteArrayOutputStream(minOf(length.toInt(), 8192))
@@ -274,17 +275,17 @@ internal object MangaWorkshopOnline {
         )
         val payload = get(
             LegadoUrl.parse(target),
-            "image/jpeg,image/png",
+            ComicImageFormat.ACCEPT,
             ComicPageAsset.MAX_BYTES,
         )
-        require(payload.mime in setOf("image/jpeg", "image/png"))
+        require(ComicImageFormat.extension(payload.mime) != null)
         val asset = withContext(Dispatchers.Default) {
             ComicPageAsset.fromBytes(payload.mime, payload.bytes)
         }
         val request = Request.Builder()
             .url(target)
             .get()
-            .header("Accept", "image/jpeg,image/png")
+            .header("Accept", ComicImageFormat.ACCEPT)
             .header("User-Agent", "TsubakiReader/SourceWorkshop")
             .build()
         return Response.Builder()

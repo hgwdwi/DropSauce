@@ -115,6 +115,34 @@ class ComicOfflineBackupRestoreTest {
     }
 
     @Test
+    fun staticWebpSurvivesBackupRestoreAndCbzExport() {
+        val source = newStore("webp-source")
+        val id = source.registerChapter(
+            pages = listOf(firstPage),
+            sourceScope = sourceScope,
+            workUrl = "https://source.example/work/webp",
+            workTitle = "WebP Series",
+            chapterTitle = "Chapter 1",
+            chapterOrdinal = 1,
+        )
+        // Structural RIFF fixture; actual raster decoding is covered by instrumentation.
+        val bytes = "RIFF".toByteArray() + byteArrayOf(14, 0, 0, 0) +
+            "WEBPVP8L".toByteArray() + byteArrayOf(1, 0, 0, 0, 0x2f, 0)
+        source.putPage(firstPage, 1, sourceScope, "image/webp", bytes)
+        val archive = ByteArrayOutputStream()
+        assertEquals(1, source.exportBackup(outputFactory = { archive }).pages)
+        assertTrue(readZip(archive.toByteArray()).keys.any { it.endsWith(".webp") })
+        val restored = newStore("webp-restored")
+        assertEquals(1, restored.restoreBackup(ByteArrayInputStream(archive.toByteArray())).restoredPages)
+        val page = requireNotNull(restored.readOfflinePage(id, 0))
+        assertEquals("image/webp", page.mime)
+        assertArrayEquals(bytes, page.bytes)
+        val cbz = ByteArrayOutputStream()
+        assertEquals(bytes.size.toLong(), restored.exportOfflineChapterAsCbz(id) { cbz })
+        assertArrayEquals(bytes, readZip(cbz.toByteArray())["0001.webp"])
+    }
+
+    @Test
     fun restoreSkipsDuplicateChapterWithoutOverwritingExistingData() {
         val source = newStore("source")
         createCompleteChapter(source)

@@ -4,6 +4,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okio.Buffer
 import org.koitharu.kotatsu.comic.source.ComicPage
+import org.koitharu.kotatsu.comic.source.ComicImageFormat
 import org.koitharu.kotatsu.core.util.ext.toMimeTypeOrNull
 import org.koitharu.kotatsu.local.data.LocalStorageCache
 import org.koitharu.kotatsu.legado.ComicPageAsset
@@ -27,11 +28,7 @@ internal class ComicPageDiskCache(
     suspend fun get(page: ComicPage, sourceScope: String): CachedComicPageImage? {
         val key = ComicPageCacheKey.create(page, sourceScope)
         val file = storage[key] ?: return null
-        val mime = when (file.extension.lowercase()) {
-            "jpg", "jpeg" -> "image/jpeg"
-            "png" -> "image/png"
-            else -> return null
-        }
+        val mime = ComicImageFormat.mimeForExtension(file.extension.lowercase()) ?: return null
         val bytes = withContext(Dispatchers.IO) {
             val length = file.length()
             if (length !in 1..MAX_BYTES.toLong()) {
@@ -51,7 +48,7 @@ internal class ComicPageDiskCache(
     ) {
         require(bytes.size in 1..MAX_BYTES) { "Comic page exceeds the disk-cache size limit" }
         val normalizedMime = mime.lowercase()
-        require(normalizedMime == "image/jpeg" || normalizedMime == "image/png") {
+        require(ComicImageFormat.isValidEncodedFormat(normalizedMime, bytes)) {
             "Unsupported comic page MIME type"
         }
         val mimeType = requireNotNull(normalizedMime.toMimeTypeOrNull())

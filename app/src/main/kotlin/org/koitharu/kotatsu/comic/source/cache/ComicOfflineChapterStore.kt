@@ -1,5 +1,7 @@
 package org.koitharu.kotatsu.comic.source.cache
 
+import org.koitharu.kotatsu.comic.source.ComicImageFormat
+
 import android.system.Os
 import android.system.OsConstants
 import kotlinx.coroutines.Dispatchers
@@ -150,7 +152,7 @@ internal class ComicOfflineChapterStore(
     ) = synchronized(guard) {
         validatePage(page, pageCount)
         require(bytes.size in 1..MAX_PAGE_BYTES) { "Comic page exceeds the offline size limit" }
-        require(hasImageSignature(mime, bytes)) { "Comic page MIME signature mismatch" }
+        require(ComicImageFormat.isValidEncodedFormat(mime, bytes)) { "Comic page MIME signature mismatch" }
 
         val chapterKey = chapterKey(page.sourceId, page.chapterUrl, sourceScope)
         ensureRootDirectory()
@@ -163,7 +165,7 @@ internal class ComicOfflineChapterStore(
         cleanOrphans(directory, manifest)
         val pageKey = ComicPageCacheKey.create(page, sourceScope)
         val digest = sha256(bytes)
-        val extension = if (mime == MIME_JPEG) "jpg" else "png"
+        val extension = requireNotNull(ComicImageFormat.extension(mime))
         val fileName = "$pageKey-$digest.$extension"
         val target = File(directory, fileName)
         val previousEntry = manifest.pages[page.index]
@@ -1175,9 +1177,8 @@ internal class ComicOfflineChapterStore(
             val digest = row.sha256
             require(index in 0 until count && entries[index] == null)
             require(PAGE_KEY.matches(pageKey) && SHA256.matches(digest))
-            require(mime == MIME_JPEG || mime == MIME_PNG)
             require(size in 1..MAX_PAGE_BYTES.toLong())
-            val extension = if (mime == MIME_JPEG) "jpg" else "png"
+            val extension = requireNotNull(ComicImageFormat.extension(mime))
             require(fileName == "$pageKey-$digest.$extension" && PAGE_FILE.matches(fileName))
             require(row.urlHash.isEmpty() || SHA256.matches(row.urlHash))
             entries[index] = PageEntry(pageKey, fileName, mime, size, digest, row.urlHash)
@@ -1288,7 +1289,7 @@ internal class ComicOfflineChapterStore(
             file.length() != entry.bytes) return false
         return runCatching {
             val digest = MessageDigest.getInstance("SHA-256")
-            val signature = ByteArray(PNG_SIGNATURE.size)
+            val signature = ByteArray(ComicImageFormat.SIGNATURE_BYTES)
             var signatureBytes = 0
             var totalBytes = 0L
             file.inputStream().buffered().use { input ->
@@ -1308,7 +1309,7 @@ internal class ComicOfflineChapterStore(
             }
             totalBytes == entry.bytes &&
                 digest.digest().toHex() == entry.sha256 &&
-                hasImageSignature(entry.mime, signature)
+                hasImageSignature(entry.mime, signature.copyOf(signatureBytes))
         }.getOrDefault(false)
     }
 
@@ -1393,13 +1394,8 @@ internal class ComicOfflineChapterStore(
         }
     }
 
-    private fun hasImageSignature(mime: String, bytes: ByteArray): Boolean = when (mime) {
-        MIME_JPEG -> bytes.size >= 3 && bytes[0] == 0xff.toByte() &&
-            bytes[1] == 0xd8.toByte() && bytes[2] == 0xff.toByte()
-        MIME_PNG -> bytes.size >= PNG_SIGNATURE.size &&
-            PNG_SIGNATURE.indices.all { bytes[it] == PNG_SIGNATURE[it] }
-        else -> false
-    }
+    private fun hasImageSignature(mime: String, bytes: ByteArray): Boolean =
+        ComicImageFormat.hasSignature(mime, bytes)
 
     private data class Manifest(
         val chapterKey: String,
@@ -1483,17 +1479,14 @@ internal class ComicOfflineChapterStore(
         const val MAX_BACKUP_ENTRIES = 100_000
         const val RESTORE_TXN_PREFIX = ".restore-txn-"
         val BACKUP_CHAPTER_ENTRY = Regex(
-            """chapters/(comic-offline-v1-[0-9a-f]{64})/(manifest\.json|comicv1-[0-9a-f]{64}-[0-9a-f]{64}\.(jpg|png))""",
+            """chapters/(comic-offline-v1-[0-9a-f]{64})/(manifest\.json|comicv1-[0-9a-f]{64}-[0-9a-f]{64}\.(jpg|png|webp))""",
         )
         const val EVICTION_TXN_PREFIX = ".eviction-txn-"
         const val EVICTION_COMMITTED_FILE = "COMMITTED"
         const val MANIFEST_FILE = "manifest.json"
-        const val MIME_JPEG = "image/jpeg"
-        const val MIME_PNG = "image/png"
-        val PNG_SIGNATURE = byteArrayOf(0x89.toByte(), 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)
         val CHAPTER_KEY = Regex("comic-offline-v1-[0-9a-f]{64}")
         val PAGE_KEY = Regex("comicv1-[0-9a-f]{64}")
         val SHA256 = Regex("[0-9a-f]{64}")
-        val PAGE_FILE = Regex("comicv1-[0-9a-f]{64}-[0-9a-f]{64}\\.(jpg|png)")
+        val PAGE_FILE = Regex("comicv1-[0-9a-f]{64}-[0-9a-f]{64}\\.(jpg|png|webp)")
     }
 }
