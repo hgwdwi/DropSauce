@@ -400,4 +400,5 @@
     <string name="rc54l_json_directory">获取章节目录</string>
     <string name="rc54l_json_read">阅读 JSON 漫画章节</string>
     <string name="rc54l_json_images_confirm">从 %2$s 加载 %1$d 张图片？除非主动开启预加载或下载，否则阅读器仅请求选中的页面。</string>
+    <string name="rc54m_json_resume">继续上次阅读章节</string>
 </resources>

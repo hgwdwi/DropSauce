@@ -400,4 +400,5 @@
     <string name="rc54l_json_directory">Load chapter directory</string>
     <string name="rc54l_json_read">Read JSON manga chapter</string>
     <string name="rc54l_json_images_confirm">Load %1$d images from %2$s? The shared reader will request only selected pages unless you enable prefetch or downloads.</string>
+    <string name="rc54m_json_resume">Resume saved chapter</string>
 </resources>

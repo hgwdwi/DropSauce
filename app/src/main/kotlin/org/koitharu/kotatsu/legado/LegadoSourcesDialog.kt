@@ -1427,6 +1427,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
         var target by remember { mutableStateOf<MangaWorkshopBatch.Hit?>(null) }
         var jsonTarget by remember { mutableStateOf<ComicWork?>(null) }
         var jsonEntries by remember { mutableStateOf<List<MangaJsonRegistry.Entry>>(emptyList()) }
+        var jsonShelf by remember { mutableStateOf<List<MangaJsonRegistry.ShelfRow>>(emptyList()) }
         var confirm by remember { mutableStateOf(false) }
         var reload by remember { mutableIntStateOf(0) }
         var error by remember { mutableStateOf(false) }
@@ -1435,6 +1436,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
         LaunchedEffect(reload, allowed, customSourcesAllowed, jsonMangaRevision) {
             jsonTarget = null
             jsonEntries = emptyList()
+            jsonShelf = emptyList()
             entries = emptyList()
             shelf = emptyList()
             descriptors = emptyList()
@@ -1448,7 +1450,10 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                 val loadedEngine = withContext(Dispatchers.Default) {
                     comicSourceRegistry.createEngine(::integratedMangaAllowed, includeJson = true)
                 }
-                if (customSourcesAllowed) jsonEntries = withContext(Dispatchers.IO) { jsonMangaRegistry.list() }
+                if (customSourcesAllowed) {
+                    jsonEntries = withContext(Dispatchers.IO) { jsonMangaRegistry.list() }
+                    jsonShelf = withContext(Dispatchers.IO) { jsonMangaRegistry.shelf() }
+                }
                 val data = withContext(Dispatchers.IO) { mangaRegistry.list() to mangaRegistry.shelf() }
                 engine = loadedEngine
                 descriptors = loadedEngine.sources().sortedBy { it.name.lowercase() }
@@ -1504,7 +1509,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                     val opened = target
                     val jsonWork = jsonTarget
                     if (jsonWork != null && customSourcesAllowed) {
-                        TextButton(enabled = !busy, onClick = { jsonTarget = null }) {
+                        TextButton(enabled = !busy, onClick = { jsonTarget = null; reload++ }) {
                             Text(stringResource(R.string.tsubaki_legado_back))
                         }
                         val jsonEntry = jsonEntries.firstOrNull { it.sourceId == jsonWork.sourceId && it.enabled }
@@ -1698,7 +1703,15 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                             }
                         } else {
                             Text(stringResource(R.string.rc41e6_shelf_notice), style = MaterialTheme.typography.bodySmall)
-                            if (shelf.isEmpty()) Text(stringResource(R.string.rc41e6_empty))
+                            if (shelf.isEmpty() && jsonShelf.isEmpty()) Text(stringResource(R.string.rc41e6_empty))
+                            jsonShelf.forEach { row ->
+                                Text(row.book.title, style = MaterialTheme.typography.titleSmall)
+                                Text(row.entry.config().name, style = MaterialTheme.typography.bodySmall)
+                                if (row.book.pageUrl != null) Text(stringResource(R.string.rc41e3_checkpoint_exists))
+                                TextButton(enabled = !busy && row.entry.enabled && customSourcesAllowed, onClick = {
+                                    jsonTarget = ComicWork(row.book.sourceId, row.book.title, row.book.url)
+                                }) { Text(stringResource(if (row.entry.enabled) R.string.rc41e3_open else R.string.rc41e6_disabled)) }
+                            }
                             shelf.forEach { row ->
                                 Text(row.book.title, style = MaterialTheme.typography.titleSmall)
                                 Text(row.source.source().name, style = MaterialTheme.typography.bodySmall)
@@ -1730,12 +1743,41 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
         var readerOpen by remember { mutableStateOf(false) }
         var index by remember { mutableIntStateOf(0) }
         val config = remember(entry.raw) { entry.config() }
+        var savedBook by remember { mutableStateOf<MangaJsonRegistry.Book?>(null) }
+        var removeBook by remember { mutableStateOf(false) }
+        LaunchedEffect(entry, work) {
+            try {
+                savedBook = withContext(Dispatchers.IO) { jsonMangaRegistry.shelf().firstOrNull {
+                    it.entry == entry && it.book.url == work.url
+                }?.book }
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) { message = getString(R.string.rc41e3_storage_error) }
+        }
         suspend fun checkSource() {
             check(integratedMangaAllowed())
             withContext(Dispatchers.IO) { jsonMangaRegistry.requireEnabled(entry) }
         }
         Text(work.title, style = MaterialTheme.typography.titleMedium)
         Text(config.name, style = MaterialTheme.typography.bodySmall)
+        if (savedBook == null) TextButton(enabled = !busy, onClick = {
+            task { checkSource(); savedBook = withContext(Dispatchers.IO) { jsonMangaRegistry.saveBook(entry, work) } }
+        }) { Text(stringResource(R.string.rc41e3_save_book)) }
+        else {
+            if (savedBook?.pageUrl != null) Text(stringResource(R.string.rc41e3_checkpoint_exists))
+            TextButton(enabled = !busy, onClick = { removeBook = true }) { Text(stringResource(R.string.rc41e3_remove)) }
+        }
+        if (removeBook) AlertDialog(onDismissRequest = { removeBook = false },
+            title = { Text(stringResource(R.string.rc41e3_remove)) },
+            text = { Text(stringResource(R.string.rc41e3_book_remove_confirm, work.title)) },
+            confirmButton = { TextButton(enabled = !busy, onClick = {
+                removeBook = false
+                task {
+                    val book = requireNotNull(savedBook)
+                    withContext(Dispatchers.IO) { jsonMangaRegistry.removeBook(entry, book) }
+                    savedBook = null
+                }
+            }) { Text(stringResource(android.R.string.ok)) } },
+            dismissButton = { TextButton(onClick = { removeBook = false }) { Text(stringResource(android.R.string.cancel)) } })
         TextButton(enabled = !busy, onClick = { confirmDirectory = true }) {
             Text(stringResource(R.string.rc54l_json_directory))
         }
@@ -1752,6 +1794,11 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                 }
             }) { Text(stringResource(android.R.string.ok)) } },
             dismissButton = { TextButton(onClick = { confirmDirectory = false }) { Text(stringResource(android.R.string.cancel)) } })
+        chapters.firstOrNull { it.url == savedBook?.chapterUrl }?.let { chapter ->
+            TextButton(enabled = !busy, onClick = { confirmChapter = chapter }) {
+                Text(stringResource(R.string.rc54m_json_resume))
+            }
+        }
         chapters.forEach { chapter ->
             TextButton(enabled = !busy, onClick = { confirmChapter = chapter }) { Text(chapter.title) }
         }
@@ -1764,7 +1811,9 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                         checkSource()
                         val result = engine.pages(chapter)
                         checkSource()
-                        selectedChapter = chapter; pages = result; index = 0; confirmImages = true
+                        selectedChapter = chapter; pages = result
+                        index = jsonMangaRegistry.resumeIndex(savedBook, chapter, result) ?: 0
+                        confirmImages = true
                     }
                 }) { Text(stringResource(android.R.string.ok)) } },
                 dismissButton = { TextButton(onClick = { confirmChapter = null }) { Text(stringResource(android.R.string.cancel)) } })
@@ -1799,6 +1848,17 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                     offlineChapterTitle = chapter.title, offlineChapterOrdinal = chapter.ordinal,
                     customSourceScope = "${entry.sourceId}\n${entry.raw}",
                     checkCustomSource = { checkSource() },
+                    onCustomDecodedPage = if (savedBook != null) { page ->
+                        checkSource()
+                        savedBook = withContext(Dispatchers.IO) { jsonMangaRegistry.checkpoint(entry, work, chapter, page) }
+                    } else null,
+                    canOpenPreviousChapter = chapters.indexOf(chapter) > 0,
+                    canOpenNextChapter = chapters.indexOf(chapter) in 0 until chapters.lastIndex,
+                    onChapterBoundary = { direction ->
+                        chapters.getOrNull(chapters.indexOf(chapter) + direction)?.let {
+                            readerOpen = false; confirmChapter = it
+                        }
+                    },
                     onClose = { page -> index = page; readerOpen = false })
             }
         }
