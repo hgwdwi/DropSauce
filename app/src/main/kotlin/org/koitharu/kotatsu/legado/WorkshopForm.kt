@@ -19,6 +19,11 @@ internal data class WorkshopForm(
     val chapterName: String = "a",
     val chapterUrl: String = "a",
     val content: String = "#content",
+    val intro: String = "",
+    val kind: String = "",
+    val lastChapter: String = "",
+    val cover: String = "",
+    val coverAttribute: String = "src",
 ) {
     fun json(): String {
         fun selector(value: String, extraction: String? = null): String =
@@ -34,6 +39,13 @@ internal data class WorkshopForm(
                 put("name", selector(bookName, "text"))
                 put("bookUrl", selector(bookUrl, "href"))
                 if (author.isNotBlank()) put("author", selector(author, "text"))
+                if (intro.isNotBlank()) put("intro", selector(intro, "text"))
+                if (kind.isNotBlank()) put("kind", selector(kind, "text"))
+                if (lastChapter.isNotBlank()) put("lastChapter", selector(lastChapter, "text"))
+                if (cover.isNotBlank()) {
+                    require(coverAttribute in setOf("src", "data-src", "data-original"))
+                    put("coverUrl", selector(cover, coverAttribute))
+                }
             })
             put("ruleToc", buildJsonObject {
                 put("chapterList", selector(chapterList))
@@ -57,6 +69,8 @@ internal data class WorkshopForm(
                 require(parsed.extraction == extract)
                 return parsed.selector
             }
+            val coverRule = (original["ruleSearch"] as? JsonObject)?.text("coverUrl").orEmpty()
+                .takeIf { it.isNotBlank() }?.let { LegadoSourcePreflight.parseRule(it, false) }
             val form = WorkshopForm(
                 name = original.text("bookSourceName"), url = original.text("bookSourceUrl"),
                 searchUrl = original.text("searchUrl"),
@@ -68,6 +82,11 @@ internal data class WorkshopForm(
                 chapterName = field("ruleToc", "chapterName", "text"),
                 chapterUrl = field("ruleToc", "chapterUrl", "href"),
                 content = field("ruleContent", "content", "html"),
+                intro = field("ruleSearch", "intro", "text"),
+                kind = field("ruleSearch", "kind", "text"),
+                lastChapter = field("ruleSearch", "lastChapter", "text"),
+                cover = coverRule?.selector.orEmpty(),
+                coverAttribute = coverRule?.extraction ?: "src",
             )
             // Strict object equality avoids silently normalizing omitted or differently typed fields.
             require(Json.parseToJsonElement(form.json()) == original) { "Source cannot be represented without loss" }

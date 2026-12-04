@@ -4336,6 +4336,18 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                     WorkshopField(form.bookName, R.string.rc41b_book_name, 480) { change(form.copy(bookName = it)) }
                     WorkshopField(form.bookUrl, R.string.rc41b_book_url, 480) { change(form.copy(bookUrl = it)) }
                     WorkshopField(form.author, R.string.rc41b_author, 480) { change(form.copy(author = it)) }
+                    WorkshopField(form.intro, R.string.rc56h_intro, 480) { change(form.copy(intro = it)) }
+                    WorkshopField(form.kind, R.string.rc56h_kind, 480) { change(form.copy(kind = it)) }
+                    WorkshopField(form.lastChapter, R.string.rc56h_latest, 480) { change(form.copy(lastChapter = it)) }
+                    WorkshopField(form.cover, R.string.rc56h_cover, 480) { change(form.copy(cover = it)) }
+                    Text(stringResource(R.string.rc56h_attribute, form.coverAttribute),
+                        style = MaterialTheme.typography.bodySmall)
+                    Row {
+                        listOf("src", "data-src", "data-original").forEach { attr ->
+                            TextButton(enabled = !busy && attr != form.coverAttribute,
+                                onClick = { change(form.copy(coverAttribute = attr)) }) { Text(attr) }
+                        }
+                    }
                 }
                 2 -> {
                     WorkshopField(form.chapterList, R.string.rc41b_chapter_list, 480) { change(form.copy(chapterList = it)) }
@@ -4651,6 +4663,12 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
             }) { Text(stringResource(R.string.rc41a_test)) }
         result?.let {
             Text(stringResource(R.string.rc41a_test_result, it.books, it.chapters, it.title))
+            it.author?.let { value -> Text(stringResource(R.string.rc56h_value, stringResource(R.string.rc41b_author), value)) }
+            it.intro?.let { value -> Text(stringResource(R.string.rc56h_value, stringResource(R.string.rc56h_intro), value)) }
+            it.kind?.let { value -> Text(stringResource(R.string.rc56h_value, stringResource(R.string.rc56h_kind), value)) }
+            it.lastChapter?.let { value -> Text(stringResource(R.string.rc56h_value, stringResource(R.string.rc56h_latest), value)) }
+            Text(stringResource(if (it.hasCover) R.string.rc56h_cover_found else R.string.rc56h_cover_missing),
+                style = MaterialTheme.typography.bodySmall)
             Text(it.preview, style = MaterialTheme.typography.bodySmall)
         }
         TextButton(enabled = !busy && pendingNovelSourceExport == null &&

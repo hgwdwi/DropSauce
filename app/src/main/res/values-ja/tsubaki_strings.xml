@@ -460,4 +460,12 @@
     <string name="rc56g_link">リンク</string>
     <string name="rc56g_analyze">相対フィールドを分析</string>
     <string name="rc56g_count">%1$d 行、候補 %2$d 件</string>
+    <string name="rc56h_intro">あらすじセレクター</string>
+    <string name="rc56h_kind">カテゴリセレクター</string>
+    <string name="rc56h_latest">最新章セレクター</string>
+    <string name="rc56h_cover">表紙セレクター</string>
+    <string name="rc56h_attribute">表紙属性：%1$s</string>
+    <string name="rc56h_value">%1$s：%2$s</string>
+    <string name="rc56h_cover_found">表紙 URL を抽出済み（未取得）</string>
+    <string name="rc56h_cover_missing">表紙 URL が見つかりません</string>
 </resources>

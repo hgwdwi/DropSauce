@@ -206,7 +206,7 @@ internal object LegadoSourcePreflight {
         val selector = if (list) raw else raw.substring(0, separator.coerceAtLeast(0)).trim()
         val extraction = if (list) null else raw.substring(separator + 1).trim()
         require(selector.isNotBlank())
-        if (!list) require(separator > 0 && extraction in setOf("text", "html", "href", "src", "content"))
+        if (!list) require(separator > 0 && extraction in setOf("text", "html", "href", "src", "content", "data-src", "data-original"))
         // Validate selector syntax against an inert DOM.
         org.jsoup.Jsoup.parse("").select(selector)
         return CssRule(selector, extraction)

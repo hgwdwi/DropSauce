@@ -34,7 +34,7 @@ internal object SourceWorkshop {
     """.trimIndent()
 
     private val allowedGroups = mapOf(
-        "ruleSearch" to setOf("bookList", "name", "bookUrl", "author"),
+        "ruleSearch" to setOf("bookList", "name", "bookUrl", "author", "intro", "kind", "lastChapter", "coverUrl"),
         "ruleToc" to setOf("chapterList", "chapterName", "chapterUrl"),
         "ruleContent" to setOf("content"),
     )
@@ -80,6 +80,10 @@ internal object SourceWorkshop {
                     value.content.contains(it, ignoreCase = true)
                 })
                 val parsed = LegadoSourcePreflight.parseRule(value.content, list)
+                if (field == "coverUrl") {
+                    require(parsed.extraction in setOf("src", "data-src", "data-original"))
+                    continue
+                }
                 require(list || parsed.extraction == when (field) {
                     "bookUrl", "chapterUrl" -> "href"
                     "content" -> "html"
@@ -102,7 +106,9 @@ internal object SourceWorkshop {
         return kotlinx.serialization.json.JsonArray(listOf(disabled)).toString()
     }
 
-    data class FixtureResult(val books: Int, val chapters: Int, val title: String, val preview: String)
+    data class FixtureResult(val books: Int, val chapters: Int, val title: String, val preview: String,
+        val author: String? = null, val intro: String? = null, val kind: String? = null,
+        val lastChapter: String? = null, val hasCover: Boolean = false)
 
     /** Supplied HTML only, never fetches the extracted URLs. Tests the first valid result path. */
     fun test(raw: String, searchHtml: String, tocHtml: String, chapterHtml: String, live: WorkshopLiveSamples.Path? = null): FixtureResult {
@@ -119,6 +125,9 @@ internal object SourceWorkshop {
         val chapter = (if (live == null) chapters.firstOrNull() else chapters.singleOrNull { it.url == live.chapter })
             ?: error("Expected chapter not found")
         val preview = Jsoup.parseBodyFragment(reader.chapterHtml(chapterHtml, chapter.url, chapter.variables)).text()
-        return FixtureResult(books.size, chapters.size, first.title.take(120), preview.take(500))
+        val book = details.book
+        return FixtureResult(books.size, chapters.size, book.title.take(120), preview.take(500),
+            book.author?.take(120), book.intro?.take(300), book.kind?.take(120),
+            book.lastChapter?.take(120), book.coverUrl != null)
     }
 }
