@@ -61,6 +61,7 @@ internal class MangaJsonAdapter(
         require(base.host != "example.invalid" && !base.host.endsWith(".example.invalid"))
         checkDocument(searchEndpoint)
         MangaSearchRequest.validate(base, searchEndpoint, searchParameter, searchMode)
+        require(searchRules.parentIdParameter == null && searchRules.carryIdParameter == null)
         if (htmlSearchRules == null) MangaJsonResponse.validateEndpoint(base, searchRules)
         else MangaWorkshopSource.validateIdEndpoint(base, htmlSearchRules)
         if (htmlChapterRules == null) MangaJsonResponse.validateEndpoint(base, chapterRules)
@@ -167,6 +168,9 @@ internal class MangaJsonAdapter(
     override suspend fun chapters(work: ComicWork): List<ComicChapter> {
         require(work.sourceId == descriptor.id)
         val url = LegadoUrl.parse(work.url)
+        checkDocument(url)
+        // Reject missing or ambiguous parent IDs before sending a directory request.
+        chapterRules.parentIdParameter?.let { org.koitharu.kotatsu.legado.MangaIdQuery.carriedId(url, it) }
         val result = if (htmlChapterRules == null) MangaJsonResponse.items(base, url, document(url), chapterRules)
         else MangaWorkshopSource.mixedItems(base, document(url, html = true), url.toString(), htmlChapterRules, allowEmpty = false)
         ensureAvailable()

@@ -43,6 +43,7 @@ on:
       - feat/rc54t-html-attribute-mapping
       - feat/rc54u-form-search
       - feat/rc54v-local-search-pagination
+      - feat/rc54w-parent-id-mapping
   workflow_dispatch:
 
 permissions:
