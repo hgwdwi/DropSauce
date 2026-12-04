@@ -20,8 +20,8 @@ class ZaiMangaV4OnlineTest {
 
     @Test fun bearerTokenIsOptionalAndNeverAcceptedWithHeaderInjection() {
         val url = ZaiMangaV4Contract.detailUrl("123")
-        val request = buildZaiMangaV4Request(url, "user.token_123-abc")
-        assertEquals("Bearer user.token_123-abc", request.header("Authorization"))
+        val request = buildZaiMangaV4Request(url, "user.token_123+/abc==")
+        assertEquals("Bearer user.token_123+/abc==", request.header("Authorization"))
 
         assertNull(buildZaiMangaV4Request(url, null).header("Authorization"))
         assertNull(buildZaiMangaV4Request(url, "  ").header("Authorization"))
