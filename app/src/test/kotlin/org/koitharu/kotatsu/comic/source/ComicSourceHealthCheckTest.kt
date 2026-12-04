@@ -47,7 +47,8 @@ class ComicSourceHealthCheckTest {
                 .protocol(Protocol.HTTP_1_1)
                 .code(200)
                 .message("OK")
-                .body("fixture-image".toResponseBody(okhttp3.MediaType.get("$imageMime")))
+                 .body(byteArrayOf(0x89.toByte(), 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)
+                    .toResponseBody(okhttp3.MediaType.get("$imageMime")))
                 .build()
             return ComicPageContent(page.url, response = response)
         }
@@ -81,6 +82,28 @@ class ComicSourceHealthCheckTest {
         val html = ComicSourceHealthCheck(ComicSourceEngine(listOf(htmlAdapter)))
             .run(htmlAdapter.descriptor.id, "fixture")
         assertEquals(ComicHealthStatus.FAIL, html.stages.last().status)
+    }
+
+    @Test fun imageMimeWithoutImageSignatureFails() = runBlocking {
+        val source = object : ComicSourceAdapter, ComicPageContentProvider {
+            private val delegate = FixtureAdapter()
+            override val descriptor get() = delegate.descriptor
+            override suspend fun search(query: String) = delegate.search(query)
+            override suspend fun chapters(work: ComicWork) = delegate.chapters(work)
+            override suspend fun pages(chapter: ComicChapter) = delegate.pages(chapter)
+            override suspend fun loadPageContent(page: ComicPage): ComicPageContent {
+                val response = Response.Builder()
+                    .request(Request.Builder().url(page.url).build())
+                    .protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                    .body("not-an-image".toResponseBody(okhttp3.MediaType.get("image/png")))
+                    .build()
+                return ComicPageContent(page.url, response = response)
+            }
+        }
+        val report = ComicSourceHealthCheck(ComicSourceEngine(listOf(source)))
+            .run(source.descriptor.id, "fixture")
+        assertEquals(ComicHealthOverall.FAIL, report.overall)
+        assertEquals(ComicHealthStatus.FAIL, report.stages.last().status)
     }
 
     @Test fun stopsAtFirstBrokenReaderStage() = runBlocking {
