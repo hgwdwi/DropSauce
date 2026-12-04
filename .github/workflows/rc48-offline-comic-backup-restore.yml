@@ -16,6 +16,7 @@ on:
       - feat/rc50i-regression-convergence
       - feat/rc50j-comic-pagination-loop-guard
       - feat/rc51a-bounded-comic-image-transport
+      - feat/rc51b-image-response-handoff
   workflow_dispatch:
 
 permissions:

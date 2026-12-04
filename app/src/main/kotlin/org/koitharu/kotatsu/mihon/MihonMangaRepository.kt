@@ -419,29 +419,38 @@ class MihonMangaRepository(
 	 * them — bypassing this would deliver encrypted bytes to the decoder, causing failures
 	 * like "unsupported image format: image/jpeg".
 	 */
-	override suspend fun getImageStream(pageUrl: String, page: MangaPage): Response? =
-		withContext(Dispatchers.IO) {
-			// The download worker treats this as "the source fetches this itself", so handing it a
-			// synthetic response carrying the chapter html downloads a novel with no changes to the
-			// worker — same trick as the LNReader repository.
-			if (source.isNovel) {
-				val html = fetchChapterText(page.url)
-				return@withContext Response.Builder()
-					.request(Request.Builder().url(novelRequestUrl(page.url)).build())
-					.protocol(Protocol.HTTP_1_1)
-					.code(200)
-					.message("OK")
-					.body(html.toResponseBody("application/xhtml+xml".toMediaType()))
-					.build()
+	override suspend fun getImageStream(pageUrl: String, page: MangaPage): Response? {
+		var acquired: Response? = null
+		try {
+			return withContext(Dispatchers.IO) {
+				// Retain the existing synthetic novel response path.
+				val response = if (source.isNovel) {
+					val html = fetchChapterText(page.url)
+					Response.Builder()
+						.request(Request.Builder().url(novelRequestUrl(page.url)).build())
+						.protocol(Protocol.HTTP_1_1)
+						.code(200)
+						.message("OK")
+						.body(html.toResponseBody("application/xhtml+xml".toMediaType()))
+						.build()
+				} else {
+					val httpSource = mihonSource as? HttpSource ?: return@withContext null
+					try {
+						httpSource.getImage(page.toMihonPage(pageUrl))
+					} catch (e: Exception) {
+						resolvedImageUrls.remove(page.url)
+						throw e
+					}
+				}
+				// Ownership is recorded before returning across the dispatcher boundary.
+				acquired = response
+				response
 			}
-			val httpSource = mihonSource as? HttpSource ?: return@withContext null
-			try {
-				httpSource.getImage(page.toMihonPage(pageUrl))
-			} catch (e: Exception) {
-				resolvedImageUrls.remove(page.url)
-				throw e
-			}
+		} catch (failure: Throwable) {
+			runCatching { acquired?.close() }
+			throw failure
 		}
+	}
 
 	/** OkHttp requires an absolute url on the synthetic response above; chapter paths are relative. */
 	private fun novelRequestUrl(chapterUrl: String): String = when {

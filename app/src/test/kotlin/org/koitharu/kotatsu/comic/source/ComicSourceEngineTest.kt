@@ -1,6 +1,16 @@
 package org.koitharu.kotatsu.comic.source
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.Protocol
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.ResponseBody
+import okio.Buffer
+import okio.ForwardingSource
+import okio.buffer
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -164,6 +174,68 @@ class ComicSourceEngineTest {
         assertTrue(fails { ComicSourceEngine(listOf(adapter)).pages(chapter) })
     }
 
+    @Test
+    fun cancelledTimeoutScopeClosesAcquiredPageResponse() = runBlocking {
+        val page = ComicPage("one", "https://one.example/chapter/1", "https://one.example/1.jpg", 0)
+        val body = TrackingBody()
+        val response = response(page.url, body)
+        val adapter = FakeAdapter("one", contentProvider = {
+            currentCoroutineContext().cancel(CancellationException("cancel after response creation"))
+            ComicPageContent(page.url, response = response)
+        })
+        val failure = runCatching { ComicSourceEngine(listOf(adapter)).loadPageContent(page) }.exceptionOrNull()
+
+        assertTrue(failure is CancellationException)
+        assertTrue(body.closed)
+    }
+
+    @Test
+    fun successfulPageResponseOwnershipTransfersToCaller() = runBlocking {
+        val page = ComicPage("one", "https://one.example/chapter/1", "https://one.example/1.jpg", 0)
+        val body = TrackingBody()
+        val response = response(page.url, body)
+        val adapter = FakeAdapter("one", contentProvider = { ComicPageContent(page.url, response = response) })
+        val content = requireNotNull(ComicSourceEngine(listOf(adapter)).loadPageContent(page))
+
+        assertTrue(content.response === response)
+        assertTrue(!body.closed)
+        content.response?.close()
+        assertTrue(body.closed)
+    }
+
+    @Test
+    fun invalidPageContentClosesAcquiredResponse() = runBlocking {
+        val page = ComicPage("one", "https://one.example/chapter/1", "https://one.example/1.jpg", 0)
+        val body = TrackingBody()
+        val response = response(page.url, body)
+        val adapter = FakeAdapter("one", contentProvider = { ComicPageContent("", response = response) })
+
+        assertTrue(fails { ComicSourceEngine(listOf(adapter)).loadPageContent(page) })
+        assertTrue(body.closed)
+    }
+
+    private class TrackingBody : ResponseBody() {
+        var closed = false
+            private set
+        private val stream = object : ForwardingSource(Buffer().writeUtf8("image")) {
+            override fun close() {
+                closed = true
+                super.close()
+            }
+        }.buffer()
+        override fun contentType() = "image/jpeg".toMediaType()
+        override fun contentLength() = 5L
+        override fun source() = stream
+    }
+
+    private fun response(url: String, body: ResponseBody): Response = Response.Builder()
+        .request(Request.Builder().url(url).build())
+        .protocol(Protocol.HTTP_1_1)
+        .code(200)
+        .message("OK")
+        .body(body)
+        .build()
+
     private class FakeAdapter(
         id: String,
         enabled: Boolean = true,
@@ -175,6 +247,7 @@ class ComicSourceEngineTest {
         private val chapterDelayMs: Long = 0,
         private val pageDelayMs: Long = 0,
         private val pageContentDelayMs: Long = 0,
+        private val contentProvider: (suspend () -> ComicPageContent)? = null,
     ) : ComicSourceAdapter, ComicPageContentProvider {
         override val descriptor = ComicSourceDescriptor(
             id = id,
@@ -215,7 +288,7 @@ class ComicSourceEngineTest {
 
         override suspend fun loadPageContent(page: ComicPage): ComicPageContent {
             if (pageContentDelayMs > 0) delay(pageContentDelayMs)
-            return ComicPageContent(url = page.url)
+            return contentProvider?.invoke() ?: ComicPageContent(url = page.url)
         }
     }
 

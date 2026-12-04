@@ -4,6 +4,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeoutOrNull
@@ -289,14 +291,22 @@ internal class ComicSourceEngine(
     suspend fun loadPageContent(page: ComicPage): ComicPageContent? {
         val adapter = requireEnabledAdapter(page.sourceId)
         val provider = adapter as? ComicPageContentProvider ?: return null
-        val content = withOperationTimeout("page content loading") {
-            provider.loadPageContent(page)
+        var acquired: ComicPageContent? = null
+        try {
+            // Capture ownership inside the timeout scope: its result can be discarded on cancellation.
+            val content = withOperationTimeout("page content loading") {
+                provider.loadPageContent(page).also { acquired = it }
+            }
+            currentCoroutineContext().ensureActive()
+            require(content.url.isNotBlank() && content.url.length <= MAX_URL_LENGTH) {
+                "Comic source returned an invalid page content URL"
+            }
+            return content
+        } catch (failure: Throwable) {
+            // Do not replace the original cancellation or timeout with a cleanup error.
+            runCatching { acquired?.response?.close() }
+            throw failure
         }
-        if (content.url.isBlank() || content.url.length > MAX_URL_LENGTH) {
-            content.response?.close()
-            error("Comic source returned an invalid page content URL")
-        }
-        return content
     }
 
     private suspend fun <T : Any> withOperationTimeout(
