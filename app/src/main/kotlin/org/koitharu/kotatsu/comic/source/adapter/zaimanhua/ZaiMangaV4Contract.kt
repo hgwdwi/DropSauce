@@ -103,7 +103,8 @@ internal object ZaiMangaV4Contract {
 
     fun parseWork(raw: String, comicId: String, allowedImageHosts: Set<String>): Work {
         require(idPattern.matches(comicId))
-        val data = dataObject(raw)["data"] as? JsonObject ?: error("Missing V4 detail data.data")
+        val envelope = dataObject(raw)["data"] as? JsonObject ?: error("Missing V4 detail data")
+        val data = envelope["data"] as? JsonObject ?: envelope
         val returnedId = firstOptionalScalar(data, "comic_id", "id") ?: comicId
         require(returnedId == comicId) { "V4 detail response ID mismatch" }
         val groups = data["chapters"] as? JsonArray ?: error("Missing V4 chapters")
