@@ -18,6 +18,7 @@ import java.nio.file.Files
 class ZaiMangaAdapterTest {
     private val sourceId = "legado:zaimanhua"
     private val base = LegadoUrl.parse("https://manhua.zaimanhua.com/")
+    private class FakeTransport : ZaiMangaTransport {
     private val detailRaw = """
         {"data":{
           "comicInfo":{"id":101,"title":"作品甲","authorName":"作者甲","cover":"/cover.jpg"},
@@ -34,7 +35,6 @@ class ZaiMangaAdapterTest {
         }}
     """.trimIndent()
 
-    private class FakeTransport : ZaiMangaTransport {
         val htmlUrls = mutableListOf<String>()
         val jsonUrls = mutableListOf<String>()
         val imageUrls = mutableListOf<String>()
