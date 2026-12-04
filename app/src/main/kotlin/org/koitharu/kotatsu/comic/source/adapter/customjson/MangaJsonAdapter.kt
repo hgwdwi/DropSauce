@@ -5,6 +5,8 @@ import kotlinx.coroutines.ensureActive
 import okhttp3.HttpUrl
 import okhttp3.FormBody
 import okhttp3.Response
+import java.util.UUID
+import org.koitharu.kotatsu.comic.source.ComicAdapterSearchPage
 import org.koitharu.kotatsu.comic.source.ComicChapter
 import org.koitharu.kotatsu.comic.source.ComicPage
 import org.koitharu.kotatsu.comic.source.ComicPageContent
@@ -48,6 +50,10 @@ internal class MangaJsonAdapter(
     private val loadForm: suspend (HttpUrl, FormBody, Boolean) -> String = MangaWorkshopOnline::postSearchDocument,
 ) : ComicSourceAdapter, ComicPageContentProvider {
     private val knownPages = LinkedHashSet<ComicPage>()
+    private data class SearchSnapshot(val id: String, val query: String, val works: List<ComicWork>)
+    private val searchGuard = Any()
+    private var searchSnapshot: SearchSnapshot? = null
+    private var searchGeneration = ""
 
     init {
         require(base.isHttps && base.username.isEmpty() && base.password.isEmpty() &&
@@ -74,7 +80,8 @@ internal class MangaJsonAdapter(
         enabled = enabled,
         trust = ComicSourceTrust.USER_CONFIGURED,
         homepage = base.toString(),
-        capabilities = setOf(ComicSourceCapability.SEARCH, ComicSourceCapability.CHAPTERS, ComicSourceCapability.PAGES),
+        capabilities = setOf(ComicSourceCapability.SEARCH, ComicSourceCapability.CHAPTERS, ComicSourceCapability.PAGES,
+            ComicSourceCapability.PAGINATION),
     )
 
     private fun checkDocument(url: HttpUrl) {
@@ -114,6 +121,47 @@ internal class MangaJsonAdapter(
         else MangaWorkshopSource.mixedItems(base, raw, url.toString(), htmlSearchRules, allowEmpty = true)
         ensureAvailable()
         return result.map { ComicWork(descriptor.id, it.title, it.url) }
+    }
+
+    /** Page through one bounded, already fetched response. Continuation never issues another HTTP request. */
+    override suspend fun searchPage(query: String, continuationToken: String?): ComicAdapterSearchPage {
+        ensureAvailable()
+        val result = if (continuationToken == null) {
+            val generation = UUID.randomUUID().toString()
+            synchronized(searchGuard) {
+                searchGeneration = generation
+                searchSnapshot = null
+            }
+            val works = search(query)
+            ensureAvailable()
+            val snapshot = SearchSnapshot(generation, query, works.toList())
+            synchronized(searchGuard) {
+                check(searchGeneration == generation) { "Search was superseded" }
+                searchSnapshot = snapshot
+                slice(snapshot, 0)
+            }
+        } else {
+            synchronized(searchGuard) {
+                val snapshot = requireNotNull(searchSnapshot) { "Search results expired" }
+                require(snapshot.query == query)
+                val prefix = snapshot.id + ":"
+                require(continuationToken.startsWith(prefix))
+                val offset = continuationToken.removePrefix(prefix).toIntOrNull() ?: error("Invalid search cursor")
+                require(offset > 0 && offset % LOCAL_PAGE_SIZE == 0 && offset < snapshot.works.size)
+                slice(snapshot, offset)
+            }
+        }
+        ensureAvailable()
+        return result
+    }
+
+    private fun slice(snapshot: SearchSnapshot, offset: Int): ComicAdapterSearchPage {
+        val end = minOf(offset + LOCAL_PAGE_SIZE, snapshot.works.size)
+        return ComicAdapterSearchPage(
+            works = snapshot.works.subList(offset, end).toList(),
+            nextToken = if (end < snapshot.works.size) "${snapshot.id}:$end" else null,
+            totalCount = snapshot.works.size,
+        )
     }
 
     override suspend fun chapters(work: ComicWork): List<ComicChapter> {
@@ -163,5 +211,6 @@ internal class MangaJsonAdapter(
 
     private companion object {
         const val MAX_PAGE_REFERENCES = 512
+        const val LOCAL_PAGE_SIZE = 20
     }
 }
