@@ -109,13 +109,14 @@ internal class ComicSourceHealthCheck(private val engine: ComicSourceEngine) {
             try {
                 val body = response.body
                 val mime = body?.contentType()?.let { "${it.type}/${it.subtype}" }.orEmpty()
-                if (!response.isSuccessful || body == null || !mime.startsWith("image/")) {
+                val signatureValid = body?.let { isSupportedImageSignature(response.peekBody(32).bytes()) } == true
+                if (!response.isSuccessful || body == null || !mime.startsWith("image/") || !signatureValid) {
                     stages += ComicHealthStage(
                         "image", ComicHealthStatus.FAIL,
-                        "HTTP ${response.code}; content-type=${mime.ifBlank { "missing" }}",
+                        "HTTP ${response.code}; content-type=${mime.ifBlank { "missing" }}; image-signature=${if (signatureValid) "valid" else "invalid"}",
                     )
                 } else {
-                    stages += ComicHealthStage("image", ComicHealthStatus.PASS, "Image response verified: $mime")
+                    stages += ComicHealthStage("image", ComicHealthStatus.PASS, "Image response and file signature verified: $mime")
                 }
             } finally {
                 response.close()
@@ -137,6 +138,18 @@ internal class ComicSourceHealthCheck(private val engine: ComicSourceEngine) {
             else -> ComicHealthOverall.FAIL
         }
         return ComicSourceHealthReport(descriptor.id, descriptor.name, overall, stages.toList())
+    }
+
+    private fun isSupportedImageSignature(bytes: ByteArray): Boolean {
+        fun starts(vararg values: Int): Boolean =
+            bytes.size >= values.size && values.indices.all { (bytes[it].toInt() and 0xff) == values[it] }
+        val png = starts(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)
+        val jpeg = starts(0xff, 0xd8, 0xff)
+        val gif = starts(0x47, 0x49, 0x46, 0x38, 0x37, 0x61) || starts(0x47, 0x49, 0x46, 0x38, 0x39, 0x61)
+        val webp = bytes.size >= 12 &&
+            bytes.copyOfRange(0, 4).contentEquals(byteArrayOf(0x52, 0x49, 0x46, 0x46)) &&
+            bytes.copyOfRange(8, 12).contentEquals(byteArrayOf(0x57, 0x45, 0x42, 0x50))
+        return png || jpeg || gif || webp
     }
 
     private fun safeMessage(error: Exception): String =
