@@ -2,6 +2,9 @@ package org.koitharu.kotatsu.comic.source.adapter.customjson
 
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
+import org.koitharu.kotatsu.comic.source.ComicWork
+import org.koitharu.kotatsu.comic.source.ComicChapter
+import org.koitharu.kotatsu.comic.source.ComicPage
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -63,6 +66,27 @@ class MangaJsonRegistryTest {
         assertTrue(runCatching {
             MangaJsonConfig.readBounded("{}".byteInputStream())
         }.isFailure)
+    }
+
+    @Test fun shelfCheckpointReloadResumeAndRevocation() {
+        val registry = MangaJsonRegistry(folder.root)
+        val entry = registry.setEnabled(registry.create(raw), true)
+        val work = ComicWork(entry.sourceId, "Book", "https://library.example/book")
+        val chapter = ComicChapter(entry.sourceId, work.url, "Chapter", "https://library.example/chapter", 0)
+        val page = ComicPage(entry.sourceId, chapter.url, "https://library.example/p.png", 0)
+        val book = registry.saveBook(entry, work)
+        assertEquals(book, registry.saveBook(entry, work))
+        val saved = registry.checkpoint(entry, work, chapter, page)
+        val reload = MangaJsonRegistry(folder.root)
+        assertEquals(saved, reload.shelf().single().book)
+        assertEquals(0, reload.resumeIndex(saved, chapter, listOf(page)))
+        assertNull(reload.resumeIndex(saved, chapter, listOf(page.copy(url = "https://library.example/other.png"))))
+        assertTrue(runCatching { reload.checkpoint(entry, work, chapter, page.copy(url = "https://outside.example/p.png")) }.isFailure)
+        val disabled = reload.setEnabled(entry, false)
+        assertTrue(runCatching { reload.checkpoint(entry, work, chapter, page) }.isFailure)
+        assertEquals(saved, reload.shelf().single().book)
+        reload.remove(disabled)
+        assertTrue(reload.shelf().isEmpty())
     }
 
     @Test fun staleEntryCannotRemoveChangedSource() {

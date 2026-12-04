@@ -400,4 +400,5 @@
     <string name="rc54l_json_directory">章一覧を取得</string>
     <string name="rc54l_json_read">JSON 漫画の章を読む</string>
     <string name="rc54l_json_images_confirm">%2$s から %1$d 枚の画像を読み込みますか？先読みまたはダウンロードを有効にしない限り、選択したページのみ取得します。</string>
+    <string name="rc54m_json_resume">前回の章を再開</string>
 </resources>

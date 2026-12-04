@@ -4,6 +4,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import org.koitharu.kotatsu.comic.source.ComicWork
+import org.koitharu.kotatsu.comic.source.ComicChapter
+import org.koitharu.kotatsu.comic.source.ComicPage
+import org.koitharu.kotatsu.legado.LegadoUrl
+import org.koitharu.kotatsu.legado.LegadoRedirectPolicy
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
@@ -18,7 +23,14 @@ internal class MangaJsonRegistry(private val directory: File) {
     }
 
     @Serializable
-    private data class State(val version: Int = 1, val entries: List<Entry> = emptyList())
+    data class Book(val sourceId: String, val url: String, val title: String,
+        val chapterUrl: String? = null, val pageUrl: String? = null)
+
+    data class ShelfRow(val entry: Entry, val book: Book)
+
+    @Serializable
+    private data class State(val version: Int = 1, val entries: List<Entry> = emptyList(),
+        val books: List<Book> = emptyList())
 
     private val file = File(directory, "manga-json-v1.json")
 
@@ -46,14 +58,75 @@ internal class MangaJsonRegistry(private val directory: File) {
     fun remove(expected: Entry) = synchronized(guard) {
         val state = read()
         require(expected in state.entries) { "JSON comic source changed" }
-        write(state.copy(entries = state.entries.filterNot { it == expected }))
+        write(state.copy(entries = state.entries.filterNot { it == expected },
+            books = state.books.filterNot { it.sourceId == expected.sourceId }))
     }
 
     fun requireEnabled(expected: Entry) = synchronized(guard) {
         require(expected.enabled && expected in read().entries) { "JSON comic source disabled or changed" }
     }
 
-    /** Explicit factory for later UI integration. Does not register or start requests. */
+    fun shelf(): List<ShelfRow> = synchronized(guard) {
+        val state = read()
+        val byId = state.entries.associateBy { it.sourceId }
+        state.books.map { ShelfRow(requireNotNull(byId[it.sourceId]), it) }
+    }
+
+    fun saveBook(entry: Entry, work: ComicWork): Book = synchronized(guard) {
+        val state = read()
+        require(entry.enabled && entry in state.entries && work.sourceId == entry.sourceId)
+        val book = Book(entry.sourceId, work.url, work.title)
+        validateBook(entry, book)
+        state.books.firstOrNull { it.sourceId == book.sourceId && it.url == book.url }?.let { return@synchronized it }
+        require(state.books.size < MAX_BOOKS)
+        write(state.copy(books = state.books + book))
+        book
+    }
+
+    fun removeBook(entry: Entry, expected: Book) = synchronized(guard) {
+        val state = read()
+        require(entry in state.entries && expected.sourceId == entry.sourceId && expected in state.books)
+        write(state.copy(books = state.books.filterNot { it == expected }))
+    }
+
+    /** The caller supplies the actual decoded page from the current validated chapter list. */
+    fun checkpoint(entry: Entry, work: ComicWork, chapter: ComicChapter, page: ComicPage): Book =
+        synchronized(guard) {
+            val state = read()
+            require(entry.enabled && entry in state.entries && work.sourceId == entry.sourceId)
+            require(chapter.sourceId == entry.sourceId && chapter.workUrl == work.url)
+            require(page.sourceId == entry.sourceId && page.chapterUrl == chapter.url && page.index >= 0)
+            val old = state.books.single { it.sourceId == work.sourceId && it.url == work.url }
+            val updated = old.copy(chapterUrl = chapter.url, pageUrl = page.url)
+            validateBook(entry, updated)
+            write(state.copy(books = state.books.map { if (it == old) updated else it }))
+            updated
+        }
+
+    fun resumeIndex(book: Book?, chapter: ComicChapter, pages: List<ComicPage>): Int? {
+        if (book == null || book.sourceId != chapter.sourceId || book.url != chapter.workUrl ||
+            book.chapterUrl != chapter.url || book.pageUrl == null) return null
+        return pages.indexOfFirst { it.sourceId == chapter.sourceId && it.chapterUrl == chapter.url &&
+            it.url == book.pageUrl }.takeIf { it >= 0 }
+    }
+
+    private fun validateBook(entry: Entry, book: Book) {
+        require(book.sourceId == entry.sourceId && book.title.isNotBlank() &&
+            book.title.length <= 300 && book.title.none { it.isISOControl() })
+        val config = entry.config()
+        fun target(raw: String, image: Boolean) {
+            val url = LegadoUrl.parse(raw)
+            require(url.isHttps && url.fragment == null && url.toString() == raw)
+            require(LegadoRedirectPolicy.isSameOrigin(config.base(), url) ||
+                (image && config.imageCdn()?.let { LegadoRedirectPolicy.isSameOrigin(it, url) } == true))
+        }
+        target(book.url, false)
+        require((book.chapterUrl == null) == (book.pageUrl == null))
+        book.chapterUrl?.let { target(it, false) }
+        book.pageUrl?.let { target(it, true) }
+    }
+
+    /** Explicit factory for engine integration. Does not start requests. */
     fun adapter(entry: Entry, allowed: () -> Boolean): MangaJsonAdapter {
         val config = entry.config()
         return MangaJsonAdapter(
@@ -84,6 +157,9 @@ internal class MangaJsonRegistry(private val directory: File) {
             config.endpoint() to config.searchParameter
         }
         require(identities.distinct().size == identities.size)
+        require(state.books.size <= MAX_BOOKS && state.books.map { it.sourceId to it.url }.distinct().size == state.books.size)
+        val byId = state.entries.associateBy { it.sourceId }
+        state.books.forEach { validateBook(requireNotNull(byId[it.sourceId]), it) }
         return state
     }
 
@@ -103,6 +179,7 @@ internal class MangaJsonRegistry(private val directory: File) {
     private companion object {
         val guard = Any()
         const val MAX_ENTRIES = 50
+        const val MAX_BOOKS = 200
         const val MAX_BYTES = 2 * 1024 * 1024
     }
 }

@@ -76,6 +76,7 @@ internal fun MangaWorkshopReader(
     offlineChapterOrdinal: Int = 0,
     customSourceScope: String? = null,
     checkCustomSource: (suspend () -> Unit)? = null,
+    onCustomDecodedPage: (suspend (ComicPage) -> Unit)? = null,
     onClose: (Int) -> Unit,
 ) {
     require(comicPages.size == chapter.pages.size) { "Comic page metadata is out of sync" }
@@ -353,6 +354,22 @@ internal fun MangaWorkshopReader(
             progress = withContext(Dispatchers.IO) {
                 requireNotNull(registry).checkpoint(requireNotNull(entry), book, chapter, page)
             }
+            progressStatus = R.string.rc41e5_saved
+        } catch (e: CancellationException) { throw e }
+        catch (_: Exception) { progressStatus = R.string.rc41e5_save_error }
+        finally { saving = false }
+    }
+
+    // Custom-source checkpoints are only written for the displayed, decoded page.
+    val customCheckpoint by rememberUpdatedState(onCustomDecodedPage)
+    LaunchedEffect(loaded, customSourceScope, onCustomDecodedPage != null) {
+        val page = loaded?.first ?: return@LaunchedEffect
+        val checkpoint = customCheckpoint ?: return@LaunchedEffect
+        if (offlineOnly || customSourceScope == null || page != index) return@LaunchedEffect
+        saving = true
+        try {
+            ensureSourceAvailable()
+            checkpoint(comicPages[page])
             progressStatus = R.string.rc41e5_saved
         } catch (e: CancellationException) { throw e }
         catch (_: Exception) { progressStatus = R.string.rc41e5_save_error }

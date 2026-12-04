@@ -33,6 +33,7 @@ on:
       - feat/rc54j-json-source-registry
       - feat/rc54k-json-source-management
       - feat/rc54l-json-online-reader
+      - feat/rc54m-json-shelf-progress
   workflow_dispatch:
 
 permissions:
