@@ -26,6 +26,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -76,6 +77,7 @@ import org.koitharu.kotatsu.comic.source.ComicWork
 import org.koitharu.kotatsu.comic.source.adapter.customcss.MangaWorkshopCssAdapter
 import org.koitharu.kotatsu.comic.source.adapter.customjson.MangaJsonConfig
 import org.koitharu.kotatsu.comic.source.adapter.customjson.MangaJsonRegistry
+import org.koitharu.kotatsu.comic.source.adapter.dumanwu.DUMANWU_SOURCE_ID
 import org.koitharu.kotatsu.core.model.getTitle
 import org.koitharu.kotatsu.parsers.model.Manga
 import org.koitharu.kotatsu.search.domain.UnifiedSearchAggregation
@@ -1543,15 +1545,25 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
         var sections by remember { mutableStateOf<List<ComicSourcePageResult>>(emptyList()) }
         var target by remember { mutableStateOf<MangaWorkshopBatch.Hit?>(null) }
         var jsonTarget by remember { mutableStateOf<ComicWork?>(null) }
+        var dumanwuTarget by remember { mutableStateOf<ComicWork?>(null) }
         var jsonEntries by remember { mutableStateOf<List<MangaJsonRegistry.Entry>>(emptyList()) }
         var jsonShelf by remember { mutableStateOf<List<MangaJsonRegistry.ShelfRow>>(emptyList()) }
         var confirm by remember { mutableStateOf(false) }
         var reload by remember { mutableIntStateOf(0) }
         var error by remember { mutableStateOf(false) }
+        var dumanwuEnabled by remember { mutableStateOf(comicSourceRegistry.isDumanwuEnabled()) }
+        var dumanwuBaseUrl by remember { mutableStateOf(comicSourceRegistry.getDumanwuBaseUrl()) }
+        var dumanwuEnableConfirm by remember { mutableStateOf(false) }
+        var dumanwuConfigOpen by remember { mutableStateOf(false) }
+        var dumanwuConfigError by remember { mutableStateOf(false) }
         val customSourcesAllowed = integratedMangaAllowed()
         val allowed = !settings.isIncognitoModeEnabled(false) && (searchMode || customSourcesAllowed)
         LaunchedEffect(reload, allowed, customSourcesAllowed, jsonMangaRevision) {
             jsonTarget = null
+            dumanwuTarget = null
+            dumanwuEnableConfirm = false
+            dumanwuConfigOpen = false
+            dumanwuConfigError = false
             jsonEntries = emptyList()
             jsonShelf = emptyList()
             entries = emptyList()
@@ -1574,6 +1586,8 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                 val data = withContext(Dispatchers.IO) { mangaRegistry.list() to mangaRegistry.shelf() }
                 engine = loadedEngine
                 descriptors = loadedEngine.sources().sortedBy { it.name.lowercase() }
+                dumanwuEnabled = comicSourceRegistry.isDumanwuEnabled()
+                dumanwuBaseUrl = comicSourceRegistry.getDumanwuBaseUrl()
                 entries = data.first
                 shelf = data.second
                 error = false
