@@ -88,4 +88,76 @@ class MangaJsonAdapterTest {
         assertTrue(runCatching { source.loadPageContent(page) }.isFailure)
         assertEquals(0, imageRequests)
     }
+
+    private val rootIdConfig = """
+        {"schemaVersion":1,"media":"manga-json","name":"Fixture",
+         "baseUrl":"https://library.example/","searchEndpoint":"/search","searchParameter":"q",
+         "search":{"format":"html","rows":".entry","title":"img","titleAttribute":"alt","link":"a",
+                   "idAttribute":"href","idPathPrefix":"/work/","idPathSuffix":".html",
+                   "idEndpoint":"/detail","idParameter":"slug"},
+         "chapters":{"rows":"data.groups","groupRows":"items","reverseGroups":true,
+                     "title":"title","link":"id","idEndpoint":"/pages?format=json","idParameter":"chapter",
+                     "parentIdField":"data.work.id","carryIdParameter":"book"},
+         "pages":{"rows":"images","link":"url"}}
+    """.trimIndent()
+
+    @Test fun mixedSearchDetailRootIdGroupedChaptersAndPages() = runBlocking {
+        val config = MangaJsonConfig.parse(rootIdConfig)
+        val source = MangaJsonAdapter(
+            sourceId = "custom-json:root-id", name = config.name, base = config.base(),
+            searchEndpoint = config.endpoint(), searchParameter = config.searchParameter,
+            searchRules = config.search.rules(), chapterRules = config.chapters.rules(), pageRules = config.pages.rules(),
+            enabled = true, ensureSourceEnabled = {}, allowed = { true },
+            htmlSearchRules = config.search.htmlRules(),
+            loadHtml = { url ->
+                visited += url
+                assertEquals("/search", url.encodedPath)
+                """<div class="entry"><a href="/work/story.html"><img alt="Fixture"></a></div>"""
+            },
+            loadJson = { url ->
+                visited += url
+                when (url.encodedPath) {
+                    "/detail" -> {
+                        assertEquals("story", url.queryParameter("slug"))
+                        """{"data":{"work":{"id":42},"groups":[{"items":[{"title":"Two","id":"b"}]},{"items":[{"title":"One","id":"a"}]}]}}"""
+                    }
+                    "/pages" -> {
+                        assertEquals("42", url.queryParameter("book"))
+                        assertEquals("a", url.queryParameter("chapter"))
+                        assertEquals("json", url.queryParameter("format"))
+                        """{"images":[{"url":"/images/1.png"},{"url":"/images/2.png"}]}"""
+                    }
+                    else -> error("Unexpected endpoint")
+                }
+            },
+        )
+        val engine = ComicSourceEngine(listOf(source))
+        val work = engine.searchPage(source.descriptor.id, "fixture").works.single()
+        val chapters = engine.chapters(work)
+        assertEquals(listOf("One", "Two"), chapters.map { it.title })
+        assertEquals(listOf("https://library.example/images/1.png", "https://library.example/images/2.png"),
+            engine.pages(chapters.first()).map { it.url })
+        assertEquals(listOf("/search", "/detail", "/pages"), visited.map { it.encodedPath })
+    }
+
+    @Test fun rootParentIdRejectsMissingInvalidOrConflictingMappings() {
+        val config = MangaJsonConfig.parse(rootIdConfig)
+        val rules = config.chapters.rules()
+        val detail = LegadoUrl.parse("https://library.example/detail?slug=story")
+        for (id in listOf("null", "true", "1.5", "\"a/b\"", "\"a&b\"", "{}", "[]")) {
+            val raw = """{"data":{"work":{"id":$id},"groups":[{"items":[{"title":"One","id":"a"}]}]}}"""
+            assertTrue(runCatching { MangaJsonResponse.items(base, detail, raw, rules) }.isFailure)
+        }
+        assertTrue(runCatching {
+            MangaJsonResponse.items(base, detail,
+                """{"data":{"work":{},"groups":[{"items":[{"title":"One","id":"a"}]}]}}""", rules)
+        }.isFailure)
+        for (invalid in listOf(
+            rootIdConfig.replace("\"parentIdField\":\"data.work.id\"", "\"parentIdField\":\"data.work.id\",\"parentIdParameter\":\"slug\""),
+            rootIdConfig.replace("\"parentIdField\":\"data.work.id\",", ""),
+            rootIdConfig.replace("\"parentIdField\":\"data.work.id\"", "\"parentIdField\":\"data.work[0].id\""),
+            rootIdConfig.replace("\"carryIdParameter\":\"book\"", "\"carryIdParameter\":\"chapter\""),
+            rootIdConfig.replace("\"format\":\"html\"", "\"format\":\"html\",\"parentIdField\":\"data.id\"")
+        )) assertTrue(runCatching { MangaJsonConfig.parse(invalid) }.isFailure)
+    }
 }
