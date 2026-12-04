@@ -116,15 +116,11 @@ internal class ZaiMangaV4Online(
 /** Pure request builder, exposed internally so auth/header policy can be regression-tested. */
 internal fun buildZaiMangaV4Request(url: HttpUrl, suppliedToken: String?): Request {
     requireV4ApiUrl(url)
-    val versionedUrl = url.newBuilder()
-        .addQueryParameterIfAbsent("_v", "2.3.4")
-        .build()
     val request = Request.Builder()
-        .url(versionedUrl)
+        .url(url)
         .get()
         .header("Accept", "application/json")
-        .header("Platform", "h5")
-        .header("User-Agent", "Dart/3.4 (dart:io)")
+        .header("User-Agent", "Mozilla/5.0 (Linux; Android) Mobile")
     val token = suppliedToken?.trim()?.takeIf { it.isNotEmpty() }
     if (token != null) {
         require(isValidZaiMangaV4Token(token)) {
@@ -134,9 +130,6 @@ internal fun buildZaiMangaV4Request(url: HttpUrl, suppliedToken: String?): Reque
     }
     return request.build()
 }
-
-private fun HttpUrl.Builder.addQueryParameterIfAbsent(name: String, value: String): HttpUrl.Builder =
-    apply { if (build().queryParameter(name) == null) addQueryParameter(name, value) }
 
 private fun requireV4ApiUrl(url: HttpUrl) {
     require(url.isHttps && url.host == ZaiMangaV4Contract.apiBase.host &&
