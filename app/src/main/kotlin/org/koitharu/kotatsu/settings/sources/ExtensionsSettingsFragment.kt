@@ -316,7 +316,7 @@ class ExtensionsSettingsFragment : BaseComposeSettingsFragment(R.string.extensio
 
 	private fun showCustomJsonSourceActions(entry: org.koitharu.kotatsu.comic.source.adapter.customjson.MangaJsonRegistry.Entry) {
 		if (!isResumed || parentFragmentManager.isStateSaved) return
-		val actions = arrayOf(if (entry.enabled) "停用来源" else "启用来源", "导出 JSON 书源", "删除来源")
+		val actions = arrayOf(if (entry.enabled) "停用来源" else "启用来源", "编辑 JSON 规则", "导出 JSON 书源", "删除来源")
 		MaterialAlertDialogBuilder(requireContext())
 			.setTitle(entry.config().name)
 			.setItems(actions) { _, which ->
@@ -326,6 +326,8 @@ class ExtensionsSettingsFragment : BaseComposeSettingsFragment(R.string.extensio
 						comicSourceRegistry.setCustomJsonSourceEnabled(entry.id, !entry.enabled)
 						Toast.makeText(requireContext(), if (entry.enabled) "来源已停用" else "来源已启用", Toast.LENGTH_SHORT).show()
 					} else if (which == 1) {
+						showCustomJsonSourceEditor(entry)
+					} else if (which == 2) {
 						val share = Intent(Intent.ACTION_SEND).apply {
 							type = "application/json"
 							putExtra(Intent.EXTRA_SUBJECT, "${entry.config().name}.json")
@@ -351,6 +353,41 @@ class ExtensionsSettingsFragment : BaseComposeSettingsFragment(R.string.extensio
 					} catch (e: Exception) {
 						Toast.makeText(requireContext(), "操作失败：${e.message}", Toast.LENGTH_LONG).show()
 					}
+				}
+			}
+			.setNegativeButton(android.R.string.cancel, null)
+			.show()
+	}
+
+
+	private fun showCustomJsonSourceEditor(entry: org.koitharu.kotatsu.comic.source.adapter.customjson.MangaJsonRegistry.Entry) {
+		if (!isResumed || parentFragmentManager.isStateSaved) return
+		val editor = EditText(requireContext()).apply {
+			setText(entry.raw)
+			inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+			minLines = 12
+			maxLines = 24
+			textSize = 12f
+			setPadding(24, 16, 24, 16)
+		}
+		MaterialAlertDialogBuilder(requireContext())
+			.setTitle("编辑 JSON 规则")
+			.setMessage("保存前会重新执行完整安全校验。修改后的书源自动停用，需重新测试后手动启用。")
+			.setView(ScrollView(requireContext()).apply { addView(editor) })
+			.setPositiveButton("校验并保存") { _, _ ->
+				try {
+					val raw = editor.text.toString()
+					MangaJsonConfig.parse(raw)
+					viewLifecycleOwner.lifecycleScope.launch {
+						try {
+							comicSourceRegistry.updateCustomJsonSource(entry.id, raw)
+							Toast.makeText(requireContext(), "规则已更新，来源已停用，请重新测试", Toast.LENGTH_LONG).show()
+						} catch (e: Exception) {
+							Toast.makeText(requireContext(), "保存失败：\${e.message}", Toast.LENGTH_LONG).show()
+						}
+					}
+				} catch (e: Exception) {
+					Toast.makeText(requireContext(), "规则校验失败：\${e.message}", Toast.LENGTH_LONG).show()
 				}
 			}
 			.setNegativeButton(android.R.string.cancel, null)
