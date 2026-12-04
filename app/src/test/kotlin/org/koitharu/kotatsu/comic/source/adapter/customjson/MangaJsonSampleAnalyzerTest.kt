@@ -52,6 +52,17 @@ class MangaJsonSampleAnalyzerTest {
         assertTrue(result.none { it.rowsPath.contains("bad.key") })
     }
 
+    @Test fun rejectsUnsafeSchemesAndProtocolRelativeLinks() {
+        val samples = listOf(
+            """{"items":[{"title":"A","url":"javascript:alert(1)"}]}""",
+            """{"items":[{"title":"A","url":"//evil.example/a"}]}""",
+            """{"items":[{"title":"A","url":"http://evil.example/a"}]}""",
+        )
+        samples.forEach { raw ->
+            assertTrue(MangaJsonSampleAnalyzer.analyze(raw, MangaJsonSampleAnalyzer.Mode.WORKS).isEmpty())
+        }
+    }
+
     @Test fun returnsNoSuggestionForUnrelatedPayload() {
         val result = MangaJsonSampleAnalyzer.analyze(
             """{"status":"ok","data":{"count":3,"message":"nothing to map"}}""",
