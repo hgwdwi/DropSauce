@@ -2,6 +2,7 @@ package org.koitharu.kotatsu.comic.source.adapter.zaimanhua
 
 import kotlinx.coroutines.runBlocking
 import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.Response
