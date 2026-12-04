@@ -1,6 +1,7 @@
 package org.koitharu.kotatsu.settings.sources
 
 import android.content.pm.PackageManager
+import androidx.activity.result.contract.ActivityResultContracts
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
@@ -29,6 +30,8 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.CancellationException
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import org.koitharu.kotatsu.legado.LegadoSourceStore
+import org.koitharu.kotatsu.comic.source.ComicSourceRegistry
+import org.koitharu.kotatsu.comic.source.adapter.customjson.MangaJsonConfig
 import org.koitharu.kotatsu.legado.OnlineLibraryNavigation
 import org.koitharu.kotatsu.lnreader.LnPluginManager
 import java.io.File
@@ -72,6 +75,13 @@ class ExtensionsSettingsFragment : BaseComposeSettingsFragment(R.string.extensio
 	@Inject
 	lateinit var sourcesRepository: MangaSourcesRepository
 
+	@Inject
+	lateinit var comicSourceRegistry: ComicSourceRegistry
+
+	private val jsonComicSourcePicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+		if (uri != null) importCustomJsonComicSource(uri)
+	}
+
 	private var sourceCenterBusy = false
 	private var sourceCenterDialog: androidx.appcompat.app.AlertDialog? = null
 
@@ -98,6 +108,7 @@ class ExtensionsSettingsFragment : BaseComposeSettingsFragment(R.string.extensio
 			DropSauceTheme {
 				ExtensionsScreen(
 					onOpenSourceCenter = ::openSourceCenter,
+					onManageCustomJsonSources = ::openCustomJsonSourceManager,
 					onOpenCatalog = { router.openSourcesCatalog() },
 					onOpenStores = router::openExtensionStores,
 					onOpenBrokenSourcesMigration = {
@@ -113,6 +124,86 @@ class ExtensionsSettingsFragment : BaseComposeSettingsFragment(R.string.extensio
 					onBrowseSortOrderChanged = ::setDefaultBrowseSortOrder,
 					contentFilter = settings.contentFilter,
 				)
+			}
+		}
+	}
+
+	private fun openCustomJsonSourceManager() {
+		if (!isAdded || parentFragmentManager.isStateSaved) return
+		viewLifecycleOwner.lifecycleScope.launch {
+			try {
+				val entries = comicSourceRegistry.listCustomJsonSources()
+				if (!isResumed || parentFragmentManager.isStateSaved) return@launch
+				val labels = entries.map { entry ->
+					val config = entry.config()
+					"${config.name} • ${if (entry.enabled) "已启用" else "已停用"}\n${config.baseUrl}"
+				}.toTypedArray()
+				MaterialAlertDialogBuilder(requireContext())
+					.setTitle("自定义漫画书源（JSON）")
+					.setItems(labels) { _, index -> showCustomJsonSourceActions(entries[index]) }
+					.setPositiveButton("导入 JSON") { _, _ ->
+						jsonComicSourcePicker.launch(arrayOf("application/json", "text/*", "application/octet-stream"))
+					}
+					.setNegativeButton(android.R.string.cancel, null)
+					.show()
+			} catch (e: CancellationException) {
+					throw e
+			} catch (e: Exception) {
+					Toast.makeText(requireContext(), "读取漫画书源失败：${e.message}", Toast.LENGTH_LONG).show()
+				}
+		}
+	}
+
+	private fun showCustomJsonSourceActions(entry: org.koitharu.kotatsu.comic.source.adapter.customjson.MangaJsonRegistry.Entry) {
+		if (!isResumed || parentFragmentManager.isStateSaved) return
+		val actions = arrayOf(if (entry.enabled) "停用来源" else "启用来源", "删除来源")
+		MaterialAlertDialogBuilder(requireContext())
+			.setTitle(entry.config().name)
+			.setItems(actions) { _, which ->
+				viewLifecycleOwner.lifecycleScope.launch {
+					try {
+						if (which == 0) {
+						comicSourceRegistry.setCustomJsonSourceEnabled(entry.id, !entry.enabled)
+						Toast.makeText(requireContext(), if (entry.enabled) "来源已停用" else "来源已启用", Toast.LENGTH_SHORT).show()
+					} else if (isResumed && !parentFragmentManager.isStateSaved) {
+						MaterialAlertDialogBuilder(requireContext())
+							.setTitle("删除漫画书源？")
+							.setMessage(entry.config().name)
+							.setPositiveButton("删除") { _, _ ->
+								viewLifecycleOwner.lifecycleScope.launch {
+									runCatching { comicSourceRegistry.removeCustomJsonSource(entry.id) }
+										.onSuccess { Toast.makeText(requireContext(), "来源已删除", Toast.LENGTH_SHORT).show() }
+										.onFailure { Toast.makeText(requireContext(), "删除失败：${it.message}", Toast.LENGTH_LONG).show() }
+								}
+							}
+							.setNegativeButton(android.R.string.cancel, null)
+							.show()
+					}
+					} catch (e: CancellationException) {
+						throw e
+					} catch (e: Exception) {
+						Toast.makeText(requireContext(), "操作失败：${e.message}", Toast.LENGTH_LONG).show()
+					}
+				}
+			}
+			.setNegativeButton(android.R.string.cancel, null)
+			.show()
+	}
+
+	private fun importCustomJsonComicSource(uri: android.net.Uri) {
+		viewLifecycleOwner.lifecycleScope.launch {
+			try {
+				val entry = withContext(Dispatchers.IO) {
+					val raw = requireNotNull(requireContext().contentResolver.openInputStream(uri)).use {
+						MangaJsonConfig.readBounded(it)
+					}
+					comicSourceRegistry.importCustomJsonSource(raw)
+				}
+				Toast.makeText(requireContext(), "已导入：${entry.config().name}（默认停用，请手动启用）", Toast.LENGTH_LONG).show()
+			} catch (e: CancellationException) {
+				throw e
+			} catch (e: Exception) {
+				Toast.makeText(requireContext(), "导入失败：${e.message}", Toast.LENGTH_LONG).show()
 			}
 		}
 	}
@@ -238,6 +329,7 @@ class ExtensionsSettingsFragment : BaseComposeSettingsFragment(R.string.extensio
 @Composable
 private fun ExtensionsScreen(
 	onOpenSourceCenter: () -> Unit,
+	onManageCustomJsonSources: () -> Unit,
 	onOpenCatalog: () -> Unit,
 	onOpenStores: () -> Unit,
 	onOpenBrokenSourcesMigration: () -> Unit,
@@ -285,6 +377,15 @@ private fun ExtensionsScreen(
 						icon = R.drawable.ic_manga_source,
 						shape = pos.shape,
 						onClick = onOpenSourceCenter,
+					)
+				}
+				item { pos ->
+					ActionSettingsItem(
+						title = "自定义漫画书源",
+						subtitle = "导入、启用、停用或删除 JSON 漫画源",
+						icon = R.drawable.ic_manga_source,
+						shape = pos.shape,
+						onClick = onManageCustomJsonSources,
 					)
 				}
 				item { pos ->
