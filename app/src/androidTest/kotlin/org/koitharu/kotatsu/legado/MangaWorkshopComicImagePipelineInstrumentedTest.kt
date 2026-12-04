@@ -5,6 +5,14 @@ import android.graphics.Color
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import okhttp3.ResponseBody
+import okio.Buffer
+import okio.BufferedSource
+import okio.ForwardingSource
+import okio.buffer
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Protocol
 import okhttp3.Request
@@ -183,6 +191,63 @@ class MangaWorkshopComicImagePipelineInstrumentedTest {
 
         assertTrue(failure is IllegalArgumentException)
     }
+
+    @Test
+    fun sourceOwnedResponseClosesWhenCancelledBeforeIoDispatch() = runBlocking {
+        val url = "https://library.example/images/cancel.png"
+        val body = TrackingBody(pngFixture(), null)
+        val content = ComicPageContent(url, response = response(url, body))
+        val job = launch(start = CoroutineStart.UNDISPATCHED) {
+            cancel()
+            MangaWorkshopOnline.readComicPageAsset(content)
+        }
+        job.join()
+        assertTrue(job.isCancelled)
+        assertTrue(body.closed)
+    }
+
+    @Test
+    fun sourceOwnedResponseRejectsBytesBeyondDeclaredLengthAndCloses() = runBlocking {
+        val url = "https://library.example/images/oversized.png"
+        val body = TrackingBody(pngFixture(), 1)
+        val content = ComicPageContent(url, response = response(url, body))
+        assertTrue(runCatching { MangaWorkshopOnline.readComicPageAsset(content) }.isFailure)
+        assertTrue(body.closed)
+    }
+
+    @Test
+    fun sourceOwnedIllustrationRejectsTruncatedBodyAndCloses() = runBlocking {
+        val url = "https://library.example/images/truncated.png"
+        val bytes = pngFixture()
+        val body = TrackingBody(bytes, bytes.size.toLong() + 1)
+        val content = ComicPageContent(url, response = response(url, body))
+        assertTrue(runCatching { MangaWorkshopOnline.readImageAsset(content) }.isFailure)
+        assertTrue(body.closed)
+    }
+
+    private class TrackingBody(bytes: ByteArray, declared: Long?) : ResponseBody() {
+        private val length = declared ?: bytes.size.toLong()
+        var closed = false
+            private set
+        private val stream = object : ForwardingSource(Buffer().write(bytes)) {
+            override fun close() {
+                closed = true
+                super.close()
+            }
+        }.buffer()
+
+        override fun contentType() = "image/png".toMediaType()
+        override fun contentLength(): Long = length
+        override fun source(): BufferedSource = stream
+    }
+
+    private fun response(url: String, body: ResponseBody): Response = Response.Builder()
+        .request(Request.Builder().url(url).build())
+        .protocol(Protocol.HTTP_1_1)
+        .code(200)
+        .message("OK")
+        .body(body)
+        .build()
 
     private fun pngFixture(): ByteArray {
         val bitmap = Bitmap.createBitmap(37, 23, Bitmap.Config.ARGB_8888)
