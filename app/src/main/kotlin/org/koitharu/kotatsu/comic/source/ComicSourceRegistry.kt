@@ -84,6 +84,14 @@ internal class ComicSourceRegistry @Inject constructor(
     suspend fun importCustomJsonSource(raw: String): MangaJsonRegistry.Entry =
         withContext(Dispatchers.IO) { jsonRegistry.create(raw) }
 
+    /** Replaces validated rules and disables the edited source until it is retested. */
+    suspend fun updateCustomJsonSource(id: String, raw: String): MangaJsonRegistry.Entry =
+        withContext(Dispatchers.IO) {
+            require(id.length in 1..64)
+            val entry = jsonRegistry.list().single { it.id == id }
+            jsonRegistry.update(entry, raw)
+        }
+
     /** Toggle uses a fresh registry snapshot so stale UI rows cannot overwrite newer state. */
     suspend fun setCustomJsonSourceEnabled(id: String, enabled: Boolean): MangaJsonRegistry.Entry =
         withContext(Dispatchers.IO) {
