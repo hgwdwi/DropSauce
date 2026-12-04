@@ -42,6 +42,7 @@ on:
       - feat/rc54s-id-query-mapping
       - feat/rc54t-html-attribute-mapping
       - feat/rc54u-form-search
+      - feat/rc54v-local-search-pagination
   workflow_dispatch:
 
 permissions:
