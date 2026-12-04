@@ -93,8 +93,8 @@ internal object ZaiMangaV4Contract {
                 title = firstScalar(item, "title", "name").clean(300),
                 authors = optionalScalar(item["authors"], 500),
                 cover = optionalImage(item["cover"], allowedImageHosts),
-                description = optionalScalar(item["description"], 12_000),
-                tags = tags(item["types"], 64),
+                description = firstOptionalScalar(item, "description", "last_update_chapter_name", "last_name"),
+                tags = (tags(item["status"], 32) + tags(item["types"], 64)).distinct(),
             )
         }.also { results ->
             require(results.map { it.id }.distinct().size == results.size) { "Duplicate V4 comic IDs" }
