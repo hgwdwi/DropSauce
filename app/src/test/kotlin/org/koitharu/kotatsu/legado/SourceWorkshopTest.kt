@@ -54,4 +54,21 @@ class SourceWorkshopTest {
         }.isFailure)
         assertEquals("My novel source", store.list().single().name)
     }
+
+    @Test fun exportedDraftRoundTripsThroughProductionImportDisabled() {
+        val original = SourceWorkshop.validate(raw)
+        val exported = SourceWorkshop.exportDraft(raw)
+        val imported = LegadoSourcePreflight.inspect(exported).single()
+        assertFalse(imported.enabled)
+        assertTrue(imported.supportedSubset)
+        assertEquals(original.name, imported.name)
+        assertEquals(original.url, imported.url)
+        assertEquals(original.original - "enabled", imported.original - "enabled")
+        assertTrue(SourceWorkshop.validate(raw).enabled)
+    }
+
+    @Test fun exportRejectsExampleHostAndInvalidDraft() {
+        assertTrue(runCatching { SourceWorkshop.exportDraft(SourceWorkshop.template) }.isFailure)
+        assertTrue(runCatching { SourceWorkshop.exportDraft(raw.replace("@css:.book", "@js:script")) }.isFailure)
+    }
 }
