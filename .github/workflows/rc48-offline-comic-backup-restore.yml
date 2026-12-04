@@ -26,6 +26,7 @@ on:
       - feat/rc52d-device-acceptance-webp
       - feat/rc54a-private-source-pack
       - feat/rc54c-store-onboarding
+      - feat/rc54d-mixed-source-review
   workflow_dispatch:
 
 permissions:

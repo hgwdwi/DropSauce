@@ -1128,6 +1128,10 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                             val deferredPending = pending.size - compatiblePending
                             Text(stringResource(R.string.tsubaki_legado_batch_summary,
                                 compatiblePending, deferredPending))
+                            val mangaCandidates = pending.count { LegadoMediaClassification.isMangaCandidate(it.original) }
+                            if (mangaCandidates > 0) {
+                                Text(stringResource(R.string.tsubaki_legado_manga_import_notice, mangaCandidates))
+                            }
                             TextButton(enabled = !busy, onClick = {
                                 val reviewed = pending.toList()
                                 task {
@@ -1206,6 +1210,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                             LegadoSourceDiscovery.Status.READY to R.string.tsubaki_online_source_ready,
                             LegadoSourceDiscovery.Status.DISABLED to R.string.tsubaki_online_source_disabled,
                             LegadoSourceDiscovery.Status.UNSUPPORTED to R.string.tsubaki_online_source_unsupported,
+                            LegadoSourceDiscovery.Status.MANGA_REVIEW to R.string.tsubaki_legado_manga_review,
                         )
                         var statusMenu by remember { mutableStateOf(false) }
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -1242,6 +1247,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                                     val group = LegadoSourceDiscovery.group(source)
                                     if (group.isNotBlank()) Text(group, style = MaterialTheme.typography.bodySmall)
                                     Text(stringResource(when {
+                                        LegadoMediaClassification.isMangaCandidate(source.original) -> R.string.tsubaki_legado_manga_review
                                         !source.supportedSubset -> R.string.tsubaki_online_source_unsupported
                                         !source.enabled -> R.string.tsubaki_online_source_disabled
                                         else -> R.string.tsubaki_online_source_ready
