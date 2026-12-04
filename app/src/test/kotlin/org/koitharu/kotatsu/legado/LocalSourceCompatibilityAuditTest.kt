@@ -4,7 +4,6 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -41,6 +40,19 @@ class LocalSourceCompatibilityAuditTest {
         assertFalse(report.toString().contains("/login"))
     }
 
+    @Test fun reportUsesOnlyKnownIssueCodesAndNeverLeaksArbitraryFieldNames() {
+        val privateField = "private-field-name-should-not-appear"
+        val other = fixture.replace("https://example.com", "https://other.example")
+            .replace("\"bookList\":", "\"$privateField\":\"secret-value\",\"bookList\":")
+        val result = report("[$fixture,$other]".toByteArray(Charsets.UTF_8))
+        assertEquals("2", result["total"]!!.jsonPrimitive.content)
+        assertEquals("1", result["staticCompatible"]!!.jsonPrimitive.content)
+        assertEquals("1", result["blocked"]!!.jsonPrimitive.content)
+        assertTrue(result.toString().contains("UNIMPLEMENTED_OPTIONAL_RULE.ruleSearch.OTHER"))
+        assertFalse(result.toString().contains(privateField))
+        assertFalse(result.toString().contains("secret-value"))
+    }
+
     @Test fun auditUserSelectedLocalFile() {
         val input = System.getenv("DROPSAUCE_SOURCE_AUDIT_INPUT")
         val output = System.getenv("DROPSAUCE_SOURCE_AUDIT_OUTPUT")
@@ -65,15 +77,23 @@ class LocalSourceCompatibilityAuditTest {
             .onUnmappableCharacter(CodingErrorAction.REPORT)
             .decode(ByteBuffer.wrap(raw)).toString()
         val entries = LegadoSourcePreflight.inspect(text)
-        val issueCounts = entries.flatMap { it.issues.distinct() }.groupingBy { it }.eachCount()
+        val codes = entries.map { entry -> entry.issues.map(::issueCode).distinct() }
+        val issueCounts = codes.flatten().groupingBy { it }.eachCount()
+        val stageCounts = codes.flatMap { row -> row.map(::issueStage).distinct() }.groupingBy { it }.eachCount()
         val inactiveCounts = entries.flatMap { it.inactiveFeatures.distinct() }.groupingBy { it }.eachCount()
         buildJsonObject {
-            put("schemaVersion", 1)
+            put("schemaVersion", 2)
+            put("auditKind", "PRODUCTION_PREFLIGHT_STATIC_ONLY")
+            put("productionParserExecuted", true)
             put("inputSha256", MessageDigest.getInstance("SHA-256").digest(raw).joinToString("") {
                 "%02x".format(it.toInt() and 0xff)
             })
             put("inputBytes", raw.size)
             put("total", entries.size)
+            put("uniqueRawUrls", entries.map { it.url }.distinct().size)
+            put("enabled", entries.count { it.enabled })
+            put("disabled", entries.count { !it.enabled })
+            put("enabledBlocked", entries.count { it.enabled && !it.supportedSubset })
             put("staticCompatible", entries.count { it.supportedSubset })
             put("enabledStaticCompatible", entries.count { it.enabled && it.supportedSubset })
             put("blocked", entries.count { !it.supportedSubset })
@@ -81,6 +101,7 @@ class LocalSourceCompatibilityAuditTest {
             put("liveReadingVerified", false)
             put("networkRequests", 0)
             put("issueCounts", buildJsonObject { issueCounts.toSortedMap().forEach { (k, v) -> put(k, v) } })
+            put("blockedStageCounts", buildJsonObject { stageCounts.toSortedMap().forEach { (k, v) -> put(k, v) } })
             put("inactiveFeatureCounts", buildJsonObject { inactiveCounts.toSortedMap().forEach { (k, v) -> put(k, v) } })
             put("entries", JsonArray(entries.mapIndexed { index, entry ->
                 buildJsonObject {
@@ -88,12 +109,61 @@ class LocalSourceCompatibilityAuditTest {
                     put("index", index + 1)
                     put("enabled", entry.enabled)
                     put("staticCompatible", entry.supportedSubset)
-                    put("issues", JsonArray(entry.issues.map(::JsonPrimitive)))
+                    put("issues", JsonArray(codes[index].map(::JsonPrimitive)))
+                    put("blockedStages", JsonArray(codes[index].map(::issueStage).distinct().map(::JsonPrimitive)))
                     put("inactiveFeatures", JsonArray(entry.inactiveFeatures.map(::JsonPrimitive)))
                 }
             }))
         }
     }
 
-    companion object { private const val MAX_BYTES = 4 * 1024 * 1024 }
+    // Production preflight may include arbitrary input-controlled optional field names.
+    // The shareable audit report emits only bounded, allowlisted diagnostics.
+    private fun issueCode(issue: String): String {
+        return when (issue) {
+            "Missing bookSourceName" -> "SOURCE_IDENTITY.MISSING_NAME"
+            "Invalid bookSourceUrl" -> "SOURCE_IDENTITY.INVALID_URL"
+            "Duplicate bookSourceUrl" -> "SOURCE_IDENTITY.DUPLICATE_URL"
+            "Not a text novel source" -> "SOURCE_TYPE.NON_TEXT"
+            "Unsupported searchUrl or request headers" -> "REQUEST.UNSUPPORTED_TEMPLATE_OR_HEADERS"
+            else -> {
+                val prefix = when {
+                    issue.startsWith("Optional rule not implemented: ") -> "UNIMPLEMENTED_OPTIONAL_RULE"
+                    issue.startsWith("Missing ") -> "MISSING_RULE"
+                    issue.startsWith("Unsupported ") -> "UNSUPPORTED_RULE"
+                    else -> return "OTHER"
+                }
+                val field = issue.substringAfter(if (prefix == "UNIMPLEMENTED_OPTIONAL_RULE") ": " else " ")
+                if (field in topLevelBlockers) return "TOP_LEVEL.$field"
+                val group = field.substringBefore('.')
+                if (group !in knownFields) return "OTHER"
+                val name = field.substringAfter('.', "")
+                val safeName = if (name in knownFields.getValue(group)) name else "OTHER"
+                "$prefix.$group.$safeName"
+            }
+        }
+    }
+
+    private fun issueStage(code: String): String = when {
+        code.startsWith("SOURCE_IDENTITY.") -> "SOURCE_IDENTITY"
+        code.startsWith("SOURCE_TYPE.") -> "SOURCE_TYPE"
+        code.startsWith("TOP_LEVEL.") -> "TOP_LEVEL"
+        code.startsWith("REQUEST.") -> "SEARCH_REQUEST"
+        ".ruleSearch." in code -> "SEARCH_RULES"
+        ".ruleBookInfo." in code -> "BOOK_INFO"
+        ".ruleToc." in code -> "CHAPTER_DIRECTORY"
+        ".ruleContent." in code -> "CHAPTER_CONTENT"
+        else -> "OTHER"
+    }
+
+    companion object {
+        private const val MAX_BYTES = 4 * 1024 * 1024
+        private val topLevelBlockers = setOf("jsLib", "loginUrl", "loginUi", "loginCheckJs", "coverDecodeJs", "concurrentRate")
+        private val knownFields = mapOf(
+            "ruleSearch" to setOf("bookList", "name", "bookUrl", "author", "intro", "lastChapter", "kind", "wordCount", "coverUrl", "checkKeyWord"),
+            "ruleBookInfo" to setOf("name", "author", "intro", "lastChapter", "kind", "wordCount", "coverUrl", "tocUrl", "init", "canReName"),
+            "ruleToc" to setOf("chapterList", "chapterName", "chapterUrl", "nextTocUrl", "isVolume", "updateTime", "isVip", "preUpdateJs", "formatJs"),
+            "ruleContent" to setOf("content", "nextContentUrl", "replaceRegex", "title", "imageStyle", "sourceRegex", "payAction"),
+        )
+    }
 }
