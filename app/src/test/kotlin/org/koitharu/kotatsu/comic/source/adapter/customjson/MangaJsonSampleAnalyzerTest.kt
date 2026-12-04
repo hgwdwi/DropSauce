@@ -2,6 +2,7 @@ package org.koitharu.kotatsu.comic.source.adapter.customjson
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class MangaJsonSampleAnalyzerTest {
@@ -31,7 +32,7 @@ class MangaJsonSampleAnalyzerTest {
         val pages = """{"images":["https://cdn.example/1.jpg","https://cdn.example/2.jpg"]}"""
         val page = MangaJsonSampleAnalyzer.analyze(pages, MangaJsonSampleAnalyzer.Mode.PAGES).first()
         assertEquals("images", page.rowsPath)
-        assertEquals(null, page.linkPath)
+        assertNull(page.linkPath)
     }
 
     @Test fun suggestsObjectImageUrlFields() {
