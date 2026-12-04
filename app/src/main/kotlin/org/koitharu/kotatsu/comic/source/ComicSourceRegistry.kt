@@ -8,9 +8,7 @@ import kotlinx.coroutines.withContext
 import org.koitharu.kotatsu.comic.source.adapter.customcss.MangaWorkshopCssAdapter
 import org.koitharu.kotatsu.comic.source.adapter.customjson.MangaJsonRegistry
 import org.koitharu.kotatsu.comic.source.adapter.mihon.MihonComicSourceAdapterFactory
-import org.koitharu.kotatsu.comic.source.adapter.zaimanhua.ZAI_MANGA_SOURCE_ID
 import org.koitharu.kotatsu.comic.source.adapter.zaimanhua.ZaiMangaAdapter
-import org.koitharu.kotatsu.comic.source.adapter.zaimanhua.ZaiMangaSource
 import org.koitharu.kotatsu.legado.MangaWorkshopRegistry
 import java.io.File
 
@@ -59,7 +57,7 @@ internal class ComicSourceRegistry @Inject constructor(
 
     private fun progressKey(workUrl: String, chapterUrl: String): String {
         val digest = java.security.MessageDigest.getInstance("SHA-256")
-            .digest("$workUrl\\n$chapterUrl".toByteArray(Charsets.UTF_8))
+            .digest("$workUrl\n$chapterUrl".toByteArray(Charsets.UTF_8))
         return "page_" + digest.joinToString("") { byte -> "%02x".format(byte) }
     }
 
