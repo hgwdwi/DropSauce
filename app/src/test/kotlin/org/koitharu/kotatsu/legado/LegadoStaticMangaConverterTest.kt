@@ -151,14 +151,55 @@ class LegadoStaticMangaConverterTest {
         assertEquals(Json.parseToJsonElement(raw), Json.parseToJsonElement(form.json()))
     }
 
-    @Test fun singleDefaultStepMapsButChainsAndIndicesRemainBlocked() {
-        val source = replaceGroup("ruleSearch", "bookList", "class.book")
-        assertEquals(".book", MangaWorkshopSource.parse(LegadoStaticMangaConverter.convert(source)).search.rows)
-        for (value in listOf("class.catalog@tag.li", "class.book.0", "children", "a:has(img:has(a))")) {
+    @Test fun defaultStepsPreserveOrderAndRejectUnsupportedSyntax() {
+        val single = replaceGroup("ruleSearch", "bookList", "class.book")
+        assertEquals("legado:class.book", MangaWorkshopSource.parse(LegadoStaticMangaConverter.convert(single)).search.rows)
+        val original = fixture()
+        val source = JsonObject(original + ("ruleSearch" to JsonObject(mapOf(
+            "bookList" to JsonPrimitive("class.catalog@tag.li"),
+            "name" to JsonPrimitive("class.label@text"),
+            "bookUrl" to JsonPrimitive("class.label@tag.a@href"),
+        ))))
+        val raw = LegadoStaticMangaConverter.convert(source)
+        val config = MangaWorkshopSource.parse(raw)
+        assertEquals("legado:class.catalog@tag.li", config.search.rows)
+        assertEquals(emptyList<String>(), LegadoStaticMangaConverter.blockers(source))
+        val html = """<ul class="catalog"><li><div class="label"><a href="/work/b">B</a></div></li>
+            <li><div class="label"><a href="/work/a">A</a></div></li></ul>"""
+        assertEquals(listOf("B", "A"), MangaWorkshopSource.searchItems(config, html,
+            "https://comics.test/search").map { it.title })
+        assertEquals(Json.parseToJsonElement(raw), Json.parseToJsonElement(MangaWorkshopForm.fromJson(raw).json()))
+        for (value in listOf("class.catalog@tag.li.0", "class.book.0", "children",
+            "a:has(img:has(a))", "class.catalog@@tag.li", "legado:class.book", "class.book@tag.li@js:bad")) {
             val blocked = replaceGroup("ruleSearch", "bookList", value)
             assertTrue("search.rows" in LegadoStaticMangaConverter.blockers(blocked))
             assertTrue(runCatching { LegadoStaticMangaConverter.convert(blocked) }.isFailure)
         }
+    }
+
+    @Test fun defaultSelectionExcludesSelfAndDoesNotSilentlyDeduplicateOverlaps() {
+        val single = MangaWorkshopSource.parse(LegadoStaticMangaConverter.convert(
+            replaceGroup("ruleSearch", "name", "class.book@text")))
+        assertTrue(runCatching {
+            MangaWorkshopSource.searchItems(single,
+                """<div class="book"><a href="/work">Self</a></div>""", "https://comics.test/search")
+        }.isFailure)
+        val chain = MangaWorkshopSource.parse(LegadoStaticMangaConverter.convert(
+            replaceGroup("ruleSearch", "bookList", "class.catalog@tag.li")))
+        assertTrue(runCatching {
+            MangaWorkshopSource.searchItems(chain,
+                """<div class="catalog"><ul class="catalog"><li><a href="/work">Duplicate</a></li></ul></div>""",
+                "https://comics.test/search")
+        }.isFailure)
+    }
+
+    @Test fun chainIntermediateExpansionIsBounded() {
+        val source = MangaWorkshopSource.parse(LegadoStaticMangaConverter.convert(
+            replaceGroup("ruleSearch", "bookList", "class.catalog@tag.li")))
+        val html = "<div class='catalog'>".repeat(201) + "</div>".repeat(201)
+        assertTrue(runCatching {
+            MangaWorkshopSource.searchItems(source, html, "https://comics.test/search")
+        }.isFailure)
     }
 
     @Test fun imageTitleMissingOrAmbiguousFailsClosed() {
