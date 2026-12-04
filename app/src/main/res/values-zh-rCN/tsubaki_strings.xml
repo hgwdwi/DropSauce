@@ -468,4 +468,7 @@
     <string name="rc56h_value">%1$s：%2$s</string>
     <string name="rc56h_cover_found">已提取封面地址（未下载）</string>
     <string name="rc56h_cover_missing">未提取到封面地址</string>
+    <string name="rc56l_zaimanhua_kind">内置社区适配器</string>
+    <string name="rc56l_zaimanhua_unverified">未验证来源：真实网站兼容性尚未验证</string>
+    <string name="rc56l_zaimanhua_enable_title">启用再漫画</string>
 </resources>
