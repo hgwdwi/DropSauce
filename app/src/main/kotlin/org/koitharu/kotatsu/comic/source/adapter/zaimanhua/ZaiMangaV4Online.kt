@@ -123,7 +123,7 @@ internal fun buildZaiMangaV4Request(url: HttpUrl, suppliedToken: String?): Reque
         .header("User-Agent", "Mozilla/5.0 (Linux; Android) Mobile")
     val token = suppliedToken?.trim()?.takeIf { it.isNotEmpty() }
     if (token != null) {
-        require(token.length <= 4096 && TOKEN_PATTERN.matches(token)) {
+        require(isValidZaiMangaV4Token(token)) {
             "账户 Token 格式无效"
         }
         request.header("Authorization", "Bearer $token")
@@ -140,4 +140,3 @@ private fun requireV4ApiUrl(url: HttpUrl) {
     }
 }
 
-private val TOKEN_PATTERN = Regex("[A-Za-z0-9._~+/-]{1,4096}={0,}")
