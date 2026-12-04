@@ -381,4 +381,10 @@
     <string name="tsubaki_legado_external_notice">These links open in your browser. They are not executable Legado rules; sites that require custom APIs, login flows or WebView need separate adapters.</string>
     <string name="tsubaki_legado_open_site">Open</string>
     <string name="tsubaki_legado_external_open_failed">No browser is available for this link.</string>
+    <string name="tsubaki_store_empty_guide">No extension repositories added. Choose a preset or enter a repository URL. Adding a repository only loads its catalog; install and trust extensions separately.</string>
+    <string name="tsubaki_store_empty_add">Add a manga repository</string>
+    <string name="tsubaki_store_preset_notice">Choose a repository type. Disabled presets are already configured. Adding a catalog does not install extensions.</string>
+    <string name="tsubaki_store_preset_manga">Keiyoushi · Manga (Mihon)</string>
+    <string name="tsubaki_store_preset_lnreader">LNReader · Novels (JS)</string>
+    <string name="tsubaki_store_preset_novelapk">NovelSourcery · Novels (APK)</string>
 </resources>

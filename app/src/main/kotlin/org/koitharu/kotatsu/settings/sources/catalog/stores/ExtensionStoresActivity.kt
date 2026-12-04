@@ -28,6 +28,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.Insets
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.isVisible
 import androidx.core.view.updateLayoutParams
 import androidx.core.view.updatePadding
 import androidx.lifecycle.Lifecycle
@@ -75,9 +76,15 @@ class ExtensionStoresActivity : BaseActivity<ActivityExtensionStoresBinding>(),
 			it.attachToRecyclerView(viewBinding.recyclerView)
 		}
 		viewBinding.fabAdd.setOnClickListener { showStoreDialog(null) }
+		viewBinding.emptyStoreAdd.setOnClickListener {
+			showStoreDialog(existing = null, initialUrl = KEIYOUSHI_INDEX_URL)
+		}
 		lifecycleScope.launch {
 			repeatOnLifecycle(Lifecycle.State.STARTED) {
-				viewModel.stores.collect(adapter::submitList)
+				viewModel.stores.collect { stores ->
+					adapter.submitList(stores)
+					viewBinding.emptyStoreGuide.isVisible = stores.isEmpty()
+				}
 			}
 		}
 		// After a rotation the link was already handled.
@@ -180,18 +187,19 @@ class ExtensionStoresActivity : BaseActivity<ActivityExtensionStoresBinding>(),
 				),
 			) {
 				if (existing == null) {
+					Text(stringResource(R.string.tsubaki_store_preset_notice))
 					TextButton(
 						onClick = { url = KEIYOUSHI_INDEX_URL; error = null },
-						enabled = !isBusy,
-					) { Text("Keiyoushi · Mihon") }
+						enabled = !isBusy && !viewModel.containsStoreUrl(KEIYOUSHI_INDEX_URL),
+					) { Text(stringResource(R.string.tsubaki_store_preset_manga)) }
 					TextButton(
 						onClick = { url = LNREADER_INDEX_URL; error = null },
-						enabled = !isBusy,
-					) { Text("LNReader · JS") }
+						enabled = !isBusy && !viewModel.containsStoreUrl(LNREADER_INDEX_URL),
+					) { Text(stringResource(R.string.tsubaki_store_preset_lnreader)) }
 					TextButton(
 						onClick = { url = NOVELSOURCERY_INDEX_URL; error = null },
-						enabled = !isBusy,
-					) { Text("NovelSourcery · Tsundoku") }
+						enabled = !isBusy && !viewModel.containsStoreUrl(NOVELSOURCERY_INDEX_URL),
+					) { Text(stringResource(R.string.tsubaki_store_preset_novelapk)) }
 				}
 				OutlinedTextField(
 					value = url,

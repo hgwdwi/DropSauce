@@ -128,6 +128,8 @@ class ExtensionStoreManager @Inject constructor(
 	suspend fun validateAndAdd(indexUrl: String): Result<ExtensionStoreRecord> = mutex.withLock {
 		withContext(Dispatchers.IO) {
 			runCatching {
+				ensureMigrated()
+				require(!registry.containsStoreUrl(indexUrl)) { "Store already exists" }
 				val validated = repository.validateStore(indexUrl)
 				val added = validated.store.copy(id = stableExtensionStoreId(validated.store.indexUrl))
 				registry.add(added).getOrThrow()
