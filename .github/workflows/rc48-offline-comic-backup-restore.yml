@@ -67,6 +67,7 @@ on:
       - feat/rc56h-novel-metadata-authoring
       - feat/rc56i-cookie-flag-fix
       - feat/rc56j-zaimanhua-api-adapter
+      - feat/rc56k-zaimanhua-transport
   workflow_dispatch:
 
 permissions:
