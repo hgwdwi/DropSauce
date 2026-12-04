@@ -351,6 +351,94 @@ class MangaWorkshopComicImagePipelineInstrumentedTest {
         }
     }
 
+    @Test
+    fun mixedJsonSourceDecodesRealPngAndRestoresOfflineWithoutAdapter() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val root = File(context.cacheDir, "comic-json-pipeline-test").apply { deleteRecursively(); mkdirs() }
+        val store = ComicOfflineChapterStore(File(root, "original"))
+        val restored = ComicOfflineChapterStore(File(root, "restored"))
+        val registry = org.koitharu.kotatsu.comic.source.adapter.customjson.MangaJsonRegistry(File(root, "registry"))
+        val raw = """
+            {"schemaVersion":1,"media":"manga-json","name":"Fixture","baseUrl":"https://library.example/",
+             "searchEndpoint":"/search","searchParameter":"q",
+             "search":{"format":"html","rows":".book","title":"a","link":"a","idAttribute":"data-id",
+                       "idEndpoint":"/book","idParameter":"book"},
+             "chapters":{"rows":"items","title":"title","link":"id","idEndpoint":"/pages",
+                         "idParameter":"chapter","parentIdParameter":"book","carryIdParameter":"series"},
+             "pages":{"rows":"pages"}}
+        """.trimIndent()
+        val entry = registry.setEnabled(registry.create(raw), true)
+        val config = entry.config()
+        val bytes = pngFixture()
+        var requests = 0
+        try {
+            val adapter = org.koitharu.kotatsu.comic.source.adapter.customjson.MangaJsonAdapter(
+                sourceId = entry.sourceId, name = config.name, base = config.base(),
+                searchEndpoint = config.endpoint(), searchParameter = config.searchParameter,
+                searchRules = config.search.rules(), chapterRules = config.chapters.rules(),
+                pageRules = config.pages.rules(), enabled = true,
+                ensureSourceEnabled = { registry.requireEnabled(entry) }, allowed = { true },
+                htmlSearchRules = config.search.htmlRules(),
+                loadHtml = { url ->
+                    assertEquals("/search", url.encodedPath)
+                    """<div class="book"><a data-id="series-1">Fixture</a></div>"""
+                },
+                loadJson = { url ->
+                    when (url.encodedPath) {
+                        "/book" -> """{"items":[{"title":"Chapter","id":12}]}"""
+                        "/pages" -> {
+                            assertEquals("series-1", url.queryParameter("series"))
+                            assertEquals("12", url.queryParameter("chapter"))
+                            """{"pages":["/image.png"]}"""
+                        }
+                        else -> error("Unexpected URL")
+                    }
+                },
+                loadImage = { url ->
+                    requests++
+                    response(url.toString(), bytes)
+                },
+            )
+            val engine = ComicSourceEngine(listOf(adapter))
+            val work = engine.searchPage(entry.sourceId, "fixture").works.single()
+            registry.saveBook(entry, work)
+            val chapter = engine.chapters(work).single()
+            val pages = engine.pages(chapter)
+            val page = pages.single()
+            val asset = MangaWorkshopOnline.readComicPageAsset(
+                requireNotNull(ComicPageContentLoader(engine).load(page)),
+            )
+            val preview = MangaWorkshopOnline.decodePagePreview(asset)
+            val bitmap = (preview as MangaWorkshopOnline.PagePreview.BitmapPage).image.bitmap
+            try {
+                assertEquals(37, bitmap.width)
+                assertEquals(23, bitmap.height)
+                registry.checkpoint(entry, work, chapter, page)
+            } finally { bitmap.recycle() }
+
+            val id = store.registerChapter(pages, entry.cacheScope, work.url, work.title, chapter.title, chapter.ordinal)
+            store.putPage(page, pages.size, entry.cacheScope, asset.mime, asset.bytes)
+            registry.setEnabled(entry, false)
+            assertTrue(runCatching { engine.loadPageContent(page) }.isFailure)
+            assertEquals(1, requests)
+
+            val backup = ByteArrayOutputStream()
+            assertEquals(1, store.exportBackup(outputFactory = { backup }).pages)
+            assertEquals(1, restored.restoreBackup(java.io.ByteArrayInputStream(backup.toByteArray())).restoredPages)
+            val cached = requireNotNull(restored.readOfflinePage(id, 0))
+            assertArrayEquals(bytes, cached.bytes)
+            val cold = (MangaWorkshopOnline.decodePagePreview(ComicPageAsset.fromBytes(cached.mime, cached.bytes))
+                as MangaWorkshopOnline.PagePreview.BitmapPage).image.bitmap
+            try {
+                assertEquals(37, cold.width)
+                assertEquals(23, cold.height)
+            } finally { cold.recycle() }
+            assertEquals(1, requests)
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
     private fun pngFixture(): ByteArray {
         val bitmap = Bitmap.createBitmap(37, 23, Bitmap.Config.ARGB_8888)
         return try {
