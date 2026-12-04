@@ -153,7 +153,7 @@ class ExtensionsSettingsFragment : BaseComposeSettingsFragment(R.string.extensio
 						jsonComicSourcePicker.launch(arrayOf("application/json", "text/*", "application/octet-stream"))
 					}
 					.setNeutralButton("可视化创建") { _, _ -> openJsonComicSourceWizard() }
-					.setNegativeButton(android.R.string.cancel, null)
+					.setNegativeButton("批量在线验收") { _, _ -> showBatchComicSourceHealthCheck() }
 					.show()
 			} catch (e: CancellationException) {
 					throw e
@@ -161,6 +161,98 @@ class ExtensionsSettingsFragment : BaseComposeSettingsFragment(R.string.extensio
 					Toast.makeText(requireContext(), "读取漫画书源失败：${e.message}", Toast.LENGTH_LONG).show()
 				}
 		}
+	}
+
+
+	private fun showBatchComicSourceHealthCheck() {
+		if (!isResumed || parentFragmentManager.isStateSaved) return
+		viewLifecycleOwner.lifecycleScope.launch {
+			try {
+				val sources = comicSourceRegistry.listComicSources { isAdded && isResumed }
+					.filter { it.enabled }
+				if (sources.isEmpty()) {
+					Toast.makeText(requireContext(), "当前没有已启用的漫画来源", Toast.LENGTH_LONG).show()
+					return@launch
+				}
+				val labels = sources.map { source ->
+					"\${source.name} • \${source.language ?: "语言未知"} • \${source.kind}"
+				}.toTypedArray()
+				val selected = BooleanArray(sources.size)
+				MaterialAlertDialogBuilder(requireContext())
+					.setTitle("选择在线验收来源（最多 5 个）")
+					.setMultiChoiceItems(labels, selected) { _, which, checked -> selected[which] = checked }
+					.setPositiveButton("下一步") { _, _ ->
+						val ids = sources.filterIndexed { index, _ -> selected[index] }.map { it.id }
+						if (ids.isEmpty() || ids.size > 5) {
+							Toast.makeText(requireContext(), "请选择 1–5 个来源", Toast.LENGTH_LONG).show()
+						} else {
+							runBatchComicSourceHealthCheck(ids)
+						}
+					}
+					.setNegativeButton(android.R.string.cancel, null)
+					.show()
+			} catch (e: CancellationException) {
+				throw e
+			} catch (e: Exception) {
+				Toast.makeText(requireContext(), "读取漫画来源失败：\${e.message}", Toast.LENGTH_LONG).show()
+			}
+		}
+	}
+
+	private fun runBatchComicSourceHealthCheck(sourceIds: List<String>) {
+		if (!isResumed || parentFragmentManager.isStateSaved) return
+		val query = EditText(requireContext()).apply {
+			hint = "输入一个已知可搜索的漫画名称"
+			isSingleLine = true
+			setPadding(24, 18, 24, 18)
+		}
+		MaterialAlertDialogBuilder(requireContext())
+			.setTitle("批量在线验收")
+			.setMessage("将按顺序逐个请求所选来源，最多 5 个。每个来源检查搜索、章节、图片列表及可用的图片传输。请使用公开可访问的测试作品。")
+			.setView(query)
+			.setPositiveButton("开始检查") { _, _ ->
+				val term = query.text.toString().trim()
+				if (term.isBlank()) {
+					Toast.makeText(requireContext(), "请先输入测试作品名称", Toast.LENGTH_SHORT).show()
+					return@setPositiveButton
+				}
+				viewLifecycleOwner.lifecycleScope.launch {
+					try {
+						val reports = comicSourceRegistry.checkComicSources(sourceIds, term) {
+							isAdded && isResumed
+						}
+						val details = reports.joinToString("\n\n") { report ->
+							val headline = when (report.overall) {
+								org.koitharu.kotatsu.comic.source.ComicHealthOverall.PASS -> "完整通过"
+								org.koitharu.kotatsu.comic.source.ComicHealthOverall.PARTIAL -> "部分通过"
+								org.koitharu.kotatsu.comic.source.ComicHealthOverall.FAIL -> "失败"
+							}
+							buildString {
+								append(report.sourceName).append(" — ").append(headline).append('\n')
+								report.stages.forEach { stage ->
+									append("• ").append(stage.name).append(": ")
+										.append(stage.status).append(" — ").append(stage.detail)
+									if (stage.itemCount > 0) append(" (").append(stage.itemCount).append(')')
+									append('\n')
+								}
+							}.trim()
+						}
+						if (isResumed && !parentFragmentManager.isStateSaved) {
+							MaterialAlertDialogBuilder(requireContext())
+								.setTitle("漫画来源验收报告")
+								.setMessage(details)
+								.setPositiveButton(android.R.string.ok, null)
+								.show()
+						}
+					} catch (e: CancellationException) {
+						throw e
+					} catch (e: Exception) {
+						Toast.makeText(requireContext(), "批量验收失败：\${e.message}", Toast.LENGTH_LONG).show()
+					}
+				}
+			}
+			.setNegativeButton(android.R.string.cancel, null)
+			.show()
 	}
 
 	private fun openJsonComicSourceWizard() {
