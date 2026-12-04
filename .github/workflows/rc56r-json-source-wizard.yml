@@ -53,6 +53,15 @@ jobs:
             --tests "*MangaJsonRegistryTest" \
             --tests "*MangaJsonSampleAnalyzerTest" \
             --tests "*ComicSourceHealthCheckTest" \
+            --tests "*ComicSourceEngineTest" \
+            --tests "*ComicSourcePaginationTest" \
+            --tests "*MihonComicSourceAdapterTest" \
+            --tests "*ZaiMangaV4AdapterTest" \
+            --tests "*ZaiMangaV4ContractTest" \
+            --tests "*ZaiMangaV4ImagePolicyTest" \
+            --tests "*ZaiMangaV4OnlineTest" \
+            --tests "*ZaiMangaV4ServiceTest" \
+            --tests "*ZaiMangaV4TokenValidationTest" \
             --tests "*ExtensionStoreRegistryTest" \
             --tests "*ExtensionStoreManagerTest" \
             --no-daemon --stacktrace --console=plain
