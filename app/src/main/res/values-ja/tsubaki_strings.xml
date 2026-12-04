@@ -454,4 +454,10 @@
     <string name="rc56f_notice">ローカル DOM 構造のみを表示します。ページの描画や通信は行いません。一致数は整形済みサンプルに基づきます。保存前にルール全体をテストしてください。</string>
     <string name="rc56f_truncated">候補要素は最大 60 件表示します。</string>
     <string name="rc56f_matches">%1$s · %2$d 件一致</string>
+    <string name="rc56g_picker">相対フィールドを選択</string>
+    <string name="rc56g_notice">整形済みのローカルサンプルの各行に一度だけ一致する候補です。フィールドの意味を確認し、ソース全体をテストしてください。通信は行いません。</string>
+    <string name="rc56g_title">タイトル</string>
+    <string name="rc56g_link">リンク</string>
+    <string name="rc56g_analyze">相対フィールドを分析</string>
+    <string name="rc56g_count">%1$d 行、候補 %2$d 件</string>
 </resources>
