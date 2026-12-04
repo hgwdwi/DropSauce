@@ -19,6 +19,16 @@ internal object MangaIdQuery {
         return url
     }
 
+    /** Read exactly one declared ID from the current, already validated document URL. */
+    fun carriedId(document: HttpUrl, parameter: String): String {
+        require(parameterPattern.matches(parameter))
+        val values = document.queryParameterValues(parameter)
+        require(values.size == 1) { "Missing or ambiguous parent ID" }
+        val value = requireNotNull(values.single())
+        require(idPattern.matches(value)) { "Invalid parent ID" }
+        return value
+    }
+
     fun build(endpoint: HttpUrl, fields: List<Pair<String, String>>): String {
         require(fields.size in 1..2 && fields.map { it.first }.distinct().size == fields.size)
         val builder = endpoint.newBuilder()
