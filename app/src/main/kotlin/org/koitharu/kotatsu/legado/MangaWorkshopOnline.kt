@@ -83,7 +83,7 @@ internal object MangaWorkshopOnline {
         return withContext(Dispatchers.Default) { MangaWorkshopSource.chapterItems(source, html, url.toString()) }
     }
 
-    private suspend fun html(url: HttpUrl): String {
+    internal suspend fun html(url: HttpUrl): String {
         val response = get(url, "text/html,application/xhtml+xml", 256 * 1024)
         require(response.mime in setOf("text/html", "application/xhtml+xml"))
         val decoded = response.bytes.toString(response.charset ?: Charsets.UTF_8)

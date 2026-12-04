@@ -44,6 +44,29 @@ internal object MangaWorkshopSource {
         return value
     }
 
+    internal fun validatedListRules(rules: ListRules): ListRules =
+        ListRules(selector(rules.rows), selector(rules.title), selector(rules.link))
+
+    internal fun validatedPageRules(rules: PageRules): PageRules {
+        require(rules.attribute in setOf("src", "data-src", "data-original"))
+        return PageRules(selector(rules.selector), rules.attribute)
+    }
+
+    /** Reuse the restricted HTML extractors for explicitly configured mixed response stages. */
+    internal fun mixedItems(base: HttpUrl, html: String, responseUrl: String, rules: ListRules,
+                            allowEmpty: Boolean): List<Item> {
+        require(base.isHttps)
+        val carrier = parse(template).copy(base = base)
+        return items(carrier, html, responseUrl, validatedListRules(rules), allowEmpty)
+    }
+
+    internal fun mixedPages(base: HttpUrl, html: String, responseUrl: String, rules: PageRules,
+                            cdn: HttpUrl?): List<String> {
+        require(base.isHttps)
+        val carrier = parse(template).copy(base = base, pages = validatedPageRules(rules))
+        return imagePages(carrier, html, responseUrl, cdn)
+    }
+
     private fun objectWith(value: Any?, fields: Set<String>): JsonObject {
         val obj = value as? JsonObject ?: error("Expected object")
         require(obj.keys == fields)

@@ -36,6 +36,7 @@ on:
       - feat/rc54m-json-shelf-progress
       - feat/rc54n-json-offline-regression
       - feat/rc54o-registry-api-compat
+      - feat/rc54p-mixed-response-stages
   workflow_dispatch:
 
 permissions:
