@@ -39,6 +39,7 @@ on:
       - feat/rc54p-mixed-response-stages
       - feat/rc54q-search-path-mode
       - feat/rc54r-grouped-chapters
+      - feat/rc54s-id-query-mapping
   workflow_dispatch:
 
 permissions:
