@@ -2048,6 +2048,176 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
     }
 
     @Composable
+    private fun ZaiMangaWorkContent(work: ComicWork, engine: ComicSourceEngine) {
+        var chapters by remember { mutableStateOf<List<ComicChapter>>(emptyList()) }
+        var selectedChapter by remember { mutableStateOf<ComicChapter?>(null) }
+        var pages by remember { mutableStateOf<List<ComicPage>>(emptyList()) }
+        var confirmDirectory by remember { mutableStateOf(false) }
+        var confirmChapter by remember { mutableStateOf<ComicChapter?>(null) }
+        var confirmImages by remember { mutableStateOf(false) }
+        var readerOpen by remember { mutableStateOf(false) }
+        var index by remember { mutableIntStateOf(0) }
+
+        suspend fun checkSource() {
+            check(integratedMangaAllowed()) { "漫画来源当前受内容或隐身设置限制" }
+            check(comicSourceRegistry.isZaiMangaEnabled()) { "再漫画来源已关闭" }
+        }
+
+        Text(work.title, style = MaterialTheme.typography.titleMedium)
+        Text(stringResource(R.string.rc56l_zaimanhua_unverified), style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+        TextButton(enabled = !busy, onClick = { confirmDirectory = true }) {
+            Text(stringResource(R.string.rc54l_json_directory))
+        }
+        if (confirmDirectory) {
+            AlertDialog(
+                onDismissRequest = { confirmDirectory = false },
+                title = { Text(stringResource(R.string.rc54l_json_directory)) },
+                text = { Text(work.url) },
+                confirmButton = {
+                    TextButton(enabled = !busy, onClick = {
+                        confirmDirectory = false
+                        task {
+                            checkSource()
+                            chapters = engine.chapters(work)
+                            checkSource()
+                            selectedChapter = null
+                            pages = emptyList()
+                            readerOpen = false
+                        }
+                    }) { Text(stringResource(android.R.string.ok)) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { confirmDirectory = false }) {
+                        Text(stringResource(android.R.string.cancel))
+                    }
+                },
+            )
+        }
+
+        val resumeChapter = chapters.firstOrNull {
+            comicSourceRegistry.getZaiMangaProgress(work.url, it.url) != null
+        }
+        resumeChapter?.let { chapter ->
+            TextButton(enabled = !busy, onClick = { confirmChapter = chapter }) {
+                Text(stringResource(R.string.rc54m_json_resume))
+            }
+        }
+        chapters.forEach { chapter ->
+            val hasProgress = comicSourceRegistry.getZaiMangaProgress(work.url, chapter.url) != null
+            TextButton(enabled = !busy, onClick = { confirmChapter = chapter }) {
+                Text(if (hasProgress) "↻ ${chapter.title}" else chapter.title)
+            }
+        }
+
+        confirmChapter?.let { chapter ->
+            AlertDialog(
+                onDismissRequest = { confirmChapter = null },
+                title = { Text(chapter.title) },
+                text = { Text(chapter.url) },
+                confirmButton = {
+                    TextButton(enabled = !busy, onClick = {
+                        confirmChapter = null
+                        task {
+                            checkSource()
+                            val result = engine.pages(chapter)
+                            checkSource()
+                            selectedChapter = chapter
+                            pages = result
+                            index = comicSourceRegistry.getZaiMangaProgress(work.url, chapter.url)
+                                ?.coerceIn(result.indices) ?: 0
+                            confirmImages = true
+                        }
+                    }) { Text(stringResource(android.R.string.ok)) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { confirmChapter = null }) {
+                        Text(stringResource(android.R.string.cancel))
+                    }
+                },
+            )
+        }
+
+        if (confirmImages) {
+            val hosts = pages.mapNotNull { page ->
+                runCatching { LegadoUrl.parse(page.url).host }.getOrNull()
+            }.distinct().joinToString(", ")
+            AlertDialog(
+                onDismissRequest = { confirmImages = false },
+                title = { Text(stringResource(R.string.rc54l_json_read)) },
+                text = { Text(stringResource(R.string.rc54l_json_images_confirm, pages.size, hosts)) },
+                confirmButton = {
+                    TextButton(enabled = !busy, onClick = {
+                        confirmImages = false
+                        task { checkSource(); readerOpen = true }
+                    }) { Text(stringResource(android.R.string.ok)) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { confirmImages = false }) {
+                        Text(stringResource(android.R.string.cancel))
+                    }
+                },
+            )
+        }
+
+        val chapter = selectedChapter
+        if (chapter != null && pages.isNotEmpty()) {
+            TextButton(enabled = !busy, onClick = { confirmImages = true }) {
+                Text(stringResource(R.string.rc54l_json_read))
+            }
+            if (readerOpen && integratedMangaAllowed()) {
+                val carrier = remember(chapter, pages) {
+                    MangaWorkshopOnline.Chapter(
+                        source = MangaWorkshopSource.parse(MangaWorkshopSource.template),
+                        url = chapter.url,
+                        cdn = null,
+                        pages = pages.map { it.url },
+                    )
+                }
+                val chapterPosition = chapters.indexOfFirst { it.url == chapter.url }
+                MangaWorkshopReader(
+                    chapter = carrier,
+                    comicPages = pages,
+                    pageContentLoader = ComicPageContentLoader(engine),
+                    diskCache = comicPageDiskCache,
+                    offlineStore = comicOfflineChapterStore,
+                    initialIndex = index,
+                    registry = null,
+                    entry = null,
+                    savedBook = null,
+                    rightToLeft = comicReaderRightToLeft,
+                    onRightToLeftChange = { comicReaderRightToLeft = it },
+                    autoSave = false,
+                    onAutoSaveChange = {},
+                    canOpenPreviousChapter = chapterPosition > 0,
+                    canOpenNextChapter = chapterPosition >= 0 && chapterPosition < chapters.lastIndex,
+                    offlineWorkUrl = work.url,
+                    offlineWorkTitle = work.title,
+                    offlineChapterTitle = chapter.title,
+                    offlineChapterOrdinal = chapter.ordinal,
+                    customSourceScope = "builtin:zaimanhua:v1",
+                    checkCustomSource = { checkSource() },
+                    onCustomDecodedPage = { page ->
+                        checkSource()
+                        comicSourceRegistry.saveZaiMangaProgress(work.url, chapter.url, page.index)
+                    },
+                    onChapterBoundary = { direction ->
+                        chapters.getOrNull(chapterPosition + direction)?.let { next ->
+                            readerOpen = false
+                            confirmChapter = next
+                        }
+                    },
+                    onClose = { page ->
+                        index = page
+                        readerOpen = false
+                    },
+                )
+            }
+        }
+    }
+
+    @Composable
     private fun ComicOfflineReaderContent(
         record: ComicOfflineChapterRecord,
         records: List<ComicOfflineChapterRecord>,
