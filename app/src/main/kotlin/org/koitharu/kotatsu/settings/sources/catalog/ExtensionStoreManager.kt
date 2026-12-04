@@ -193,9 +193,11 @@ class ExtensionStoreManager @Inject constructor(
 	 */
 	private suspend fun seedRecommendedMangaStoreIfNeeded() {
 		val prefs = context.getSharedPreferences("recommended_extension_store", Context.MODE_PRIVATE)
-		if (prefs.getBoolean("keiyoushi_seeded_v1", false)) return
-		if (registry.state.stores.isNotEmpty()) {
-			prefs.edit().putBoolean("keiyoushi_seeded_v1", true).apply()
+		val alreadySeeded = prefs.getBoolean("keiyoushi_seeded_v1", false)
+		if (!shouldSeedRecommendedStore(alreadySeeded, registry.state.stores.size)) {
+			if (!alreadySeeded && registry.state.stores.isNotEmpty()) {
+				prefs.edit().putBoolean("keiyoushi_seeded_v1", true).apply()
+			}
 			return
 		}
 		val validated = runCatching {
