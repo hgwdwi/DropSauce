@@ -54,9 +54,9 @@ internal class MangaJsonAdapter(
         checkDocument(searchEndpoint)
         MangaSearchRequest.validate(base, searchEndpoint, searchParameter, searchMode)
         if (htmlSearchRules == null) MangaJsonResponse.validateEndpoint(base, searchRules)
-        else MangaWorkshopSource.validatedListRules(htmlSearchRules)
+        else MangaWorkshopSource.validateIdEndpoint(base, htmlSearchRules)
         if (htmlChapterRules == null) MangaJsonResponse.validateEndpoint(base, chapterRules)
-        else MangaWorkshopSource.validatedListRules(htmlChapterRules)
+        else MangaWorkshopSource.validateIdEndpoint(base, htmlChapterRules)
         if (htmlPageRules == null) MangaJsonResponse.validate(pageRules)
         else MangaWorkshopSource.validatedPageRules(htmlPageRules)
         cdn?.let {

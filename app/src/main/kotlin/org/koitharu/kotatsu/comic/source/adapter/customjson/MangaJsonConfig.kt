@@ -26,15 +26,20 @@ internal data class MangaJsonConfig(
     @Serializable
     data class ListFields(val rows: String, val title: String, val link: String, val format: String = "json",
         val groupRows: String? = null, val reverseGroups: Boolean = false, val reverseItems: Boolean = false,
-        val idEndpoint: String? = null, val idParameter: String? = null) {
-        fun rules() = MangaJsonResponse.ListRules(rows, title, link, groupRows, reverseGroups, reverseItems, idEndpoint, idParameter)
+        val idEndpoint: String? = null, val idParameter: String? = null,
+        val idAttribute: String? = null, val extraIdField: String? = null, val extraIdParameter: String? = null) {
+        fun rules(): MangaJsonResponse.ListRules {
+            require(idAttribute == null || format == "html")
+            return MangaJsonResponse.ListRules(rows, title, link, groupRows, reverseGroups, reverseItems,
+                idEndpoint, idParameter, extraIdField, extraIdParameter)
+        }
         fun htmlRules(): MangaWorkshopSource.ListRules? = when (format) {
             "json" -> null
             "html" -> {
-                require(groupRows == null && !reverseGroups && !reverseItems && idEndpoint == null && idParameter == null) {
-                    "Grouping, ordering and ID mapping require JSON"
+                require(groupRows == null && !reverseGroups && !reverseItems && extraIdField == null && extraIdParameter == null) {
+                    "Grouping, ordering and extra ID fields require JSON"
                 }
-                MangaWorkshopSource.validatedListRules(MangaWorkshopSource.ListRules(rows, title, link))
+                MangaWorkshopSource.validatedListRules(MangaWorkshopSource.ListRules(rows, title, link, idAttribute, idEndpoint, idParameter))
             }
             else -> error("Unsupported response format")
         }
@@ -65,8 +70,12 @@ internal data class MangaJsonConfig(
         require(url.isHttps && url.fragment == null && url.username.isEmpty() && url.password.isEmpty())
         require(LegadoRedirectPolicy.isSameOrigin(origin, url))
         MangaSearchRequest.validate(origin, url, searchParameter, searchMode)
-        if (search.htmlRules() == null) MangaJsonResponse.validateEndpoint(origin, search.rules())
-        if (chapters.htmlRules() == null) MangaJsonResponse.validateEndpoint(origin, chapters.rules())
+        val searchHtml = search.htmlRules()
+        if (searchHtml == null) MangaJsonResponse.validateEndpoint(origin, search.rules())
+        else MangaWorkshopSource.validateIdEndpoint(origin, searchHtml)
+        val chaptersHtml = chapters.htmlRules()
+        if (chaptersHtml == null) MangaJsonResponse.validateEndpoint(origin, chapters.rules())
+        else MangaWorkshopSource.validateIdEndpoint(origin, chaptersHtml)
         if (pages.htmlRules() == null) MangaJsonResponse.validate(pages.rules())
         imageCdn()?.let {
             require(it.isHttps && it.encodedPath == "/" && it.encodedQuery == null && it.fragment == null)
