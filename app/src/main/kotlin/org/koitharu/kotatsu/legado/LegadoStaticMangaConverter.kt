@@ -33,17 +33,47 @@ internal object LegadoStaticMangaConverter {
         return group
     }
 
+    private val defaultStep = Regex("""(class|id|tag)\.([A-Za-z_][A-Za-z0-9_-]*)""")
+
     private fun css(raw: String, extraction: String? = null): String {
-        require(raw.startsWith("@css:")) { "Explicit CSS required" }
+        require(raw.length in 1..2048)
+        val explicit = raw.startsWith("@css:")
         val body = raw.removePrefix("@css:")
-        return if (extraction == null) {
-            require('@' !in body)
-            body
-        } else {
+        val selector = if (extraction == null) body else {
             val suffix = "@$extraction"
             require(body.endsWith(suffix)) { "Unexpected extraction" }
-            body.removeSuffix(suffix).also { require('@' !in it) }
+            body.removeSuffix(suffix)
         }
+        // Single default step has the same element selection as the target CSS rule.
+        // Do not flatten multi-step default rules: overlapping matches can change semantics.
+        if (!explicit) {
+            val match = defaultStep.matchEntire(selector)
+            if (match != null) {
+                val (kind, value) = match.destructured
+                return when (kind) {
+                    "class" -> ".$value"
+                    "id" -> "#$value"
+                    else -> value
+                }
+            }
+            require(!listOf("class.", "id.", "tag.", "text.", "children").any {
+                selector.startsWith(it)
+            }) { "Unsupported default selector chain" }
+        }
+        require('@' !in selector)
+        return selector
+    }
+
+    private fun titleRule(raw: String): Pair<String, String?> {
+        val extraction = listOf("text", "alt", "title").singleOrNull { raw.endsWith("@$it") }
+            ?: error("Unsupported title extraction")
+        return css(raw, extraction) to extraction.takeUnless { it == "text" }
+    }
+
+    private fun listFields(rows: String, title: String, link: String): JsonObject {
+        val (selector, attribute) = titleRule(title)
+        val rules = fields("rows" to css(rows), "title" to selector, "link" to css(link, "href"))
+        return if (attribute == null) rules else JsonObject(rules + ("titleAttribute" to JsonPrimitive(attribute)))
     }
 
     private fun fields(vararg values: Pair<String, String>) =
@@ -101,7 +131,10 @@ internal object LegadoStaticMangaConverter {
                 }
             }
             selector(rows, null, "rows")
-            selector(title, "text", "title")
+            check("$stage.title") {
+                val (value, attribute) = titleRule(obj.literal(title))
+                MangaWorkshopSource.validatedListRules(MangaWorkshopSource.ListRules("a", value, "a", titleAttribute = attribute))
+            }
             selector(link, "href", "link")
         }
         listStage("search", "ruleSearch", "bookList", "name", "bookUrl")
@@ -146,14 +179,8 @@ internal object LegadoStaticMangaConverter {
             "name" to JsonPrimitive(item.literal("bookSourceName")),
             "baseUrl" to JsonPrimitive(base.toString()),
             "searchUrl" to JsonPrimitive(searchUrl),
-            "search" to fields(
-                "rows" to css(search.literal("bookList")),
-                "title" to css(search.literal("name"), "text"),
-                "link" to css(search.literal("bookUrl"), "href")),
-            "chapters" to fields(
-                "rows" to css(toc.literal("chapterList")),
-                "title" to css(toc.literal("chapterName"), "text"),
-                "link" to css(toc.literal("chapterUrl"), "href")),
+            "search" to listFields(search.literal("bookList"), search.literal("name"), search.literal("bookUrl")),
+            "chapters" to listFields(toc.literal("chapterList"), toc.literal("chapterName"), toc.literal("chapterUrl")),
             "pages" to fields("selector" to css(imageRule, attribute), "attribute" to attribute),
         )).toString()
         // Use the production parser, including its strict selector/origin constraints.
