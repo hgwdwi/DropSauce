@@ -14,6 +14,7 @@ import org.koitharu.kotatsu.comic.source.adapter.zaimanhua.ZaiMangaV4Online
 import org.koitharu.kotatsu.comic.source.adapter.zaimanhua.ZaiMangaV4Transport
 import org.koitharu.kotatsu.comic.source.adapter.zaimanhua.ZaiMangaV4Adapter
 import org.koitharu.kotatsu.comic.source.adapter.zaimanhua.ZaiMangaV4Service
+import org.koitharu.kotatsu.comic.source.adapter.zaimanhua.ZaiMangaV4ImageOnline
 import org.koitharu.kotatsu.legado.MangaWorkshopRegistry
 import java.io.File
 
@@ -127,8 +128,9 @@ internal class ComicSourceRegistry @Inject constructor(
             service = ZaiMangaV4Service(createZaiMangaV4Transport()),
             enabled = isZaiMangaV4Enabled() && customSourceAllowed(),
             allowed = customSourceAllowed,
-            // No live-verified image CDN host has been accepted yet; page parsing fails closed.
+            // Page URLs are accepted only from the validated V4 API response and pass HTTPS host checks.
             allowedImageHosts = emptySet(),
+            imageTransport = ZaiMangaV4ImageOnline(tokenProvider = ::readZaiMangaV4Token),
         )
         return ComicSourceEngine(installed + configured + json + zaiManga + zaiMangaV4)
     }
