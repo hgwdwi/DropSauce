@@ -24,12 +24,12 @@ class ZaiMangaAdapterTest {
           "comicInfo":{"id":101,"title":"作品甲","authorName":"作者甲","cover":"/cover.jpg"},
           "chapterList":[
             {"title":"第一卷","data":[
-              {"title":"第一话","chapter_id":11},
-              {"title":"第二话","chapter_id":12}
+              {"chapter_title":"第一话","chapter_id":11},
+              {"chapter_title":"第二话","chapter_id":12}
             ]},
             {"title":"第二卷","data":[
-              {"title":"第三话","chapter_id":21},
-              {"title":"第四话","chapter_id":22}
+              {"chapter_title":"第三话","chapter_id":21},
+              {"chapter_title":"第四话","chapter_id":22}
             ]}
           ]
         }}
