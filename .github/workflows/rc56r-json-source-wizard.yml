@@ -1,0 +1,74 @@
+name: RC56R JSON source wizard verification
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches:
+      - feat/rc56l-zaimanhua-ui-integration
+    types: [opened, synchronize, reopened]
+  push:
+    branches:
+      - feat/rc56r-json-source-wizard
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rc56r-json-wizard-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    if: github.actor == github.repository_owner
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: false
+          persist-credentials: false
+      - name: Verify candidate SHA
+        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Fetch libjxl source
+        run: |
+          git submodule update --init --depth 1 app/src/main/cpp/libjxl
+          git -C app/src/main/cpp/libjxl submodule update --init --depth 1 \
+            third_party/highway third_party/brotli third_party/skcms
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+      - name: Install Android NDK and CMake
+        run: |
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMANAGER" --licenses >/dev/null
+          "$SDKMANAGER" --install "ndk;28.2.13676358" "cmake;3.31.6"
+      - name: Grant Gradle wrapper permission
+        run: chmod +x gradlew
+      - name: Run source wizard and registry tests
+        run: |
+          ./gradlew :app:testGithubDebugUnitTest \
+            --tests "*MangaJsonSourceDraftTest" \
+            --tests "*MangaJsonRegistryTest" \
+            --no-daemon --stacktrace --console=plain
+      - name: Compile Github Debug
+        run: ./gradlew :app:assembleGithubDebug --no-daemon --stacktrace --console=plain
+      - name: Upload reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rc56r-json-wizard-reports-${{ github.sha }}
+          path: |
+            app/build/reports/tests/testGithubDebugUnitTest/
+            app/build/test-results/testGithubDebugUnitTest/
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Upload APK
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rc56r-json-wizard-debug-${{ github.sha }}
+          path: app/build/outputs/apk/github/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
