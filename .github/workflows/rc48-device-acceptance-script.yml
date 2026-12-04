@@ -5,6 +5,7 @@ on:
     branches:
       - feat/rc48-offline-comic-backup-restore
       - feat/rc49-source-and-acceptance-bugfix
+      - feat/rc52d-device-acceptance-webp
   pull_request:
     branches:
       - feat/rc47-offline-chapter-cbz-export

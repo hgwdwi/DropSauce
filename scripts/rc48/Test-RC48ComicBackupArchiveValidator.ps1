@@ -43,6 +43,7 @@ function New-RC48FixtureArchive {
         [Parameter(Mandatory = $true)][string]$Path,
         [byte[]]$ManifestPayload = [byte[]]@(0xff, 0xd8, 0xff, 0xd9),
         [byte[]]$StoredPayload = $null,
+        [ValidateSet("image/jpeg","image/png","image/webp")][string]$Mime = "image/jpeg",
         [switch]$NoDownloadedPage,
         [switch]$OmitPagePayload,
         [switch]$OmitChapterManifest,
@@ -59,7 +60,12 @@ function New-RC48FixtureArchive {
     $pageKey = "comicv1-" + ("b" * 64)
     $pageUrlHash = Get-FixtureSha256 -Bytes ([System.Text.Encoding]::UTF8.GetBytes("https://fixture.invalid/comic/1"))
     $pageSha256 = Get-FixtureSha256 -Bytes $ManifestPayload
-    $pageFileName = "$pageKey-$pageSha256.jpg"
+    $extension = switch ($Mime) {
+        "image/jpeg" { "jpg" }
+        "image/png" { "png" }
+        "image/webp" { "webp" }
+    }
+    $pageFileName = "$pageKey-$pageSha256.$extension"
 
     $pageRows = @()
     $downloadedPages = 0
@@ -70,7 +76,7 @@ function New-RC48FixtureArchive {
                 index = 0
                 key = $pageKey
                 fileName = $pageFileName
-                mime = "image/jpeg"
+                mime = $Mime
                 bytes = $ManifestPayload.Length
                 sha256 = $pageSha256
                 urlHash = $pageUrlHash
@@ -231,8 +237,31 @@ try {
     $null = New-RC48FixtureArchive -Path $versionPath -RootVersion 99
     Assert-RC48Rejected -Name "UNSUPPORTED_BACKUP_VERSION" -Path $versionPath -ExpectedMessage "unsupported version"
 
+    # Small structurally valid RIFF container, not a raster decode fixture.
+    $webp = [byte[]]@(82,73,70,70,14,0,0,0,87,69,66,80,86,80,56,76,1,0,0,0,47,0)
+    $webpPath = Join-Path $tempRoot "static-webp.zip"
+    $null = New-RC48FixtureArchive -Path $webpPath -Mime "image/webp" -ManifestPayload $webp
+    $result = Test-RC48ComicBackupArchive -Path $webpPath
+    if ($result.PageCount -ne 1 -or $result.PayloadBytes -ne 22) { throw "Static WebP fixture failed" }
+    Write-Host "STATIC_WEBP_ARCHIVE=PASS"
+
+    $animated = [byte[]]($webp + @(65,78,73,77,0,0,0,0))
+    $animated[4] = 22
+    $animatedPath = Join-Path $tempRoot "animated-webp.zip"
+    $null = New-RC48FixtureArchive -Path $animatedPath -Mime "image/webp" -ManifestPayload $animated
+    Assert-RC48Rejected -Name "WEBP_ANIMATION_CHUNK" -Path $animatedPath -ExpectedMessage "image signature does not match"
+
+    $truncated = [byte[]]($webp[0..20])
+    $truncatedPath = Join-Path $tempRoot "truncated-webp.zip"
+    $null = New-RC48FixtureArchive -Path $truncatedPath -Mime "image/webp" -ManifestPayload $truncated
+    Assert-RC48Rejected -Name "WEBP_TRUNCATION" -Path $truncatedPath -ExpectedMessage "image signature does not match"
+
+    $mismatchPath = Join-Path $tempRoot "webp-mime-mismatch.zip"
+    $null = New-RC48FixtureArchive -Path $mismatchPath -Mime "image/webp"
+    Assert-RC48Rejected -Name "WEBP_MIME_MISMATCH" -Path $mismatchPath -ExpectedMessage "image signature does not match"
+
     Write-Host "RC48_ZIP_FIXTURE_TESTS=PASS"
-    Write-Host "FIXTURE_CASES=10"
+    Write-Host "FIXTURE_CASES=14"
 } finally {
     if (Test-Path -LiteralPath $tempRoot) {
         Remove-Item -LiteralPath $tempRoot -Recurse -Force
