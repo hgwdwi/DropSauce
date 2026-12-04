@@ -57,7 +57,7 @@ internal object LegadoSourcePreflight {
      * the feature is inactive. Never pass these fields to a rule evaluator.
      *
      * Image style is a presentation hint: the existing reader retains its own
-     * layout and illustration policy. Unknown styles, unsupported init, rename, payment,
+     * layout and illustration policy. Unknown styles, unsupported init, dynamic rename, payment,
      * VIP and preprocessing hooks remain blocked.
      */
     private fun isInactiveOptionalMetadata(group: String, field: String, value: kotlinx.serialization.json.JsonElement): Boolean {
@@ -117,6 +117,12 @@ internal object LegadoSourcePreflight {
                 for ((field, value) in rules) {
                     if (field in required[group].orEmpty()) continue
                     if (value.toString() in listOf("null", "\"\"")) continue
+                    if (group == "ruleBookInfo" && field == "canReName") {
+                        if (runCatching { LegadoDetailRenamePolicy.parse(value) }.isFailure) {
+                            issues += "Unsupported ruleBookInfo.canReName"
+                        }
+                        continue
+                    }
                     if (group == "ruleBookInfo" && field == "init") {
                         if (value !is JsonPrimitive || !value.isString ||
                             runCatching { LegadoDetailInit.parse(value.content) }.isFailure) {
