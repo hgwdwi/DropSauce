@@ -1639,7 +1639,19 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                     }
                     val opened = target
                     val jsonWork = jsonTarget
-                    if (jsonWork != null && customSourcesAllowed) {
+                    val dumanwuWork = dumanwuTarget
+                    if (dumanwuWork != null && customSourcesAllowed) {
+                        TextButton(enabled = !busy, onClick = { dumanwuTarget = null; reload++ }) {
+                            Text(stringResource(R.string.tsubaki_legado_back))
+                        }
+                        val activeEngine = engine
+                        if (activeEngine != null && dumanwuEnabled &&
+                            descriptors.any { it.id == DUMANWU_SOURCE_ID && it.enabled }) {
+                            androidx.compose.runtime.key(dumanwuWork.sourceId, dumanwuWork.url) {
+                                DumanwuWorkContent(dumanwuWork, activeEngine)
+                            }
+                        } else Text(stringResource(R.string.rc42e_stale_result))
+                    } else if (jsonWork != null && customSourcesAllowed) {
                         TextButton(enabled = !busy, onClick = { jsonTarget = null; reload++ }) {
                             Text(stringResource(R.string.tsubaki_legado_back))
                         }
