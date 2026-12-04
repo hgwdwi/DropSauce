@@ -107,6 +107,10 @@ internal class ComicSourceRegistry @Inject constructor(
         jsonRegistry.remove(entry)
     }
 
+    /** Lists sources available to the reader after applying the current source permission gate. */
+    suspend fun listComicSources(allowed: () -> Boolean): List<ComicSourceDescriptor> =
+        createEngine(allowed, includeJson = true).sources()
+
     /** Runs a selected, bounded set of enabled sources through the real reader pipeline. */
     suspend fun checkComicSources(
         sourceIds: List<String>,
