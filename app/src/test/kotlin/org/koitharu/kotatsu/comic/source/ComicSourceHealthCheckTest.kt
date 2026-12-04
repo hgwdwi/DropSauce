@@ -13,7 +13,7 @@ class ComicSourceHealthCheckTest {
     private class FixtureAdapter(
         private val withImageResponse: Boolean = true,
         private val failAt: String? = null,
-        private val imageMime: String = "image/webp",
+        private val imageMime: String = "image/png",
         private val sourceId: String = "fixture:health",
     ) : ComicSourceAdapter, ComicPageContentProvider {
         override val descriptor = ComicSourceDescriptor(
@@ -114,6 +114,15 @@ class ComicSourceHealthCheckTest {
         val html = ComicSourceHealthCheck(ComicSourceEngine(listOf(htmlAdapter)))
             .run(htmlAdapter.descriptor.id, "fixture")
         assertEquals(ComicHealthStatus.FAIL, html.stages.last().status)
+    }
+
+    @Test fun mismatchedImageMimeAndFileSignatureFails() = runBlocking {
+        val source = FixtureAdapter(imageMime = "image/webp")
+        val report = ComicSourceHealthCheck(ComicSourceEngine(listOf(source)))
+            .run(source.descriptor.id, "fixture")
+        assertEquals(ComicHealthOverall.FAIL, report.overall)
+        assertEquals(ComicHealthStatus.FAIL, report.stages.last().status)
+        assertTrue(report.stages.last().detail.contains("detected-type=image/png"))
     }
 
     @Test fun imageMimeWithoutImageSignatureFails() = runBlocking {
