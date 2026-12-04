@@ -7,6 +7,7 @@ on:
       - feat/rc49-source-and-acceptance-bugfix
       - feat/rc50-source-compatibility-audit
       - feat/rc50b-inert-source-metadata
+      - feat/rc50c-static-detail-init
   workflow_dispatch:
 
 permissions:
