@@ -440,4 +440,14 @@
     <string name="rc56d_apply">使用配置草稿</string>
     <string name="rc56d_export">导出 API 书源 JSON</string>
     <string name="rc56d_export_done">API 书源 JSON 已导出</string>
+    <string name="rc56e_wizard">小说 API 书源生成向导</string>
+    <string name="rc56e_notice">使用已知 HTTPS 接口及本地 JSON 样本。字段路径相对于选定对象。如果详情与目录为同一响应，可将详情样本留空。不会发送网络请求。</string>
+    <string name="rc56e_page_parameter">搜索页码参数（可选）</string>
+    <string name="rc56e_details">作品详情（可选）</string>
+    <string name="rc56e_toc_link">目录地址字段（可选）</string>
+    <string name="rc56e_intro">简介字段（可选）</string>
+    <string name="rc56e_next_toc">下一目录页地址字段（可选）</string>
+    <string name="rc56e_next_body">下一正文页地址字段（可选）</string>
+    <string name="rc56e_result">样本：%1$d 部作品、%2$d 章、%3$d 个目录翻页链接、%4$d 个正文翻页链接</string>
+    <string name="rc56e_review">审核并导入禁用书源</string>
 </resources>
