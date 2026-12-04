@@ -101,6 +101,7 @@ internal class ComicSourceRegistry @Inject constructor(
             enabled = isDumanwuEnabled() && customSourceAllowed(),
             ensureSourceEnabled = {
                 check(isDumanwuEnabled()) { "读漫屋来源已关闭" }
+                check(getDumanwuBaseUrl() == dumanwuBase.toString()) { "读漫屋镜像地址已更改" }
             },
             allowed = customSourceAllowed,
         )
