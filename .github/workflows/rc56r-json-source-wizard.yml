@@ -47,6 +47,7 @@ jobs:
       - name: Grant Gradle wrapper permission
         run: chmod +x gradlew
       - name: Run source wizard and registry tests
+        timeout-minutes: 25
         run: |
           ./gradlew :app:testGithubDebugUnitTest \
             --tests "*MangaJsonSourceDraftTest" \
@@ -64,9 +65,10 @@ jobs:
             --tests "*ZaiMangaV4TokenValidationTest" \
             --tests "*ExtensionStoreRegistryTest" \
             --tests "*ExtensionStoreManagerTest" \
-            --no-daemon --stacktrace --console=plain
+            --no-daemon --max-workers=2 --stacktrace --console=plain
       - name: Compile Github Debug
-        run: ./gradlew :app:assembleGithubDebug --no-daemon --stacktrace --console=plain
+        timeout-minutes: 30
+        run: ./gradlew :app:assembleGithubDebug --no-daemon --max-workers=2 --stacktrace --console=plain
       - name: Upload reports
         if: always()
         uses: actions/upload-artifact@v4
@@ -75,6 +77,17 @@ jobs:
           path: |
             app/build/reports/tests/testGithubDebugUnitTest/
             app/build/test-results/testGithubDebugUnitTest/
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Upload Gradle diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rc56r-json-wizard-diagnostics-\${{ github.sha }}
+          path: |
+            app/build/reports/
+            app/build/test-results/
+            ~/.gradle/daemon/*/daemon-*.out.log
           if-no-files-found: warn
           retention-days: 14
       - name: Upload APK
