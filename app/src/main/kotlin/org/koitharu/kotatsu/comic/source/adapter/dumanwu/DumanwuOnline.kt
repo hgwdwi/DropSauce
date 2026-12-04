@@ -65,6 +65,7 @@ internal class DumanwuOnline(
 
     override suspend fun jsonPostForm(url: HttpUrl, fields: Map<String, String>, referer: HttpUrl?): String {
         requireSiteOrigin(url)
+        referer?.let(::requireSiteOrigin)
         LegadoRequestPacingRegistry.awaitTurn(url)
         val payload = fetch(
             url, "POST", formBody(fields), setOf("application/json", "text/plain", "text/html"), MAX_JSON_BYTES,
