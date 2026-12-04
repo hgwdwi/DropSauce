@@ -10,6 +10,8 @@ import org.koitharu.kotatsu.comic.source.adapter.customjson.MangaJsonRegistry
 import org.koitharu.kotatsu.comic.source.adapter.mihon.MihonComicSourceAdapterFactory
 import org.koitharu.kotatsu.comic.source.adapter.zaimanhua.ZaiMangaAdapter
 import org.koitharu.kotatsu.comic.source.adapter.zaimanhua.ZaiMangaV4TokenStore
+import org.koitharu.kotatsu.comic.source.adapter.zaimanhua.ZaiMangaV4Online
+import org.koitharu.kotatsu.comic.source.adapter.zaimanhua.ZaiMangaV4Transport
 import org.koitharu.kotatsu.legado.MangaWorkshopRegistry
 import java.io.File
 
@@ -59,6 +61,10 @@ internal class ComicSourceRegistry @Inject constructor(
     }
 
     fun hasZaiMangaV4Token(): Boolean = readZaiMangaV4Token() != null
+
+    /** Creates a fresh V4 client whose bearer token is read only when each request is sent. */
+    fun createZaiMangaV4Transport(): ZaiMangaV4Transport =
+        ZaiMangaV4Online(tokenProvider = ::readZaiMangaV4Token)
 
     /** Last successfully decoded page, scoped to the exact work and chapter URLs. */
     fun getZaiMangaProgress(workUrl: String, chapterUrl: String): Int? {
