@@ -3,6 +3,7 @@ package org.koitharu.kotatsu.legado
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Rect
+import eu.kanade.tachiyomi.network.HttpException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -134,7 +135,7 @@ internal object MangaWorkshopOnline {
         }
         return response.use {
             withContext(Dispatchers.IO) {
-                require(response.isSuccessful)
+                if (!response.isSuccessful) throw HttpException(response.code)
                 require(response.request.url.toString() == content.url)
                 val body = requireNotNull(response.body)
                 val media = requireNotNull(body.contentType())
@@ -304,13 +305,14 @@ internal object MangaWorkshopOnline {
         continuation.invokeOnCancellation { call.cancel() }
         call.enqueue(object : Callback {
             override fun onFailure(call: Call, e: IOException) {
-                if (continuation.isActive) continuation.resumeWithException(IOException("Manga connection failed"))
+                if (continuation.isActive) continuation.resumeWithException(IOException("Manga connection failed", e))
             }
 
             override fun onResponse(call: Call, response: Response) {
                 try {
                     val payload = response.use {
-                        check(it.code == 200 && it.header("Content-Range") == null)
+                        if (it.code != 200) throw HttpException(it.code)
+                        check(it.header("Content-Range") == null)
                         val body = it.body
                         val media = requireNotNull(body.contentType())
                         val mime = "${media.type}/${media.subtype}"
@@ -329,8 +331,13 @@ internal object MangaWorkshopOnline {
                         Payload(mime, out.toByteArray(), media.charset())
                     }
                     if (continuation.isActive) continuation.resume(payload)
-                } catch (_: Exception) {
-                    if (continuation.isActive) continuation.resumeWithException(IOException("Manga response rejected"))
+                } catch (error: Exception) {
+                    val failure = when (error) {
+                        is HttpException -> error
+                        is IOException -> IOException("Manga connection failed", error)
+                        else -> IllegalArgumentException("Manga response rejected")
+                    }
+                    if (continuation.isActive) continuation.resumeWithException(failure)
                 }
             }
         })
