@@ -17,8 +17,8 @@ internal const val ZAI_MANGA_V4_SOURCE_ID = "native:zaimanhua-v4"
 /**
  * Native adapter for the independently versioned V4 API.
  *
- * Image hosts are deliberately injected from verified, sanitized live responses/configuration.
- * An empty allowlist fails closed; do not populate it with guessed CDN domains.
+ * Image URLs must come from the validated V4 chapter response and pass the HTTPS/public-host
+ * policy. The adapter additionally binds every page to the chapter session that produced it.
  */
 internal class ZaiMangaV4Adapter(
     private val service: ZaiMangaV4Service,
