@@ -26,6 +26,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -73,6 +74,7 @@ import org.koitharu.kotatsu.comic.source.ComicSourceKind
 import org.koitharu.kotatsu.comic.source.ComicSourceRegistry
 import org.koitharu.kotatsu.comic.source.ComicSourcePageResult
 import org.koitharu.kotatsu.comic.source.ComicWork
+import org.koitharu.kotatsu.comic.source.adapter.zaimanhua.ZAI_MANGA_SOURCE_ID
 import org.koitharu.kotatsu.comic.source.adapter.customcss.MangaWorkshopCssAdapter
 import org.koitharu.kotatsu.comic.source.adapter.customjson.MangaJsonConfig
 import org.koitharu.kotatsu.comic.source.adapter.customjson.MangaJsonRegistry
@@ -1543,15 +1545,20 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
         var sections by remember { mutableStateOf<List<ComicSourcePageResult>>(emptyList()) }
         var target by remember { mutableStateOf<MangaWorkshopBatch.Hit?>(null) }
         var jsonTarget by remember { mutableStateOf<ComicWork?>(null) }
+        var zaiTarget by remember { mutableStateOf<ComicWork?>(null) }
         var jsonEntries by remember { mutableStateOf<List<MangaJsonRegistry.Entry>>(emptyList()) }
         var jsonShelf by remember { mutableStateOf<List<MangaJsonRegistry.ShelfRow>>(emptyList()) }
         var confirm by remember { mutableStateOf(false) }
         var reload by remember { mutableIntStateOf(0) }
         var error by remember { mutableStateOf(false) }
+        var zaiMangaEnabled by remember { mutableStateOf(comicSourceRegistry.isZaiMangaEnabled()) }
+        var enableZaiMangaConfirm by remember { mutableStateOf(false) }
         val customSourcesAllowed = integratedMangaAllowed()
         val allowed = !settings.isIncognitoModeEnabled(false) && (searchMode || customSourcesAllowed)
         LaunchedEffect(reload, allowed, customSourcesAllowed, jsonMangaRevision) {
             jsonTarget = null
+            zaiTarget = null
+            enableZaiMangaConfirm = false
             jsonEntries = emptyList()
             jsonShelf = emptyList()
             entries = emptyList()
@@ -1574,6 +1581,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                 val data = withContext(Dispatchers.IO) { mangaRegistry.list() to mangaRegistry.shelf() }
                 engine = loadedEngine
                 descriptors = loadedEngine.sources().sortedBy { it.name.lowercase() }
+                zaiMangaEnabled = comicSourceRegistry.isZaiMangaEnabled()
                 entries = data.first
                 shelf = data.second
                 error = false
