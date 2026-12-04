@@ -56,7 +56,10 @@ internal class LegadoCssReader(
     }
 
     fun details(book: Book, html: String, pageUrl: String): Details {
-        val doc = document(html, pageUrl)
+        val documentRoot = document(html, pageUrl)
+        val init = (source.original["ruleBookInfo"] as? JsonObject)?.string("init")
+            ?.takeIf { it.isNotBlank() }
+        val doc = if (init == null) documentRoot else LegadoDetailInit.select(documentRoot, init)
         val vars = newVariables(book.variables)
         val updated = book.copy(
             title = metadata("ruleBookInfo", "name", doc, vars) ?: book.title,
