@@ -57,6 +57,7 @@ on:
       - feat/rc55m-json-parent-field
       - feat/rc55n-build-convergence
       - feat/rc55t-disabled-cookie-compat
+      - feat/rc56a-workshop-novel-export
   workflow_dispatch:
 
 permissions:

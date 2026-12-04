@@ -94,6 +94,14 @@ internal object SourceWorkshop {
         LegadoUrl.parse(source.url).host != "example.invalid" &&
             !LegadoUrl.parse(source.url).host.endsWith(".example.invalid")
 
+    /** Export an inert, re-importable Legado draft. Validation never executes requests. */
+    fun exportDraft(raw: String): String {
+        val source = validate(raw)
+        require(canSave(source)) { "Replace example host before export" }
+        val disabled = JsonObject(source.original + ("enabled" to JsonPrimitive(false)))
+        return kotlinx.serialization.json.JsonArray(listOf(disabled)).toString()
+    }
+
     data class FixtureResult(val books: Int, val chapters: Int, val title: String, val preview: String)
 
     /** Supplied HTML only, never fetches the extracted URLs. Tests the first valid result path. */
