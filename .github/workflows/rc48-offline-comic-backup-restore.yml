@@ -27,6 +27,7 @@ on:
       - feat/rc54a-private-source-pack
       - feat/rc54c-store-onboarding
       - feat/rc54d-mixed-source-review
+      - feat/rc54e-registry-upgrade-safety
   workflow_dispatch:
 
 permissions:

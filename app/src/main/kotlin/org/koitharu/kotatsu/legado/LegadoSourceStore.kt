@@ -35,7 +35,9 @@ internal class LegadoSourceStore(private val directory: File) {
         if (registry.length() > MAX_BYTES) throw IOException("Source registry exceeds size limit")
         val data = registry.readText(Charsets.UTF_8)
         if (data == "[]") return@synchronized emptyList()
-        LegadoSourcePreflight.inspect(data)
+        // A stricter parser after an app upgrade can invalidate previously enabled sources.
+        // Present them disabled immediately; persist the normalized state on the next write.
+        LegadoSourcePreflight.inspect(data).map(::safeForStorage)
     }
 
     /**
@@ -132,7 +134,8 @@ internal class LegadoSourceStore(private val directory: File) {
         val disabled = JsonObject(source.original.toMutableMap().apply {
             put("enabled", JsonPrimitive(false))
         })
-        return LegadoSourcePreflight.inspect(disabled.toString()).single()
+        // Preserve whole-registry diagnostics (including duplicate URLs) when normalizing.
+        return source.copy(enabled = false, original = disabled)
     }
 
     fun remove(url: String): Boolean = synchronized(guard) {
