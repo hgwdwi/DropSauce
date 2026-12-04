@@ -8,6 +8,7 @@ on:
       - feat/rc50-source-compatibility-audit
       - feat/rc50b-inert-source-metadata
       - feat/rc50c-static-detail-init
+      - feat/rc50d-detail-rename-policy
   workflow_dispatch:
 
 permissions:
