@@ -37,6 +37,7 @@ on:
       - feat/rc54n-json-offline-regression
       - feat/rc54o-registry-api-compat
       - feat/rc54p-mixed-response-stages
+      - feat/rc54q-search-path-mode
   workflow_dispatch:
 
 permissions:
