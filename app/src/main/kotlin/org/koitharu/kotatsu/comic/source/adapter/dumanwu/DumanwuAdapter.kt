@@ -14,6 +14,7 @@ import org.koitharu.kotatsu.comic.source.ComicSourceKind
 import org.koitharu.kotatsu.comic.source.ComicSourceTrust
 import org.koitharu.kotatsu.comic.source.ComicWork
 import org.koitharu.kotatsu.legado.LegadoUrl
+import org.koitharu.kotatsu.legado.LegadoRequestPacingRegistry
 
 internal const val DUMANWU_SOURCE_ID = "legado:dumanwu"
 
@@ -27,6 +28,11 @@ internal class DumanwuAdapter(
 ) : ComicSourceAdapter, ComicPageContentProvider {
 
     private val knownPages = LinkedHashSet<ComicPage>()
+
+    init {
+        // The imported rule declares 6 requests per 1200 ms; use a conservative 200 ms gate.
+        LegadoRequestPacingRegistry.register(base, 200L)
+    }
 
     override val descriptor = ComicSourceDescriptor(
         id = DUMANWU_SOURCE_ID,
