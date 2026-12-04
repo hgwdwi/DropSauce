@@ -12,6 +12,7 @@ import kotlinx.coroutines.withContext
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.HttpUrl
+import okhttp3.FormBody
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Request
@@ -85,6 +86,10 @@ internal object MangaWorkshopOnline {
 
     internal suspend fun html(url: HttpUrl): String {
         val response = get(url, "text/html,application/xhtml+xml", 256 * 1024)
+        return decodeHtml(response)
+    }
+
+    private fun decodeHtml(response: Payload): String {
         require(response.mime in setOf("text/html", "application/xhtml+xml"))
         val decoded = response.bytes.toString(response.charset ?: Charsets.UTF_8)
         require(decoded.length in 1..SourceWorkshop.MAX_SAMPLE_CHARS)
@@ -94,12 +99,27 @@ internal object MangaWorkshopOnline {
     /** Bounded UTF-8 JSON document; the adapter validates origin before calling this transport. */
     internal suspend fun jsonDocument(url: HttpUrl): String {
         val response = get(url, "application/json", MangaJsonResponse.MAX_BYTES)
+        return decodeJson(response)
+    }
+
+    private fun decodeJson(response: Payload): String {
         require(response.mime == "application/json")
         require(response.charset == null || response.charset == Charsets.UTF_8)
         return Charsets.UTF_8.newDecoder()
             .onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
             .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT)
             .decode(java.nio.ByteBuffer.wrap(response.bytes)).toString()
+    }
+
+    /** Search-only, one bounded form field; never used for login, directory or image requests. */
+    internal suspend fun postSearchDocument(url: HttpUrl, form: FormBody, html: Boolean): String {
+        require(form.size == 1 && form.contentLength() in 1L..4096L)
+        require(form.name(0).matches(Regex("[A-Za-z_][A-Za-z0-9_-]{0,63}")))
+        require(form.name(0) !in url.queryParameterNames)
+        val value = form.value(0)
+        require(value.isNotBlank() && value.length <= 256 && value.none { it.isISOControl() })
+        return if (html) decodeHtml(get(url, "text/html,application/xhtml+xml", 256 * 1024, form))
+        else decodeJson(get(url, "application/json", MangaJsonResponse.MAX_BYTES, form))
     }
 
     /** One explicitly selected page per request. URLs cannot be substituted by the UI. */
@@ -316,10 +336,12 @@ internal object MangaWorkshopOnline {
 
     private data class Payload(val mime: String, val bytes: ByteArray, val charset: java.nio.charset.Charset?)
 
-    private suspend fun get(url: HttpUrl, accept: String, limit: Int): Payload = suspendCancellableCoroutine { continuation ->
+    private suspend fun get(url: HttpUrl, accept: String, limit: Int, form: FormBody? = null): Payload = suspendCancellableCoroutine { continuation ->
         require(url.isHttps && url.username.isEmpty() && url.password.isEmpty())
-        val call = client.newCall(Request.Builder().url(url).get().header("Accept", accept)
-            .header("User-Agent", "TsubakiReader/SourceWorkshop").build())
+        val builder = Request.Builder().url(url).header("Accept", accept)
+            .header("User-Agent", "TsubakiReader/SourceWorkshop")
+        if (form == null) builder.get() else builder.post(form)
+        val call = client.newCall(builder.build())
         continuation.invokeOnCancellation { call.cancel() }
         call.enqueue(object : Callback {
             override fun onFailure(call: Call, e: IOException) {
