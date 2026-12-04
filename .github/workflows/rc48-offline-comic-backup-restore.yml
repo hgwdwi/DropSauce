@@ -53,6 +53,7 @@ on:
       - feat/rc55g-converted-manga-acceptance
       - feat/rc55j-static-selector-compat
       - feat/rc55k-bounded-selector-chain
+      - feat/rc55l-html-path-id-mapping
   workflow_dispatch:
 
 permissions:
