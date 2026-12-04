@@ -24,6 +24,7 @@ on:
       - feat/rc52b-mihon-image-request-parity
       - feat/rc52c-extension-diagnostic-accuracy
       - feat/rc52d-device-acceptance-webp
+      - feat/rc54a-private-source-pack
   workflow_dispatch:
 
 permissions:
@@ -54,6 +55,11 @@ jobs:
 
       - name: Test private source report comparison
         run: python3 -m unittest discover -s scripts/rc50 -p 'test_compare_production_preflight.py' -v
+
+      - name: Test private pack helper and guard public build
+        run: |
+          python3 -m unittest discover -s scripts/rc54 -p 'test_*.py' -v
+          test ! -e app/src/main/assets/legado/novel-source-pack.json
 
       - name: Fetch libjxl source
         run: |
