@@ -47,7 +47,7 @@ class DumanwuAdapterTest {
             """.trimIndent()
         }
 
-        override suspend fun jsonPostForm(url: okhttp3.HttpUrl, fields: Map<String, String>): String {
+        override suspend fun jsonPostForm(url: okhttp3.HttpUrl, fields: Map<String, String>, referer: okhttp3.HttpUrl?): String {
             requests += "POST_JSON $url"
             forms += url.toString() to fields
             return """{"code":"200","data":[{"chapterid":"10","chaptername":"第十话"}]}"""
