@@ -417,4 +417,6 @@
     <string name="rc55f_clear">選択を解除</string>
     <string name="rc55f_save">%1$d 件を無効状態で保存</string>
     <string name="rc55f_result">%1$d 件を無効状態で保存し、重複 %2$d 件をスキップしました。</string>
+    <string name="rc56a_novel_export">無効状態の書籍ソース JSON を出力</string>
+    <string name="rc56a_novel_export_done">書籍ソース JSON を出力しました（初期状態は無効）</string>
 </resources>
