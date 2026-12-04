@@ -12,6 +12,7 @@ import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.koitharu.kotatsu.comic.source.ComicImageFormat
 import org.koitharu.kotatsu.legado.ComicPageAsset
+import org.koitharu.kotatsu.legado.LegadoRequestPacingRegistry
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.util.concurrent.TimeUnit
@@ -41,6 +42,7 @@ internal class ZaiMangaV4ImageOnline(
 
     override suspend fun image(url: HttpUrl): Response {
         require(isSafeZaiMangaV4ImageUrl(url)) { "拒绝不安全的再漫画图片地址" }
+        LegadoRequestPacingRegistry.awaitTurn(url)
         val requestBuilder = Request.Builder()
             .url(url)
             .get()
