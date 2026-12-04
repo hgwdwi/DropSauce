@@ -1633,7 +1633,19 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                     }
                     val opened = target
                     val jsonWork = jsonTarget
-                    if (jsonWork != null && customSourcesAllowed) {
+                    val zaiWork = zaiTarget
+                    if (zaiWork != null && customSourcesAllowed) {
+                        TextButton(enabled = !busy, onClick = { zaiTarget = null; reload++ }) {
+                            Text(stringResource(R.string.tsubaki_legado_back))
+                        }
+                        val activeEngine = engine
+                        if (activeEngine != null && zaiMangaEnabled &&
+                            descriptors.any { it.id == ZAI_MANGA_SOURCE_ID && it.enabled }) {
+                            androidx.compose.runtime.key(zaiWork.sourceId, zaiWork.url) {
+                                ZaiMangaWorkContent(zaiWork, activeEngine)
+                            }
+                        } else Text(stringResource(R.string.rc42e_stale_result))
+                    } else if (jsonWork != null && customSourcesAllowed) {
                         TextButton(enabled = !busy, onClick = { jsonTarget = null; reload++ }) {
                             Text(stringResource(R.string.tsubaki_legado_back))
                         }
