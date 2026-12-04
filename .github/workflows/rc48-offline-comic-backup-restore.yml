@@ -6,6 +6,7 @@ on:
       - feat/rc48-offline-comic-backup-restore
       - feat/rc49-source-and-acceptance-bugfix
       - feat/rc50-source-compatibility-audit
+      - feat/rc50b-inert-source-metadata
   workflow_dispatch:
 
 permissions:
