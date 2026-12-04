@@ -460,4 +460,12 @@
     <string name="rc56g_link">链接</string>
     <string name="rc56g_analyze">分析相对字段</string>
     <string name="rc56g_count">%1$d 行，%2$d 个候选</string>
+    <string name="rc56h_intro">简介选择器</string>
+    <string name="rc56h_kind">分类选择器</string>
+    <string name="rc56h_latest">最新章节选择器</string>
+    <string name="rc56h_cover">封面选择器</string>
+    <string name="rc56h_attribute">封面属性：%1$s</string>
+    <string name="rc56h_value">%1$s：%2$s</string>
+    <string name="rc56h_cover_found">已提取封面地址（未下载）</string>
+    <string name="rc56h_cover_missing">未提取到封面地址</string>
 </resources>
