@@ -11,6 +11,7 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import android.text.InputType
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -37,6 +38,7 @@ import org.koitharu.kotatsu.legado.LegadoSourceStore
 import org.koitharu.kotatsu.comic.source.ComicSourceRegistry
 import org.koitharu.kotatsu.comic.source.adapter.customjson.MangaJsonConfig
 import org.koitharu.kotatsu.comic.source.adapter.customjson.MangaJsonSourceDraft
+import org.koitharu.kotatsu.comic.source.adapter.customjson.MangaJsonSampleAnalyzer
 import org.koitharu.kotatsu.legado.OnlineLibraryNavigation
 import org.koitharu.kotatsu.lnreader.LnPluginManager
 import java.io.File
@@ -201,6 +203,54 @@ class ExtensionsSettingsFragment : BaseComposeSettingsFragment(R.string.extensio
 			fields.forEach { (_, key) -> addView(inputs.getValue(key),
 				LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)) }
 		}
+		val analyzeSample = TextView(requireContext()).apply {
+			text = "从 JSON 样本自动识别搜索规则"
+			textSize = 14f
+			setPadding(24, 20, 24, 20)
+			setOnClickListener {
+				val sampleInput = EditText(requireContext()).apply {
+					hint = "粘贴搜索接口返回的 JSON（最大 256 KiB）"
+					inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+					minLines = 6
+					maxLines = 12
+					setPadding(24, 16, 24, 16)
+				}
+				MaterialAlertDialogBuilder(requireContext())
+					.setTitle("分析搜索响应样本")
+					.setView(ScrollView(requireContext()).apply { addView(sampleInput) })
+					.setPositiveButton("分析") { _, _ ->
+						try {
+							val suggestions = MangaJsonSampleAnalyzer.analyze(
+								sampleInput.text.toString(),
+								MangaJsonSampleAnalyzer.Mode.WORKS,
+							)
+							if (suggestions.isEmpty()) {
+								Toast.makeText(requireContext(), "未识别到可信的作品数组和链接字段，请手动填写", Toast.LENGTH_LONG).show()
+							} else {
+								val labels = suggestions.map { item ->
+									"\${item.rowsPath}  •  标题=\${item.titlePath ?: "未识别"}  •  链接=\${item.linkPath}  •  置信度 \${item.confidence}%"
+								}.toTypedArray()
+								MaterialAlertDialogBuilder(requireContext())
+									.setTitle("选择一条规则建议（需人工核对）")
+									.setItems(labels) { _, index ->
+										val selected = suggestions[index]
+										inputs.getValue("searchRows").setText(selected.rowsPath)
+										selected.titlePath?.let { inputs.getValue("searchTitle").setText(it) }
+										selected.linkPath?.let { inputs.getValue("searchLink").setText(it) }
+										Toast.makeText(requireContext(), "已填入建议，请核对字段后再预览", Toast.LENGTH_LONG).show()
+									}
+									.setNegativeButton(android.R.string.cancel, null)
+									.show()
+							}
+						} catch (e: Exception) {
+							Toast.makeText(requireContext(), "样本分析失败：\${e.message}", Toast.LENGTH_LONG).show()
+						}
+					}
+					.setNegativeButton(android.R.string.cancel, null)
+					.show()
+			}
+		}
+		layout.addView(analyzeSample, 0)
 		val scroll = ScrollView(requireContext()).apply { addView(layout) }
 		MaterialAlertDialogBuilder(requireContext())
 			.setTitle("可视化创建 JSON 漫画源")
