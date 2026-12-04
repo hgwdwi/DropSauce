@@ -61,6 +61,7 @@ jobs:
             --tests "*ZaiMangaV4ImagePolicyTest" \
             --tests "*ZaiMangaV4OnlineTest" \
             --tests "*ZaiMangaV4TokenValidationTest" \
+            --tests "*MangaJsonRegistryTest" \
             --no-daemon --stacktrace --console=plain
 
       - name: Run complete unit test suite
