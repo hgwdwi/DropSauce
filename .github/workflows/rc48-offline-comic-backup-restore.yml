@@ -52,6 +52,7 @@ on:
       - feat/rc55f-batch-manga-review
       - feat/rc55g-converted-manga-acceptance
       - feat/rc55j-static-selector-compat
+      - feat/rc55k-bounded-selector-chain
   workflow_dispatch:
 
 permissions:
