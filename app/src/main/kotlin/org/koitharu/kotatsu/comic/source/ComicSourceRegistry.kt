@@ -107,6 +107,18 @@ internal class ComicSourceRegistry @Inject constructor(
         jsonRegistry.remove(entry)
     }
 
+    /** Runs a selected, bounded set of enabled sources through the real reader pipeline. */
+    suspend fun checkComicSources(
+        sourceIds: List<String>,
+        query: String,
+        allowed: () -> Boolean,
+    ): List<ComicSourceHealthReport> {
+        require(sourceIds.size in 1..5)
+        require(sourceIds.all { it.length in 1..128 })
+        val engine = createEngine(allowed, includeJson = true)
+        return ComicSourceHealthCheck(engine).runSelected(sourceIds, query)
+    }
+
     /** Runs the same search → chapters → pages → image-provider path used by the reader. */
     suspend fun checkCustomJsonSource(
         id: String,
@@ -116,8 +128,7 @@ internal class ComicSourceRegistry @Inject constructor(
         require(id.length in 1..64)
         val entry = withContext(Dispatchers.IO) { jsonRegistry.list().single { it.id == id } }
         require(entry.enabled) { "Enable this source before running its online check" }
-        val engine = createEngine(allowed, includeJson = true)
-        return ComicSourceHealthCheck(engine).run(entry.sourceId, query)
+        return checkComicSources(listOf(entry.sourceId), query, allowed).single()
     }
 
     /** Last successfully decoded page, scoped to the exact work and chapter URLs. */
