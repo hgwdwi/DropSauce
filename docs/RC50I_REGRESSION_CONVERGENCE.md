@@ -1,0 +1,7 @@
+# RC50-I convergence of source compatibility tests
+
+RC50-F run 47248244114: 1067 JVM tests, one failed and one skipped. RC50-G run 47248946179: 1073 JVM tests, one failed and one skipped. Same failing method: LegadoHttpReaderIntegrationTest.staticChapterTitleIsRenderedOnceAcrossPagesAndSurvivesExistingCacheFormats. The downloaded F JUnit XML identifies Android JSONObject.put not mocked in OnlineNovelDiskCache.writeDirectory; pagination/content assertions had already run. This identifies a test-runtime mismatch, not evidence of an Android cache defect.
+
+Retain local HTTP pagination, title deduplication, directory identity and plain/mixed text assertions in the JVM suite. Run real directory/plain/rich persistence and reopen assertions in OnlineNovelDiskCacheInstrumentedTest, including title and body text. Add the whole existing Android cache suite to the emulator CI class list. Do not mock JSONObject, disable failing assertions or change production cache behavior.
+
+The private source export has not been executed through the full production preflight in this session. The local environment lacks the complete Android/Gradle dependencies; do not publish private source JSON in CI. Use the existing scripts/rc50/Invoke-RC50SourceCompatibilityAudit.ps1 on a clean exact-commit local checkout, then compare only sanitized reports. Live source checks and physical-device acceptance are separate gates. Structural estimate remains 23/55 not excluded, not verified compatibility. CI on this candidate is required.

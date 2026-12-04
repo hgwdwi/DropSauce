@@ -40,6 +40,31 @@ class OnlineNovelDiskCacheInstrumentedTest {
         assertFalse(root.listFiles()!!.any { it.readText().contains("DO_NOT_PERSIST") })
     }
 
+    @Test fun firstPageTitleAndBodyRoundTripAcrossExistingCacheFormats() = withRoot { root ->
+        val chapter = LegadoCssReader.Chapter("Directory title", "$book/1")
+        val title = "Actual & <title>"
+        val first = LegadoChapterTitle.stripLeadingDuplicate("<h1>Actual &amp; &lt;title&gt;</h1><p>First body.</p>", title)
+        val second = LegadoChapterTitle.stripLeadingDuplicate("<div><h1>Actual &amp; &lt;title&gt;</h1><p>Second body.</p><h2>Subheading</h2></div>", title)
+        val html = LegadoChapterTitle.decorate(first + "\n" + second, title, chapter.title)
+        val doc = org.jsoup.Jsoup.parseBodyFragment(html)
+        val text = LegadoTextExtractor.extract(doc.body())
+        val cache = OnlineNovelDiskCache(root, source, "rc50i-title-rules")
+        assertTrue(cache.writeDirectory(book, "Book", listOf(chapter)))
+        assertTrue(cache.writeRich(book, chapter.url, html))
+        assertTrue(cache.writeChapter(book, chapter.url, text))
+        val reopened = OnlineNovelDiskCache(root, source, "rc50i-title-rules")
+        assertEquals(chapter.title, reopened.readDirectory(book)?.chapters?.single()?.title)
+        assertEquals(chapter.url, reopened.readDirectory(book)?.chapters?.single()?.url)
+        assertEquals(html, reopened.readRich(book, chapter.url))
+        assertEquals(text, reopened.readChapter(book, chapter.url))
+        val mixed = OnlineNovelMixedContent.parse(requireNotNull(reopened.readRich(book, chapter.url)), chapter.url, source)
+        assertEquals(text, mixed.text)
+        assertEquals(1, mixed.text.split(title).size - 1)
+        assertTrue(mixed.text.contains("First body."))
+        assertTrue(mixed.text.contains("Second body."))
+        assertTrue(mixed.text.contains("Subheading"))
+    }
+
     @Test fun directoryVolumeMetadataRoundTripsWithoutRuleVariables() = withRoot { root ->
         val cache = OnlineNovelDiskCache(root, source, "rules")
         val labeled = chapters.mapIndexed { index, chapter ->

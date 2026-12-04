@@ -62,7 +62,7 @@ class LegadoHttpReaderIntegrationTest {
     }
 
     @Test
-    fun staticChapterTitleIsRenderedOnceAcrossPagesAndSurvivesExistingCacheFormats() = runBlocking {
+    fun staticChapterTitleIsRenderedOnceAcrossPagesAndPlainAndMixedContentAgree() = runBlocking {
         server.enqueue(MockResponse.Builder()
             .addHeader("Content-Type", "text/html; charset=utf-8")
             .body("<div id='content'><h1 id='atitle'>Actual &amp; &lt;title&gt;</h1><p>First body.</p></div><a class='next' href='/page2'>Next</a>")
@@ -81,22 +81,12 @@ class LegadoHttpReaderIntegrationTest {
         assertEquals(listOf("First body.", "Second body."), document.select("p").map { it.text() })
         assertEquals("Directory title", chapter.title)
         assertEquals(2, server.requestCount)
-        val cacheRoot = java.nio.file.Files.createTempDirectory("rc50f-cache").toFile()
-        try {
-            val cache = OnlineNovelDiskCache(cacheRoot, inspection.url, inspection.original.toString())
-            val bookUrl = server.url("/book").toString()
-            val text = LegadoTextExtractor.extract(document.body())
-            assertTrue(cache.writeDirectory(bookUrl, "Book", listOf(chapter)))
-            assertTrue(cache.writeRich(bookUrl, chapter.url, html))
-            assertTrue(cache.writeChapter(bookUrl, chapter.url, text))
-            assertEquals(chapter.title, cache.readDirectory(bookUrl)?.chapters?.single()?.title)
-            assertEquals(html, cache.readRich(bookUrl, chapter.url))
-            assertEquals(text, cache.readChapter(bookUrl, chapter.url))
-            val reopened = OnlineNovelMixedContent.parse(requireNotNull(cache.readRich(bookUrl, chapter.url)), chapter.url, inspection.url)
-            assertEquals(text, reopened.text)
-        } finally {
-            cacheRoot.deleteRecursively()
-        }
+        val text = LegadoTextExtractor.extract(document.body())
+        val mixed = OnlineNovelMixedContent.parse(html, chapter.url, inspection.url)
+        assertEquals(text, mixed.text)
+        assertEquals(1, mixed.text.split("Actual & <title>").size - 1)
+        assertTrue(mixed.text.contains("First body."))
+        assertTrue(mixed.text.contains("Second body."))
     }
 
     @Test
