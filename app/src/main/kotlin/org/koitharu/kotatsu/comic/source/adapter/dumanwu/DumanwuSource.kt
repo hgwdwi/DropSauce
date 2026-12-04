@@ -75,7 +75,8 @@ internal object DumanwuSource {
             requireSiteOrigin(detail, base)
             val coverRaw = image.attr("data-src").ifBlank { image.attr("src") }
             val cover = coverRaw.takeIf { it.isNotBlank() }?.let { resolveImage(responseUrl, it, base).toString() }
-            val lastChapter = row.selectFirst("img ~ span")?.text()?.let { cleanOptionalText(it, 200) }
+            val lastChapter = (row.selectFirst("img ~ span") ?: row.selectFirst("span"))
+                ?.text()?.let { cleanOptionalText(it, 200) }
             SearchItem(title, detail.toString(), cover, lastChapter)
         }
         return items.distinctBy { it.url }
