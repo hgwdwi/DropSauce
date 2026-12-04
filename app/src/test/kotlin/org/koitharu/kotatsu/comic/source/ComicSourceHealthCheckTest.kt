@@ -74,7 +74,7 @@ class ComicSourceHealthCheckTest {
         val failedAdapter = FixtureAdapter(failAt = "image")
         val failed = ComicSourceHealthCheck(ComicSourceEngine(listOf(failedAdapter)))
             .run(failedAdapter.descriptor.id, "fixture")
-        assertEquals(ComicHealthOverall.PARTIAL, failed.overall)
+        assertEquals(ComicHealthOverall.FAIL, failed.overall)
         assertEquals(ComicHealthStatus.FAIL, failed.stages.last().status)
 
         val htmlAdapter = FixtureAdapter(imageMime = "text/html")
