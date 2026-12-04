@@ -25,12 +25,15 @@ internal data class MangaJsonConfig(
 ) {
     @Serializable
     data class ListFields(val rows: String, val title: String, val link: String, val format: String = "json",
-        val groupRows: String? = null, val reverseGroups: Boolean = false, val reverseItems: Boolean = false) {
-        fun rules() = MangaJsonResponse.ListRules(rows, title, link, groupRows, reverseGroups, reverseItems)
+        val groupRows: String? = null, val reverseGroups: Boolean = false, val reverseItems: Boolean = false,
+        val idEndpoint: String? = null, val idParameter: String? = null) {
+        fun rules() = MangaJsonResponse.ListRules(rows, title, link, groupRows, reverseGroups, reverseItems, idEndpoint, idParameter)
         fun htmlRules(): MangaWorkshopSource.ListRules? = when (format) {
             "json" -> null
             "html" -> {
-                require(groupRows == null && !reverseGroups && !reverseItems) { "Grouping and ordering require JSON" }
+                require(groupRows == null && !reverseGroups && !reverseItems && idEndpoint == null && idParameter == null) {
+                    "Grouping, ordering and ID mapping require JSON"
+                }
                 MangaWorkshopSource.validatedListRules(MangaWorkshopSource.ListRules(rows, title, link))
             }
             else -> error("Unsupported response format")
@@ -62,8 +65,8 @@ internal data class MangaJsonConfig(
         require(url.isHttps && url.fragment == null && url.username.isEmpty() && url.password.isEmpty())
         require(LegadoRedirectPolicy.isSameOrigin(origin, url))
         MangaSearchRequest.validate(origin, url, searchParameter, searchMode)
-        if (search.htmlRules() == null) MangaJsonResponse.validate(search.rules())
-        if (chapters.htmlRules() == null) MangaJsonResponse.validate(chapters.rules())
+        if (search.htmlRules() == null) MangaJsonResponse.validateEndpoint(origin, search.rules())
+        if (chapters.htmlRules() == null) MangaJsonResponse.validateEndpoint(origin, chapters.rules())
         if (pages.htmlRules() == null) MangaJsonResponse.validate(pages.rules())
         imageCdn()?.let {
             require(it.isHttps && it.encodedPath == "/" && it.encodedQuery == null && it.fragment == null)

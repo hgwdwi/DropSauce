@@ -9,7 +9,7 @@ import okhttp3.HttpUrl
 
 /**
  * Restricted JSON response parsing for a future user-configured comic adapter.
- * No request execution, JS, JSONPath filters, expressions, ID-to-URL synthesis or redirects.
+ * No request execution, JS, JSONPath filters, expressions or redirects. Optional IDs map to fixed same-origin endpoints.
  * Paths consist solely of explicit object-property names; lists must be JSON arrays.
  */
 internal object MangaJsonResponse {
@@ -18,7 +18,8 @@ internal object MangaJsonResponse {
     private val property = Regex("[A-Za-z_][A-Za-z0-9_-]{0,63}")
 
     data class ListRules(val rows: String, val title: String, val link: String,
-        val groupRows: String? = null, val reverseGroups: Boolean = false, val reverseItems: Boolean = false)
+        val groupRows: String? = null, val reverseGroups: Boolean = false, val reverseItems: Boolean = false,
+        val idEndpoint: String? = null, val idParameter: String? = null)
     data class PageRules(val rows: String, val link: String? = null)
 
     private fun path(raw: String, allowRoot: Boolean): List<String> {
@@ -36,6 +37,29 @@ internal object MangaJsonResponse {
         path(rules.link, false)
         rules.groupRows?.let { path(it, false) }
         require(!rules.reverseGroups || rules.groupRows != null)
+        require((rules.idEndpoint == null) == (rules.idParameter == null))
+        rules.idEndpoint?.let { require(it.length in 1..2048 && it.startsWith("/") && !it.startsWith("//")) }
+        rules.idParameter?.let { require(property.matches(it)) }
+    }
+
+    fun validateEndpoint(base: HttpUrl, rules: ListRules): HttpUrl? {
+        validate(rules)
+        val raw = rules.idEndpoint ?: return null
+        require(raw.none { it.isISOControl() || it in "\\{}<>" })
+        val url = LegadoUrl.resolve(base, raw) ?: error("Invalid ID endpoint")
+        require(url.isHttps && url.fragment == null && url.username.isEmpty() && url.password.isEmpty())
+        require(LegadoRedirectPolicy.isSameOrigin(base, url))
+        require(requireNotNull(rules.idParameter) !in url.queryParameterNames)
+        return url
+    }
+
+    private fun mappedId(value: JsonElement, endpoint: HttpUrl, parameter: String): String {
+        val primitive = value as? JsonPrimitive ?: error("Expected scalar ID")
+        val id = primitive.content
+        // Only opaque ASCII identifiers or integer JSON tokens, not arbitrary URLs or expressions.
+        require(id.matches(Regex("[A-Za-z0-9_-]{1,128}")))
+        require(primitive.isString || id.matches(Regex("-?(0|[1-9][0-9]*)")))
+        return endpoint.newBuilder().addQueryParameter(parameter, id).build().toString()
     }
 
     fun validate(rules: PageRules) {
@@ -102,7 +126,7 @@ internal object MangaJsonResponse {
         val rowsPath = path(rules.rows, true)
         val titlePath = path(rules.title, false)
         val linkPath = path(rules.link, false)
-        validate(rules)
+        val idEndpoint = validateEndpoint(base, rules)
         val outer = at(parse(raw), rowsPath) as? JsonArray ?: error("Expected JSON result array")
         require(outer.size <= MangaWorkshopSource.MAX_PAGES)
         val groupPath = rules.groupRows?.let { path(it, false) }
@@ -122,8 +146,10 @@ internal object MangaJsonResponse {
         require(rows.size in (if (allowEmpty) 0 else 1)..MangaWorkshopSource.MAX_PAGES)
         val items = rows.map { row ->
             require(row is JsonObject)
-            MangaWorkshopSource.Item(string(at(row, titlePath), 300),
-                target(base, responseUrl, at(row, linkPath)))
+            val value = at(row, linkPath)
+            val url = if (idEndpoint == null) target(base, responseUrl, value)
+                else mappedId(value, idEndpoint, requireNotNull(rules.idParameter))
+            MangaWorkshopSource.Item(string(at(row, titlePath), 300), url)
         }
         require(items.map { it.url }.distinct().size == items.size)
         return items
