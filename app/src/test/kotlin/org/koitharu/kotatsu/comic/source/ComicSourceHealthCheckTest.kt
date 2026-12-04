@@ -153,7 +153,7 @@ class ComicSourceHealthCheckTest {
         val adapter = FixtureAdapter(failAt = "chapters")
         val report = ComicSourceHealthCheck(ComicSourceEngine(listOf(adapter)))
             .run(adapter.descriptor.id, "fixture")
-        assertEquals(ComicHealthOverall.PARTIAL, report.overall)
+        assertEquals(ComicHealthOverall.FAIL, report.overall)
         assertEquals(listOf("search", "chapters"), report.stages.map { it.name })
     }
 }
