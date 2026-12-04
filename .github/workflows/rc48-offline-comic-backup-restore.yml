@@ -21,6 +21,7 @@ on:
       - feat/rc51d-comic-network-recovery
       - feat/rc51e-static-webp-comic-pipeline
       - feat/rc51f-comic-integration-gates
+      - feat/rc52b-mihon-image-request-parity
   workflow_dispatch:
 
 permissions:
