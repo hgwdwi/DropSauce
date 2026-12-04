@@ -126,6 +126,48 @@ class LegadoSourceStoreTest {
         assertEquals(mislabeled.original["ruleContent"], candidates.first { it.url == mislabeled.url }.original["ruleContent"])
     }
 
+    @Test fun upgradedRegistryDisablesNewlyUnsupportedSourcesWithoutBlockingWrites() {
+        val old = LegadoSourcePreflight.inspect(source("Old comic", "https://old.example").original.toString()
+            .replace("\"bookSourceName\"", "\"bookSourceGroup\":\"漫画\",\"bookSourceName\"")).single()
+        assertFalse(old.supportedSubset)
+        assertTrue(old.enabled)
+        val untouched = source("User disabled", "https://disabled.example")
+        val disabledOriginal = kotlinx.serialization.json.JsonObject(untouched.original.toMutableMap().apply {
+            put("enabled", kotlinx.serialization.json.JsonPrimitive(false))
+        })
+        val registry = java.io.File(folder.root, "legado-sources.json")
+        val legacyBytes = kotlinx.serialization.json.JsonArray(listOf(old.original, disabledOriginal)).toString()
+        registry.writeText(legacyBytes, Charsets.UTF_8)
+
+        val store = LegadoSourceStore(folder.root)
+        val before = store.list().associateBy { it.url }
+        assertFalse(before.getValue(old.url).enabled)
+        assertFalse(before.getValue(old.url).supportedSubset)
+        assertEquals(old.original["ruleContent"], before.getValue(old.url).original["ruleContent"])
+        assertEquals(legacyBytes, registry.readText(Charsets.UTF_8))
+
+        store.save(source("New", "https://new.example"))
+        val saved = LegadoSourceStore(folder.root).list().associateBy { it.url }
+        assertEquals(3, saved.size)
+        assertFalse(saved.getValue(old.url).enabled)
+        assertFalse(saved.getValue(untouched.url).enabled)
+        assertEquals(old.original["ruleContent"], saved.getValue(old.url).original["ruleContent"])
+        assertTrue(saved.getValue("https://new.example").enabled)
+        val persisted = LegadoSourcePreflight.inspect(registry.readText(Charsets.UTF_8))
+        assertFalse(persisted.single { it.url == old.url }.enabled)
+    }
+
+    @Test fun upgradedRegistryAllowsConfirmedRemovalOfNewlyUnsupportedEntry() {
+        val legacy = unsupported("Old source")
+        val registry = java.io.File(folder.root, "legado-sources.json")
+        registry.writeText(kotlinx.serialization.json.JsonArray(listOf(legacy.original)).toString(), Charsets.UTF_8)
+        val store = LegadoSourceStore(folder.root)
+        val reviewed = store.list().single()
+        assertFalse(reviewed.enabled)
+        assertTrue(store.removeIfUnchanged(reviewed))
+        assertTrue(store.list().isEmpty())
+    }
+
     @Test fun seedBundledOnceMergesMissingSourcesWithoutReplacingUserEdits() {
         val store = LegadoSourceStore(folder.root)
         store.save(source("User edited"))
