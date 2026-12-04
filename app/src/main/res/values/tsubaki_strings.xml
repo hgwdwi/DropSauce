@@ -387,4 +387,6 @@
     <string name="tsubaki_store_preset_manga">Keiyoushi · Manga (Mihon)</string>
     <string name="tsubaki_store_preset_lnreader">LNReader · Novels (JS)</string>
     <string name="tsubaki_store_preset_novelapk">NovelSourcery · Novels (APK)</string>
+    <string name="tsubaki_legado_manga_import_notice">%1$d manga candidates will be retained disabled for separate adapter review. Legado rules are not automatically converted to manga extensions.</string>
+    <string name="tsubaki_legado_manga_review">Manga — adapter review</string>
 </resources>

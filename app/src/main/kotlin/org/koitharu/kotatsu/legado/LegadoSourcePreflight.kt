@@ -93,6 +93,9 @@ internal object LegadoSourcePreflight {
             if (!httpUrl(url)) issues += "Invalid bookSourceUrl"
             if (!seen.add(url)) issues += "Duplicate bookSourceUrl"
             if (item.string("bookSourceType").ifBlank { "0" } != "0") issues += "Not a text novel source"
+            if (LegadoMediaClassification.classify(item) == LegadoMediaClassification.Kind.MANGA_REVIEW) {
+                issues += "Manga group requires separate adapter review"
+            }
             if (runCatching { LegadoRequestRule.search(item, "test", 1) }.isFailure) {
                 issues += "Unsupported searchUrl or request headers"
             }

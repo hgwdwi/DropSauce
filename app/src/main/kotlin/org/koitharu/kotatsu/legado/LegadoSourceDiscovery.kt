@@ -7,7 +7,7 @@ import java.util.Locale
 
 /** Local registry metadata only: no rules evaluated and no source requests. */
 internal object LegadoSourceDiscovery {
-    enum class Status { ALL, READY, DISABLED, UNSUPPORTED }
+    enum class Status { ALL, READY, DISABLED, UNSUPPORTED, MANGA_REVIEW }
 
     private fun normalize(text: String) =
         Normalizer.normalize(text, Normalizer.Form.NFKC).trim().lowercase(Locale.ROOT)
@@ -27,6 +27,7 @@ internal object LegadoSourceDiscovery {
                 Status.READY -> ready(source)
                 Status.DISABLED -> !source.enabled && source.supportedSubset
                 Status.UNSUPPORTED -> !source.supportedSubset
+                Status.MANGA_REVIEW -> LegadoMediaClassification.isMangaCandidate(source.original)
             }) && (term.isEmpty() || listOf(source.name, source.url, group(source))
                 .any { normalize(it).contains(term) })
         }

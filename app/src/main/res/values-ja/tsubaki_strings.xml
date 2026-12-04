@@ -387,4 +387,6 @@
     <string name="tsubaki_store_preset_manga">Keiyoushi · 漫画（Mihon）</string>
     <string name="tsubaki_store_preset_lnreader">LNReader · 小説（JS）</string>
     <string name="tsubaki_store_preset_novelapk">NovelSourcery · 小説（APK）</string>
+    <string name="tsubaki_legado_manga_import_notice">漫画候補 %1$d 件は無効のまま個別アダプターの確認対象となります。漫画拡張機能には自動変換されません。</string>
+    <string name="tsubaki_legado_manga_review">漫画・個別対応待ち</string>
 </resources>

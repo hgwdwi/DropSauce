@@ -125,6 +125,7 @@ class LocalSourceCompatibilityAuditTest {
             "Invalid bookSourceUrl" -> "SOURCE_IDENTITY.INVALID_URL"
             "Duplicate bookSourceUrl" -> "SOURCE_IDENTITY.DUPLICATE_URL"
             "Not a text novel source" -> "SOURCE_TYPE.NON_TEXT"
+            "Manga group requires separate adapter review" -> "SOURCE_TYPE.MANGA_REVIEW"
             "Unsupported searchUrl or request headers" -> "REQUEST.UNSUPPORTED_TEMPLATE_OR_HEADERS"
             else -> {
                 val prefix = when {

@@ -107,6 +107,25 @@ class LegadoSourceStoreTest {
         assertEquals("Fixture", store.list().single().name)
     }
 
+    @Test fun mixedMediaImportKeepsMangaCandidatesDisabledAndOriginalRules() {
+        val novel = source()
+        val manga = LegadoSourcePreflight.inspect(source("Comic", "https://comic.example").original.toString()
+            .replace("\"bookSourceName\"", "\"bookSourceType\":2,\"bookSourceName\"")).single()
+        val mislabeled = LegadoSourcePreflight.inspect(source("Comic review", "https://review.example").original.toString()
+            .replace("\"bookSourceName\"", "\"bookSourceGroup\":\"漫画\",\"bookSourceName\"")).single()
+        val store = LegadoSourceStore(folder.root)
+        val result = store.saveAll(listOf(novel, manga, mislabeled))
+        assertEquals(3, result.saved)
+        assertEquals(2, result.disabled)
+        val saved = LegadoSourceStore(folder.root).list()
+        assertEquals(1, LegadoSourceDiscovery.select(saved, "", LegadoSourceDiscovery.Status.READY).size)
+        val candidates = LegadoSourceDiscovery.select(saved, "", LegadoSourceDiscovery.Status.MANGA_REVIEW)
+        assertEquals(2, candidates.size)
+        assertTrue(candidates.all { !it.enabled && !it.supportedSubset })
+        assertEquals(manga.original["ruleContent"], candidates.first { it.url == manga.url }.original["ruleContent"])
+        assertEquals(mislabeled.original["ruleContent"], candidates.first { it.url == mislabeled.url }.original["ruleContent"])
+    }
+
     @Test fun seedBundledOnceMergesMissingSourcesWithoutReplacingUserEdits() {
         val store = LegadoSourceStore(folder.root)
         store.save(source("User edited"))
