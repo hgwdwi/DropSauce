@@ -19,6 +19,11 @@ internal object LegadoStaticMangaConverter {
     private fun empty(value: Any?): Boolean = value == null || value == JsonNull ||
         value == JsonPrimitive("") || value == JsonObject(emptyMap())
 
+    // The independent Workshop client does not store cookies. Only explicit boolean false
+    // is equivalent; true, null and strings must not silently lose session behavior.
+    private fun cookieCompatible(item: JsonObject): Boolean =
+        !item.containsKey("enabledCookieJar") || item["enabledCookieJar"] == JsonPrimitive(false)
+
     private fun JsonObject.literal(key: String): String {
         val value = this[key] as? JsonPrimitive ?: error("Missing literal $key")
         require(value.isString) { "Expected literal $key" }
@@ -89,13 +94,14 @@ internal object LegadoStaticMangaConverter {
         if (LegadoMediaClassification.classify(item) != LegadoMediaClassification.Kind.MANGA) {
             issues += "media.explicit_type"
         }
+        if (!cookieCompatible(item)) issues += "source.enabledCookieJar"
         val knownExtra = setOf("header", "loginUrl", "loginUi", "loginCheckJs", "jsLib",
             "coverDecodeJs", "concurrentRate", "exploreUrl", "ruleExplore", "ruleBookInfo", "bookUrlPattern")
         knownExtra.sorted().forEach { field ->
             if (!empty(item[field])) issues += "source.$field"
         }
         if (item.any { (key, value) -> key !in metadata && key !in groups &&
-                key != "searchUrl" && key !in knownExtra && !empty(value) }) {
+                key != "searchUrl" && key != "enabledCookieJar" && key !in knownExtra && !empty(value) }) {
             issues += "source.extra"
         }
         check("source.name") {
@@ -155,8 +161,9 @@ internal object LegadoStaticMangaConverter {
         require(LegadoMediaClassification.classify(item) == LegadoMediaClassification.Kind.MANGA) {
             "Explicit manga type required"
         }
+        require(cookieCompatible(item)) { "Cookie behavior cannot be preserved" }
         require(item.all { (key, value) -> key in metadata || key in groups ||
-            key == "searchUrl" || empty(value) }) { "Unsupported source field" }
+            key == "searchUrl" || key == "enabledCookieJar" || empty(value) }) { "Unsupported source field" }
         val base = LegadoUrl.parse(item.literal("bookSourceUrl"))
         require(base.isHttps && base.encodedPath == "/" && base.encodedQuery == null &&
             base.fragment == null && base.username.isEmpty() && base.password.isEmpty())
