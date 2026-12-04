@@ -79,12 +79,21 @@ internal class LegadoHttpReader(
     suspend fun chapters(book: LegadoCssReader.Book): List<LegadoCssReader.Chapter> = directory(book).chapters
 
     suspend fun content(chapter: LegadoCssReader.Chapter, preserveIllustrations: Boolean = false): String = withContext(Dispatchers.IO) {
+        var firstPageTitle: String? = null
         val pages = LegadoPagination.collect(chapter.url, limit = 10, fetch = ::fetch,
-            extract = { html, url -> reader.chapterHtml(html, url, chapter.variables, preserveIllustrations) },
+            extract = { html, url ->
+                if (url == chapter.url) firstPageTitle = reader.chapterTitle(html, url)
+                val fragment = reader.chapterHtml(html, url, chapter.variables, preserveIllustrations)
+                LegadoChapterTitle.stripLeadingDuplicate(fragment, firstPageTitle)
+            },
             next = { html, url -> reader.nextContentUrls(html, url, chapter.variables) })
         val html = pages.joinToString("\n")
         require(html.length <= 4 * 1024 * 1024) { "Combined chapter exceeds size limit" }
-        reader.cleanCombinedContent(html, preserveIllustrations)
+        val cleaned = reader.cleanCombinedContent(html, preserveIllustrations)
+        require(LegadoChapterTitle.hasReadableBody(cleaned, preserveIllustrations)) { "Chapter has no readable body" }
+        val decorated = LegadoChapterTitle.decorate(cleaned, firstPageTitle, chapter.title)
+        require(decorated.length <= 4 * 1024 * 1024) { "Combined chapter exceeds size limit" }
+        decorated
     }
 
     /**
