@@ -3269,9 +3269,23 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
             StaticDomPickerContent(search, WorkshopDomPicker.Target.ROW) { selector, _ ->
                 edit(draft.copy(searchRows = selector))
             }
+            RelativeFieldPickerContent(search, draft.searchRows, draft.baseUrl, manga = true) { kind, choice ->
+                when (kind) {
+                    WorkshopRelativeFields.Kind.TITLE -> edit(draft.copy(searchTitle = choice.selector, searchTitleAttribute = choice.attribute))
+                    WorkshopRelativeFields.Kind.LINK -> edit(draft.copy(searchLink = choice.selector))
+                    WorkshopRelativeFields.Kind.AUTHOR -> Unit
+                }
+            }
             Text(stringResource(R.string.rc41b_toc), style = MaterialTheme.typography.labelMedium)
             StaticDomPickerContent(toc, WorkshopDomPicker.Target.ROW) { selector, _ ->
                 edit(draft.copy(chapterRows = selector))
+            }
+            RelativeFieldPickerContent(toc, draft.chapterRows, draft.baseUrl, manga = true) { kind, choice ->
+                when (kind) {
+                    WorkshopRelativeFields.Kind.TITLE -> edit(draft.copy(chapterTitle = choice.selector, chapterTitleAttribute = choice.attribute))
+                    WorkshopRelativeFields.Kind.LINK -> edit(draft.copy(chapterLink = choice.selector))
+                    WorkshopRelativeFields.Kind.AUTHOR -> Unit
+                }
             }
             Text(stringResource(R.string.rc41e1_pages_sample), style = MaterialTheme.typography.labelMedium)
             StaticDomPickerContent(pages, WorkshopDomPicker.Target.IMAGE) { selector, attr ->
@@ -3959,6 +3973,65 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
     }
 
     @Composable
+    private fun RelativeFieldPickerContent(
+        sample: String,
+        rows: String,
+        base: String,
+        manga: Boolean,
+        allowAuthor: Boolean = false,
+        onPick: (WorkshopRelativeFields.Kind, WorkshopRelativeFields.Choice) -> Unit,
+    ) {
+        var open by remember(sample, rows, base, manga) { mutableStateOf(false) }
+        var kind by remember(sample, rows, base, manga) { mutableStateOf(WorkshopRelativeFields.Kind.TITLE) }
+        var report by remember(sample, rows, base, manga) { mutableStateOf<WorkshopRelativeFields.Result?>(null) }
+        var failed by remember(sample, rows, base, manga) { mutableStateOf(false) }
+        TextButton(enabled = !busy && sample.isNotBlank() && rows.isNotBlank(), onClick = {
+            open = !open
+        }) { Text(stringResource(R.string.rc56g_picker)) }
+        if (open) {
+            Text(stringResource(R.string.rc56g_notice), style = MaterialTheme.typography.bodySmall)
+            Row {
+                val kinds = listOf(WorkshopRelativeFields.Kind.TITLE, WorkshopRelativeFields.Kind.LINK) +
+                    if (allowAuthor) listOf(WorkshopRelativeFields.Kind.AUTHOR) else emptyList()
+                kinds.forEach { item ->
+                    TextButton(enabled = !busy && kind != item, onClick = {
+                        kind = item; report = null; failed = false
+                    }) {
+                        Text(stringResource(when (item) {
+                            WorkshopRelativeFields.Kind.TITLE -> R.string.rc56g_title
+                            WorkshopRelativeFields.Kind.LINK -> R.string.rc56g_link
+                            WorkshopRelativeFields.Kind.AUTHOR -> R.string.rc41b_author
+                        }))
+                    }
+                }
+            }
+            TextButton(enabled = !busy, onClick = {
+                val selectedKind = kind
+                task {
+                    val found = withContext(Dispatchers.Default) {
+                        runCatching { WorkshopRelativeFields.inspect(sample, rows, base, selectedKind, manga) }.getOrNull()
+                    }
+                    if (kind == selectedKind) { report = found; failed = found == null }
+                }
+            }) { Text(stringResource(R.string.rc56g_analyze)) }
+            if (failed) Text(stringResource(R.string.rc41a_failed), color = MaterialTheme.colorScheme.error)
+            report?.let { result ->
+                Text(stringResource(R.string.rc56g_count, result.rows, result.choices.size),
+                    style = MaterialTheme.typography.bodySmall)
+                result.choices.forEach { choice ->
+                    Text(choice.selector + " · " + (choice.attribute ?: "text"),
+                        style = MaterialTheme.typography.bodySmall)
+                    if (choice.examples.isNotEmpty()) Text(choice.examples.joinToString(" · "),
+                        style = MaterialTheme.typography.bodySmall)
+                    TextButton(enabled = !busy, onClick = { onPick(kind, choice) }) {
+                        Text(stringResource(R.string.rc41d1_apply))
+                    }
+                }
+            }
+        }
+    }
+
+    @Composable
     private fun StaticDomPickerContent(
         sample: String,
         target: WorkshopDomPicker.Target,
@@ -4380,9 +4453,23 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
             StaticDomPickerContent(searchSample, WorkshopDomPicker.Target.ROW) { selector, _ ->
                 change(form.copy(bookList = selector))
             }
+            RelativeFieldPickerContent(searchSample, form.bookList, livePath?.search ?: form.url, manga = false, allowAuthor = true) { kind, choice ->
+                when (kind) {
+                    WorkshopRelativeFields.Kind.TITLE -> change(form.copy(bookName = choice.selector))
+                    WorkshopRelativeFields.Kind.LINK -> change(form.copy(bookUrl = choice.selector))
+                    WorkshopRelativeFields.Kind.AUTHOR -> change(form.copy(author = choice.selector))
+                }
+            }
             Text(stringResource(R.string.rc41b_toc), style = MaterialTheme.typography.labelMedium)
             StaticDomPickerContent(tocSample, WorkshopDomPicker.Target.ROW) { selector, _ ->
                 change(form.copy(chapterList = selector))
+            }
+            RelativeFieldPickerContent(tocSample, form.chapterList, livePath?.toc ?: form.url, manga = false) { kind, choice ->
+                when (kind) {
+                    WorkshopRelativeFields.Kind.TITLE -> change(form.copy(chapterName = choice.selector))
+                    WorkshopRelativeFields.Kind.LINK -> change(form.copy(chapterUrl = choice.selector))
+                    WorkshopRelativeFields.Kind.AUTHOR -> Unit
+                }
             }
             Text(stringResource(R.string.rc41b_body), style = MaterialTheme.typography.labelMedium)
             StaticDomPickerContent(chapterSample, WorkshopDomPicker.Target.BODY) { selector, _ ->
