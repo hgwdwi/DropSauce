@@ -4,7 +4,6 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.AtomicFile
-import android.util.Base64
 import java.io.File
 import java.security.KeyStore
 import javax.crypto.Cipher
@@ -56,7 +55,8 @@ internal class ZaiMangaV4TokenStore(context: Context) {
             val cipher = Cipher.getInstance(TRANSFORMATION)
             cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(GCM_TAG_BITS, iv))
             val token = cipher.doFinal(ciphertext).toString(Charsets.UTF_8)
-            if (isValidToken(token)) token else null
+            require(isValidToken(token))
+            token
         } catch (_: Exception) {
             clear()
             null
@@ -100,8 +100,6 @@ internal class ZaiMangaV4TokenStore(context: Context) {
         const val GCM_TAG_BITS = 128
         const val MIN_PAYLOAD_BYTES = 1 + GCM_IV_BYTES + 16
         const val MAX_PAYLOAD_BYTES = 1 + GCM_IV_BYTES + MAX_TOKEN_CHARS + 16
-        const val MAX_TOKEN_CHARS = 4096
-        val TOKEN_PATTERN = Regex("[A-Za-z0-9._~+/-]{1,4096}={0,}")
     }
 }
 
