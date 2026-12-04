@@ -59,6 +59,7 @@ on:
       - feat/rc55t-disabled-cookie-compat
       - feat/rc56a-workshop-novel-export
       - feat/rc56b-manga-workshop-file
+      - feat/rc56c-json-sample-analyzer
   workflow_dispatch:
 
 permissions:
