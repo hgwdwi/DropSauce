@@ -68,6 +68,13 @@ class ZaiMangaSourceTest {
         assertEquals("第九话", work.lastUpdateChapterName)
     }
 
+    @Test fun metadataCoverRequiresAnExplicitCdnWhenOffOrigin() {
+        val raw = """{"data":{"comicInfo":{"id":1,"title":"作品","cover":"https://img.example/cover.jpg"}}}"""
+        val cdn = LegadoUrl.parse("https://img.example/")
+        assertEquals("https://img.example/cover.jpg", ZaiMangaSource.work(raw, detailResponse, cdn).coverUrl)
+        assertTrue(runCatching { ZaiMangaSource.work(raw, detailResponse) }.isFailure)
+    }
+
     @Test fun flattensVolumesAndChaptersInSourceDefinedReverseOrder() {
         val raw = """
             {"data":{"chapterList":[
