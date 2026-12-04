@@ -21,7 +21,8 @@ internal object MangaJsonResponse {
         val groupRows: String? = null, val reverseGroups: Boolean = false, val reverseItems: Boolean = false,
         val idEndpoint: String? = null, val idParameter: String? = null,
         val extraIdField: String? = null, val extraIdParameter: String? = null,
-        val parentIdParameter: String? = null, val carryIdParameter: String? = null)
+        val parentIdParameter: String? = null, val carryIdParameter: String? = null,
+        val parentIdField: String? = null)
     data class PageRules(val rows: String, val link: String? = null)
 
     private fun path(raw: String, allowRoot: Boolean): List<String> {
@@ -45,7 +46,12 @@ internal object MangaJsonResponse {
         require((rules.extraIdField == null) == (rules.extraIdParameter == null))
         rules.extraIdField?.let { path(it, false); require(rules.idEndpoint != null) }
         rules.extraIdParameter?.let { require(property.matches(it) && it != rules.idParameter) }
-        require((rules.parentIdParameter == null) == (rules.carryIdParameter == null))
+        require(rules.parentIdParameter == null || rules.parentIdField == null)
+        require((rules.parentIdParameter != null || rules.parentIdField != null) == (rules.carryIdParameter != null))
+        rules.parentIdField?.let {
+            path(it, false)
+            require(rules.idEndpoint != null && rules.extraIdField == null)
+        }
         rules.parentIdParameter?.let {
             require(property.matches(it) && rules.idEndpoint != null && rules.extraIdField == null)
         }
@@ -133,8 +139,10 @@ internal object MangaJsonResponse {
         val linkPath = path(rules.link, false)
         val idEndpoint = validateEndpoint(base, rules)
         val extraPath = rules.extraIdField?.let { path(it, false) }
+        val root = parse(raw)
         val parentId = rules.parentIdParameter?.let { MangaIdQuery.carriedId(responseUrl, it) }
-        val outer = at(parse(raw), rowsPath) as? JsonArray ?: error("Expected JSON result array")
+            ?: rules.parentIdField?.let { scalarId(at(root, path(it, false))) }
+        val outer = at(root, rowsPath) as? JsonArray ?: error("Expected JSON result array")
         require(outer.size <= MangaWorkshopSource.MAX_PAGES)
         val groupPath = rules.groupRows?.let { path(it, false) }
         val rows = if (groupPath == null) {
