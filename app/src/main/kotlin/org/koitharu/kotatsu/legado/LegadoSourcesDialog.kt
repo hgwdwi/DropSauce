@@ -158,6 +158,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
     private var showComicOfflineLibrary by mutableStateOf(false)
     private var comicReaderRightToLeft by mutableStateOf(true)
     private var selectedOfflineComic by mutableStateOf<ComicOfflineChapterRecord?>(null)
+    private var pendingNovelSourceExport by mutableStateOf<String?>(null)
     private var pendingOfflineCbzExportId by mutableStateOf<String?>(null)
     private var pendingOfflineBackupIds by mutableStateOf<Set<String>?>(null)
     private var offlineLibraryRefreshVersion by mutableIntStateOf(0)
@@ -434,6 +435,22 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
         }
     }
 
+    private val novelSourceCreator = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        val draft = pendingNovelSourceExport
+        pendingNovelSourceExport = null
+        if (uri != null && draft != null) task {
+            val resolver = requireContext().contentResolver
+            val payload = withContext(Dispatchers.Default) { SourceWorkshop.exportDraft(draft) }
+            withContext(Dispatchers.IO) {
+                val output = resolver.openOutputStream(uri, "wt") ?: error("Cannot open source destination")
+                output.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
+            }
+            Toast.makeText(requireContext(), R.string.rc56a_novel_export_done, Toast.LENGTH_SHORT).show()
+        }
+    }
+
     private val offlineCbzCreator = registerForActivityResult(
         ActivityResultContracts.CreateDocument("application/vnd.comicbook+zip"),
     ) { uri ->
@@ -547,6 +564,8 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
             ?: arguments?.getString(ARG_INITIAL_BATCH_QUERY)).orEmpty().take(256)
         batchOpen = savedInstanceState?.getBoolean("batch_open") ?: batchQuery.isNotBlank()
         batchSourceQuery = savedInstanceState?.getString("batch_source_query").orEmpty().take(128)
+        pendingNovelSourceExport = savedInstanceState?.getString("pending_novel_source_export")
+            ?.takeIf { it.length in 1..SourceWorkshop.MAX_RULE_CHARS }
         pendingOfflineCbzExportId = savedInstanceState?.getString("pending_offline_cbz_export_id")
         pendingOfflineBackupIds = savedInstanceState?.getStringArrayList("pending_offline_backup_ids")?.toSet()
         // A recreated dialog deliberately requires explicit source selection again; no requests start.
@@ -559,6 +578,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
         outState.putBoolean("batch_open", batchOpen)
         outState.putString("batch_query", batchQuery)
         outState.putString("batch_source_query", batchSourceQuery)
+        pendingNovelSourceExport?.let { outState.putString("pending_novel_source_export", it) }
         pendingOfflineCbzExportId?.let { outState.putString("pending_offline_cbz_export_id", it) }
         pendingOfflineBackupIds?.let {
             outState.putStringArrayList("pending_offline_backup_ids", ArrayList(it))
@@ -4033,6 +4053,16 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
             Text(stringResource(R.string.rc41a_test_result, it.books, it.chapters, it.title))
             Text(it.preview, style = MaterialTheme.typography.bodySmall)
         }
+        TextButton(enabled = !busy && pendingNovelSourceExport == null &&
+            validated?.let(SourceWorkshop::canSave) == true, onClick = {
+            pendingNovelSourceExport = raw
+            try {
+                novelSourceCreator.launch("novel-source.json")
+            } catch (_: Exception) {
+                pendingNovelSourceExport = null
+                message = getString(R.string.tsubaki_online_discovery_error)
+            }
+        }) { Text(stringResource(R.string.rc56a_novel_export)) }
         Button(enabled = !busy && validated?.let(SourceWorkshop::canSave) == true, onClick = { confirm = true }) {
             Text(stringResource(R.string.rc41a_save))
         }
