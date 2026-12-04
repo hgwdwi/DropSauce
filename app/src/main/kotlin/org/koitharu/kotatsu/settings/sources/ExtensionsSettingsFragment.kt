@@ -174,8 +174,8 @@ class ExtensionsSettingsFragment : BaseComposeSettingsFragment(R.string.extensio
 					Toast.makeText(requireContext(), "当前没有已启用的漫画来源", Toast.LENGTH_LONG).show()
 					return@launch
 				}
-				val labels = sources.map { source ->
-					"\${source.name} • \${source.language ?: "语言未知"} • \${source.kind}"
+				val labels: Array<String> = sources.map { source ->
+					"${source.name} • ${source.language ?: "语言未知"} • ${source.kind}"
 				}.toTypedArray()
 				val selected = BooleanArray(sources.size)
 				MaterialAlertDialogBuilder(requireContext())
