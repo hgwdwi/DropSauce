@@ -49,7 +49,8 @@ class DumanwuAdapterTest {
 
         override suspend fun jsonPostForm(url: okhttp3.HttpUrl, fields: Map<String, String>, referer: okhttp3.HttpUrl?): String {
             requests += "POST_JSON $url"
-            forms += url.toString() to fields
+            forms.add(url.toString() to fields)
+            assertEquals("https://www.dumanwu1.com/OMssxtS/", referer?.toString())
             return """{"code":"200","data":[{"chapterid":"10","chaptername":"第十话"}]}"""
         }
 
