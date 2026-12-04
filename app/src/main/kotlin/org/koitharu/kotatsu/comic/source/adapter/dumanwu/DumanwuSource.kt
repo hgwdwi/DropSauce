@@ -17,7 +17,7 @@ internal object DumanwuSource {
     private const val MAX_SEARCH_RESULTS = 200
     private const val MAX_CHAPTERS = 10000
     private const val MAX_PAGES = 10000
-    private val hostPattern = Regex("(^|\\\\.)dumanwu[0-9]*\\\\.com$", RegexOption.IGNORE_CASE)
+    private val hostPattern = Regex("(^|\\.)dumanwu[0-9]*\\.com$", RegexOption.IGNORE_CASE)
     private val idPattern = Regex("[A-Za-z0-9_-]{1,128}")
 
     val defaultBase: HttpUrl = parseBase("https://www.dumanwu1.com/")
@@ -105,16 +105,16 @@ internal object DumanwuSource {
             resolveImage(detailUrl, it, base).toString()
         }
         val authorNode = document.select("span").firstOrNull {
-            it.ownText().trim().matches(Regex("^作\\\\s*者.*"))
+            it.ownText().trim().matches(Regex("^作\\s*者.*"))
         }
-        val author = authorNode?.text()?.replace(Regex("^作\\\\s*者[\\\\s：:]*"), "")
+        val author = authorNode?.text()?.replace(Regex("^作\\s*者[\\s：:]*"), "")
             ?.let { cleanOptionalText(it, 200) }
         val description = document.selectFirst(".detinfo .content")?.text()
             ?.let { cleanOptionalText(it, 12000) }
         val tagsNode = document.select("span").firstOrNull {
-            it.ownText().trim().matches(Regex("^标\\\\s*签.*"))
+            it.ownText().trim().matches(Regex("^标\\s*签.*"))
         }
-        val tags = tagsNode?.text()?.replace(Regex("^标\\\\s*签[\\\\s：:]*"), "")
+        val tags = tagsNode?.text()?.replace(Regex("^标\\s*签[\\s：:]*"), "")
             ?.let { cleanOptionalText(it, 1000) }
         return WorkInfo(id, title, author, cover, description, tags)
     }
