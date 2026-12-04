@@ -13,6 +13,7 @@ import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.koitharu.kotatsu.comic.source.ComicImageFormat
 import org.koitharu.kotatsu.legado.ComicPageAsset
+import org.koitharu.kotatsu.legado.LegadoCookieJar
 import org.koitharu.kotatsu.legado.LegadoRedirectPolicy
 import org.koitharu.kotatsu.legado.LegadoRequestPacingRegistry
 import org.koitharu.kotatsu.legado.ZaiMangaSource
@@ -51,6 +52,7 @@ internal class ZaiMangaOnline(
 
     override suspend fun html(url: HttpUrl): String {
         requireSourceOrigin(url)
+        LegadoRequestPacingRegistry.awaitTurn(url)
         val payload = fetch(url, setOf("text/html", "application/xhtml+xml"), MAX_HTML_BYTES)
         return payload.bytes.toString(payload.charset ?: Charsets.UTF_8)
             .also { require(it.isNotBlank() && it.length <= MAX_HTML_BYTES) }
@@ -58,6 +60,7 @@ internal class ZaiMangaOnline(
 
     override suspend fun json(url: HttpUrl): String {
         requireSourceOrigin(url)
+        LegadoRequestPacingRegistry.awaitTurn(url)
         val payload = fetch(url, setOf("application/json"), MAX_JSON_BYTES)
         require(payload.charset == null || payload.charset == Charsets.UTF_8)
         return Charsets.UTF_8.newDecoder()
@@ -69,6 +72,7 @@ internal class ZaiMangaOnline(
 
     override suspend fun image(url: HttpUrl): Response {
         requireImageOrigin(url)
+        LegadoRequestPacingRegistry.awaitTurn(url)
         val payload = fetch(url, ComicImageFormat.ACCEPT.split(',').toSet(), ComicPageAsset.MAX_BYTES)
         val asset = ComicPageAsset.fromBytes(payload.mime, payload.bytes)
         val request = Request.Builder()
@@ -87,7 +91,7 @@ internal class ZaiMangaOnline(
     }
 
     override fun clearCookies() {
-        (cookieJar as? org.koitharu.kotatsu.legado.LegadoCookieJar)?.clear()
+        (cookieJar as? LegadoCookieJar)?.clear()
     }
 
     private fun requireSourceOrigin(url: HttpUrl) {
