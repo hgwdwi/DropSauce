@@ -1585,7 +1585,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                                     }
                                 } else if (source.kind == ComicSourceKind.CUSTOM_JSON) {
                                     jsonEntries.firstOrNull { it.sourceId == source.id }?.config()?.let {
-                                        it.endpoint().newBuilder().addQueryParameter(it.searchParameter, query.trim()).build().toString()
+                                        runCatching { it.searchUrl(query.trim()).toString() }.getOrNull()
                                     }
                                 } else {
                                     source.homepage

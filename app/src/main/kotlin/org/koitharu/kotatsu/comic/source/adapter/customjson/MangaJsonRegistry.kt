@@ -146,6 +146,7 @@ internal class MangaJsonRegistry(private val directory: File) {
             htmlSearchRules = config.search.htmlRules(),
             htmlChapterRules = config.chapters.htmlRules(),
             htmlPageRules = config.pages.htmlRules(),
+            searchMode = config.searchMode,
         )
     }
 

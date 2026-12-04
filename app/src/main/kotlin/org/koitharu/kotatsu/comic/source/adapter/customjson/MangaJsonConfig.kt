@@ -21,6 +21,7 @@ internal data class MangaJsonConfig(
     val chapters: ListFields,
     val pages: PageFields,
     val cdn: String = "",
+    val searchMode: String = "query",
 ) {
     @Serializable
     data class ListFields(val rows: String, val title: String, val link: String, val format: String = "json") {
@@ -45,6 +46,7 @@ internal data class MangaJsonConfig(
     fun base(): HttpUrl = LegadoUrl.parse(baseUrl)
     fun endpoint(): HttpUrl = LegadoUrl.resolve(base(), searchEndpoint) ?: error("Invalid search endpoint")
     fun imageCdn(): HttpUrl? = cdn.takeIf { it.isNotBlank() }?.let(LegadoUrl::parse)
+    fun searchUrl(query: String): HttpUrl = MangaSearchRequest.build(base(), endpoint(), searchParameter, searchMode, query)
 
     fun validate(): MangaJsonConfig {
         require(schemaVersion == 1 && media == "manga-json")
@@ -55,8 +57,7 @@ internal data class MangaJsonConfig(
         val url = endpoint()
         require(url.isHttps && url.fragment == null && url.username.isEmpty() && url.password.isEmpty())
         require(LegadoRedirectPolicy.isSameOrigin(origin, url))
-        require(searchParameter.matches(Regex("[A-Za-z_][A-Za-z0-9_-]{0,63}")))
-        require(searchParameter !in url.queryParameterNames)
+        MangaSearchRequest.validate(origin, url, searchParameter, searchMode)
         if (search.htmlRules() == null) MangaJsonResponse.validate(search.rules())
         if (chapters.htmlRules() == null) MangaJsonResponse.validate(chapters.rules())
         if (pages.htmlRules() == null) MangaJsonResponse.validate(pages.rules())

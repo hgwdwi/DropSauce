@@ -43,6 +43,7 @@ internal class MangaJsonAdapter(
     private val htmlChapterRules: MangaWorkshopSource.ListRules? = null,
     private val htmlPageRules: MangaWorkshopSource.PageRules? = null,
     private val loadHtml: suspend (HttpUrl) -> String = MangaWorkshopOnline::html,
+    private val searchMode: String = "query",
 ) : ComicSourceAdapter, ComicPageContentProvider {
     private val knownPages = LinkedHashSet<ComicPage>()
 
@@ -51,8 +52,7 @@ internal class MangaJsonAdapter(
             base.encodedQuery == null && base.fragment == null)
         require(base.host != "example.invalid" && !base.host.endsWith(".example.invalid"))
         checkDocument(searchEndpoint)
-        require(searchParameter.matches(Regex("[A-Za-z_][A-Za-z0-9_-]{0,63}")))
-        require(searchParameter !in searchEndpoint.queryParameterNames)
+        MangaSearchRequest.validate(base, searchEndpoint, searchParameter, searchMode)
         if (htmlSearchRules == null) MangaJsonResponse.validate(searchRules)
         else MangaWorkshopSource.validatedListRules(htmlSearchRules)
         if (htmlChapterRules == null) MangaJsonResponse.validate(chapterRules)
@@ -98,7 +98,7 @@ internal class MangaJsonAdapter(
 
     override suspend fun search(query: String): List<ComicWork> {
         require(query.isNotBlank() && query.length <= 256 && query.none { it.isISOControl() })
-        val url = searchEndpoint.newBuilder().addQueryParameter(searchParameter, query).build()
+        val url = MangaSearchRequest.build(base, searchEndpoint, searchParameter, searchMode, query)
         val result = if (htmlSearchRules == null) MangaJsonResponse.items(base, url, document(url), searchRules, allowEmpty = true)
         else MangaWorkshopSource.mixedItems(base, document(url, html = true), url.toString(), htmlSearchRules, allowEmpty = true)
         ensureAvailable()
