@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feat/rc48-offline-comic-backup-restore
+      - feat/rc49-source-and-acceptance-bugfix
   workflow_dispatch:
 
 permissions:

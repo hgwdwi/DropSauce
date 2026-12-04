@@ -5,16 +5,27 @@ param(
     [Parameter(Mandatory = $true)]
     [ValidatePattern('^[0-9a-fA-F]{64}$')]
     [string]$ExpectedSha256,
-    [string]$ExpectedCommit = "",
+    [Parameter(Mandatory = $true)]
+    [ValidatePattern('^[0-9a-fA-F]{40}$')]
+    [string]$ExpectedCommit,
     [string]$PackageName = "io.github.hgwdwi.tsubakireader.preview",
     [string]$Serial = "",
-    [string]$BackupDevicePath = "/sdcard/Download/RC48-offline-comic-backup.zip",
+    [string]$BackupDevicePath = "",
     [string]$OutputDirectory = "",
     [switch]$InstallApk,
     [switch]$TestFreshInstall
 )
 
 $ErrorActionPreference = "Stop"
+
+. (Join-Path $PSScriptRoot "ComicAcceptanceEvidence.ps1")
+. (Join-Path $PSScriptRoot "ComicBackupArchiveValidator.ps1")
+if ($PackageName -cne "io.github.hgwdwi.tsubakireader.preview") {
+    throw "Acceptance is restricted to the Preview package."
+}
+if ([string]::IsNullOrWhiteSpace($BackupDevicePath)) {
+    $BackupDevicePath = "/sdcard/Download/RC49-comic-backup-" + [guid]::NewGuid().ToString("N") + ".zip"
+}
 
 function Resolve-Adb {
     $command = Get-Command adb -ErrorAction SilentlyContinue
@@ -107,9 +118,29 @@ Write-Host "EVIDENCE=$OutputDirectory"
 if ($InstallApk) {
     Invoke-Adb -Arguments @("install", "-r", $resolvedApk) | Out-Host
 }
-$packagePath = Invoke-Adb -Arguments @("shell", "pm", "path", $PackageName) -AllowFailure
-if (-not (($packagePath -join [Environment]::NewLine) -match '^package:')) {
-    throw "Package '$PackageName' is not installed. Re-run with -InstallApk."
+function Confirm-InstalledPreviewApk {
+    $packagePaths = @(Invoke-Adb -Arguments @("shell", "pm", "path", $PackageName))
+    $installedPath = Get-RC49SingleApkPath -PackagePaths $packagePaths
+    $temporaryApk = Join-Path ([System.IO.Path]::GetTempPath()) ("rc49-installed-" + [guid]::NewGuid().ToString("N") + ".apk")
+    try {
+        Invoke-Adb -Arguments @("pull", $installedPath, $temporaryApk) | Out-Host
+        if (-not (Test-Path -LiteralPath $temporaryApk -PathType Leaf)) {
+            throw "Could not read the installed APK. Device provenance is BLOCKED."
+        }
+        $deviceDigest = (Get-FileHash -LiteralPath $temporaryApk -Algorithm SHA256).Hash.ToLowerInvariant()
+        Assert-RC49InstalledDigest -Expected $actualSha256 -Actual $deviceDigest
+        return $deviceDigest
+    } finally {
+        if (Test-Path -LiteralPath $temporaryApk) {
+            Remove-Item -LiteralPath $temporaryApk -Force
+        }
+    }
+}
+$installedSha256Before = Confirm-InstalledPreviewApk
+$null = Invoke-Adb -Arguments @("shell", "test", "-r", "/sdcard/Download")
+$deviceBackupProbe = @(Invoke-Adb -Arguments @("shell", "if [ -e '$BackupDevicePath' ]; then echo EXISTS; else echo ABSENT; fi"))
+if (($deviceBackupProbe -join "").Trim() -cne "ABSENT") {
+    throw "Backup destination is not confirmed absent. Use a new filename; existing files will not be overwritten."
 }
 
 $identity = [ordered]@{
@@ -118,6 +149,7 @@ $identity = [ordered]@{
     packageName = $PackageName
     apkPath = $resolvedApk
     apkSha256 = $actualSha256
+    installedApkSha256 = $installedSha256Before
     expectedCommit = $ExpectedCommit
     model = ((Invoke-Adb @("shell", "getprop", "ro.product.model")) -join "").Trim()
     manufacturer = ((Invoke-Adb @("shell", "getprop", "ro.product.manufacturer")) -join "").Trim()
@@ -142,13 +174,14 @@ if (-not (Test-DeviceFile -Path $BackupDevicePath)) {
 }
 
 $hostBackup = Join-Path $OutputDirectory "RC48-offline-comic-backup.zip"
+if (Test-Path -LiteralPath $hostBackup) { throw "Host backup already exists. Use a new evidence directory." }
 Invoke-Adb -Arguments @("pull", $BackupDevicePath, $hostBackup) | Out-Host
 if (-not (Test-Path -LiteralPath $hostBackup) -or (Get-Item -LiteralPath $hostBackup).Length -le 0) {
     throw "Could not pull a non-empty backup ZIP from the device."
 }
 
-. (Join-Path $PSScriptRoot "ComicBackupArchiveValidator.ps1")
 $archiveValidation = Test-RC48ComicBackupArchive -Path $hostBackup
+if ($archiveValidation.PageCount -lt 1) { throw "Acceptance requires at least one verified downloaded image." }
 
 $backupInfo = [ordered]@{
     path = $hostBackup
@@ -160,15 +193,25 @@ $backupInfo = [ordered]@{
     payloadBytes = $archiveValidation.PayloadBytes
 }
 $backupInfo | ConvertTo-Json -Depth 4 | Out-File (Join-Path $OutputDirectory "backup-archive-validation.json") -Encoding utf8
-Invoke-Adb -Arguments @("push", $hostBackup, $BackupDevicePath) | Out-Host
+# Read-only recheck: do not overwrite the user's shared-storage backup.
+$verificationCopy = Join-Path $OutputDirectory ("backup-recheck-" + [guid]::NewGuid().ToString("N") + ".zip")
+try {
+    Invoke-Adb -Arguments @("pull", $BackupDevicePath, $verificationCopy) | Out-Host
+    $recheckSha = (Get-FileHash -LiteralPath $verificationCopy -Algorithm SHA256).Hash.ToLowerInvariant()
+    if ($recheckSha -cne $backupInfo.sha256) { throw "Device backup changed after validation." }
+} finally {
+    if (Test-Path -LiteralPath $verificationCopy) { Remove-Item -LiteralPath $verificationCopy -Force }
+}
+$clearConfirmed = $false
 
 if ($TestFreshInstall) {
     Write-Warning "The next operation clears ALL app-private data for $PackageName, including source configuration and offline cache."
-    Write-Warning "A verified host copy of the backup ZIP already exists."
+    Write-Warning "A verified comic backup does not preserve every kind of app data. Back up all other data separately before proceeding."
     $confirmation = Read-Host "Type CLEAR-APP-DATA to erase this app's private data"
     if ($confirmation -cne "CLEAR-APP-DATA") { throw "Fresh-install test cancelled; app data was not cleared." }
     $clearOutput = Invoke-Adb -Arguments @("shell", "pm", "clear", $PackageName)
-    if (($clearOutput -join " ") -notmatch "Success") { throw "Android did not confirm app data clear: $clearOutput" }
+    if (($clearOutput -join " ").Trim() -cne "Success") { throw "Android did not confirm app data clear: $clearOutput" }
+    $clearConfirmed = $true
 }
 
 Invoke-Adb -Arguments @("monkey", "-p", $PackageName, "1") | Out-Null
@@ -185,19 +228,27 @@ Save-AdbCapture -Name "package-after.txt" -Arguments @("shell", "dumpsys", "pack
 Save-AdbCapture -Name "storage-after.txt" -Arguments @("shell", "df", "/data")
 Save-AdbCapture -Name "logcat-after.txt" -Arguments @("logcat", "-d", "-v", "time", "-s", "ComicOfflineBackup:*", "ComicOfflineRestore:*", "ComicOfflineChapterStore:*")
 
+$installedSha256After = Confirm-InstalledPreviewApk
+$gates = Get-RC49AcceptanceGates -Restore $restoreResult -Offline $offlineResult -DataCleared $clearConfirmed -VerifiedPages $archiveValidation.PageCount -InstalledVerified $true
 $summary = [ordered]@{
     completedAtLocal = (Get-Date).ToString("o")
     serial = $Serial
     packageName = $PackageName
     apkSha256 = $actualSha256
     expectedCommit = $ExpectedCommit
-    freshInstallDataCleared = [bool]$TestFreshInstall
+    installedApkSha256Before = $installedSha256Before
+    installedApkSha256After = $installedSha256After
+    freshInstallDataCleared = $clearConfirmed
+    testMode = $gates.TestMode
+    sameInstallationPass = $gates.SameInstallationPass
+    clearedDataRestorePass = $gates.ClearedDataRestorePass
+    crossDeviceRestorePass = $gates.CrossDeviceRestorePass
     backupArchive = $backupInfo
     restoreAndMetadata = $restoreResult
     offlinePageAndResume = $offlineResult
     evidenceDirectory = $OutputDirectory
-    releaseGatePass = ($restoreResult -eq "PASS" -and $offlineResult -eq "PASS")
-    note = "Manual results are operator-entered. Review diagnostic captures before sharing; script exit alone does not prove acceptance."
+    releaseGatePass = $gates.ReleaseGatePass
+    note = "Manual results are operator-entered. Data clear is not reinstall or cross-device proof. Full release gate requires separate reviewed evidence."
 }
 $summary | ConvertTo-Json -Depth 6 | Out-File (Join-Path $OutputDirectory "acceptance-summary.json") -Encoding utf8
 

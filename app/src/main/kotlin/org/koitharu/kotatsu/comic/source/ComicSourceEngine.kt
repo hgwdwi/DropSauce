@@ -158,7 +158,12 @@ internal class ComicSourceEngine(
             } ?: return ComicSourcePageResult(
                 descriptor, emptyList(), failure = ComicSourceFailure.TIMEOUT,
             )
-            require(page.works.size <= maxResultsPerSource) { "Comic source exceeded the page result limit" }
+            // Legacy non-paged adapters may return a larger one-shot result list.
+            // Keep the first-page cap without incorrectly marking a valid source offline.
+            val paginated = ComicSourceCapability.PAGINATION in descriptor.capabilities
+            require(!paginated || page.works.size <= maxResultsPerSource) {
+                "Paginated comic source exceeded the page result limit"
+            }
             require(page.works.all { work ->
                 work.sourceId == sourceId &&
                     work.title.isNotBlank() && work.title.length <= MAX_TITLE_LENGTH &&
@@ -180,7 +185,7 @@ internal class ComicSourceEngine(
                 }
             }
             val priorSeenUrls = continuation?.seenWorkUrls.orEmpty()
-            val uniqueWorks = page.works.filterNot { it.url in priorSeenUrls }
+            val uniqueWorks = page.works.filterNot { it.url in priorSeenUrls }.take(maxResultsPerSource)
             val nextSeenUrls = (priorSeenUrls + page.works.map { it.url })
                 .toList()
                 .takeLast(MAX_TRACKED_WORK_URLS)

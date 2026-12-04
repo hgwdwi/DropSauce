@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feat/rc48-offline-comic-backup-restore
+      - feat/rc49-source-and-acceptance-bugfix
   pull_request:
     branches:
       - feat/rc47-offline-chapter-cbz-export
@@ -102,7 +103,19 @@ jobs:
             throw "pm clear must be inside -TestFreshInstall and behind CLEAR-APP-DATA confirmation."
           }
 
-          if ($source -notmatch 'releaseGatePass = \(\$restoreResult -eq "PASS" -and \$offlineResult -eq "PASS"\)') {
-            throw "Acceptance summary must derive PASS only from both operator-entered results."
+          foreach ($pattern in @('Confirm-InstalledPreviewApk', 'Assert-RC49InstalledDigest', 'installedApkSha256Before', 'installedApkSha256After', 'Get-RC49AcceptanceGates', 'releaseGatePass = $gates.ReleaseGatePass', 'Backup destination is not confirmed absent', 'Acceptance requires at least one verified downloaded image')) {
+            if (-not $source.Contains($pattern)) { throw "Missing RC49 evidence guard: $pattern" }
           }
           Write-Host "APK_PROVENANCE_AND_DESTRUCTIVE_GUARDS=PASS"
+
+      - name: Run RC49 evidence policy and ZIP fixture tests with Windows PowerShell 5.1
+        shell: powershell
+        run: |
+          & ".\scripts\rc48\Test-RC49ComicAcceptanceEvidence.ps1"
+          & ".\scripts\rc48\Test-RC48ComicBackupArchiveValidator.ps1"
+
+      - name: Run RC49 evidence policy and ZIP fixture tests with PowerShell 7
+        shell: pwsh
+        run: |
+          & ".\scripts\rc48\Test-RC49ComicAcceptanceEvidence.ps1"
+          & ".\scripts\rc48\Test-RC48ComicBackupArchiveValidator.ps1"
