@@ -214,4 +214,26 @@ class LegadoStaticMangaConverterTest {
             }.isFailure)
         }
     }
+
+    @Test fun explicitlyDisabledCookieJarPreservesStatelessConversion() {
+        val original = fixture()
+        val disabled = JsonObject(original + ("enabledCookieJar" to JsonPrimitive(false)))
+        assertEquals(LegadoStaticMangaConverter.convert(original), LegadoStaticMangaConverter.convert(disabled))
+        assertTrue(LegadoStaticMangaConverter.blockers(disabled).isEmpty())
+    }
+
+    @Test fun enabledOrMalformedCookieJarNeverSilentlyConverts() {
+        val original = fixture()
+        for (value in listOf(JsonPrimitive(true), JsonPrimitive("false"), JsonPrimitive(0),
+            kotlinx.serialization.json.JsonNull, JsonObject(emptyMap()))) {
+            val item = JsonObject(original + ("enabledCookieJar" to value))
+            assertTrue(runCatching { LegadoStaticMangaConverter.convert(item) }.isFailure)
+            assertTrue("source.enabledCookieJar" in LegadoStaticMangaConverter.blockers(item))
+            assertTrue("source.extra" !in LegadoStaticMangaConverter.blockers(item))
+        }
+        val withLogin = JsonObject(original + ("enabledCookieJar" to JsonPrimitive(false)) +
+            ("loginUrl" to JsonPrimitive("/login")))
+        assertTrue(runCatching { LegadoStaticMangaConverter.convert(withLogin) }.isFailure)
+        assertTrue("source.loginUrl" in LegadoStaticMangaConverter.blockers(withLogin))
+    }
 }
