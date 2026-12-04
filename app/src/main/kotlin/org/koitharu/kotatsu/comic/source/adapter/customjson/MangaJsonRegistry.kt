@@ -48,6 +48,19 @@ internal class MangaJsonRegistry(private val directory: File) {
         entry
     }
 
+    /** Replaces rules without changing source identity; edited sources are disabled until retested. */
+    fun update(expected: Entry, raw: String): Entry = synchronized(guard) {
+        val config = MangaJsonConfig.parse(raw)
+        val state = read()
+        require(expected in state.entries) { "JSON comic source changed" }
+        require(state.entries.none { it.id != expected.id &&
+            it.config().endpoint() == config.endpoint() &&
+            it.config().searchParameter == config.searchParameter }) { "Duplicate JSON comic endpoint" }
+        val updated = expected.copy(raw = raw, enabled = false)
+        write(state.copy(entries = state.entries.map { if (it.id == expected.id) updated else it }))
+        updated
+    }
+
     fun setEnabled(expected: Entry, enabled: Boolean): Entry = synchronized(guard) {
         val state = read()
         require(expected in state.entries) { "JSON comic source changed" }
