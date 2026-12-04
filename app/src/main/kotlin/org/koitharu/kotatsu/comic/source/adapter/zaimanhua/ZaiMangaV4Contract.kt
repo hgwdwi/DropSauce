@@ -161,7 +161,9 @@ internal object ZaiMangaV4Contract {
             require(primitive.isString)
             val url = primitive.content.toHttpUrl()
             require(url.isHttps && url.username.isEmpty() && url.password.isEmpty() && url.fragment == null)
-            require(url.host in allowedImageHosts) { "Unapproved V4 image host: ${url.host}" }
+            require(url.host in allowedImageHosts || isSafeZaiMangaV4ImageUrl(url)) {
+                "Unapproved or unsafe V4 image host: ${url.host}"
+            }
             url.toString()
         }.also { urls ->
             require(urls.distinct().size == urls.size) { "Duplicate V4 image URLs" }
@@ -214,7 +216,7 @@ internal object ZaiMangaV4Contract {
         return runCatching {
             val url = raw.toHttpUrl()
             require(url.isHttps && url.username.isEmpty() && url.password.isEmpty() && url.fragment == null)
-            require(url.host in allowedImageHosts)
+            require(url.host in allowedImageHosts || isSafeZaiMangaV4ImageUrl(url))
             url.toString()
         }.getOrNull()
     }
