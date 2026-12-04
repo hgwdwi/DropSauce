@@ -12,6 +12,7 @@ on:
       - feat/rc50e-source-request-pacing
       - feat/rc50f-static-chapter-title
       - feat/rc50g-public-only-login-links
+      - feat/rc50h-source-failure-diagnostics
   workflow_dispatch:
 
 permissions:
@@ -39,6 +40,9 @@ jobs:
 
       - name: Verify candidate SHA
         run: test "$(git rev-parse HEAD)" = "$CANDIDATE_SHA"
+
+      - name: Test private source report comparison
+        run: python3 -m unittest discover -s scripts/rc50 -p 'test_compare_production_preflight.py' -v
 
       - name: Fetch libjxl source
         run: |
