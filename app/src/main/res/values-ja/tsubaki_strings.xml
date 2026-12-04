@@ -422,4 +422,12 @@
     <string name="rc56b_manga_import">漫画 JSON を開く（下書きを置換）</string>
     <string name="rc56b_manga_export">漫画ソースの下書き JSON を出力</string>
     <string name="rc56b_manga_export_done">漫画ソースの下書きを出力しました</string>
+    <string name="rc56c_analyzer">JSON 応答分析</string>
+    <string name="rc56c_notice">ローカルのサンプルを貼り付けてください。候補はフィールドパスのみです。接続先、オリジン、実際の解析結果は別途確認してください。通信は行いません。</string>
+    <string name="rc56c_sample">JSON 応答サンプル</string>
+    <string name="rc56c_analyze">フィールドを分析</string>
+    <string name="rc56c_report">候補マッピングレポート</string>
+    <string name="rc56c_copy_report">分析レポートをコピー</string>
+    <string name="rc56c_copy_list">リストマッピングをコピー</string>
+    <string name="rc56c_copy_pages">ページマッピングをコピー</string>
 </resources>
