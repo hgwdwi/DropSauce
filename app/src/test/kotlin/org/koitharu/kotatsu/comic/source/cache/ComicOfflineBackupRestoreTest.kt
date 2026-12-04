@@ -143,6 +143,52 @@ class ComicOfflineBackupRestoreTest {
     }
 
     @Test
+    fun restoreRejectsWebpAnimationChunkEvenWithMatchingDigestAndPrefix() {
+        val source = newStore("webp-untrusted-source")
+        val id = source.registerChapter(
+            pages = listOf(firstPage),
+            sourceScope = sourceScope,
+            workUrl = "https://source.example/work/webp",
+            workTitle = "WebP Series",
+            chapterTitle = "Chapter 1",
+            chapterOrdinal = 1,
+        )
+        val bytes = "RIFF".toByteArray() + byteArrayOf(22, 0, 0, 0) +
+            "WEBPVP8L".toByteArray() + byteArrayOf(1, 0, 0, 0, 0x2f, 0) +
+            "JUNK".toByteArray() + byteArrayOf(0, 0, 0, 0)
+        source.putPage(firstPage, 1, sourceScope, "image/webp", bytes)
+        val original = ByteArrayOutputStream()
+        source.exportBackup(outputFactory = { original })
+        val entries = readZip(original.toByteArray())
+        val pagePath = entries.keys.single { it.endsWith(".webp") }
+        val invalid = bytes.copyOf().also { "ANIM".toByteArray().copyInto(it, 22) }
+        fun digest(data: ByteArray): String = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(data).joinToString("") { "%02x".format(it.toInt() and 255) }
+        val oldHash = digest(bytes)
+        val newHash = digest(invalid)
+        val rewritten = ByteArrayOutputStream()
+        ZipOutputStream(rewritten).use { zip ->
+            entries.forEach { (name, payload) ->
+                zip.putNextEntry(ZipEntry(name.replace(oldHash, newHash)))
+                when (name) {
+                    pagePath -> zip.write(invalid)
+                    "chapters/$id/manifest.json" -> zip.write(
+                        payload.toString(Charsets.UTF_8).replace(oldHash, newHash).toByteArray(Charsets.UTF_8),
+                    )
+                    else -> zip.write(payload)
+                }
+                zip.closeEntry()
+            }
+        }
+        val target = newStore("webp-untrusted-target")
+        val failure = runCatching {
+            target.restoreBackup(ByteArrayInputStream(rewritten.toByteArray()))
+        }.exceptionOrNull()
+        assertTrue(failure is IllegalArgumentException)
+        assertEquals(0, target.chapterCount())
+    }
+
+    @Test
     fun restoreSkipsDuplicateChapterWithoutOverwritingExistingData() {
         val source = newStore("source")
         createCompleteChapter(source)

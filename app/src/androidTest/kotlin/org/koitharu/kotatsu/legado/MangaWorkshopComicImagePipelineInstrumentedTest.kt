@@ -293,6 +293,64 @@ class MangaWorkshopComicImagePipelineInstrumentedTest {
         }
     }
 
+    @Test
+    @Suppress("DEPRECATION")
+    fun mixedFormatChapterRestoresAndExportsOriginalPageBytes() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val root = File(context.cacheDir, "comic-mixed-format-test").apply { deleteRecursively(); mkdirs() }
+        val store = ComicOfflineChapterStore(File(root, "original"))
+        val restored = ComicOfflineChapterStore(File(root, "restored"))
+        val bitmap = Bitmap.createBitmap(37, 23, Bitmap.Config.ARGB_8888)
+        try {
+            bitmap.eraseColor(Color.BLUE)
+            val formats = listOf("image/jpeg" to Bitmap.CompressFormat.JPEG,
+                "image/png" to Bitmap.CompressFormat.PNG, "image/webp" to Bitmap.CompressFormat.WEBP)
+            val pages = formats.indices.map { index ->
+                ComicPage("custom-css:mixed", "https://library.example/chapter/1",
+                    "https://library.example/images/$index", index)
+            }
+            val id = store.registerChapter(pages, "mixed-scope", "https://library.example/work/1",
+                "Mixed formats", "Chapter 1", 0)
+            val encoded = formats.mapIndexed { index, (mime, format) ->
+                val output = ByteArrayOutputStream()
+                assertTrue(bitmap.compress(format, 100, output))
+                val bytes = output.toByteArray()
+                val asset = ComicPageAsset.fromBytes(mime, bytes)
+                store.putPage(pages[index], pages.size, "mixed-scope", asset.mime, asset.bytes)
+                bytes
+            }
+            val archive = ByteArrayOutputStream()
+            assertEquals(3, store.exportBackup(outputFactory = { archive }).pages)
+            assertEquals(3, restored.restoreBackup(java.io.ByteArrayInputStream(archive.toByteArray())).restoredPages)
+            assertTrue(restored.listChapters().single().isComplete)
+            formats.forEachIndexed { index, (mime, _) ->
+                val page = requireNotNull(restored.readOfflinePage(id, index))
+                assertEquals(mime, page.mime)
+                assertArrayEquals(encoded[index], page.bytes)
+                val decoded = (MangaWorkshopOnline.decodePagePreview(
+                    ComicPageAsset.fromBytes(page.mime, page.bytes),
+                ) as MangaWorkshopOnline.PagePreview.BitmapPage).image.bitmap
+                try {
+                    assertEquals(37, decoded.width)
+                    assertEquals(23, decoded.height)
+                } finally { decoded.recycle() }
+            }
+            val cbz = ByteArrayOutputStream()
+            restored.exportOfflineChapterAsCbz(id) { cbz }
+            java.util.zip.ZipInputStream(java.io.ByteArrayInputStream(cbz.toByteArray())).use { zip ->
+                listOf("0001.jpg", "0002.png", "0003.webp").forEachIndexed { index, name ->
+                    assertEquals(name, zip.nextEntry?.name)
+                    assertArrayEquals(encoded[index], zip.readBytes())
+                    zip.closeEntry()
+                }
+                assertEquals("ComicInfo.xml", zip.nextEntry?.name)
+            }
+        } finally {
+            bitmap.recycle()
+            root.deleteRecursively()
+        }
+    }
+
     private fun pngFixture(): ByteArray {
         val bitmap = Bitmap.createBitmap(37, 23, Bitmap.Config.ARGB_8888)
         return try {
