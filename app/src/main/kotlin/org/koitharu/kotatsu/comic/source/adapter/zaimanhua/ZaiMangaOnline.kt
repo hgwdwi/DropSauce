@@ -132,8 +132,9 @@ internal class ZaiMangaOnline(
                             val mime = "${media.type}/${media.subtype}"
                             require(mime in acceptedMime) { "Unexpected source response type" }
                             val declared = body.contentLength()
-                            require(declared in 1..maxBytes.toLong()) { "Source response exceeds size limit" }
-                            val output = ByteArrayOutputStream(minOf(declared.toInt(), 8192))
+                            require(declared != 0L && declared <= maxBytes.toLong()) { "Source response exceeds size limit" }
+                            val initialCapacity = if (declared > 0L) minOf(declared.toInt(), 8192) else 8192
+                            val output = ByteArrayOutputStream(initialCapacity)
                             val buffer = ByteArray(8192)
                             body.byteStream().use { input ->
                                 while (true) {
@@ -143,7 +144,8 @@ internal class ZaiMangaOnline(
                                     output.write(buffer, 0, count)
                                 }
                             }
-                            require(output.size().toLong() == declared) { "Incomplete source response body" }
+                            if (declared >= 0L) require(output.size().toLong() == declared) { "Incomplete source response body" }
+                            require(output.size() > 0) { "Empty source response body" }
                             Payload(mime, output.toByteArray(), media.charset())
                         }
                         if (continuation.isActive) continuation.resume(payload)
