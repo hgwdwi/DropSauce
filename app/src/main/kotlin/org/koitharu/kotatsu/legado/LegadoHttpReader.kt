@@ -90,6 +90,7 @@ internal class LegadoHttpReader(
         val html = pages.joinToString("\n")
         require(html.length <= 4 * 1024 * 1024) { "Combined chapter exceeds size limit" }
         val cleaned = reader.cleanCombinedContent(html, preserveIllustrations)
+        if (firstPageTitle == null) return@withContext cleaned
         require(LegadoChapterTitle.hasReadableBody(cleaned, preserveIllustrations)) { "Chapter has no readable body" }
         val decorated = LegadoChapterTitle.decorate(cleaned, firstPageTitle, chapter.title)
         require(decorated.length <= 4 * 1024 * 1024) { "Combined chapter exceeds size limit" }
