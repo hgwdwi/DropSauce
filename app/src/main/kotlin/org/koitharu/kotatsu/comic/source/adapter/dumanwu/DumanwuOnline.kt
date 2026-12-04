@@ -134,7 +134,12 @@ internal class DumanwuOnline(
             .header("sec-ch-ua-platform", "\"Android\"")
             .header("cache-control", "max-age=0")
             .header("accept-language", "zh-CN,zh;q=0.9,en-US;q=0.8,en;q=0.7")
-        if (method == "POST") requestBuilder.post(requireNotNull(body)) else requestBuilder.get()
+        if (method == "POST") {
+            requestBuilder.header("X-Requested-With", "XMLHttpRequest")
+            requestBuilder.post(requireNotNull(body))
+        } else {
+            requestBuilder.get()
+        }
         val call = client.newCall(requestBuilder.build())
         continuation.invokeOnCancellation { call.cancel() }
         call.enqueue(object : Callback {
