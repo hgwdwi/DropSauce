@@ -34,9 +34,9 @@ internal class LegadoHttpReader(
         require(source.supportedSubset && source.enabled) { "Source is disabled or unsupported" }
         LegadoRequestPacingRegistry.register(origin, LegadoRequestRate.parse(source.original["concurrentRate"]))
     }
-    private val cookieJar = cookieDirectory?.let { LegadoCookieJar.forSource(it, source.url) } ?: LegadoCookieJar()
+    private val sourceCookieJar = LegadoCookiePolicy.createJar(source.original, cookieDirectory, source.url)
     private val client = OkHttpClient.Builder()
-        .cookieJar(cookieJar)
+        .cookieJar(LegadoCookiePolicy.clientJar(sourceCookieJar))
         .followRedirects(false)
         .followSslRedirects(false)
         .retryOnConnectionFailure(false)
@@ -49,7 +49,7 @@ internal class LegadoHttpReader(
         runBlocking(Dispatchers.IO) { fetchAjax(url, timeoutMs) }
     }
 
-    fun clearCookies() = cookieJar.clear()
+    fun clearCookies() { sourceCookieJar?.clear() }
 
     suspend fun search(query: String, page: Int = 1, maxResults: Int = 10000): List<LegadoCssReader.Book> = withContext(Dispatchers.IO) {
         val spec = reader.searchRequest(query, page)

@@ -92,6 +92,9 @@ internal object LegadoSourcePreflight {
             if (name.isBlank()) issues += "Missing bookSourceName"
             if (!httpUrl(url)) issues += "Invalid bookSourceUrl"
             if (!seen.add(url)) issues += "Duplicate bookSourceUrl"
+            if (item["enabledCookieJar"]?.toString()?.let { it !in setOf("true", "false", "null") } == true) {
+                issues += "Unsupported enabledCookieJar"
+            }
             if (item.string("bookSourceType").ifBlank { "0" } != "0") issues += "Not a text novel source"
             if (LegadoMediaClassification.classify(item) == LegadoMediaClassification.Kind.MANGA_REVIEW) {
                 issues += "Manga group requires separate adapter review"

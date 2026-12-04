@@ -65,6 +65,7 @@ on:
       - feat/rc56f-static-dom-picker
       - feat/rc56g-relative-field-picker
       - feat/rc56h-novel-metadata-authoring
+      - feat/rc56i-cookie-flag-fix
   workflow_dispatch:
 
 permissions:
