@@ -61,6 +61,7 @@ on:
       - feat/rc56b-manga-workshop-file
       - feat/rc56c-json-sample-analyzer
       - feat/rc56d-json-config-wizard
+      - feat/rc56e-novel-api-wizard
   workflow_dispatch:
 
 permissions:
