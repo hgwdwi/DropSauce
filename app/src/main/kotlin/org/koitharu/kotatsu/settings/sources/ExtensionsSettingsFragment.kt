@@ -228,7 +228,7 @@ class ExtensionsSettingsFragment : BaseComposeSettingsFragment(R.string.extensio
 								Toast.makeText(requireContext(), "未识别到可信的作品数组和链接字段，请手动填写", Toast.LENGTH_LONG).show()
 							} else {
 								val labels = suggestions.map { item ->
-									"\${item.rowsPath}  •  标题=\${item.titlePath ?: "未识别"}  •  链接=\${item.linkPath}  •  置信度 \${item.confidence}%"
+									"${item.rowsPath}  •  标题=${item.titlePath ?: "未识别"}  •  链接=${item.linkPath}  •  置信度 ${item.confidence}%"
 								}.toTypedArray()
 								MaterialAlertDialogBuilder(requireContext())
 									.setTitle("选择一条规则建议（需人工核对）")
@@ -243,7 +243,7 @@ class ExtensionsSettingsFragment : BaseComposeSettingsFragment(R.string.extensio
 									.show()
 							}
 						} catch (e: Exception) {
-							Toast.makeText(requireContext(), "样本分析失败：\${e.message}", Toast.LENGTH_LONG).show()
+							Toast.makeText(requireContext(), "样本分析失败：${e.message}", Toast.LENGTH_LONG).show()
 						}
 					}
 					.setNegativeButton(android.R.string.cancel, null)
@@ -286,16 +286,16 @@ class ExtensionsSettingsFragment : BaseComposeSettingsFragment(R.string.extensio
 							viewLifecycleOwner.lifecycleScope.launch {
 								try {
 									val entry = comicSourceRegistry.importCustomJsonSource(json)
-									Toast.makeText(requireContext(), "已创建：\${entry.config().name}，默认停用", Toast.LENGTH_LONG).show()
+									Toast.makeText(requireContext(), "已创建：${entry.config().name}，默认停用", Toast.LENGTH_LONG).show()
 								} catch (e: Exception) {
-									Toast.makeText(requireContext(), "创建失败：\${e.message}", Toast.LENGTH_LONG).show()
+									Toast.makeText(requireContext(), "创建失败：${e.message}", Toast.LENGTH_LONG).show()
 								}
 							}
 						}
 						.setNegativeButton(android.R.string.cancel, null)
 						.show()
 				} catch (e: Exception) {
-					Toast.makeText(requireContext(), "规则校验失败：\${e.message}", Toast.LENGTH_LONG).show()
+					Toast.makeText(requireContext(), "规则校验失败：${e.message}", Toast.LENGTH_LONG).show()
 				}
 			}
 			.setNegativeButton(android.R.string.cancel, null)
