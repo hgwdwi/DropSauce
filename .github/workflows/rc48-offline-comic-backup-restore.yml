@@ -63,6 +63,7 @@ on:
       - feat/rc56d-json-config-wizard
       - feat/rc56e-novel-api-wizard
       - feat/rc56f-static-dom-picker
+      - feat/rc56g-relative-field-picker
   workflow_dispatch:
 
 permissions:
