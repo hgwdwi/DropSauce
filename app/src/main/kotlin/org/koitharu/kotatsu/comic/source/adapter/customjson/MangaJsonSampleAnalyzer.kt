@@ -108,7 +108,8 @@ internal object MangaJsonSampleAnalyzer {
     private fun isHttpsOrRelativeString(value: JsonElement): Boolean =
         (value as? JsonPrimitive)?.let {
             it.isString && it.content.isNotBlank() &&
-                (it.content.startsWith("https://") || it.content.startsWith("/") || !it.content.contains("://"))
+                (it.content.startsWith("https://") || (it.content.startsWith("/") && !it.content.startsWith("//")) ||
+                    (!it.content.contains(":") && !it.content.contains("\\\\") && !it.content.startsWith("#")))
         } == true
 
     enum class Mode { WORKS, CHAPTERS, PAGES }
