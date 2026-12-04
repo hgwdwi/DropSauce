@@ -160,19 +160,24 @@ internal class MihonComicSourceAdapter(
         require(resolvedUrl.isNotBlank() && resolvedUrl.length <= MAX_URL_LENGTH) {
             "Mihon returned an invalid resolved image URL"
         }
-        val headers = repository.getImageRequestHeaders(resolvedUrl, nativePage)
         val response = repository.getImageStream(resolvedUrl, nativePage)
         try {
-            // A timeout/cancellation can race with the extension response becoming available.
-            // Close the response if it cannot be handed to the shared reader pipeline.
+            // Match the native reader: getImage() owns its request construction, including any
+            // stateful signing. Only ask for headers when the shared downloader must fetch bytes.
+            currentCoroutineContext().ensureActive()
+            val headers = if (response == null) {
+                repository.getImageRequestHeaders(resolvedUrl, nativePage)
+            } else {
+                null
+            }
             currentCoroutineContext().ensureActive()
             return ComicPageContent(
                 url = resolvedUrl,
                 headers = headers,
                 response = response,
             )
-        } catch (e: Exception) {
-            response?.close()
+        } catch (e: Throwable) {
+            runCatching { response?.close() }
             throw e
         }
     }

@@ -151,6 +151,47 @@ class MihonComicSourceAdapterTest {
     }
 
     @Test
+    fun extensionOwnedResponseDoesNotGenerateFallbackRequestHeaders() = kotlinx.coroutines.runBlocking {
+        val source = source()
+        val manga = manga(source)
+        val chapter = chapter(source, "/chapter/1", "Chapter 1", 1f)
+        val details = manga.copy(chapters = listOf(chapter))
+        val nativePage = MangaPage(id = 9L, url = "https://cdn.example/image.jpg", preview = null, source = source)
+        val body = TrackingResponseBody()
+        val response = Response.Builder()
+            .request(Request.Builder().url("https://cdn.example/image.jpg").build())
+            .protocol(Protocol.HTTP_1_1)
+            .code(200)
+            .message("OK")
+            .body(body)
+            .build()
+        val repository = FakeRepository(
+            source = source,
+            results = listOf(manga),
+            details = details,
+            pagesByChapter = mapOf(chapter.url to listOf(nativePage)),
+            imageHeaders = Headers.headersOf("Referer", "https://catalogue.example/"),
+            imageStreamResponse = response,
+        )
+        val adapter = MihonComicSourceAdapter(source, repository)
+        val work = adapter.search("one").single()
+        val page = adapter.pages(adapter.chapters(work).single()).single()
+        val content = requireNotNull(ComicPageContentLoader(ComicSourceEngine(listOf(adapter))).load(page))
+
+        try {
+            assertTrue(content.response === response)
+            assertNull(content.headers)
+            assertEquals(1, repository.resolveCalls)
+            assertEquals(1, repository.streamCalls)
+            assertEquals(0, repository.headerCalls)
+            assertTrue(!body.closed.get())
+        } finally {
+            content.response?.close()
+        }
+        assertTrue(body.closed.get())
+    }
+
+    @Test
     fun cancellationAfterMihonImageResponseCreationClosesTheResponse() = kotlinx.coroutines.runBlocking {
         val source = source()
         val manga = manga(source)
@@ -183,6 +224,7 @@ class MihonComicSourceAdapterTest {
 
         assertTrue(job.isCancelled)
         assertTrue(body.closed.get())
+        assertEquals(0, repository.headerCalls)
     }
 
     @Test
