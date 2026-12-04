@@ -131,7 +131,7 @@ internal class LegadoHttpReader(
             }
             return@withContext response.use { finalResponse ->
                 publicLoginPolicy?.checkStatus(finalResponse.code)
-                if (!finalResponse.isSuccessful) throw IOException("HTTP " + finalResponse.code)
+                if (!finalResponse.isSuccessful) throw LegadoSourceFailure.http(finalResponse.code)
                 val body = finalResponse.body ?: throw IOException("Empty AJAX response")
                 val media = body.contentType()
                 if (media != null && !isTextual(media)) throw IOException("Unsupported AJAX response type")
@@ -199,7 +199,7 @@ internal class LegadoHttpReader(
             }
             return response.use {
                 publicLoginPolicy?.checkStatus(it.code)
-                if (!it.isSuccessful) throw IOException("Illustration HTTP " + it.code)
+                if (!it.isSuccessful) throw LegadoSourceFailure.http(it.code, "Illustration HTTP ")
                 val body = it.body ?: throw IOException("Empty illustration")
                 val mime = body.contentType()?.let { type -> "${type.type}/${type.subtype}" }
                     ?: throw IOException("Missing illustration content type")
@@ -263,7 +263,7 @@ internal class LegadoHttpReader(
             }
             return@withContext response.use { finalResponse ->
                 publicLoginPolicy?.checkStatus(finalResponse.code)
-                if (!finalResponse.isSuccessful) throw IOException("HTTP " + finalResponse.code)
+                if (!finalResponse.isSuccessful) throw LegadoSourceFailure.http(finalResponse.code)
                 val body = finalResponse.body ?: throw IOException("Empty response")
                 val media = body.contentType()
                 if (media != null && media.type != "text" &&

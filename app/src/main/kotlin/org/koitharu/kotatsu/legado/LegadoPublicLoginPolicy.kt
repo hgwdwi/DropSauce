@@ -4,7 +4,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 import okhttp3.HttpUrl
-import java.io.IOException
+import org.koitharu.kotatsu.search.domain.SearchFailure
 
 /**
  * Recognize an ordinary same-origin login link without implementing login.
@@ -16,13 +16,13 @@ internal class LegadoPublicLoginPolicy private constructor(private val login: Ht
     fun checkRequest(url: HttpUrl) {
         if (LegadoRedirectPolicy.isSameOrigin(login, url) &&
             normalizedPath(login) == normalizedPath(url)) {
-            throw IOException("Login required or login page selected; source authentication is unsupported")
+            throw LegadoSourceFailure(SearchFailure.AUTHENTICATION, "Login required or login page selected; source authentication is unsupported")
         }
     }
 
     fun checkStatus(status: Int) {
         if (status == 401 || status == 403) {
-            throw IOException("HTTP $status: source access denied; authentication is unsupported")
+            throw LegadoSourceFailure(SearchFailure.fromHttp(status), "HTTP $status: source access denied; authentication is unsupported")
         }
     }
 

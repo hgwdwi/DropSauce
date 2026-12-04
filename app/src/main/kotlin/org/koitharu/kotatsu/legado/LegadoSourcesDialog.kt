@@ -92,6 +92,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koitharu.kotatsu.R
+import org.koitharu.kotatsu.search.ui.multi.labelRes
 import org.koitharu.kotatsu.opds.OpdsCatalog
 import org.koitharu.kotatsu.opds.OpdsPage
 import org.koitharu.kotatsu.opds.OpdsLink
@@ -3728,7 +3729,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                     }
                 }
                 combinedReport?.probes?.forEach { probe ->
-                    Text(probe.source.name + " · " + stringResource(batchStatusLabel(probe.status)),
+                    Text(probe.source.name + " · " + stringResource(probe.failure?.labelRes() ?: batchStatusLabel(probe.status)),
                         style = MaterialTheme.typography.bodySmall)
                 }
                 return
@@ -3803,14 +3804,14 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
             Text(stringResource(R.string.tsubaki_online_results_probe_status),
                 style = MaterialTheme.typography.titleSmall)
             report.probes.forEach { probe ->
-                Text(probe.source.name + " · " + stringResource(batchStatusLabel(probe.status)),
+                Text(probe.source.name + " · " + stringResource(probe.failure?.labelRes() ?: batchStatusLabel(probe.status)),
                     style = MaterialTheme.typography.bodySmall)
             }
         } else {
             var remaining = batchVisibleCount
             for (probe in report.probes) {
                 Text(probe.source.name, style = MaterialTheme.typography.titleSmall)
-                Text(stringResource(batchStatusLabel(probe.status)), style = MaterialTheme.typography.bodySmall)
+                Text(stringResource(probe.failure?.labelRes() ?: batchStatusLabel(probe.status)), style = MaterialTheme.typography.bodySmall)
                 probe.books.take(remaining.coerceAtLeast(0)).forEach { result ->
                     Surface(onClick = { openBatchEntry(probe.source, result) }, enabled = !busy,
                         modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium,

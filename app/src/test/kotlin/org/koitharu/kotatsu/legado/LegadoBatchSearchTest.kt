@@ -1,5 +1,6 @@
 package org.koitharu.kotatsu.legado
 
+import org.koitharu.kotatsu.search.domain.SearchFailure
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
@@ -32,6 +33,38 @@ class LegadoBatchSearchTest {
             LegadoBatchSearch.Status.FAILED, LegadoBatchSearch.Status.TIMEOUT),
             report.probes.map { it.status })
         assertEquals(listOf(book(sources[0], 1)), report.probes[0].books)
+        assertNull(report.probes[0].failure)
+        assertNull(report.probes[1].failure)
+        assertEquals(SearchFailure.UNKNOWN, report.probes[2].failure)
+        assertEquals(SearchFailure.TIMEOUT, report.probes[3].failure)
+    }
+
+    @Test fun typedHttpFailuresAndNetworkFailuresRemainDistinctWithoutRawMessages() = runBlocking {
+        val sources = (1..10).map(::source)
+        val failures = listOf(
+            LegadoSourceFailure.http(401), LegadoSourceFailure.http(403),
+            LegadoSourceFailure.http(404), LegadoSourceFailure.http(429),
+            LegadoSourceFailure.http(503), java.net.UnknownHostException("private.example"),
+            java.net.SocketTimeoutException("private response"),
+            javax.net.ssl.SSLException("private certificate"),
+            java.io.IOException("private I/O"), IllegalStateException("private rule"),
+        )
+        val report = LegadoBatchSearch.search(sources, "term") { source, _ ->
+            throw failures[sources.indexOf(source)]
+        }
+        assertEquals(sources, report.probes.map { it.source })
+        assertTrue(report.probes.all { it.status == LegadoBatchSearch.Status.FAILED && it.books.isEmpty() })
+        assertEquals(listOf(SearchFailure.AUTHENTICATION, SearchFailure.FORBIDDEN,
+            SearchFailure.NOT_FOUND, SearchFailure.RATE_LIMIT, SearchFailure.SERVER,
+            SearchFailure.DNS, SearchFailure.TIMEOUT, SearchFailure.TLS,
+            SearchFailure.IO, SearchFailure.UNKNOWN), report.probes.map { it.failure })
+        assertFalse(report.toString().contains("private response"))
+        assertFalse(report.toString().contains("private.example"))
+    }
+
+    @Test fun wrappedTypedHttpFailureIsNotReducedToGenericIo() {
+        val error = java.io.IOException("wrapper", LegadoSourceFailure.http(429))
+        assertEquals(SearchFailure.RATE_LIMIT, SearchFailure.classify(error))
     }
 
     @Test fun capsConcurrencyAndResultsPreservingSourceIdentity() = runBlocking {

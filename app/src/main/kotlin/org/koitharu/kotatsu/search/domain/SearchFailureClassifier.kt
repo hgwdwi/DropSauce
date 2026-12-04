@@ -10,6 +10,7 @@ import org.koitharu.kotatsu.parsers.exception.NotFoundException
 import org.koitharu.kotatsu.parsers.exception.ParseException
 import org.koitharu.kotatsu.parsers.exception.TooManyRequestExceptions
 import kotlinx.serialization.SerializationException
+import org.koitharu.kotatsu.legado.LegadoSourceFailure
 import java.io.IOException
 import java.net.ConnectException
 import java.net.NoRouteToHostException
@@ -54,6 +55,7 @@ internal enum class SearchFailure {
                     is CloudFlareProtectedException, is InteractiveActionRequiredException -> return INTERACTIVE
                     is TooManyRequestExceptions -> return RATE_LIMIT
                     is NotFoundException -> return NOT_FOUND
+                    is LegadoSourceFailure -> return cause.reason
                     is HttpException -> return fromHttp(cause.code)
                     is ParseException, is SerializationException -> return PARSE
                     is UnsupportedSourceException -> return UNSUPPORTED
