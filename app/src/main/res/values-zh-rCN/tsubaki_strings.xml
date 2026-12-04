@@ -417,4 +417,6 @@
     <string name="rc55f_clear">清空选择</string>
     <string name="rc55f_save">保存 %1$d 条为禁用</string>
     <string name="rc55f_result">已保存 %1$d 条禁用源，跳过 %2$d 条重复源。</string>
+    <string name="rc56a_novel_export">导出禁用状态书源 JSON</string>
+    <string name="rc56a_novel_export_done">书源 JSON 已导出（默认禁用）</string>
 </resources>
