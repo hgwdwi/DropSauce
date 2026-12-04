@@ -50,6 +50,7 @@ on:
       - feat/rc55d-manga-conversion-review
       - feat/rc55e-private-manga-audit
       - feat/rc55f-batch-manga-review
+      - feat/rc55g-converted-manga-acceptance
   workflow_dispatch:
 
 permissions:
