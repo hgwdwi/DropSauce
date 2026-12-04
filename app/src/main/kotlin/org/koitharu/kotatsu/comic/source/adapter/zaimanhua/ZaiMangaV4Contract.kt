@@ -210,10 +210,13 @@ internal object ZaiMangaV4Contract {
 
     private fun optionalImage(value: JsonElement?, allowedImageHosts: Set<String>): String? {
         val raw = optionalScalar(value, 4096) ?: return null
-        val url = raw.toHttpUrl()
-        require(url.isHttps && url.username.isEmpty() && url.password.isEmpty() && url.fragment == null)
-        require(url.host in allowedImageHosts) { "Unapproved V4 image host: ${url.host}" }
-        return url.toString()
+        // Covers are optional metadata: ignore unverified hosts rather than failing search.
+        return runCatching {
+            val url = raw.toHttpUrl()
+            require(url.isHttps && url.username.isEmpty() && url.password.isEmpty() && url.fragment == null)
+            require(url.host in allowedImageHosts)
+            url.toString()
+        }.getOrNull()
     }
 
     private fun String.clean(max: Int): String {
