@@ -153,7 +153,7 @@ internal object ZaiMangaSource {
         for (groupElement in groups.asReversed()) {
             val group = groupElement as? JsonObject ?: error("Invalid chapter volume")
             val volumeTitle = scalar(group["title"], 300)
-            val chapters = asArray(group["data"])
+            val chapters = asArray(requireNotNull(group["data"]) { "Missing chapter volume data" })
             require(chapters.size <= MAX_CHAPTERS - chapterCount)
             result += DirectoryItem.Volume(volumeTitle)
             for (chapterElement in chapters.asReversed()) {
