@@ -29,6 +29,7 @@ on:
       - feat/rc54d-mixed-source-review
       - feat/rc54e-registry-upgrade-safety
       - feat/rc54h-json-response-parser
+      - feat/rc54i-json-comic-adapter
   workflow_dispatch:
 
 permissions:

@@ -33,6 +33,7 @@ internal enum class ComicSourceKind {
     KOTATSU_PARSER,
     LEGADO_RULE,
     CUSTOM_CSS,
+    CUSTOM_JSON,
 }
 
 internal enum class ComicSourceTrust {

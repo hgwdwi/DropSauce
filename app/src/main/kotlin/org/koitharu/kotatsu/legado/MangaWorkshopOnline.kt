@@ -91,6 +91,17 @@ internal object MangaWorkshopOnline {
         return decoded
     }
 
+    /** Bounded UTF-8 JSON document; the adapter validates origin before calling this transport. */
+    internal suspend fun jsonDocument(url: HttpUrl): String {
+        val response = get(url, "application/json", MangaJsonResponse.MAX_BYTES)
+        require(response.mime == "application/json")
+        require(response.charset == null || response.charset == Charsets.UTF_8)
+        return Charsets.UTF_8.newDecoder()
+            .onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
+            .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT)
+            .decode(java.nio.ByteBuffer.wrap(response.bytes)).toString()
+    }
+
     /** One explicitly selected page per request. URLs cannot be substituted by the UI. */
     suspend fun image(chapter: Chapter, index: Int, maxSide: Int = 1024): ImagePreview {
         require(maxSide in setOf(1024, 2048))
@@ -273,8 +284,14 @@ internal object MangaWorkshopOnline {
             chapter.pages[index],
             chapter.cdn,
         )
+        return validatedImageResponse(LegadoUrl.parse(target))
+    }
+
+    /** Shared source-owned image transport. Callers must validate origin and page membership. */
+    internal suspend fun validatedImageResponse(url: HttpUrl): Response {
+        val target = url.toString()
         val payload = get(
-            LegadoUrl.parse(target),
+            url,
             ComicImageFormat.ACCEPT,
             ComicPageAsset.MAX_BYTES,
         )
