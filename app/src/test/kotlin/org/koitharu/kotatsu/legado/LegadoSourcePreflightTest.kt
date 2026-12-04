@@ -52,7 +52,7 @@ class LegadoSourcePreflightTest {
 
     @Test fun inactiveDiscoveryDoesNotWaiveRequestLoginOrContentRestrictions() {
         val variants = listOf(
-            source.replace("\"bookSourceName\"", "\"loginUrl\":\"/login\",\"exploreUrl\":\"/discover\",\"bookSourceName\""),
+            source.replace("\"bookSourceName\"", "\"loginUrl\":\"@js:neverExecute()\",\"exploreUrl\":\"/discover\",\"bookSourceName\""),
             source.replace("\"bookSourceName\"", "\"concurrentRate\":\"0/1200\",\"bookSourceName\""),
             source.replace("@css:#content@html", "@js:eval('not supported')"),
         )
@@ -118,7 +118,7 @@ class LegadoSourcePreflightTest {
         val metadata = source.replace("\"bookList\":", "\"checkKeyWord\":\"fixture\",\"bookList\":")
             .replace("\"chapterList\":", "\"updateTime\":\"time\",\"chapterList\":")
         val candidates = listOf(
-            metadata.replace("\"bookSourceName\":", "\"loginUrl\":\"/login\",\"bookSourceName\":"),
+            metadata.replace("\"bookSourceName\":", "\"loginUrl\":\"@js:neverExecute()\",\"bookSourceName\":"),
             metadata.replace("\"ruleToc\":{", "\"ruleBookInfo\":{\"init\":\"@js:neverExecute()\"},\"ruleToc\":{"),
             metadata.replace("\"chapterList\":", "\"isVip\":\"true\",\"chapterList\":"),
             metadata.replace("\"content\":", "\"payAction\":\"@js:neverExecute()\",\"content\":"),
