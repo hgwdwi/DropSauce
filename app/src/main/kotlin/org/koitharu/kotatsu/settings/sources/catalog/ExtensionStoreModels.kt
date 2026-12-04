@@ -175,6 +175,10 @@ data class ExtensionStoreRegistryState(
 	).cleanupDisabledStores()
 }
 
+/** True only when a first-run recommended store can be seeded without replacing user choices. */
+internal fun shouldSeedRecommendedStore(alreadySeeded: Boolean, existingStoreCount: Int): Boolean =
+	!alreadySeeded && existingStoreCount == 0
+
 internal const val KEIYOUSHI_INDEX_URL = "https://raw.githubusercontent.com/keiyoushi/extensions/repo/index.pb"
 internal const val NOVELSOURCERY_INDEX_URL = "https://github.com/NovelSourcery/extensions/raw/repo/index.pb"
 internal const val LNREADER_INDEX_URL = "https://raw.githubusercontent.com/LNReader/lnreader-plugins/plugins/v3.0.0/.dist/plugins.min.json"
