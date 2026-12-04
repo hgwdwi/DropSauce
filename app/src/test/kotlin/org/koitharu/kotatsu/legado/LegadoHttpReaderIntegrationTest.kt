@@ -62,6 +62,53 @@ class LegadoHttpReaderIntegrationTest {
     }
 
     @Test
+    fun staticChapterTitleIsRenderedOnceAcrossPagesAndSurvivesExistingCacheFormats() = runBlocking {
+        server.enqueue(MockResponse.Builder()
+            .addHeader("Content-Type", "text/html; charset=utf-8")
+            .body("<div id='content'><h1 id='atitle'>Actual &amp; &lt;title&gt;</h1><p>First body.</p></div><a class='next' href='/page2'>Next</a>")
+            .build())
+        server.enqueue(MockResponse.Builder()
+            .addHeader("Content-Type", "text/html; charset=utf-8")
+            .body("<div id='content'><div><h1>Actual &amp; &lt;title&gt;</h1><p>Second body.</p><h2>Subheading</h2></div></div>")
+            .build())
+        val inspection = source(titleRule = "id.atitle@text", nextContentRule = "@css:a.next@href")
+        val reader = LegadoHttpReader(inspection)
+        val chapter = LegadoCssReader.Chapter("Directory title", server.url("/chapter").toString())
+        val html = reader.content(chapter, preserveIllustrations = true)
+        val document = org.jsoup.Jsoup.parseBodyFragment(html)
+        assertEquals(listOf("Actual & <title>"), document.select("h1").map { it.text() })
+        assertEquals("Subheading", document.select("h2").single().text())
+        assertEquals(listOf("First body.", "Second body."), document.select("p").map { it.text() })
+        assertEquals("Directory title", chapter.title)
+        assertEquals(2, server.requestCount)
+        val cacheRoot = java.nio.file.Files.createTempDirectory("rc50f-cache").toFile()
+        try {
+            val cache = OnlineNovelDiskCache(cacheRoot, inspection.url, inspection.original.toString())
+            val bookUrl = server.url("/book").toString()
+            val text = LegadoTextExtractor.extract(document.body())
+            assertTrue(cache.writeDirectory(bookUrl, "Book", listOf(chapter)))
+            assertTrue(cache.writeRich(bookUrl, chapter.url, html))
+            assertTrue(cache.writeChapter(bookUrl, chapter.url, text))
+            assertEquals(chapter.title, cache.readDirectory(bookUrl)?.chapters?.single()?.title)
+            assertEquals(html, cache.readRich(bookUrl, chapter.url))
+            assertEquals(text, cache.readChapter(bookUrl, chapter.url))
+            val reopened = OnlineNovelMixedContent.parse(requireNotNull(cache.readRich(bookUrl, chapter.url)), chapter.url, inspection.url)
+            assertEquals(text, reopened.text)
+        } finally {
+            cacheRoot.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun headingOnlyChapterDoesNotPassAsReadableBody() = runBlocking {
+        server.enqueue(MockResponse.Builder().addHeader("Content-Type", "text/html")
+            .body("<div id='content'><h1 id='atitle'>Only title</h1></div>").build())
+        val reader = LegadoHttpReader(source(titleRule = "id.atitle@text"))
+        val chapter = LegadoCssReader.Chapter("Directory", server.url("/chapter").toString())
+        assertTrue(runCatching { reader.content(chapter) }.isFailure)
+    }
+
+    @Test
     fun responseCookieIsSentOnTheNextRequest() = runBlocking {
         server.enqueue(
             MockResponse.Builder()
@@ -351,6 +398,8 @@ class LegadoHttpReaderIntegrationTest {
         searchUrl: String = "/search?q={{key}}",
         nameRule: String = "@css:h2@text",
         rate: String? = null,
+        titleRule: String? = null,
+        nextContentRule: String? = null,
     ): LegadoSourcePreflight.Inspection {
         val json = buildJsonObject {
             put("bookSourceName", "Local Mock Source")
@@ -373,7 +422,11 @@ class LegadoHttpReaderIntegrationTest {
                     put("chapterUrl", "@css:a@href")
                 },
             )
-            put("ruleContent", buildJsonObject { put("content", "@css:#content@html") })
+            put("ruleContent", buildJsonObject {
+                put("content", "@css:#content@html")
+                if (titleRule != null) put("title", titleRule)
+                if (nextContentRule != null) put("nextContentUrl", nextContentRule)
+            })
         }
         return LegadoSourcePreflight.inspect(json.toString()).single()
     }
