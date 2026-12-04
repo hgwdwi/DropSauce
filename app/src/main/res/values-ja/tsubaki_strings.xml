@@ -402,4 +402,11 @@
     <string name="rc54l_json_images_confirm">%2$s から %1$d 枚の画像を読み込みますか？先読みまたはダウンロードを有効にしない限り、選択したページのみ取得します。</string>
     <string name="rc54m_json_resume">前回の章を再開</string>
     <string name="rc54n_json_enabled">有効（実サイトの互換性は未検証）</string>
+    <string name="rc55d_convert">漫画ルールを変換</string>
+    <string name="rc55d_unsupported">静的 HTML の対応範囲外です（リクエスト、セレクター、追加ルール）。元のルールは変更されません。</string>
+    <string name="rc55d_ambiguous">グループ名だけでは漫画ソースと判断できません。明示的な漫画タイプが必要です。</string>
+    <string name="rc55d_review_notice">変換した JSON を確認してください。保存すると独立した漫画ソースが無効状態で登録されます。静的検証はオンライン閲覧の確認ではありません。</string>
+    <string name="rc55d_invalid">無効または未対応の漫画設定です。</string>
+    <string name="rc55d_saved">無効状態で保存しました。確認後に個別に有効化してください。</string>
+    <string name="rc55d_enable_confirm">%1$s を有効にしますか？漫画検索に使用できるようになります。信頼できるソースのみ有効にしてください。</string>
 </resources>
