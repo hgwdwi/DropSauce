@@ -53,7 +53,7 @@ class LegadoSourcePreflightTest {
     @Test fun inactiveDiscoveryDoesNotWaiveRequestLoginOrContentRestrictions() {
         val variants = listOf(
             source.replace("\"bookSourceName\"", "\"loginUrl\":\"/login\",\"exploreUrl\":\"/discover\",\"bookSourceName\""),
-            source.replace("\"bookSourceName\"", "\"concurrentRate\":\"1000\",\"bookSourceName\""),
+            source.replace("\"bookSourceName\"", "\"concurrentRate\":\"0/1200\",\"bookSourceName\""),
             source.replace("@css:#content@html", "@js:eval('not supported')"),
         )
         variants.forEach { assertFalse(LegadoSourcePreflight.inspect(it).single().supportedSubset) }

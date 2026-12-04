@@ -45,6 +45,23 @@ class LegadoHttpReaderIntegrationTest {
     }
 
     @Test
+    fun configuredOriginPacesRedirectsAndSeparateReaderInstances() = runBlocking {
+        server.enqueue(MockResponse.Builder().code(302).addHeader("Location", "/landing").build())
+        server.enqueue(htmlResponse())
+        server.enqueue(htmlResponse())
+        val firstReader = LegadoHttpReader(source(rate = "200"))
+        // A second instance for the same origin cannot bypass its registered rate.
+        val secondReader = LegadoHttpReader(source())
+        val start = System.nanoTime()
+        assertEquals(1, firstReader.search("first").size)
+        assertEquals(1, secondReader.search("second").size)
+        assertTrue(System.nanoTime() - start >= 400_000_000L)
+        assertEquals("/search?q=first", server.takeRequest().target)
+        assertEquals("/landing", server.takeRequest().target)
+        assertEquals("/search?q=second", server.takeRequest().target)
+    }
+
+    @Test
     fun responseCookieIsSentOnTheNextRequest() = runBlocking {
         server.enqueue(
             MockResponse.Builder()
@@ -333,11 +350,13 @@ class LegadoHttpReaderIntegrationTest {
     private fun source(
         searchUrl: String = "/search?q={{key}}",
         nameRule: String = "@css:h2@text",
+        rate: String? = null,
     ): LegadoSourcePreflight.Inspection {
         val json = buildJsonObject {
             put("bookSourceName", "Local Mock Source")
             put("bookSourceUrl", server.url("/").toString())
             put("searchUrl", searchUrl)
+            if (rate != null) put("concurrentRate", rate)
             put(
                 "ruleSearch",
                 buildJsonObject {

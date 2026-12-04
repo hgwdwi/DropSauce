@@ -1,0 +1,9 @@
+# RC50-E conservative source request pacing
+
+Support the literal concurrentRate values observed in the private 55-source export. Interpret positive integer as minimum inter-admission milliseconds; N/window as ceil(window/N) milliseconds between admissions. This deliberately conservative uniform-pacing subset is not a claim to reproduce upstream Legado's full concurrent scheduler, does not limit in-flight concurrency, and does not guarantee arrival spacing at the remote server. Bounds: interval/window 1..60000 ms, N 1..100. Reject expressions and malformed values.
+
+Register configured HTTP origins in a shared bounded process-wide registry. The strictest registered interval remains until process restart; unconfigured readers at registered origins also wait. This prevents reader recreation from bypassing a registered rate. Gate admission with monotonic time, cancellable delay, and a coroutine mutex, releasing before the request. Apply to each fetchSpec, fetchAjax and fetchIllustration call and each redirect hop. No changes to access-control, origin, cookie or request restrictions.
+
+Six unit tests and one local MockWebServer integration test are added. Existing preflight regression now uses an invalid rate. Full Android CI pending. No public websites accessed or live reading verified. The private 55-record structural projection removes six rate-related field blockers; those six records retain other blockers. Known blocked lower bound remains 40; not-yet-excluded upper bound remains 15, 13 originally enabled. This is a structural projection, not execution of production preflight on private data. No original rules committed.
+
+Chapter title extraction is deferred pending a separate pagination/cache consistency design. Unknown numeric image style values, dynamic init, login and payment hooks remain blocked.

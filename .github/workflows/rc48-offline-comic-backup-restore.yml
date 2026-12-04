@@ -9,6 +9,7 @@ on:
       - feat/rc50b-inert-source-metadata
       - feat/rc50c-static-detail-init
       - feat/rc50d-detail-rename-policy
+      - feat/rc50e-source-request-pacing
   workflow_dispatch:
 
 permissions:
