@@ -146,7 +146,14 @@ internal object ZaiMangaSource {
     fun directory(raw: String, responseUrl: HttpUrl): List<DirectoryItem> {
         requireSameOrigin(responseUrl)
         val root = parseJson(raw)
-        val groups = asArray(uniqueNamed(root, "chapterList"))
+        val listedGroups = asArray(uniqueNamed(root, "chapterList"))
+        // The original Legado rule resolves $..chapterList and then selects result[0].
+        // Depending on the JSONPath wrapper, that result can be a one-element outer array.
+        val groups = if (listedGroups.size == 1 && listedGroups.single() is JsonArray) {
+            listedGroups.single() as JsonArray
+        } else {
+            listedGroups
+        }
         require(groups.size in 1..MAX_VOLUMES)
         val result = ArrayList<DirectoryItem>()
         var chapterCount = 0
@@ -158,7 +165,7 @@ internal object ZaiMangaSource {
             result += DirectoryItem.Volume(volumeTitle)
             for (chapterElement in chapters.asReversed()) {
                 val chapter = chapterElement as? JsonObject ?: error("Invalid chapter entry")
-                val title = scalar(chapter["title"], 300)
+                val title = scalar(chapter["chapter_title"], 300)
                 val id = scalar(chapter["chapter_id"], 128)
                 require(idPattern.matches(id))
                 result += DirectoryItem.Chapter(title, id)

@@ -18,9 +18,12 @@ import org.koitharu.kotatsu.legado.LegadoUrl
 import org.koitharu.kotatsu.legado.ZaiMangaSource
 import java.io.File
 
+/** Stable identity for the built-in 再漫画 source. */
+internal const val ZAI_MANGA_SOURCE_ID = "legado:zaimanhua"
+
 /** Dedicated native adapter for the imported 再漫画 rule; it does not evaluate Legado JavaScript. */
 internal class ZaiMangaAdapter(
-    sourceId: String,
+    sourceId: String = ZAI_MANGA_SOURCE_ID,
     cookieDirectory: File,
     enabled: Boolean,
     private val ensureSourceEnabled: suspend () -> Unit,

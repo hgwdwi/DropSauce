@@ -468,4 +468,7 @@
     <string name="rc56h_value">%1$s: %2$s</string>
     <string name="rc56h_cover_found">Cover URL extracted (not downloaded)</string>
     <string name="rc56h_cover_missing">No cover URL extracted</string>
+    <string name="rc56l_zaimanhua_kind">Built-in community adapter</string>
+    <string name="rc56l_zaimanhua_unverified">Unverified source: live website compatibility has not been confirmed</string>
+    <string name="rc56l_zaimanhua_enable_title">Enable 再漫画</string>
 </resources>

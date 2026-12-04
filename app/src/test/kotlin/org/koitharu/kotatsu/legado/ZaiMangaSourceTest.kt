@@ -80,12 +80,12 @@ class ZaiMangaSourceTest {
         val raw = """
             {"data":{"chapterList":[
               {"title":"第一卷","data":[
-                {"title":"第一话","chapter_id":11},
-                {"title":"第二话","chapter_id":12}
+                {"chapter_title":"第一话","chapter_id":11},
+                {"chapter_title":"第二话","chapter_id":12}
               ]},
               {"title":"第二卷","data":[
-                {"title":"第三话","chapter_id":21},
-                {"title":"第四话","chapter_id":22}
+                {"chapter_title":"第三话","chapter_id":21},
+                {"chapter_title":"第四话","chapter_id":22}
               ]}
             ]}}
         """.trimIndent()
@@ -98,6 +98,21 @@ class ZaiMangaSourceTest {
             } },
         )
         assertEquals("22", (result[1] as ZaiMangaSource.DirectoryItem.Chapter).id)
+    }
+
+    @Test fun unwrapsTheSingleJsonPathChapterListWrapper() {
+        val raw = """
+            {"data":{"chapterList":[[
+              {"title":"第一卷","data":[
+                {"chapter_title":"第一话","chapter_id":11}
+              ]}
+            ]]}}
+        """.trimIndent()
+        val result = ZaiMangaSource.directory(raw, base)
+        assertEquals(listOf("第一卷", "第一话"), result.map { when (it) {
+            is ZaiMangaSource.DirectoryItem.Volume -> it.title
+            is ZaiMangaSource.DirectoryItem.Chapter -> it.title
+        } })
     }
 
     @Test fun parsesPageUrlJsonStringAndPreservesPageOrder() {

@@ -1,12 +1,14 @@
 package org.koitharu.kotatsu.comic.source
 
 import android.content.Context
+import android.content.SharedPreferences
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.koitharu.kotatsu.comic.source.adapter.customcss.MangaWorkshopCssAdapter
 import org.koitharu.kotatsu.comic.source.adapter.customjson.MangaJsonRegistry
 import org.koitharu.kotatsu.comic.source.adapter.mihon.MihonComicSourceAdapterFactory
+import org.koitharu.kotatsu.comic.source.adapter.zaimanhua.ZaiMangaAdapter
 import org.koitharu.kotatsu.legado.MangaWorkshopRegistry
 import java.io.File
 
@@ -23,7 +25,7 @@ internal fun mangaWorkshopComicSourceId(registrySourceId: String): String = "cus
  */
 @Singleton
 internal class ComicSourceRegistry @Inject constructor(
-    @ApplicationContext context: Context,
+    @ApplicationContext private val context: Context,
     private val mihonFactory: MihonComicSourceAdapterFactory,
 ) {
     private val customRegistry = MangaWorkshopRegistry(
@@ -31,6 +33,33 @@ internal class ComicSourceRegistry @Inject constructor(
     )
 
     private val jsonRegistry = MangaJsonRegistry(File(context.noBackupFilesDir, "manga-json"))
+    private val sourceFlags: SharedPreferences = context.getSharedPreferences(SOURCE_FLAGS, Context.MODE_PRIVATE)
+    private val readingProgress: SharedPreferences = context.getSharedPreferences(ZAIMANHUA_PROGRESS, Context.MODE_PRIVATE)
+
+    /** Built-in community source is opt-in and remains disabled on a fresh installation. */
+    fun isZaiMangaEnabled(): Boolean = sourceFlags.getBoolean(KEY_ZAIMANHUA_ENABLED, false)
+
+    fun setZaiMangaEnabled(enabled: Boolean) {
+        sourceFlags.edit().putBoolean(KEY_ZAIMANHUA_ENABLED, enabled).apply()
+    }
+
+    /** Last successfully decoded page, scoped to the exact work and chapter URLs. */
+    fun getZaiMangaProgress(workUrl: String, chapterUrl: String): Int? {
+        require(workUrl.length in 1..8192 && chapterUrl.length in 1..8192)
+        return readingProgress.getInt(progressKey(workUrl, chapterUrl), -1).takeIf { it >= 0 }
+    }
+
+    fun saveZaiMangaProgress(workUrl: String, chapterUrl: String, pageIndex: Int) {
+        require(workUrl.length in 1..8192 && chapterUrl.length in 1..8192)
+        require(pageIndex in 0..10000)
+        readingProgress.edit().putInt(progressKey(workUrl, chapterUrl), pageIndex).apply()
+    }
+
+    private fun progressKey(workUrl: String, chapterUrl: String): String {
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+            .digest("$workUrl\n$chapterUrl".toByteArray(Charsets.UTF_8))
+        return "page_" + digest.joinToString("") { byte -> "%02x".format(byte.toInt() and 0xff) }
+    }
 
     /**
      * [customSourceAllowed] is re-evaluated before every CSS operation, rather than being captured
@@ -54,7 +83,15 @@ internal class ComicSourceRegistry @Inject constructor(
         val json = if (includeJson && customSourceAllowed()) {
             withContext(Dispatchers.IO) { jsonRegistry.list().map { jsonRegistry.adapter(it, customSourceAllowed) } }
         } else emptyList()
-        return ComicSourceEngine(installed + configured + json)
+        val zaiManga = ZaiMangaAdapter(
+            cookieDirectory = File(context.noBackupFilesDir, "comic-source-cookies"),
+            enabled = isZaiMangaEnabled() && customSourceAllowed(),
+            ensureSourceEnabled = {
+                check(isZaiMangaEnabled()) { "再漫画来源已关闭" }
+            },
+            allowed = customSourceAllowed,
+        )
+        return ComicSourceEngine(installed + configured + json + zaiManga)
     }
 
     private fun createCustomCssAdapters(
@@ -74,5 +111,8 @@ internal class ComicSourceRegistry @Inject constructor(
 
     private companion object {
         const val CUSTOM_SOURCE_DIRECTORY = "manga-workshop"
+        const val SOURCE_FLAGS = "comic_source_flags"
+        const val ZAIMANHUA_PROGRESS = "zaimanhua_reading_progress"
+        const val KEY_ZAIMANHUA_ENABLED = "zaimanhua_enabled_v1"
     }
 }

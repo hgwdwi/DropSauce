@@ -468,4 +468,7 @@
     <string name="rc56h_value">%1$s：%2$s</string>
     <string name="rc56h_cover_found">表紙 URL を抽出済み（未取得）</string>
     <string name="rc56h_cover_missing">表紙 URL が見つかりません</string>
+    <string name="rc56l_zaimanhua_kind">コミュニティ製内蔵アダプター</string>
+    <string name="rc56l_zaimanhua_unverified">未検証ソース：実サイトとの互換性は未確認です</string>
+    <string name="rc56l_zaimanhua_enable_title">再漫画を有効にする</string>
 </resources>
