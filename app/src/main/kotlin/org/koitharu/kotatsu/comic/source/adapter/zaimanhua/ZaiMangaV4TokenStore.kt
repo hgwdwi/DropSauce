@@ -66,6 +66,9 @@ internal class ZaiMangaV4TokenStore(context: Context) {
     @Synchronized
     fun clear() {
         file.delete()
+        runCatching {
+            KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }.deleteEntry(KEY_ALIAS)
+        }
     }
 
     private fun getOrCreateKey(): SecretKey {
@@ -86,9 +89,7 @@ internal class ZaiMangaV4TokenStore(context: Context) {
         return generator.generateKey()
     }
 
-    private fun isValidToken(token: String): Boolean =
-        token.length in 1..MAX_TOKEN_CHARS && TOKEN_PATTERN.matches(token)
-
+    private fun isValidToken(token: String): Boolean = isValidZaiMangaV4Token(token)
     private companion object {
         const val ANDROID_KEYSTORE = "AndroidKeyStore"
         const val KEY_ALIAS = "drop_sauce_zaimanhua_v4_bearer"
@@ -103,3 +104,7 @@ internal class ZaiMangaV4TokenStore(context: Context) {
         val TOKEN_PATTERN = Regex("[A-Za-z0-9._~+/-]{1,4096}={0,}")
     }
 }
+
+/** Shared validation for persisted and outbound bearer tokens; rejects header injection. */
+internal fun isValidZaiMangaV4Token(token: String): Boolean =
+    token.length in 1..4096 && Regex("[A-Za-z0-9._~+/-]{1,4096}={0,}").matches(token)
