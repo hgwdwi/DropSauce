@@ -1,6 +1,7 @@
 package org.koitharu.kotatsu.comic.source
 
 import kotlinx.coroutines.runBlocking
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.Response
@@ -50,7 +51,7 @@ class ComicSourceHealthCheckTest {
                 .code(200)
                 .message("OK")
                  .body(byteArrayOf(0x89.toByte(), 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)
-                    .toResponseBody(okhttp3.MediaType.get("$imageMime")))
+                    .toResponseBody("$imageMime".toMediaType()))
                 .build()
             return ComicPageContent(page.url, response = response)
         }
@@ -137,7 +138,7 @@ class ComicSourceHealthCheckTest {
                 val response = Response.Builder()
                     .request(Request.Builder().url(page.url).build())
                     .protocol(Protocol.HTTP_1_1).code(200).message("OK")
-                    .body("not-an-image".toResponseBody(okhttp3.MediaType.get("image/png")))
+                    .body("not-an-image".toResponseBody("image/png".toMediaType()))
                     .build()
                 return ComicPageContent(page.url, response = response)
             }
