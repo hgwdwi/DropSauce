@@ -10,6 +10,7 @@ import org.koitharu.kotatsu.search.domain.SearchFailure
 internal object ComicImageRetryPolicy {
     fun classify(error: Throwable): SearchFailure = when (error) {
         is ComicSourceOperationTimeoutException -> SearchFailure.TIMEOUT
+        is ComicNetworkUnavailableException -> SearchFailure.CONNECTION
         is IllegalArgumentException -> SearchFailure.PARSE
         else -> SearchFailure.classify(error)
     }
@@ -26,12 +27,14 @@ internal object ComicImageRetryPolicy {
             throw error
         } catch (error: Exception) {
             currentCoroutineContext().ensureActive()
-            if (!allowRetry || classify(error) !in transientFailures) throw error
+            if (!allowRetry || error is ComicNetworkUnavailableException || !isTransient(classify(error))) throw error
             waitBeforeRetry()
             currentCoroutineContext().ensureActive()
             return fetch()
         }
     }
+
+    fun isTransient(failure: SearchFailure): Boolean = failure in transientFailures
 
     private val transientFailures = setOf(
         SearchFailure.TIMEOUT,
