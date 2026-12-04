@@ -2,6 +2,10 @@ name: RC56M ZaiManga V4 verification
 
 on:
   workflow_dispatch:
+  pull_request:
+    branches:
+      - feat/rc56l-zaimanhua-ui-integration
+    types: [opened, synchronize, reopened]
   push:
     branches:
       - feat/rc56m-zaimanhua-v4-contract
