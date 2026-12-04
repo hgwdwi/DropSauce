@@ -25,7 +25,7 @@ internal fun mangaWorkshopComicSourceId(registrySourceId: String): String = "cus
  */
 @Singleton
 internal class ComicSourceRegistry @Inject constructor(
-    @ApplicationContext context: Context,
+    @ApplicationContext private val context: Context,
     private val mihonFactory: MihonComicSourceAdapterFactory,
 ) {
     private val customRegistry = MangaWorkshopRegistry(
@@ -58,7 +58,7 @@ internal class ComicSourceRegistry @Inject constructor(
     private fun progressKey(workUrl: String, chapterUrl: String): String {
         val digest = java.security.MessageDigest.getInstance("SHA-256")
             .digest("$workUrl\n$chapterUrl".toByteArray(Charsets.UTF_8))
-        return "page_" + digest.joinToString("") { byte -> "%02x".format(byte) }
+        return "page_" + digest.joinToString("") { byte -> "%02x".format(byte.toInt() and 0xff) }
     }
 
     /**
