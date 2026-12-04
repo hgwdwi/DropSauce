@@ -68,23 +68,21 @@ class ComicSourceHealthCheckTest {
         val first = FixtureAdapter(sourceId = "fixture:first")
         val checker = ComicSourceHealthCheck(ComicSourceEngine(listOf(first)))
         assertTrue(runCatching {
-            runBlocking { checker.runSelected(listOf("fixture:first", "fixture:first"), "fixture") }
+            checker.runSelected(listOf("fixture:first", "fixture:first"), "fixture")
         }.isFailure)
         assertTrue(runCatching {
-            runBlocking { checker.runSelected(listOf("fixture:missing"), "fixture") }
+            checker.runSelected(listOf("fixture:missing"), "fixture")
         }.isFailure)
         assertTrue(runCatching {
-            runBlocking {
-                checker.runSelected((1..6).map { "fixture:$it" }, "fixture", maxSources = 5)
-            }
+            checker.runSelected((1..6).map { "fixture:$it" }, "fixture", maxSources = 5)
         }.isFailure)
     }
 
     @Test fun healthCheckRejectsBlankOversizedAndControlCharacterQueries() = runBlocking {
         val adapter = FixtureAdapter()
         val checker = ComicSourceHealthCheck(ComicSourceEngine(listOf(adapter)))
-        listOf("", " ".repeat(3), "x".repeat(257), "fixture\\nquery").forEach { query ->
-            assertTrue(runCatching { runBlocking { checker.run(adapter.descriptor.id, query) } }.isFailure)
+        listOf("", " ".repeat(3), "x".repeat(257), "fixture\nquery").forEach { query ->
+            assertTrue(runCatching { checker.run(adapter.descriptor.id, query) }.isFailure)
         }
     }
 
