@@ -460,4 +460,12 @@
     <string name="rc56g_link">Link</string>
     <string name="rc56g_analyze">Analyze relative fields</string>
     <string name="rc56g_count">%1$d rows, %2$d candidates</string>
+    <string name="rc56h_intro">Description selector</string>
+    <string name="rc56h_kind">Category selector</string>
+    <string name="rc56h_latest">Latest chapter selector</string>
+    <string name="rc56h_cover">Cover selector</string>
+    <string name="rc56h_attribute">Cover attribute: %1$s</string>
+    <string name="rc56h_value">%1$s: %2$s</string>
+    <string name="rc56h_cover_found">Cover URL extracted (not downloaded)</string>
+    <string name="rc56h_cover_missing">No cover URL extracted</string>
 </resources>
