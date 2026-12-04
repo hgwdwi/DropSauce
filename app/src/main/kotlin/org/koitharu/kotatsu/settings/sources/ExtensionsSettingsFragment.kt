@@ -76,7 +76,7 @@ class ExtensionsSettingsFragment : BaseComposeSettingsFragment(R.string.extensio
 	lateinit var sourcesRepository: MangaSourcesRepository
 
 	@Inject
-	lateinit var comicSourceRegistry: ComicSourceRegistry
+	internal lateinit var comicSourceRegistry: ComicSourceRegistry
 
 	private val jsonComicSourcePicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
 		if (uri != null) importCustomJsonComicSource(uri)
