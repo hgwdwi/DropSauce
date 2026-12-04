@@ -25,7 +25,8 @@ internal object MangaWorkshopSource {
         }
     """.trimIndent()
 
-    data class ListRules(val rows: String, val title: String, val link: String)
+    data class ListRules(val rows: String, val title: String, val link: String,
+        val idAttribute: String? = null, val idEndpoint: String? = null, val idParameter: String? = null)
     data class PageRules(val selector: String, val attribute: String)
     data class Source(val name: String, val base: HttpUrl, val searchUrl: String,
         val search: ListRules, val chapters: ListRules, val pages: PageRules)
@@ -44,8 +45,19 @@ internal object MangaWorkshopSource {
         return value
     }
 
-    internal fun validatedListRules(rules: ListRules): ListRules =
-        ListRules(selector(rules.rows), selector(rules.title), selector(rules.link))
+    internal fun validatedListRules(rules: ListRules): ListRules {
+        require((rules.idAttribute == null) == (rules.idEndpoint == null) &&
+            (rules.idEndpoint == null) == (rules.idParameter == null))
+        rules.idAttribute?.let {
+            require(it == "id" || it.matches(Regex("data-[a-z][a-z0-9_-]{0,47}")))
+        }
+        return rules.copy(rows = selector(rules.rows), title = selector(rules.title), link = selector(rules.link))
+    }
+
+    internal fun validateIdEndpoint(base: HttpUrl, rules: ListRules): HttpUrl? {
+        validatedListRules(rules)
+        return rules.idEndpoint?.let { MangaIdQuery.endpoint(base, it, listOf(requireNotNull(rules.idParameter))) }
+    }
 
     internal fun validatedPageRules(rules: PageRules): PageRules {
         require(rules.attribute in setOf("src", "data-src", "data-original"))
@@ -154,14 +166,22 @@ internal object MangaWorkshopSource {
     private fun items(source: Source, html: String, page: String, rules: ListRules, allowEmpty: Boolean = false): List<Item> {
         val base = LegadoUrl.parse(page)
         require(LegadoRedirectPolicy.isSameOrigin(source.base, base))
+        val idEndpoint = validateIdEndpoint(source.base, rules)
         val rows = document(html).select(rules.rows)
         require(if (allowEmpty) rows.size in 0..MAX_PAGES else rows.size in 1..MAX_PAGES)
         val items = rows.map { row ->
             val title = row.select(rules.title).singleOrNull()?.text()?.trim().orEmpty()
             require(title.length in 1..300)
             val link = row.select(rules.link).singleOrNull() ?: error("Ambiguous link")
-            require(link.normalName() == "a")
-            Item(title, target(source, base, link.attr("href")))
+            val url = if (idEndpoint == null) {
+                require(link.normalName() == "a")
+                target(source, base, link.attr("href"))
+            } else {
+                val attribute = requireNotNull(rules.idAttribute)
+                require(link.hasAttr(attribute))
+                MangaIdQuery.build(idEndpoint, listOf(requireNotNull(rules.idParameter) to link.attr(attribute)))
+            }
+            Item(title, url)
         }
         require(items.map { it.url }.distinct().size == items.size)
         return items
