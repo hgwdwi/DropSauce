@@ -37,9 +37,52 @@ internal object MangaWorkshopSource {
     // Deliberately simple CSS: tag, class, ID, attribute presence and child/descendant
     // combinators, plus the exact a:has(img) predicate. No general pseudo-classes or scripts.
     private val atom = Regex("""(?:[A-Za-z][A-Za-z0-9_-]*)?(?:[.#][A-Za-z_][A-Za-z0-9_-]*|\[(?:href|src|data-src|data-original)\])*""")
+    private const val CHAIN_PREFIX = "legado:"
+    private val defaultStep = Regex("""(class|id|tag)\.([A-Za-z_][A-Za-z0-9_-]*)""")
+
+    private fun chain(raw: String): List<String> {
+        require(raw.startsWith(CHAIN_PREFIX) && raw.length in 1..240)
+        val steps = raw.removePrefix(CHAIN_PREFIX).split('@')
+        require(steps.size in 1..12)
+        return steps.map {
+            val match = defaultStep.matchEntire(it) ?: error("Unsupported static chain step")
+            val (kind, value) = match.destructured
+            when (kind) {
+                "class" -> ".$value"
+                "id" -> "#$value"
+                else -> value
+            }
+        }
+    }
+
+    /**
+     * Default Legado selection excludes each current node and preserves per-parent order,
+     * including overlapping matches. Never flatten to CSS descendant combinators.
+     */
+    private fun select(root: Element, rule: String): List<Element> {
+        if (!rule.startsWith(CHAIN_PREFIX)) return root.select(rule).toList()
+        var current = listOf(root)
+        for (step in chain(rule)) {
+            val next = ArrayList<Element>()
+            for (node in current) {
+                for (match in node.select(step)) {
+                    if (match === node) continue
+                    require(next.size < MAX_PAGES) { "Static chain result exceeds limit" }
+                    next += match
+                }
+            }
+            current = next
+        }
+        return current
+    }
+
     private fun selector(raw: String): String {
         require(raw.length in 1..240)
         val value = raw.trim()
+        if (value.startsWith(CHAIN_PREFIX)) {
+            chain(value)
+            return value
+        }
         val parts = value.split(Regex("""\s*>\s*|\s+"""))
         require(parts.size in 1..12 && parts.all { it.isNotEmpty() && (atom.matches(it) || it == "a:has(img)") })
         Jsoup.parse("").select(value)
@@ -172,17 +215,17 @@ internal object MangaWorkshopSource {
         val base = LegadoUrl.parse(page)
         require(LegadoRedirectPolicy.isSameOrigin(source.base, base))
         val idEndpoint = validateIdEndpoint(source.base, rules)
-        val rows = document(html).select(rules.rows)
+        val rows = select(document(html), rules.rows)
         require(if (allowEmpty) rows.size in 0..MAX_PAGES else rows.size in 1..MAX_PAGES)
         val items = rows.map { row ->
-            val titleNode = row.select(rules.title).singleOrNull() ?: error("Ambiguous title")
+            val titleNode = select(row, rules.title).singleOrNull() ?: error("Ambiguous title")
             val title = (rules.titleAttribute?.let { attribute ->
                 require(attribute != "alt" || titleNode.normalName() == "img")
                 require(titleNode.hasAttr(attribute))
                 titleNode.attr(attribute)
             } ?: titleNode.text()).trim()
             require(title.length in 1..300)
-            val link = row.select(rules.link).singleOrNull() ?: error("Ambiguous link")
+            val link = select(row, rules.link).singleOrNull() ?: error("Ambiguous link")
             val url = if (idEndpoint == null) {
                 require(link.normalName() == "a")
                 target(source, base, link.attr("href"))
@@ -223,7 +266,7 @@ internal object MangaWorkshopSource {
     fun imagePages(source: Source, html: String, chapterUrl: String, cdn: HttpUrl? = null): List<String> {
         val pageBase = LegadoUrl.parse(chapterUrl)
         require(LegadoRedirectPolicy.isSameOrigin(source.base, pageBase))
-        val images = document(html).select(source.pages.selector)
+        val images = select(document(html), source.pages.selector)
         require(images.size in 1..MAX_PAGES)
         val urls = images.map {
             require(it.normalName() == "img")
