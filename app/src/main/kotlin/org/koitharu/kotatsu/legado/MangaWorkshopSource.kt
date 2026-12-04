@@ -68,7 +68,7 @@ internal object MangaWorkshopSource {
                 for (match in node.select(step)) {
                     if (match === node) continue
                     require(next.size < MAX_PAGES) { "Static chain result exceeds limit" }
-                    next += match
+                    next.add(match)
                 }
             }
             current = next
