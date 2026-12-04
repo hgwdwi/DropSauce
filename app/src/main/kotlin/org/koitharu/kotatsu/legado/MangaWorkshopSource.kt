@@ -27,7 +27,7 @@ internal object MangaWorkshopSource {
 
     data class ListRules(val rows: String, val title: String, val link: String,
         val idAttribute: String? = null, val idEndpoint: String? = null, val idParameter: String? = null,
-        val titleAttribute: String? = null)
+        val titleAttribute: String? = null, val idPathPrefix: String? = null, val idPathSuffix: String? = null)
     data class PageRules(val selector: String, val attribute: String)
     data class Source(val name: String, val base: HttpUrl, val searchUrl: String,
         val search: ListRules, val chapters: ListRules, val pages: PageRules)
@@ -93,8 +93,16 @@ internal object MangaWorkshopSource {
         require(rules.titleAttribute == null || rules.titleAttribute in setOf("alt", "title"))
         require((rules.idAttribute == null) == (rules.idEndpoint == null) &&
             (rules.idEndpoint == null) == (rules.idParameter == null))
+        require((rules.idPathPrefix == null) == (rules.idPathSuffix == null))
         rules.idAttribute?.let {
-            require(it == "id" || it.matches(Regex("data-[a-z][a-z0-9_-]{0,47}")))
+            require(it == "id" || it == "href" || it.matches(Regex("data-[a-z][a-z0-9_-]{0,47}")))
+        }
+        require((rules.idAttribute == "href") == (rules.idPathPrefix != null))
+        rules.idPathPrefix?.let { prefix ->
+            require(prefix.length in 1..200 && prefix.matches(Regex("/[A-Za-z0-9_/-]*")) && !prefix.contains("//"))
+            require(prefix.split('/').none { it == "." || it == ".." })
+            val suffix = requireNotNull(rules.idPathSuffix)
+            require(suffix.length <= 32 && suffix.matches(Regex("[A-Za-z0-9_.-]*")))
         }
         return rules.copy(rows = selector(rules.rows), title = selector(rules.title), link = selector(rules.link))
     }
@@ -232,7 +240,21 @@ internal object MangaWorkshopSource {
             } else {
                 val attribute = requireNotNull(rules.idAttribute)
                 require(link.hasAttr(attribute))
-                MangaIdQuery.build(idEndpoint, listOf(requireNotNull(rules.idParameter) to link.attr(attribute)))
+                val id = if (attribute == "href") {
+                    require(link.normalName() == "a")
+                    val href = link.attr(attribute)
+                    require(href.isNotBlank() && href.none { it.isISOControl() || it == '\\' })
+                    val resolved = LegadoUrl.resolve(base, href) ?: error("Invalid identifier link")
+                    require(LegadoRedirectPolicy.isSameOrigin(source.base, resolved))
+                    require(resolved.isHttps && resolved.username.isEmpty() && resolved.password.isEmpty() &&
+                        resolved.encodedQuery == null && resolved.fragment == null)
+                    val prefix = requireNotNull(rules.idPathPrefix)
+                    val suffix = requireNotNull(rules.idPathSuffix)
+                    val path = resolved.encodedPath
+                    require(path.startsWith(prefix) && path.endsWith(suffix) && path.length > prefix.length + suffix.length)
+                    path.substring(prefix.length, path.length - suffix.length)
+                } else link.attr(attribute)
+                MangaIdQuery.build(idEndpoint, listOf(requireNotNull(rules.idParameter) to id))
             }
             Item(title, url)
         }
