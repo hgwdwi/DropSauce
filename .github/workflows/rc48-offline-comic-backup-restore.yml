@@ -46,6 +46,7 @@ on:
       - feat/rc54w-parent-id-mapping
       - feat/rc54x-integrated-acceptance
       - feat/rc55b-private-build-cleanup
+      - feat/rc55c-static-manga-conversion
   workflow_dispatch:
 
 permissions:
