@@ -35,9 +35,7 @@ class ZaiMangaV4ContractTest {
         assertEquals(listOf("作品甲", "作品乙"), items.map { it.title })
         assertEquals(listOf("连载", "热血", "冒险"), items.first().tags)
         assertEquals("最新一话", items.first().description)
-        assertTrue(runCatching {
-            ZaiMangaV4Contract.parseSearch(raw, emptySet())
-        }.isFailure)
+        assertEquals(null, ZaiMangaV4Contract.parseSearch(raw, emptySet()).first().cover)
     }
 
     @Test fun parsesWorkGroupsAndPrefersHdPagesWithFallback() {
