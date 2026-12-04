@@ -422,4 +422,12 @@
     <string name="rc56b_manga_import">Open manga JSON (replace draft)</string>
     <string name="rc56b_manga_export">Export manga draft JSON</string>
     <string name="rc56b_manga_export_done">Manga draft exported</string>
+    <string name="rc56c_analyzer">JSON response analyzer</string>
+    <string name="rc56c_notice">Paste a local sample. Suggestions describe field paths only; review endpoints, origins and actual results separately. No requests are sent.</string>
+    <string name="rc56c_sample">JSON response sample</string>
+    <string name="rc56c_analyze">Analyze fields</string>
+    <string name="rc56c_report">Candidate mapping report</string>
+    <string name="rc56c_copy_report">Copy analysis report</string>
+    <string name="rc56c_copy_list">Copy list mapping</string>
+    <string name="rc56c_copy_pages">Copy page mapping</string>
 </resources>
