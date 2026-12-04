@@ -17,7 +17,8 @@ internal object MangaJsonResponse {
     private const val MAX_DEPTH = 32
     private val property = Regex("[A-Za-z_][A-Za-z0-9_-]{0,63}")
 
-    data class ListRules(val rows: String, val title: String, val link: String)
+    data class ListRules(val rows: String, val title: String, val link: String,
+        val groupRows: String? = null, val reverseGroups: Boolean = false, val reverseItems: Boolean = false)
     data class PageRules(val rows: String, val link: String? = null)
 
     private fun path(raw: String, allowRoot: Boolean): List<String> {
@@ -33,6 +34,8 @@ internal object MangaJsonResponse {
         path(rules.rows, true)
         path(rules.title, false)
         path(rules.link, false)
+        rules.groupRows?.let { path(it, false) }
+        require(!rules.reverseGroups || rules.groupRows != null)
     }
 
     fun validate(rules: PageRules) {
@@ -99,7 +102,23 @@ internal object MangaJsonResponse {
         val rowsPath = path(rules.rows, true)
         val titlePath = path(rules.title, false)
         val linkPath = path(rules.link, false)
-        val rows = at(parse(raw), rowsPath) as? JsonArray ?: error("Expected JSON result array")
+        validate(rules)
+        val outer = at(parse(raw), rowsPath) as? JsonArray ?: error("Expected JSON result array")
+        require(outer.size <= MangaWorkshopSource.MAX_PAGES)
+        val groupPath = rules.groupRows?.let { path(it, false) }
+        val rows = if (groupPath == null) {
+            if (rules.reverseItems) outer.asReversed() else outer
+        } else {
+            val flattened = ArrayList<JsonElement>()
+            val groups = if (rules.reverseGroups) outer.asReversed() else outer
+            for (group in groups) {
+                require(group is JsonObject)
+                val members = at(group, groupPath) as? JsonArray ?: error("Expected JSON group array")
+                require(members.size <= MangaWorkshopSource.MAX_PAGES - flattened.size)
+                flattened.addAll(if (rules.reverseItems) members.asReversed() else members)
+            }
+            flattened
+        }
         require(rows.size in (if (allowEmpty) 0 else 1)..MangaWorkshopSource.MAX_PAGES)
         val items = rows.map { row ->
             require(row is JsonObject)

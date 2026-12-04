@@ -38,6 +38,7 @@ on:
       - feat/rc54o-registry-api-compat
       - feat/rc54p-mixed-response-stages
       - feat/rc54q-search-path-mode
+      - feat/rc54r-grouped-chapters
   workflow_dispatch:
 
 permissions:
