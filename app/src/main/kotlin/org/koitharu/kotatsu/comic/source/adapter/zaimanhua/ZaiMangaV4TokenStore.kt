@@ -99,7 +99,7 @@ internal class ZaiMangaV4TokenStore(context: Context) {
         const val GCM_IV_BYTES = 12
         const val GCM_TAG_BITS = 128
         const val MIN_PAYLOAD_BYTES = 1 + GCM_IV_BYTES + 16
-        const val MAX_PAYLOAD_BYTES = 1 + GCM_IV_BYTES + MAX_TOKEN_CHARS + 16
+        const val MAX_PAYLOAD_BYTES = 1 + GCM_IV_BYTES + 4096 + 16
     }
 }
 
