@@ -48,6 +48,7 @@ on:
       - feat/rc55b-private-build-cleanup
       - feat/rc55c-static-manga-conversion
       - feat/rc55d-manga-conversion-review
+      - feat/rc55e-private-manga-audit
   workflow_dispatch:
 
 permissions:
