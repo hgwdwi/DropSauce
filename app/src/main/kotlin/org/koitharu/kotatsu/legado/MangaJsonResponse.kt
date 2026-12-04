@@ -29,6 +29,17 @@ internal object MangaJsonResponse {
         return names
     }
 
+    fun validate(rules: ListRules) {
+        path(rules.rows, true)
+        path(rules.title, false)
+        path(rules.link, false)
+    }
+
+    fun validate(rules: PageRules) {
+        path(rules.rows, true)
+        rules.link?.let { path(it, false) }
+    }
+
     private fun at(root: JsonElement, names: List<String>): JsonElement {
         var value = root
         for (name in names) {
