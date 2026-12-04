@@ -49,6 +49,78 @@ internal object LegadoStaticMangaConverter {
     private fun fields(vararg values: Pair<String, String>) =
         JsonObject(values.associate { (key, value) -> key to JsonPrimitive(value) })
 
+    /**
+     * Redacted diagnostics: fixed codes only, no exception messages or source strings.
+     * Final eligibility always comes from the production converter.
+     */
+    fun blockers(item: JsonObject): List<String> {
+        if (runCatching { convert(item) }.isSuccess) return emptyList()
+        val issues = mutableListOf<String>()
+        fun check(code: String, action: () -> Unit) {
+            if (runCatching(action).isFailure) issues += code
+        }
+        if (LegadoMediaClassification.classify(item) != LegadoMediaClassification.Kind.MANGA) {
+            issues += "media.explicit_type"
+        }
+        val knownExtra = setOf("header", "loginUrl", "loginUi", "loginCheckJs", "jsLib",
+            "coverDecodeJs", "concurrentRate", "exploreUrl", "ruleExplore", "ruleBookInfo", "bookUrlPattern")
+        knownExtra.sorted().forEach { field ->
+            if (!empty(item[field])) issues += "source.$field"
+        }
+        if (item.any { (key, value) -> key !in metadata && key !in groups &&
+                key != "searchUrl" && key !in knownExtra && !empty(value) }) {
+            issues += "source.extra"
+        }
+        check("source.name") {
+            val name = item.literal("bookSourceName")
+            require(name.isNotBlank() && name.length <= 100 && name.none { it.isISOControl() })
+        }
+        check("source.base_url") {
+            val base = LegadoUrl.parse(item.literal("bookSourceUrl"))
+            require(base.isHttps && base.encodedPath == "/" && base.encodedQuery == null &&
+                base.fragment == null && base.username.isEmpty() && base.password.isEmpty())
+        }
+        check("search.request") {
+            require(query.matches(item.literal("searchUrl")))
+        }
+
+        fun listStage(stage: String, key: String, rows: String, title: String, link: String) {
+            val obj = item[key] as? JsonObject
+            if (obj == null) {
+                issues += "$stage.group"
+                return
+            }
+            if (obj.any { (field, value) -> field !in setOf(rows, title, link) && !empty(value) }) {
+                issues += "$stage.extra"
+            }
+            fun selector(field: String, extraction: String?, code: String) {
+                check("$stage.$code") {
+                    val value = css(obj.literal(field), extraction)
+                    // All three positions use the same restricted selector validator.
+                    MangaWorkshopSource.validatedListRules(MangaWorkshopSource.ListRules(value, "a", "a"))
+                }
+            }
+            selector(rows, null, "rows")
+            selector(title, "text", "title")
+            selector(link, "href", "link")
+        }
+        listStage("search", "ruleSearch", "bookList", "name", "bookUrl")
+        listStage("chapters", "ruleToc", "chapterList", "chapterName", "chapterUrl")
+        val pages = item["ruleContent"] as? JsonObject
+        if (pages == null) {
+            issues += "pages.group"
+        } else {
+            if (pages.any { (field, value) -> field != "content" && !empty(value) }) issues += "pages.extra"
+            check("pages.image_rule") {
+                val raw = pages.literal("content")
+                val attr = listOf("src", "data-src", "data-original").singleOrNull { raw.endsWith("@$it") }
+                    ?: error("Explicit image attribute required")
+                MangaWorkshopSource.validatedPageRules(MangaWorkshopSource.PageRules(css(raw, attr), attr))
+            }
+        }
+        return issues.ifEmpty { listOf("candidate.production_validation") }
+    }
+
     fun convert(item: JsonObject): String {
         require(LegadoMediaClassification.classify(item) == LegadoMediaClassification.Kind.MANGA) {
             "Explicit manga type required"
