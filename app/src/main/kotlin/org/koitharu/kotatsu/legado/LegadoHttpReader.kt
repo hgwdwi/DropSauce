@@ -29,6 +29,10 @@ internal class LegadoHttpReader(
 ) {
 
     private val origin = LegadoUrl.parse(source.url)
+    init {
+        require(source.supportedSubset && source.enabled) { "Source is disabled or unsupported" }
+        LegadoRequestPacingRegistry.register(origin, LegadoRequestRate.parse(source.original["concurrentRate"]))
+    }
     private val cookieJar = cookieDirectory?.let { LegadoCookieJar.forSource(it, source.url) } ?: LegadoCookieJar()
     private val client = OkHttpClient.Builder()
         .cookieJar(cookieJar)
@@ -101,6 +105,7 @@ internal class LegadoHttpReader(
                 .header("Accept", "*/*")
                 .header("User-Agent", "TsubakiReader/0.4")
             LegadoRequestRule.sourceHeaders(source.original).forEach { (key, value) -> builder.header(key, value) }
+            LegadoRequestPacingRegistry.awaitTurn(current)
             val response = ajaxClient.newCall(builder.get().build()).await()
             if (response.code in REDIRECT_CODES) {
                 val target = LegadoRedirectPolicy.resolve(
@@ -168,6 +173,7 @@ internal class LegadoHttpReader(
                 if (key != "content-type" && key != "accept") builder.header(key, value)
             }
             builder.header("Accept", "image/png,image/jpeg")
+            LegadoRequestPacingRegistry.awaitTurn(current)
             val response = client.newCall(builder.build()).await()
             if (response.code in REDIRECT_CODES) {
                 current = response.use {
@@ -224,6 +230,7 @@ internal class LegadoHttpReader(
                 val type = (spec.headers["content-type"] ?: "application/x-www-form-urlencoded").toMediaType()
                 builder.post(requireNotNull(requestBody).toRequestBody(type))
             } else builder.get()
+            LegadoRequestPacingRegistry.awaitTurn(current)
             val response = client.newCall(builder.build()).await()
             if (response.code in setOf(301, 302, 303, 307, 308)) {
                 val target = LegadoRedirectPolicy.resolve(
