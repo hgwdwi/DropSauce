@@ -450,4 +450,8 @@
     <string name="rc56e_next_body">次の本文ページ URL フィールド（任意）</string>
     <string name="rc56e_result">サンプル：%1$d 作品、%2$d 章、目次リンク %3$d 件、本文リンク %4$d 件</string>
     <string name="rc56e_review">無効な状態でインポートを確認</string>
+    <string name="rc56f_picker">HTML 要素を選択</string>
+    <string name="rc56f_notice">ローカル DOM 構造のみを表示します。ページの描画や通信は行いません。一致数は整形済みサンプルに基づきます。保存前にルール全体をテストしてください。</string>
+    <string name="rc56f_truncated">候補要素は最大 60 件表示します。</string>
+    <string name="rc56f_matches">%1$s · %2$d 件一致</string>
 </resources>
