@@ -61,6 +61,25 @@ class DeveloperExtensionSelectionTest {
 	}
 
 	@Test
+	fun `empty search results are not considered passing evidence`() {
+		assertTrue(runCatching { requireUsableExtensionSearch(emptyList<String>()) { it.isNotBlank() } }.isFailure)
+	}
+
+	@Test
+	fun `search with no usable metadata is rejected`() {
+		val results = listOf("" to "/manga/1", "Title" to "")
+		assertTrue(runCatching {
+			requireUsableExtensionSearch(results) { it.first.isNotBlank() && it.second.isNotBlank() }
+		}.isFailure)
+	}
+
+	@Test
+	fun `search with usable metadata is accepted`() {
+		val results = listOf("" to "", "Title" to "/manga/1")
+		assertEquals(results, requireUsableExtensionSearch(results) { it.first.isNotBlank() && it.second.isNotBlank() })
+	}
+
+	@Test
 	fun `configured language variant is selected`() {
 		val variants = listOf("en", "fr", "ja")
 

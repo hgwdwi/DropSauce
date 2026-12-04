@@ -53,7 +53,6 @@ class MangaPageFetcher(
 			}
 		}
 		val pageUrl = repo.getPageUrl(page)
-		val imageHeaders = repo.getImageRequestHeaders(pageUrl, page)
 		if (options.diskCachePolicy.readEnabled) {
 			pagesCache[pageUrl]?.let { file ->
 				return SourceFetchResult(
@@ -63,10 +62,10 @@ class MangaPageFetcher(
 				)
 			}
 		}
-		return loadPage(pageUrl, imageHeaders, repo)
+		return loadPage(pageUrl, repo)
 	}
 
-	private suspend fun loadPage(pageUrl: String, imageHeaders: Headers?, repo: MangaRepository): FetchResult? {
+	private suspend fun loadPage(pageUrl: String, repo: MangaRepository): FetchResult? {
 		// Use the extension's getImage() first when available — it handles decryption/unscrambling
 		// and resolves sources whose page url is not a directly-fetchable http(s) url (e.g. MangaDex
 		// returns a relative "/data/..." imageUrl with the host kept inside the extension). Without
@@ -75,7 +74,9 @@ class MangaPageFetcher(
 			return consumeResponse(it, pageUrl)
 		}
 		return if (pageUrl.toUri().isNetworkUri()) {
-			fetchPage(pageUrl, imageHeaders)
+			// Only the direct HTTP fallback needs separate headers; extension getImage()
+			// already owns imageRequest(), including stateful request signing.
+			fetchPage(pageUrl, repo.getImageRequestHeaders(pageUrl, page))
 		} else {
 			imageLoader.fetch(pageUrl, options)
 		}
