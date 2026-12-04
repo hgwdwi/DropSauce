@@ -44,22 +44,19 @@ internal object LegadoStaticMangaConverter {
             require(body.endsWith(suffix)) { "Unexpected extraction" }
             body.removeSuffix(suffix)
         }
-        // Single default step has the same element selection as the target CSS rule.
-        // Do not flatten multi-step default rules: overlapping matches can change semantics.
+        // Default selectors exclude the current node even for one step.
+        // Keep the chain explicit instead of translating it to CSS.
         if (!explicit) {
-            val match = defaultStep.matchEntire(selector)
-            if (match != null) {
-                val (kind, value) = match.destructured
-                return when (kind) {
-                    "class" -> ".$value"
-                    "id" -> "#$value"
-                    else -> value
-                }
+            val path = selector.removePrefix("@@")
+            val steps = path.split('@')
+            if (steps.size in 1..12 && steps.all { defaultStep.matches(it) }) {
+                return "legado:$path"
             }
-            require(!listOf("class.", "id.", "tag.", "text.", "children").any {
+            require(!listOf("class.", "id.", "tag.", "text.", "children", "legado:", "@@").any {
                 selector.startsWith(it)
             }) { "Unsupported default selector chain" }
         }
+        require(!selector.startsWith("legado:")) { "Explicit chain syntax belongs to Workshop JSON" }
         require('@' !in selector)
         return selector
     }
