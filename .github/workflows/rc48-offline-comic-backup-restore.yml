@@ -11,6 +11,7 @@ on:
       - feat/rc50d-detail-rename-policy
       - feat/rc50e-source-request-pacing
       - feat/rc50f-static-chapter-title
+      - feat/rc50g-public-only-login-links
   workflow_dispatch:
 
 permissions:

@@ -66,7 +66,7 @@ class LegadoDetailRenamePolicyTest {
     }
 
     @Test fun permissionDoesNotWaiveLoginOrOriginRestrictions() {
-        val restricted = source("\"1\"").replace("\"bookSourceName\":", "\"loginUrl\":\"/login\",\"bookSourceName\":")
+        val restricted = source("\"1\"").replace("\"bookSourceName\":", "\"loginUrl\":\"@js:neverExecute()\",\"bookSourceName\":")
         assertFalse(LegadoSourcePreflight.inspect(restricted).single().supportedSubset)
         val foreign = html.replace("href='/toc'", "href='https://other.example/toc'")
         assertTrue(runCatching { reader("\"1\"").details(book, foreign, book.url) }.isFailure)
