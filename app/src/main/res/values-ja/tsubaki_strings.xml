@@ -381,4 +381,10 @@
     <string name="tsubaki_legado_save_all">%1$d 件の書源をすべて保存</string>
     <string name="tsubaki_legado_save_disabled">未対応の書源を無効の状態で保存</string>
     <string name="tsubaki_legado_batch_result">%1$d 件を保存、%2$d 件の未対応書源を無効化、重複 URL %3$d 件をスキップしました。</string>
+    <string name="tsubaki_store_empty_guide">拡張機能のリポジトリが未登録です。プリセットを選ぶか URL を入力してください。登録は一覧の取得のみで、拡張機能のインストールと信頼設定は別途必要です。</string>
+    <string name="tsubaki_store_empty_add">漫画リポジトリを追加</string>
+    <string name="tsubaki_store_preset_notice">リポジトリの種類を選択してください。無効なプリセットは登録済みです。登録しても拡張機能は自動インストールされません。</string>
+    <string name="tsubaki_store_preset_manga">Keiyoushi · 漫画（Mihon）</string>
+    <string name="tsubaki_store_preset_lnreader">LNReader · 小説（JS）</string>
+    <string name="tsubaki_store_preset_novelapk">NovelSourcery · 小説（APK）</string>
 </resources>

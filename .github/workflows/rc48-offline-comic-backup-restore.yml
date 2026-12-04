@@ -25,6 +25,7 @@ on:
       - feat/rc52c-extension-diagnostic-accuracy
       - feat/rc52d-device-acceptance-webp
       - feat/rc54a-private-source-pack
+      - feat/rc54c-store-onboarding
   workflow_dispatch:
 
 permissions:

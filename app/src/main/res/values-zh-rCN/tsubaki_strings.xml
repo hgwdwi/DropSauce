@@ -381,4 +381,10 @@
     <string name="tsubaki_legado_external_notice">这些入口会在浏览器中打开，不代表已经导入可执行的 Legado 规则。需要专用 API、登录流程或 WebView 的站点仍需单独适配。</string>
     <string name="tsubaki_legado_open_site">打开</string>
     <string name="tsubaki_legado_external_open_failed">没有可用的浏览器来打开此链接。</string>
+    <string name="tsubaki_store_empty_guide">尚未添加扩展仓库。请选择预设或输入仓库地址。添加仓库仅加载扩展目录，仍需单独安装并信任扩展。</string>
+    <string name="tsubaki_store_empty_add">添加漫画仓库</string>
+    <string name="tsubaki_store_preset_notice">请选择仓库类型。灰色预设表示已添加。添加目录不会自动安装扩展。</string>
+    <string name="tsubaki_store_preset_manga">Keiyoushi · 漫画（Mihon）</string>
+    <string name="tsubaki_store_preset_lnreader">LNReader · 小说（JS）</string>
+    <string name="tsubaki_store_preset_novelapk">NovelSourcery · 小说（APK）</string>
 </resources>

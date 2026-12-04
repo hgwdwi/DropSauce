@@ -137,6 +137,16 @@ class ExtensionStoreRegistryTest {
 		assertNull(state.ownerId(ExtensionInstallMode.SYSTEM, "missing.extension"))
 	}
 
+	@Test
+	fun `preset presence recognizes legacy aliases without conflating novel stores`() {
+		val state = ExtensionStoreRegistryState(stores = listOf(
+			store("manga", "https://raw.githubusercontent.com/keiyoushi/extensions/repo/index.min.json"),
+		))
+		assertTrue(state.containsStoreUrl(KEIYOUSHI_INDEX_URL))
+		assertFalse(state.containsStoreUrl(LNREADER_INDEX_URL))
+		assertFalse(state.containsStoreUrl(NOVELSOURCERY_INDEX_URL))
+	}
+
 	private fun store(
 		id: String,
 		url: String = "https://$id.example/repo/index.min.json",
