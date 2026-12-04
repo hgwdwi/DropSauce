@@ -430,4 +430,14 @@
     <string name="rc56c_copy_report">复制分析报告</string>
     <string name="rc56c_copy_list">复制列表映射</string>
     <string name="rc56c_copy_pages">复制图片页映射</string>
+    <string name="rc56d_wizard">API 书源生成向导</string>
+    <string name="rc56d_notice">填写已知接口和首个作品、首个章节的本地样本。不发送网络请求；预览通过仅代表提供的样本解析成功。</string>
+    <string name="rc56d_endpoint">搜索接口</string>
+    <string name="rc56d_parameter">搜索参数</string>
+    <string name="rc56d_mapping">可编辑字段映射 JSON</string>
+    <string name="rc56d_generate">生成书源配置</string>
+    <string name="rc56d_result">样本结果：%1$d 部作品、%2$d 章、%3$d 页</string>
+    <string name="rc56d_apply">使用配置草稿</string>
+    <string name="rc56d_export">导出 API 书源 JSON</string>
+    <string name="rc56d_export_done">API 书源 JSON 已导出</string>
 </resources>
