@@ -50,7 +50,7 @@ class ZaiMangaV4AdapterTest {
                     """{"errno":0,"data":{"list":[{"comic_id":123,"title":"作品甲"}]}}"""
                 url.encodedPath.endsWith("/comic/detail/123") ->
                     """{"errno":0,"data":{"data":{"comic_id":123,"title":"作品甲","chapters":[{"data":[{"chapter_id":11,"chapter_title":"第一话"}]}]}}}"""
-                else -> """{"errno":0,"data":{"data":{"page_url":["https://unknown.example/p.jpg"]}}}"""
+                else -> """{"errno":0,"data":{"data":{"page_url":["http://unknown.example/p.jpg"]}}}"""
             }
         }
         val disabled = ZaiMangaV4Adapter(ZaiMangaV4Service(noImageAllowlistTransport), false, { true })
