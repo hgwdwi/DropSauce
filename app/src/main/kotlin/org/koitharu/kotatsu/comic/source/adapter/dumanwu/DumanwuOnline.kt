@@ -27,7 +27,7 @@ import kotlin.coroutines.resumeWithException
 internal interface DumanwuTransport {
     suspend fun htmlGet(url: HttpUrl): String
     suspend fun htmlPostForm(url: HttpUrl, fields: Map<String, String>): String
-    suspend fun jsonPostForm(url: HttpUrl, fields: Map<String, String>): String
+    suspend fun jsonPostForm(url: HttpUrl, fields: Map<String, String>, referer: HttpUrl? = null): String
     suspend fun image(url: HttpUrl): Response
 }
 
