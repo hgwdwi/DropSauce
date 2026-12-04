@@ -33,6 +33,7 @@ class ZaiMangaSourceTest {
         val items = ZaiMangaSource.searchItems(html, base)
         assertEquals(listOf("作品甲", "作品乙"), items.map { it.title })
         assertEquals(listOf("abc_123", "xyz_9"), items.map { it.slug })
+        assertEquals("abc_123", ZaiMangaSource.slugFromDetailUrl(items.first().url))
         assertEquals("作者甲", items.first().author)
         assertEquals("https://manhua.zaimanhua.com/cover/b.jpg", items.last().coverUrl)
     }
