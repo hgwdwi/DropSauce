@@ -1846,7 +1846,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                     autoSave = false, onAutoSaveChange = {},
                     offlineWorkUrl = work.url, offlineWorkTitle = work.title,
                     offlineChapterTitle = chapter.title, offlineChapterOrdinal = chapter.ordinal,
-                    customSourceScope = "${entry.sourceId}\n${entry.raw}",
+                    customSourceScope = entry.cacheScope,
                     checkCustomSource = { checkSource() },
                     onCustomDecodedPage = if (savedBook != null) { page ->
                         checkSource()
@@ -2523,7 +2523,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
             val config = remember(entry.raw) { entry.config() }
             Text(config.name, style = MaterialTheme.typography.titleSmall)
             Text(config.base().toString(), style = MaterialTheme.typography.bodySmall)
-            Text(stringResource(if (entry.enabled) R.string.tsubaki_online_source_ready
+            Text(stringResource(if (entry.enabled) R.string.rc54n_json_enabled
                 else R.string.tsubaki_online_source_disabled))
             Row {
                 TextButton(enabled = !busy, onClick = {

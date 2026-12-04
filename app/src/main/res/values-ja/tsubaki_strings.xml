@@ -390,15 +390,16 @@
     <string name="tsubaki_legado_manga_import_notice">漫画候補 %1$d 件は無効のまま個別アダプターの確認対象となります。漫画拡張機能には自動変換されません。</string>
     <string name="tsubaki_legado_manga_review">漫画・個別対応待ち</string>
     <string name="rc54k_json_title">JSON 漫画書源</string>
-    <string name="rc54k_json_notice">JSON 漫画設定を読み込むか貼り付けてください。検証はローカルのみで、保存時は無効です。この版ではオンライン閲覧は未対応です。</string>
+    <string name="rc54k_json_notice">JSON 漫画設定を読み込むか貼り付けてください。検証はローカルのみで、保存時は無効です。有効な書源は漫画検索で選択できますが、実サイトとの互換性は未検証です。</string>
     <string name="rc54k_json_import">JSON ファイルを読み込む</string>
     <string name="rc54k_json_config">JSON 設定</string>
     <string name="rc54k_json_check">設定を検証</string>
     <string name="rc54k_json_valid">設定有効：%1$s。オンライン閲覧は未検証です。</string>
     <string name="rc54k_json_save">無効で保存</string>
-    <string name="rc54k_json_enable_confirm">今後の JSON 漫画機能で %1$s を有効にしますか？現在は通信しません。</string>
+    <string name="rc54k_json_enable_confirm">漫画検索で %1$s を有効にしますか？現在は通信しません。</string>
     <string name="rc54l_json_directory">章一覧を取得</string>
     <string name="rc54l_json_read">JSON 漫画の章を読む</string>
     <string name="rc54l_json_images_confirm">%2$s から %1$d 枚の画像を読み込みますか？先読みまたはダウンロードを有効にしない限り、選択したページのみ取得します。</string>
     <string name="rc54m_json_resume">前回の章を再開</string>
+    <string name="rc54n_json_enabled">有効（実サイトの互換性は未検証）</string>
 </resources>
