@@ -18,6 +18,7 @@ on:
       - feat/rc51a-bounded-comic-image-transport
       - feat/rc51b-image-response-handoff
       - feat/rc51c-comic-image-retry
+      - feat/rc51d-comic-network-recovery
   workflow_dispatch:
 
 permissions:

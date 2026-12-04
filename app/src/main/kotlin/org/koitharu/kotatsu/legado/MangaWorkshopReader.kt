@@ -34,7 +34,10 @@ import kotlinx.coroutines.withContext
 import org.koitharu.kotatsu.R
 import org.koitharu.kotatsu.comic.source.ComicPage
 import org.koitharu.kotatsu.comic.source.ComicImageRetryPolicy
-import org.koitharu.kotatsu.search.domain.SearchFailure
+import org.koitharu.kotatsu.comic.source.ComicNetworkRecovery
+import org.koitharu.kotatsu.comic.source.ComicNetworkUnavailableException
+import org.koitharu.kotatsu.comic.source.ComicFailedPage
+import kotlinx.coroutines.flow.collect
 import org.koitharu.kotatsu.search.ui.multi.labelRes
 import org.koitharu.kotatsu.comic.source.ComicPageContentLoader
 import org.koitharu.kotatsu.comic.source.cache.ComicPageCacheKey
@@ -95,9 +98,23 @@ internal fun MangaWorkshopReader(
             else requireNotNull(registry).initialPageIndex(savedBook, chapter, initialIndex),
         )
     }
-    var retry by remember { mutableIntStateOf(0) }
-    var loaded by remember(chapter, cacheScope) { mutableStateOf<Pair<Int, MangaWorkshopOnline.PagePreview>?>(null) }
-    var failure by remember(chapter, cacheScope) { mutableStateOf<SearchFailure?>(null) }
+    var retry by remember(chapter, cacheScope, offlineOnly) { mutableIntStateOf(0) }
+    var loaded by remember(chapter, cacheScope, offlineOnly) { mutableStateOf<Pair<Int, MangaWorkshopOnline.PagePreview>?>(null) }
+    var failure by remember(chapter, cacheScope, offlineOnly) { mutableStateOf<ComicFailedPage?>(null) }
+    var network by remember(chapter, cacheScope, offlineOnly) { mutableStateOf(ComicNetworkRecovery()) }
+    LaunchedEffect(chapter, cacheScope, offlineOnly, appContext) {
+        if (!offlineOnly) {
+            observeComicConnectivity(appContext).collect { available ->
+                network = network.observe(available)
+            }
+        }
+    }
+    LaunchedEffect(network, failure, index, retry, offlineOnly) {
+        val failedPage = failure
+        if (!offlineOnly && failedPage != null && network.shouldResume(failedPage, index, retry)) {
+            retry++
+        }
+    }
     var prefetch by remember(chapter) { mutableStateOf(false) }
     var prefetchPrevious by remember(chapter) { mutableStateOf(false) }
     var prefetchDepth by remember(chapter) { mutableIntStateOf(1) }
@@ -270,6 +287,7 @@ internal fun MangaWorkshopReader(
             if (image == null && !offlineOnly) {
                 val asset = ComicImageRetryPolicy.load(allowRetry = allowRetry) {
                     ensureSourceAvailable()
+                    if (network.online == false) throw ComicNetworkUnavailableException()
                     val content = requireNotNull(pageContentLoader?.load(comicPage)) {
                         "Comic source did not provide page content"
                     }
@@ -298,18 +316,25 @@ internal fun MangaWorkshopReader(
         }
     }
 
-    LaunchedEffect(chapter, index, retry, offlineResumeReady) {
+    LaunchedEffect(chapter, cacheScope, offlineOnly, index, retry, offlineResumeReady) {
         if (offlineOnly && !offlineResumeReady) return@LaunchedEffect
         loaded = null
         failure = null
         progressStatus = null
         val selected = index
+        val selectedRetry = retry
+        val startedAtEpoch = network.reconnectEpoch
         try {
             val image = load(selected, allowRetry = true)
             coroutineContext.ensureActive()
-            loaded = selected to image
+            if (selected == index && selectedRetry == retry) loaded = selected to image
         } catch (e: CancellationException) { throw e }
-        catch (error: Exception) { failure = ComicImageRetryPolicy.classify(error) }
+        catch (error: Exception) {
+            coroutineContext.ensureActive()
+            if (selected == index && selectedRetry == retry) {
+                failure = ComicFailedPage(selected, selectedRetry, startedAtEpoch, ComicImageRetryPolicy.classify(error))
+            }
+        }
     }
 
     // Keep navigation disabled while committing a checkpoint: avoid out-of-order page writes.
@@ -443,7 +468,7 @@ internal fun MangaWorkshopReader(
                             decodeGate = tileDecodeGate,
                         )
                         null -> {
-                            val pageFailure = failure
+                            val pageFailure = failure?.takeIf { it.page == index && it.attempt == retry }?.reason
                             if (pageFailure != null) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                     Text(stringResource(R.string.rc41e2_error), color = Color.White,
