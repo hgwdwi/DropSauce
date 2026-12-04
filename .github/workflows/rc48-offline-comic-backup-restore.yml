@@ -35,6 +35,7 @@ on:
       - feat/rc54l-json-online-reader
       - feat/rc54m-json-shelf-progress
       - feat/rc54n-json-offline-regression
+      - feat/rc54o-registry-api-compat
   workflow_dispatch:
 
 permissions:
