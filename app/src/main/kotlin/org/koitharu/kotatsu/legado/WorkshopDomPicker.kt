@@ -51,11 +51,11 @@ internal object WorkshopDomPicker {
                 if (parent != null) own.filterNot { it.startsWith("#") }.forEach { add("$parent > $it") }
                 addAll(own)
             }.distinct().take(MAX_CHOICES)
-            val choices = selectors.mapNotNull { selector ->
-                if (selector.length > 240) return@mapNotNull null
+            val choices = selectors.mapNotNull choice@{ selector ->
+                if (selector.length > 240) return@choice null
                 val matches = counts.getOrPut(selector) { doc.select(selector).toList() }
-                if (matches.none { it === node } || matches.size !in 1..200) return@mapNotNull null
-                if (target == Target.BODY && matches.size != 1) return@mapNotNull null
+                if (matches.none { it === node } || matches.size !in 1..200) return@choice null
+                if (target == Target.BODY && matches.size != 1) return@choice null
                 Choice(selector, matches.size)
             }
             if (choices.isEmpty()) null else Node(
