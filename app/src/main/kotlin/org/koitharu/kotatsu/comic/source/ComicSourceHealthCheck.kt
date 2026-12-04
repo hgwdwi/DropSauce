@@ -129,7 +129,8 @@ internal class ComicSourceHealthCheck(private val engine: ComicSourceEngine) {
         stages: List<ComicHealthStage>,
     ): ComicSourceHealthReport {
         val overall = when {
-            stages.any { it.status == ComicHealthStatus.FAIL || it.status == ComicHealthStatus.EMPTY } ->
+            stages.any { it.status == ComicHealthStatus.FAIL } -> ComicHealthOverall.FAIL
+            stages.any { it.status == ComicHealthStatus.EMPTY } ->
                 if (stages.any { it.status == ComicHealthStatus.PASS }) ComicHealthOverall.PARTIAL else ComicHealthOverall.FAIL
             stages.any { it.status == ComicHealthStatus.RESOLVED_ONLY } -> ComicHealthOverall.PARTIAL
             stages.all { it.status == ComicHealthStatus.PASS } -> ComicHealthOverall.PASS
