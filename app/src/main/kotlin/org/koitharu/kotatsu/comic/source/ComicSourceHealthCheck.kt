@@ -131,14 +131,15 @@ internal class ComicSourceHealthCheck(private val engine: ComicSourceEngine) {
             try {
                 val body = response.body
                 val mime = body?.contentType()?.let { "${it.type}/${it.subtype}" }.orEmpty()
-                val signatureValid = body?.let { isSupportedImageSignature(response.peekBody(32).bytes()) } == true
+                val detectedMime = body?.let { detectedImageMime(response.peekBody(32).bytes()) }
+                val signatureValid = detectedMime != null && mimeMatchesSignature(mime, detectedMime)
                 if (!response.isSuccessful || body == null || !mime.startsWith("image/") || !signatureValid) {
                     stages += ComicHealthStage(
                         "image", ComicHealthStatus.FAIL,
-                        "HTTP ${response.code}; content-type=${mime.ifBlank { "missing" }}; image-signature=${if (signatureValid) "valid" else "invalid"}",
+                        "HTTP ${response.code}; content-type=${mime.ifBlank { "missing" }}; detected-type=${detectedMime ?: "unknown"}",
                     )
                 } else {
-                    stages += ComicHealthStage("image", ComicHealthStatus.PASS, "Image response and file signature verified: $mime")
+                    stages += ComicHealthStage("image", ComicHealthStatus.PASS, "Image response and matching file signature verified: $mime")
                 }
             } finally {
                 response.close()
@@ -162,16 +163,24 @@ internal class ComicSourceHealthCheck(private val engine: ComicSourceEngine) {
         return ComicSourceHealthReport(descriptor.id, descriptor.name, overall, stages.toList())
     }
 
-    private fun isSupportedImageSignature(bytes: ByteArray): Boolean {
+    private fun detectedImageMime(bytes: ByteArray): String? {
         fun starts(vararg values: Int): Boolean =
             bytes.size >= values.size && values.indices.all { (bytes[it].toInt() and 0xff) == values[it] }
-        val png = starts(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)
-        val jpeg = starts(0xff, 0xd8, 0xff)
-        val gif = starts(0x47, 0x49, 0x46, 0x38, 0x37, 0x61) || starts(0x47, 0x49, 0x46, 0x38, 0x39, 0x61)
-        val webp = bytes.size >= 12 &&
-            bytes.copyOfRange(0, 4).contentEquals(byteArrayOf(0x52, 0x49, 0x46, 0x46)) &&
-            bytes.copyOfRange(8, 12).contentEquals(byteArrayOf(0x57, 0x45, 0x42, 0x50))
-        return png || jpeg || gif || webp
+        return when {
+            starts(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a) -> "image/png"
+            starts(0xff, 0xd8, 0xff) -> "image/jpeg"
+            starts(0x47, 0x49, 0x46, 0x38, 0x37, 0x61) ||
+                starts(0x47, 0x49, 0x46, 0x38, 0x39, 0x61) -> "image/gif"
+            bytes.size >= 12 &&
+                bytes.copyOfRange(0, 4).contentEquals(byteArrayOf(0x52, 0x49, 0x46, 0x46)) &&
+                bytes.copyOfRange(8, 12).contentEquals(byteArrayOf(0x57, 0x45, 0x42, 0x50)) -> "image/webp"
+            else -> null
+        }
+    }
+
+    private fun mimeMatchesSignature(declared: String, detected: String): Boolean {
+        val normalized = declared.lowercase()
+        return normalized == detected || (normalized == "image/pjpeg" && detected == "image/jpeg")
     }
 
     private companion object {
