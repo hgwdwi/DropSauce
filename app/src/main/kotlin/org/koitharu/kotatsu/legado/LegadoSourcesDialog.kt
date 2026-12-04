@@ -1694,7 +1694,8 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                                     },
                                 )
                                 val languageLabel = source.language?.takeIf { it.isNotBlank() }?.uppercase()
-                                val trustLabel = if (source.trust == org.koitharu.kotatsu.comic.source.ComicSourceTrust.UNVERIFIED) {
+                                val trustLabel = if (source.id == DUMANWU_SOURCE_ID &&
+                                    source.trust == org.koitharu.kotatsu.comic.source.ComicSourceTrust.UNVERIFIED) {
                                     stringResource(R.string.rc56m_dumanwu_unverified)
                                 } else {
                                     null
