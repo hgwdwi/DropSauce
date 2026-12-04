@@ -131,4 +131,46 @@ class LegadoStaticMangaConverterTest {
         assertTrue(runCatching { MangaBatchConversionReview.selectedRaw(reviewed, listOf(changed)) }.isFailure)
         assertTrue(runCatching { MangaBatchConversionReview.selectedRaw(reviewed, emptyList()) }.isFailure)
     }
+
+    @Test fun implicitCssAndImageTitleConvertWithoutChangingOriginal() {
+        val original = fixture()
+        val source = JsonObject(original + ("ruleSearch" to JsonObject(mapOf(
+            "bookList" to JsonPrimitive(".catalog .entry"),
+            "name" to JsonPrimitive("img@alt"),
+            "bookUrl" to JsonPrimitive("a:has(img)@href"),
+        ))))
+        val raw = LegadoStaticMangaConverter.convert(source)
+        val config = MangaWorkshopSource.parse(raw)
+        assertEquals("alt", config.search.titleAttribute)
+        assertEquals(emptyList<String>(), LegadoStaticMangaConverter.blockers(source))
+        val works = MangaWorkshopSource.searchItems(config,
+            """<div class="catalog"><div class="entry"><a href="/noise">Noise</a><a href="/work"><img alt="Fixture"></a></div></div>""",
+            "https://comics.test/search")
+        assertEquals(listOf(MangaWorkshopSource.Item("Fixture", "https://comics.test/work")), works)
+        val form = MangaWorkshopForm.fromJson(raw)
+        assertEquals(Json.parseToJsonElement(raw), Json.parseToJsonElement(form.json()))
+    }
+
+    @Test fun singleDefaultStepMapsButChainsAndIndicesRemainBlocked() {
+        val source = replaceGroup("ruleSearch", "bookList", "class.book")
+        assertEquals(".book", MangaWorkshopSource.parse(LegadoStaticMangaConverter.convert(source)).search.rows)
+        for (value in listOf("class.catalog@tag.li", "class.book.0", "children", "a:has(img:has(a))")) {
+            val blocked = replaceGroup("ruleSearch", "bookList", value)
+            assertTrue("search.rows" in LegadoStaticMangaConverter.blockers(blocked))
+            assertTrue(runCatching { LegadoStaticMangaConverter.convert(blocked) }.isFailure)
+        }
+    }
+
+    @Test fun imageTitleMissingOrAmbiguousFailsClosed() {
+        val config = MangaWorkshopSource.parse(LegadoStaticMangaConverter.convert(
+            replaceGroup("ruleSearch", "name", "img@alt")))
+        for (html in listOf(
+            """<div class="book"><a href="/work"><img></a></div>""",
+            """<div class="book"><a href="/work"><img alt="One"><img alt="Two"></a></div>"""
+        )) {
+            assertTrue(runCatching {
+                MangaWorkshopSource.searchItems(config, html, "https://comics.test/search")
+            }.isFailure)
+        }
+    }
 }

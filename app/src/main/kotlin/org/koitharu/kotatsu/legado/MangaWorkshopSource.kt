@@ -26,7 +26,8 @@ internal object MangaWorkshopSource {
     """.trimIndent()
 
     data class ListRules(val rows: String, val title: String, val link: String,
-        val idAttribute: String? = null, val idEndpoint: String? = null, val idParameter: String? = null)
+        val idAttribute: String? = null, val idEndpoint: String? = null, val idParameter: String? = null,
+        val titleAttribute: String? = null)
     data class PageRules(val selector: String, val attribute: String)
     data class Source(val name: String, val base: HttpUrl, val searchUrl: String,
         val search: ListRules, val chapters: ListRules, val pages: PageRules)
@@ -34,18 +35,19 @@ internal object MangaWorkshopSource {
     data class Preview(val works: List<Item>, val chapters: List<Item>, val pages: List<String>)
 
     // Deliberately simple CSS: tag, class, ID, attribute presence and child/descendant
-    // combinators. No regex, pseudo-classes, scripts or arbitrary extraction expressions.
+    // combinators, plus the exact a:has(img) predicate. No general pseudo-classes or scripts.
     private val atom = Regex("""(?:[A-Za-z][A-Za-z0-9_-]*)?(?:[.#][A-Za-z_][A-Za-z0-9_-]*|\[(?:href|src|data-src|data-original)\])*""")
     private fun selector(raw: String): String {
         require(raw.length in 1..240)
         val value = raw.trim()
         val parts = value.split(Regex("""\s*>\s*|\s+"""))
-        require(parts.size in 1..12 && parts.all { it.isNotEmpty() && atom.matches(it) })
+        require(parts.size in 1..12 && parts.all { it.isNotEmpty() && (atom.matches(it) || it == "a:has(img)") })
         Jsoup.parse("").select(value)
         return value
     }
 
     internal fun validatedListRules(rules: ListRules): ListRules {
+        require(rules.titleAttribute == null || rules.titleAttribute in setOf("alt", "title"))
         require((rules.idAttribute == null) == (rules.idEndpoint == null) &&
             (rules.idEndpoint == null) == (rules.idParameter == null))
         rules.idAttribute?.let {
@@ -116,8 +118,11 @@ internal object MangaWorkshopSource {
         require(base.isHttps && base.encodedQuery == null && base.fragment == null)
         val search = obj.string("searchUrl")
         fun list(key: String): ListRules {
-            val rules = objectWith(obj[key], setOf("rows", "title", "link"))
-            return ListRules(selector(rules.string("rows")), selector(rules.string("title")), selector(rules.string("link")))
+            val rules = obj[key] as? JsonObject ?: error("Expected list object")
+            val required = setOf("rows", "title", "link")
+            require(rules.keys == required || rules.keys == required + "titleAttribute")
+            return validatedListRules(ListRules(rules.string("rows"), rules.string("title"), rules.string("link"),
+                titleAttribute = if ("titleAttribute" in rules) rules.string("titleAttribute") else null))
         }
         val pages = objectWith(obj["pages"], setOf("selector", "attribute"))
         val attr = pages.string("attribute")
@@ -170,7 +175,12 @@ internal object MangaWorkshopSource {
         val rows = document(html).select(rules.rows)
         require(if (allowEmpty) rows.size in 0..MAX_PAGES else rows.size in 1..MAX_PAGES)
         val items = rows.map { row ->
-            val title = row.select(rules.title).singleOrNull()?.text()?.trim().orEmpty()
+            val titleNode = row.select(rules.title).singleOrNull() ?: error("Ambiguous title")
+            val title = (rules.titleAttribute?.let { attribute ->
+                require(attribute != "alt" || titleNode.normalName() == "img")
+                require(titleNode.hasAttr(attribute))
+                titleNode.attr(attribute)
+            } ?: titleNode.text()).trim()
             require(title.length in 1..300)
             val link = row.select(rules.link).singleOrNull() ?: error("Ambiguous link")
             val url = if (idEndpoint == null) {
