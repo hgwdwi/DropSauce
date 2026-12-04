@@ -9,6 +9,7 @@ import org.koitharu.kotatsu.comic.source.adapter.customcss.MangaWorkshopCssAdapt
 import org.koitharu.kotatsu.comic.source.adapter.customjson.MangaJsonRegistry
 import org.koitharu.kotatsu.comic.source.adapter.mihon.MihonComicSourceAdapterFactory
 import org.koitharu.kotatsu.comic.source.adapter.zaimanhua.ZaiMangaAdapter
+import org.koitharu.kotatsu.comic.source.adapter.zaimanhua.ZaiMangaV4TokenStore
 import org.koitharu.kotatsu.legado.MangaWorkshopRegistry
 import java.io.File
 
@@ -33,6 +34,7 @@ internal class ComicSourceRegistry @Inject constructor(
     )
 
     private val jsonRegistry = MangaJsonRegistry(File(context.noBackupFilesDir, "manga-json"))
+    private val zaiMangaV4TokenStore = ZaiMangaV4TokenStore(context)
     private val sourceFlags: SharedPreferences = context.getSharedPreferences(SOURCE_FLAGS, Context.MODE_PRIVATE)
     private val readingProgress: SharedPreferences = context.getSharedPreferences(ZAIMANHUA_PROGRESS, Context.MODE_PRIVATE)
 
@@ -42,6 +44,21 @@ internal class ComicSourceRegistry @Inject constructor(
     fun setZaiMangaEnabled(enabled: Boolean) {
         sourceFlags.edit().putBoolean(KEY_ZAIMANHUA_ENABLED, enabled).apply()
     }
+
+    /** Save a bearer token only after the user has obtained it through an authorized flow. */
+    fun saveZaiMangaV4Token(token: String) {
+        zaiMangaV4TokenStore.save(token)
+    }
+
+    /** Used by the V4 transport; invalid or unavailable credentials remain unauthenticated. */
+    fun readZaiMangaV4Token(): String? = zaiMangaV4TokenStore.read()
+
+    /** Explicit logout removes both the encrypted token and its Keystore key. */
+    fun clearZaiMangaV4Token() {
+        zaiMangaV4TokenStore.clear()
+    }
+
+    fun hasZaiMangaV4Token(): Boolean = readZaiMangaV4Token() != null
 
     /** Last successfully decoded page, scoped to the exact work and chapter URLs. */
     fun getZaiMangaProgress(workUrl: String, chapterUrl: String): Int? {
