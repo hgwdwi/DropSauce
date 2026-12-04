@@ -22,7 +22,7 @@ class ZaiMangaV4ContractTest {
         assertTrue(runCatching { ZaiMangaV4Contract.detailUrl("../escape") }.isFailure)
     }
 
-    @Test fun parsesSearchDataListAndRejectsUnapprovedCoverHosts() {
+    @Test fun parsesSearchDataListAndOmitsUnsafeCoverHosts() {
         val raw = """
             {"errno":0,"data":{"list":[
               {"comic_id":123,"title":"作品甲","authors":"作者甲","cover":"https://img.example/a.jpg",
@@ -35,7 +35,9 @@ class ZaiMangaV4ContractTest {
         assertEquals(listOf("作品甲", "作品乙"), items.map { it.title })
         assertEquals(listOf("连载", "热血", "冒险"), items.first().tags)
         assertEquals("最新一话", items.first().description)
-        assertEquals(null, ZaiMangaV4Contract.parseSearch(raw, emptySet()).first().cover)
+        assertEquals("https://img.example/a.jpg", ZaiMangaV4Contract.parseSearch(raw, emptySet()).first().cover)
+        val unsafeCover = raw.replace("https://img.example/a.jpg", "http://img.example/a.jpg")
+        assertEquals(null, ZaiMangaV4Contract.parseSearch(unsafeCover, emptySet()).first().cover)
     }
 
     @Test fun parsesWorkGroupsAndPrefersHdPagesWithFallback() {
@@ -84,7 +86,7 @@ class ZaiMangaV4ContractTest {
         }.isFailure)
         assertTrue(runCatching {
             ZaiMangaV4Contract.parsePages(
-                """{"errno":0,"data":{"data":{"page_url":["https://evil.example/a.jpg"]}}}""",
+                """{"errno":0,"data":{"data":{"page_url":["http://evil.example/a.jpg"]}}}""",
                 "1", "2", setOf("img.example"),
             )
         }.isFailure)
