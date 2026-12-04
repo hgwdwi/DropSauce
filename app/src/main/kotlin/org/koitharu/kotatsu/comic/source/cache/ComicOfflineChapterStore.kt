@@ -134,7 +134,7 @@ internal class ComicOfflineChapterStore(
             if (entry.urlHash.isNotBlank() && entry.urlHash != hashUrl(page.url)) return@synchronized null
             val file = pageFile(directory, entry) ?: return@synchronized null
             val bytes = readBounded(file, entry.bytes)
-            if (bytes == null || sha256(bytes) != entry.sha256 || !hasImageSignature(entry.mime, bytes)) {
+            if (bytes == null || sha256(bytes) != entry.sha256 || !ComicImageFormat.isValidEncodedFormat(entry.mime, bytes)) {
                 invalidate(directory, manifest, page.index, entry)
                 return@synchronized null
             }
@@ -364,7 +364,7 @@ internal class ComicOfflineChapterStore(
             if (entry.urlHash != manifest.pageUrlHashes[pageIndex]) return@synchronized null
             val file = pageFile(directory, entry) ?: return@synchronized null
             val bytes = readBounded(file, entry.bytes)
-            if (bytes == null || sha256(bytes) != entry.sha256 || !hasImageSignature(entry.mime, bytes)) {
+            if (bytes == null || sha256(bytes) != entry.sha256 || !ComicImageFormat.isValidEncodedFormat(entry.mime, bytes)) {
                 invalidate(directory, manifest, pageIndex, entry)
                 return@synchronized null
             }
@@ -658,6 +658,14 @@ internal class ComicOfflineChapterStore(
                         ?: throw IllegalArgumentException("Comic backup contains an invalid page path")
                     require(isVerifiedPageFile(file, page)) {
                         "Comic backup contains a corrupt page payload"
+                    }
+                    // A backup is untrusted: a matching hash and prefix do not prove static WebP.
+                    // Read only one already size-bounded WebP page at a time before committing.
+                    if (page.mime == "image/webp") {
+                        val bytes = requireNotNull(readBounded(file, page.bytes))
+                        require(ComicImageFormat.isValidEncodedFormat(page.mime, bytes)) {
+                            "Comic backup contains an invalid or animated WebP payload"
+                        }
                     }
                 }
                 val chapterSize = directoryBytes(directory)

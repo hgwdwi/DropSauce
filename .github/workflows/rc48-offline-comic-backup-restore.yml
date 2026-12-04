@@ -20,6 +20,7 @@ on:
       - feat/rc51c-comic-image-retry
       - feat/rc51d-comic-network-recovery
       - feat/rc51e-static-webp-comic-pipeline
+      - feat/rc51f-comic-integration-gates
   workflow_dispatch:
 
 permissions:
@@ -166,7 +167,7 @@ jobs:
             mkdir -p build/rc48
             adb wait-for-device
             adb logcat -c
-            set +e; ./gradlew --max-workers=2 :app:connectedGithubDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=org.koitharu.kotatsu.comic.source.cache.ComicOfflineChapterStoreInstrumentedTest,org.koitharu.kotatsu.comic.source.cache.ComicOfflineBatchJobStoreInstrumentedTest,org.koitharu.kotatsu.comic.source.cache.ComicOfflineBatchDownloadSchedulerInstrumentedTest,org.koitharu.kotatsu.legado.MangaWorkshopComicImagePipelineInstrumentedTest,org.koitharu.kotatsu.legado.OnlineNovelDiskCacheInstrumentedTest --no-daemon --stacktrace --console=plain; result=$?; adb logcat -d > build/rc48/emulator-logcat.txt 2>&1; adb shell dumpsys meminfo io.github.hgwdwi.tsubakireader.debug > build/rc48/meminfo.txt 2>&1 || true; exit "$result"
+            set +e; ./gradlew --max-workers=2 :app:connectedGithubDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=org.koitharu.kotatsu.comic.source.cache.ComicOfflineChapterStoreInstrumentedTest,org.koitharu.kotatsu.comic.source.cache.ComicOfflineBatchJobStoreInstrumentedTest,org.koitharu.kotatsu.comic.source.cache.ComicOfflineBatchDownloadSchedulerInstrumentedTest,org.koitharu.kotatsu.legado.MangaWorkshopComicImagePipelineInstrumentedTest,org.koitharu.kotatsu.legado.OnlineNovelDiskCacheInstrumentedTest,org.koitharu.kotatsu.legado.ComicPageTileDecoderInstrumentedTest,org.koitharu.kotatsu.legado.ComicPageStressInstrumentedTest --no-daemon --stacktrace --console=plain; result=$?; adb logcat -d > build/rc48/emulator-logcat.txt 2>&1; adb shell dumpsys meminfo io.github.hgwdwi.tsubakireader.debug > build/rc48/meminfo.txt 2>&1 || true; exit "$result"
 
       - name: Build Preview APK
         timeout-minutes: 40
