@@ -40,7 +40,7 @@ internal object LegadoSourcePreflight {
         "ruleContent" to setOf("nextContentUrl", "replaceRegex"),
     )
     private val scriptFields = setOf(
-        "jsLib", "loginUrl", "loginUi", "loginCheckJs", "coverDecodeJs",
+        "jsLib", "loginUi", "loginCheckJs", "coverDecodeJs",
     )
 
     // These fields are never consulted by the current search/TOC/content path.
@@ -103,6 +103,9 @@ internal object LegadoSourcePreflight {
                 issues += "Unsupported concurrentRate"
             }
             val inactiveFeatures = inactiveFeatureFields.filter { present(item, it) }.toMutableList()
+            val loginPolicy = runCatching { LegadoPublicLoginPolicy.parse(url, item["loginUrl"]) }
+            if (loginPolicy.isFailure) issues += "Unsupported loginUrl"
+            else if (loginPolicy.getOrNull() != null) inactiveFeatures += "loginUrl"
             for ((group, fields) in required) {
                 val rules = item[group] as? JsonObject
                 for (field in fields) {
