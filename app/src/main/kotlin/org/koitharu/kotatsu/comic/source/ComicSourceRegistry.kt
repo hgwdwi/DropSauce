@@ -76,6 +76,29 @@ internal class ComicSourceRegistry @Inject constructor(
     fun createZaiMangaV4Transport(): ZaiMangaV4Transport =
         ZaiMangaV4Online(tokenProvider = ::readZaiMangaV4Token)
 
+    /** Lists user-imported JSON comic sources. Disk access is always dispatched to IO. */
+    suspend fun listCustomJsonSources(): List<MangaJsonRegistry.Entry> =
+        withContext(Dispatchers.IO) { jsonRegistry.list() }
+
+    /** Imports and validates one JSON comic source; new entries are disabled until explicitly enabled. */
+    suspend fun importCustomJsonSource(raw: String): MangaJsonRegistry.Entry =
+        withContext(Dispatchers.IO) { jsonRegistry.create(raw) }
+
+    /** Toggle uses a fresh registry snapshot so stale UI rows cannot overwrite newer state. */
+    suspend fun setCustomJsonSourceEnabled(id: String, enabled: Boolean): MangaJsonRegistry.Entry =
+        withContext(Dispatchers.IO) {
+            require(id.length in 1..64)
+            val entry = jsonRegistry.list().single { it.id == id }
+            jsonRegistry.setEnabled(entry, enabled)
+        }
+
+    /** Removal also deletes shelf entries belonging to this source. */
+    suspend fun removeCustomJsonSource(id: String) = withContext(Dispatchers.IO) {
+        require(id.length in 1..64)
+        val entry = jsonRegistry.list().single { it.id == id }
+        jsonRegistry.remove(entry)
+    }
+
     /** Last successfully decoded page, scoped to the exact work and chapter URLs. */
     fun getZaiMangaProgress(workUrl: String, chapterUrl: String): Int? {
         require(workUrl.length in 1..8192 && chapterUrl.length in 1..8192)
@@ -101,7 +124,7 @@ internal class ComicSourceRegistry @Inject constructor(
      */
     // Retain the original single-function overload: legacy callers use trailing lambdas.
     suspend fun createEngine(customSourceAllowed: () -> Boolean): ComicSourceEngine =
-        createEngine(customSourceAllowed, includeJson = false)
+        createEngine(customSourceAllowed, includeJson = true)
 
     suspend fun createEngine(customSourceAllowed: () -> Boolean, includeJson: Boolean): ComicSourceEngine {
         val installed = mihonFactory.createAll()
