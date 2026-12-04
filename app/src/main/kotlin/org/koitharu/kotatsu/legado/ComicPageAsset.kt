@@ -1,6 +1,8 @@
 package org.koitharu.kotatsu.legado
 
-/** Validated encoded JPEG/PNG page. Dimensions are checked before any pixel allocation. */
+import org.koitharu.kotatsu.comic.source.ComicImageFormat
+
+/** Validated encoded JPEG/PNG/static WebP page. Dimensions are checked before any pixel allocation. */
 internal class ComicPageAsset(
     val mime: String,
     val bytes: ByteArray,
@@ -13,15 +15,9 @@ internal class ComicPageAsset(
             width.toLong() * height.toLong() <= MAX_PIXELS) {
             "Comic page dimensions exceed the safe region-decoding limits"
         }
-        when (mime) {
-            "image/png" -> require(bytes.size >= PNG.size && PNG.indices.all { bytes[it] == PNG[it] }) {
-                "PNG signature mismatch"
-            }
-            "image/jpeg" -> require(bytes.size >= 4 && bytes[0] == 0xff.toByte() &&
-                bytes[1] == 0xd8.toByte() && bytes[2] == 0xff.toByte()) {
-                "JPEG signature mismatch"
-            }
-            else -> error("Unsupported comic page MIME type")
+        require(ComicImageFormat.isValidEncodedFormat(mime, bytes) &&
+            (mime != "image/jpeg" || bytes.size >= 4)) {
+            "Comic page MIME signature or structure mismatch"
         }
     }
 
@@ -30,7 +26,6 @@ internal class ComicPageAsset(
         const val MAX_WIDTH = 8192
         const val MAX_HEIGHT = 65_536
         const val MAX_PIXELS = 128_000_000L
-        private val PNG = byteArrayOf(0x89.toByte(), 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)
 
         fun fromBytes(mime: String, bytes: ByteArray): ComicPageAsset {
             require(bytes.size in 1..MAX_BYTES) { "Comic page exceeds the encoded-byte limit" }

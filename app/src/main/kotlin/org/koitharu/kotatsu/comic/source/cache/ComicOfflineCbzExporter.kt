@@ -1,5 +1,6 @@
 package org.koitharu.kotatsu.comic.source.cache
 
+import org.koitharu.kotatsu.comic.source.ComicImageFormat
 import java.io.BufferedOutputStream
 import java.io.OutputStream
 import java.security.MessageDigest
@@ -23,9 +24,6 @@ internal object ComicOfflineCbzExporter {
 
     private const val MAX_PAGES = 10_000
     private const val MAX_UNCOMPRESSED_BYTES = 1L shl 30
-    private val pngSignature = byteArrayOf(
-        0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
-    )
 
     private data class PageFingerprint(
         val size: Int,
@@ -107,25 +105,11 @@ internal object ComicOfflineCbzExporter {
     private fun validatePage(page: ComicOfflineCbzPage, index: Int): String {
         val bytes = page.bytes
         require(bytes.isNotEmpty()) { "Offline page ${index + 1} is empty" }
-        return when (page.mime.lowercase(Locale.ROOT)) {
-            "image/jpeg", "image/jpg" -> {
-                require(bytes.size >= 3 &&
-                    bytes[0] == 0xFF.toByte() &&
-                    bytes[1] == 0xD8.toByte() &&
-                    bytes[2] == 0xFF.toByte()) {
-                    "Offline page ${index + 1} has an invalid JPEG signature"
-                }
-                "jpg"
-            }
-            "image/png" -> {
-                require(bytes.size >= pngSignature.size &&
-                    bytes.copyOfRange(0, pngSignature.size).contentEquals(pngSignature)) {
-                    "Offline page ${index + 1} has an invalid PNG signature"
-                }
-                "png"
-            }
-            else -> throw IllegalArgumentException("Offline page ${index + 1} has an unsupported MIME type")
+        val mime = page.mime.lowercase(Locale.ROOT).let { if (it == "image/jpg") "image/jpeg" else it }
+        require(ComicImageFormat.isValidEncodedFormat(mime, bytes)) {
+            "Offline page ${index + 1} has an invalid or unsupported image format"
         }
+        return requireNotNull(ComicImageFormat.extension(mime))
     }
 
     private fun comicInfoXml(

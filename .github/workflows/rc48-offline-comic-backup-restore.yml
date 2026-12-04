@@ -19,6 +19,7 @@ on:
       - feat/rc51b-image-response-handoff
       - feat/rc51c-comic-image-retry
       - feat/rc51d-comic-network-recovery
+      - feat/rc51e-static-webp-comic-pipeline
   workflow_dispatch:
 
 permissions:

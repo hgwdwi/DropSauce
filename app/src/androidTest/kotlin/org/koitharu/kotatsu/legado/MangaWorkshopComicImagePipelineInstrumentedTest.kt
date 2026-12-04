@@ -249,6 +249,50 @@ class MangaWorkshopComicImagePipelineInstrumentedTest {
         .body(body)
         .build()
 
+    @Test
+    @Suppress("DEPRECATION")
+    fun staticWebpSourceResponseDecodesAndRoundTripsOffline() = runBlocking {
+        val bitmap = Bitmap.createBitmap(37, 23, Bitmap.Config.ARGB_8888)
+        val encoded = ByteArrayOutputStream()
+        try {
+            bitmap.eraseColor(Color.BLUE)
+            assertTrue(bitmap.compress(Bitmap.CompressFormat.WEBP, 100, encoded))
+        } finally {
+            bitmap.recycle()
+        }
+        val bytes = encoded.toByteArray()
+        val url = "https://library.example/images/static.webp"
+        val response = Response.Builder()
+            .request(Request.Builder().url(url).build())
+            .protocol(Protocol.HTTP_1_1)
+            .code(200).message("OK")
+            .body(bytes.toResponseBody("image/webp".toMediaType()))
+            .build()
+        val asset = MangaWorkshopOnline.readComicPageAsset(ComicPageContent(url, response = response))
+        assertEquals("image/webp", asset.mime)
+        assertEquals(37, asset.width)
+        assertEquals(23, asset.height)
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val root = File(context.cacheDir, "comic-webp-pipeline-test").apply { deleteRecursively() }
+        val store = ComicOfflineChapterStore(root)
+        val page = ComicPage("custom-css:webp", "https://library.example/chapter/1", url, 0)
+        try {
+            store.putPage(page, 1, "webp-scope", asset.mime, asset.bytes)
+            val cached = requireNotNull(store.readPage(page, 1, "webp-scope"))
+            assertArrayEquals(bytes, cached.bytes)
+            val preview = MangaWorkshopOnline.decodePagePreview(ComicPageAsset.fromBytes(cached.mime, cached.bytes))
+            val decoded = (preview as MangaWorkshopOnline.PagePreview.BitmapPage).image.bitmap
+            try {
+                assertEquals(37, decoded.width)
+                assertEquals(23, decoded.height)
+            } finally {
+                decoded.recycle()
+            }
+        } finally {
+            store.clearAll()
+        }
+    }
+
     private fun pngFixture(): ByteArray {
         val bitmap = Bitmap.createBitmap(37, 23, Bitmap.Config.ARGB_8888)
         return try {
