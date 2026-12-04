@@ -83,6 +83,7 @@ internal class DumanwuAdapter(
             val moreRaw = transport.jsonPostForm(
                 DumanwuSource.moreChaptersUrl(base),
                 mapOf("id" to directory.workId),
+                referer = detailUrl,
             )
             ensureAvailable()
             combined += DumanwuSource.moreChapters(moreRaw, directory.workId, base)
