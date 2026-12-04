@@ -1687,12 +1687,17 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                                     },
                                 )
                                 val languageLabel = source.language?.takeIf { it.isNotBlank() }?.uppercase()
+                                val trustLabel = if (source.trust == org.koitharu.kotatsu.comic.source.ComicSourceTrust.UNVERIFIED) {
+                                    stringResource(R.string.rc56l_zaimanhua_unverified)
+                                } else {
+                                    null
+                                }
                                 val disabledLabel = if (!source.enabled) {
                                     stringResource(R.string.rc41e6_disabled)
                                 } else {
                                     null
                                 }
-                                val subtitle = listOfNotNull(kindLabel, languageLabel, disabledLabel)
+                                val subtitle = listOfNotNull(kindLabel, languageLabel, trustLabel, disabledLabel)
                                     .joinToString(" · ")
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Checkbox(
@@ -1712,7 +1717,44 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
                                     }
+                                    if (source.id == ZAI_MANGA_SOURCE_ID) {
+                                        Switch(
+                                            checked = zaiMangaEnabled,
+                                            enabled = !busy && customSourcesAllowed,
+                                            onCheckedChange = { enabled ->
+                                                if (enabled) {
+                                                    enableZaiMangaConfirm = true
+                                                } else {
+                                                    comicSourceRegistry.setZaiMangaEnabled(false)
+                                                    zaiMangaEnabled = false
+                                                    selected = selected - source.id
+                                                    sections = emptyList()
+                                                    reload++
+                                                }
+                                            },
+                                        )
+                                    }
                                 }
+                            }
+                            if (enableZaiMangaConfirm) {
+                                AlertDialog(
+                                    onDismissRequest = { enableZaiMangaConfirm = false },
+                                    title = { Text(stringResource(R.string.rc56l_zaimanhua_enable_title)) },
+                                    text = { Text(stringResource(R.string.rc55d_enable_confirm, "再漫画")) },
+                                    confirmButton = {
+                                        TextButton(onClick = {
+                                            enableZaiMangaConfirm = false
+                                            comicSourceRegistry.setZaiMangaEnabled(true)
+                                            zaiMangaEnabled = true
+                                            reload++
+                                        }) { Text(stringResource(android.R.string.ok)) }
+                                    },
+                                    dismissButton = {
+                                        TextButton(onClick = { enableZaiMangaConfirm = false }) {
+                                            Text(stringResource(android.R.string.cancel))
+                                        }
+                                    },
+                                )
                             }
                             val chosen = eligible.filter { it.enabled && it.id in selected }
                             val confirmationTargets = chosen.joinToString("\n") { source ->
