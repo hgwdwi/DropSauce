@@ -38,6 +38,8 @@ internal class MangaWorkshopCssAdapter(
         MangaWorkshopOnline::chapter,
     private val loadImageResponse: suspend (MangaWorkshopOnline.Chapter, Int) -> Response =
         MangaWorkshopOnline::imageResponse,
+    private val loadDirectory: suspend (MangaWorkshopSource.Source, String) -> List<MangaWorkshopSource.Item> =
+        MangaWorkshopOnline::directory,
 ) : ComicSourceAdapter, ComicPageContentProvider {
 
     private val source = MangaWorkshopSource.parse(raw)
@@ -61,7 +63,7 @@ internal class MangaWorkshopCssAdapter(
 
     override suspend fun search(query: String): List<ComicWork> {
         ensureAvailable()
-        val items = MangaWorkshopOnline.search(source, query)
+        val items = loadSearch(source, query, 1)
         ensureAvailable()
         return items.map { ComicWork(sourceId, it.title, it.url) }
     }
@@ -124,7 +126,7 @@ internal class MangaWorkshopCssAdapter(
     override suspend fun chapters(work: ComicWork): List<ComicChapter> {
         require(work.sourceId == sourceId)
         ensureAvailable()
-        val items = MangaWorkshopOnline.directory(source, work.url)
+        val items = loadDirectory(source, work.url)
         ensureAvailable()
         return items.mapIndexed { index, item ->
             ComicChapter(sourceId, work.url, item.title, item.url, index)
