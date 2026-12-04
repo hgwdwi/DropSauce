@@ -30,6 +30,7 @@ on:
       - feat/rc54e-registry-upgrade-safety
       - feat/rc54h-json-response-parser
       - feat/rc54i-json-comic-adapter
+      - feat/rc54j-json-source-registry
   workflow_dispatch:
 
 permissions:
