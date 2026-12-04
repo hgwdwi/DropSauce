@@ -47,6 +47,7 @@ on:
       - feat/rc54x-integrated-acceptance
       - feat/rc55b-private-build-cleanup
       - feat/rc55c-static-manga-conversion
+      - feat/rc55d-manga-conversion-review
   workflow_dispatch:
 
 permissions:

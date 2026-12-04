@@ -72,4 +72,24 @@ class LegadoStaticMangaConverterTest {
                 """<div class="reader"><img data-src="https://foreign.test/1.png"></div>""")
         }.isFailure)
     }
+
+    @Test fun convertedEntryIsSeparateDisabledAndRequiresExplicitEnable() {
+        val directory = java.nio.file.Files.createTempDirectory("manga-conversion-test").toFile()
+        try {
+            val input = fixture()
+            val raw = LegadoStaticMangaConverter.convert(input)
+            val registry = MangaWorkshopRegistry(directory)
+            val entry = registry.create(raw, "")
+            assertEquals(false, entry.enabled)
+            assertEquals(entry, MangaWorkshopRegistry(directory).list().single())
+            assertTrue(runCatching { registry.requireEnabled(entry) }.isFailure)
+            assertTrue(runCatching { registry.create(raw, "") }.isFailure)
+            assertEquals(fixture(), input)
+            val enabled = registry.setEnabled(entry, true)
+            registry.requireEnabled(enabled)
+            assertTrue(runCatching { registry.requireEnabled(entry) }.isFailure)
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
 }

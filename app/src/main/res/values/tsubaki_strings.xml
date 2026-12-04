@@ -402,4 +402,11 @@
     <string name="rc54l_json_images_confirm">Load %1$d images from %2$s? The shared reader will request only selected pages unless you enable prefetch or downloads.</string>
     <string name="rc54m_json_resume">Resume saved chapter</string>
     <string name="rc54n_json_enabled">Enabled (live compatibility unverified)</string>
+    <string name="rc55d_convert">Convert manga rule</string>
+    <string name="rc55d_unsupported">This rule is outside the supported static HTML subset (request, selector or extra rule). The original remains unchanged.</string>
+    <string name="rc55d_ambiguous">The group label alone does not establish a manga source. Explicit manga type is required.</string>
+    <string name="rc55d_review_notice">Review the converted JSON. Saving creates a disabled independent manga source. Static validation is not a live reading test.</string>
+    <string name="rc55d_invalid">Invalid or unsupported manga configuration.</string>
+    <string name="rc55d_saved">Converted source saved disabled. Enable separately after review.</string>
+    <string name="rc55d_enable_confirm">Enable %1$s? This allows the source to participate in manga search. Only enable sources you trust.</string>
 </resources>
