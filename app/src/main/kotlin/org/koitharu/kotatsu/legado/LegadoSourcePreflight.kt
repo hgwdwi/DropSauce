@@ -52,6 +52,25 @@ internal object LegadoSourcePreflight {
         "exploreUrl", "exploreScreen", "ruleExplore", "ruleReview", "bookUrlPattern",
     )
 
+    /**
+     * Known non-runtime metadata only. Keep the raw value and explicitly report that
+     * the feature is inactive. Never pass these fields to a rule evaluator.
+     *
+     * Image style is a presentation hint: the existing reader retains its own
+     * layout and illustration policy. Unknown styles, init, rename, payment,
+     * VIP and preprocessing hooks remain blocked.
+     */
+    private fun isInactiveOptionalMetadata(group: String, field: String, value: kotlinx.serialization.json.JsonElement): Boolean {
+        val literal = value as? JsonPrimitive ?: return false
+        if (!literal.isString) return false
+        return when (group to field) {
+            "ruleSearch" to "checkKeyWord",
+            "ruleToc" to "updateTime" -> true
+            "ruleContent" to "imageStyle" -> literal.content.lowercase(java.util.Locale.ROOT) in setOf("full", "default", "text")
+            else -> false
+        }
+    }
+
     private fun present(item: JsonObject, field: String): Boolean =
         item[field]?.toString()?.let { it !in listOf("null", "\"\"", "{}", "[]") } == true
 
@@ -81,7 +100,7 @@ internal object LegadoSourcePreflight {
             for (field in scriptFields) {
                 if (present(item, field)) issues += "Unsupported $field"
             }
-            val inactiveFeatures = inactiveFeatureFields.filter { present(item, it) }
+            val inactiveFeatures = inactiveFeatureFields.filter { present(item, it) }.toMutableList()
             for ((group, fields) in required) {
                 val rules = item[group] as? JsonObject
                 for (field in fields) {
@@ -98,6 +117,10 @@ internal object LegadoSourcePreflight {
                 for ((field, value) in rules) {
                     if (field in required[group].orEmpty()) continue
                     if (value.toString() in listOf("null", "\"\"")) continue
+                    if (isInactiveOptionalMetadata(group, field, value)) {
+                        inactiveFeatures += "$group.$field"
+                        continue
+                    }
                     if (field in optional[group].orEmpty()) {
                         if (group == "ruleToc" && field == "isVolume") {
                             if (runCatching { LegadoVolumeRule.parse(rules.string(field)) }.isFailure) {
