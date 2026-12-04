@@ -33,6 +33,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koitharu.kotatsu.R
 import org.koitharu.kotatsu.comic.source.ComicPage
+import org.koitharu.kotatsu.comic.source.ComicImageRetryPolicy
+import org.koitharu.kotatsu.search.domain.SearchFailure
+import org.koitharu.kotatsu.search.ui.multi.labelRes
 import org.koitharu.kotatsu.comic.source.ComicPageContentLoader
 import org.koitharu.kotatsu.comic.source.cache.ComicPageCacheKey
 import org.koitharu.kotatsu.comic.source.cache.ComicPageDiskCache
@@ -94,7 +97,7 @@ internal fun MangaWorkshopReader(
     }
     var retry by remember { mutableIntStateOf(0) }
     var loaded by remember(chapter, cacheScope) { mutableStateOf<Pair<Int, MangaWorkshopOnline.PagePreview>?>(null) }
-    var failed by remember(chapter, cacheScope) { mutableStateOf(false) }
+    var failure by remember(chapter, cacheScope) { mutableStateOf<SearchFailure?>(null) }
     var prefetch by remember(chapter) { mutableStateOf(false) }
     var prefetchPrevious by remember(chapter) { mutableStateOf(false) }
     var prefetchDepth by remember(chapter) { mutableIntStateOf(1) }
@@ -215,7 +218,7 @@ internal fun MangaWorkshopReader(
         }
     }
 
-    suspend fun load(page: Int): MangaWorkshopOnline.PagePreview {
+    suspend fun load(page: Int, allowRetry: Boolean = false): MangaWorkshopOnline.PagePreview {
         val comicPage = comicPages.getOrNull(page) ?: error("Comic page is no longer available")
         val requestKey = ComicPageCacheKey.create(comicPage, cacheScope)
 
@@ -265,10 +268,13 @@ internal fun MangaWorkshopReader(
             }
 
             if (image == null && !offlineOnly) {
-                val content = requireNotNull(pageContentLoader?.load(comicPage)) {
-                    "Comic source did not provide page content"
+                val asset = ComicImageRetryPolicy.load(allowRetry = allowRetry) {
+                    ensureSourceAvailable()
+                    val content = requireNotNull(pageContentLoader?.load(comicPage)) {
+                        "Comic source did not provide page content"
+                    }
+                    MangaWorkshopOnline.readComicPageAsset(content)
                 }
-                val asset = MangaWorkshopOnline.readComicPageAsset(content)
                 val decoded = requestGate.withDecodePermit {
                     MangaWorkshopOnline.decodePagePreview(asset, maxSide = 2048)
                 }
@@ -295,15 +301,15 @@ internal fun MangaWorkshopReader(
     LaunchedEffect(chapter, index, retry, offlineResumeReady) {
         if (offlineOnly && !offlineResumeReady) return@LaunchedEffect
         loaded = null
-        failed = false
+        failure = null
         progressStatus = null
         val selected = index
         try {
-            val image = load(selected)
+            val image = load(selected, allowRetry = true)
             coroutineContext.ensureActive()
             loaded = selected to image
         } catch (e: CancellationException) { throw e }
-        catch (_: Exception) { failed = true }
+        catch (error: Exception) { failure = ComicImageRetryPolicy.classify(error) }
     }
 
     // Keep navigation disabled while committing a checkpoint: avoid out-of-order page writes.
@@ -437,10 +443,13 @@ internal fun MangaWorkshopReader(
                             decodeGate = tileDecodeGate,
                         )
                         null -> {
-                            if (failed) {
+                            val pageFailure = failure
+                            if (pageFailure != null) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                     Text(stringResource(R.string.rc41e2_error), color = Color.White,
                                         modifier = Modifier.padding(16.dp))
+                                    Text(stringResource(pageFailure.labelRes()), color = Color.White,
+                                        modifier = Modifier.padding(horizontal = 16.dp))
                                     Button(onClick = { retry++ }) { Text(stringResource(R.string.rc41e5_retry)) }
                                 }
                             } else {

@@ -17,6 +17,7 @@ on:
       - feat/rc50j-comic-pagination-loop-guard
       - feat/rc51a-bounded-comic-image-transport
       - feat/rc51b-image-response-handoff
+      - feat/rc51c-comic-image-retry
   workflow_dispatch:
 
 permissions:
