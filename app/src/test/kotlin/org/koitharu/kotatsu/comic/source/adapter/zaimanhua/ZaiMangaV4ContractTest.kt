@@ -26,14 +26,15 @@ class ZaiMangaV4ContractTest {
         val raw = """
             {"errno":0,"data":{"list":[
               {"comic_id":123,"title":"作品甲","authors":"作者甲","cover":"https://img.example/a.jpg",
-               "description":"简介","types":"热血/冒险"},
+               "last_update_chapter_name":"最新一话","status":"连载","types":"热血/冒险"},
               {"id":"456","name":"作品乙","cover":null,"types":"校园"}
             ]}}
         """.trimIndent()
         val items = ZaiMangaV4Contract.parseSearch(raw, setOf("img.example"))
         assertEquals(listOf("123", "456"), items.map { it.id })
         assertEquals(listOf("作品甲", "作品乙"), items.map { it.title })
-        assertEquals(listOf("热血", "冒险"), items.first().tags)
+        assertEquals(listOf("连载", "热血", "冒险"), items.first().tags)
+        assertEquals("最新一话", items.first().description)
         assertTrue(runCatching {
             ZaiMangaV4Contract.parseSearch(raw, emptySet())
         }.isFailure)
