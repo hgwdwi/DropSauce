@@ -23,6 +23,18 @@ class ZaiMangaV4ImagePolicyTest {
         assertFalse(isSafeZaiMangaV4ImageUrl("https://user@cdn.example.org/page.jpg".toHttpUrl()))
     }
 
+    @Test fun imageRequestUsesSourceHeadersAndOptionalBearerToken() {
+        val url = "https://cdn.example.org/page.jpg?sig=abc".toHttpUrl()
+        val request = buildZaiMangaV4ImageRequest(url, "user.token_123+/abc==")
+        assertEquals("https://www.zaimanhua.com/", request.header("Referer"))
+        assertEquals("Mozilla/5.0 (Linux; Android) Mobile", request.header("User-Agent"))
+        assertEquals("Bearer user.token_123+/abc==", request.header("Authorization"))
+        assertEquals("GET", request.method)
+        assertTrue(runCatching {
+            buildZaiMangaV4ImageRequest(url, "bad\\r\\nHeader: injection")
+        }.isFailure)
+    }
+
     @Test fun imageProviderOnlyLoadsPagesReturnedByItsOwnChapterSession() = runBlocking {
         var requested: HttpUrl? = null
         val api = ZaiMangaV4Transport { url ->
