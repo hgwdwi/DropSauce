@@ -409,4 +409,12 @@
     <string name="rc55d_invalid">漫画配置无效或暂不支持。</string>
     <string name="rc55d_saved">转换结果已保存为禁用状态，请审核后单独启用。</string>
     <string name="rc55d_enable_confirm">启用 %1$s？启用后该源可以参与漫画搜索。请仅启用信任的来源。</string>
+    <string name="rc55f_audit">漫画书源兼容性检测</string>
+    <string name="rc55f_summary">候选 %1$d 条 · 可转换 %2$d 条 · 不兼容 %3$d 条</string>
+    <string name="rc55f_notice">仅进行离线静态检测。请选择信任的候选源并保存为禁用状态，尚未验证在线阅读。</string>
+    <string name="rc55f_ready">可静态转换</string>
+    <string name="rc55f_select_ready">选择可转换项</string>
+    <string name="rc55f_clear">清空选择</string>
+    <string name="rc55f_save">保存 %1$d 条为禁用</string>
+    <string name="rc55f_result">已保存 %1$d 条禁用源，跳过 %2$d 条重复源。</string>
 </resources>
