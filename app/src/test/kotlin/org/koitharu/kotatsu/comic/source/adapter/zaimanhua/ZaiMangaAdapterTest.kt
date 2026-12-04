@@ -4,6 +4,7 @@ import kotlinx.coroutines.runBlocking
 import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.Response
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -12,7 +13,6 @@ import org.junit.Test
 import org.koitharu.kotatsu.comic.source.ComicSourceEngine
 import org.koitharu.kotatsu.comic.source.ComicWork
 import org.koitharu.kotatsu.legado.LegadoUrl
-import java.io.File
 import java.nio.file.Files
 
 class ZaiMangaAdapterTest {
@@ -79,7 +79,7 @@ class ZaiMangaAdapterTest {
         allowed: () -> Boolean = { true },
         transport: FakeTransport = FakeTransport(),
     ): Pair<ZaiMangaAdapter, FakeTransport> {
-        val directory = Files.createTempDirectory("zaimanhua-adapter").toFile()
+        val directory = Files.createTempDirectory("zaimanhua-adapter").toFile().apply { deleteOnExit() }
         val source = ZaiMangaAdapter(
             sourceId = sourceId,
             cookieDirectory = directory,
