@@ -51,6 +51,7 @@ on:
       - feat/rc55e-private-manga-audit
       - feat/rc55f-batch-manga-review
       - feat/rc55g-converted-manga-acceptance
+      - feat/rc55j-static-selector-compat
   workflow_dispatch:
 
 permissions:
