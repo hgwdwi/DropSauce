@@ -15,6 +15,7 @@ on:
       - feat/rc50h-source-failure-diagnostics
       - feat/rc50i-regression-convergence
       - feat/rc50j-comic-pagination-loop-guard
+      - feat/rc51a-bounded-comic-image-transport
   workflow_dispatch:
 
 permissions:

@@ -111,53 +111,52 @@ internal object MangaWorkshopOnline {
 
     /** Reads a larger, bounded JPEG/PNG page for tiled comic rendering. */
     internal suspend fun readComicPageAsset(content: ComicPageContent): ComicPageAsset {
-        val response = requireNotNull(content.response) {
-            "This reader requires a source-owned validated image response"
-        }
-        val payload = withContext(Dispatchers.IO) {
-            response.use {
-                require(it.isSuccessful)
-                require(it.request.url.toString() == content.url)
-                val body = requireNotNull(it.body)
-                val media = requireNotNull(body.contentType())
-                val mime = "${media.type}/${media.subtype}"
-                require(mime in setOf("image/jpeg", "image/png"))
-                val length = body.contentLength()
-                require(length in 1..ComicPageAsset.MAX_BYTES.toLong())
-                val bytes = body.bytes()
-                require(bytes.isNotEmpty() && bytes.size <= ComicPageAsset.MAX_BYTES)
-                mime to bytes
-            }
-        }
+        val payload = readOwnedImagePayload(content, ComicPageAsset.MAX_BYTES)
         return withContext(Dispatchers.Default) {
-            ComicPageAsset.fromBytes(payload.first, payload.second)
+            ComicPageAsset.fromBytes(payload.mime, payload.bytes)
         }
     }
 
     /** Reads and validates a source-owned response before it can enter the persistent cache. */
     internal suspend fun readImageAsset(content: ComicPageContent): NovelIllustration {
-        val response = requireNotNull(content.response) {
-            "This reader requires a source-owned validated image response"
-        }
-        val payload = withContext(Dispatchers.IO) {
-            response.use {
-                require(it.isSuccessful)
-                require(it.request.url.toString() == content.url)
-                val body = requireNotNull(it.body)
-                val media = requireNotNull(body.contentType())
-                val mime = "${media.type}/${media.subtype}"
-                require(mime in setOf("image/jpeg", "image/png"))
-                val length = body.contentLength()
-                require(length in 1..NovelIllustration.MAX_BYTES.toLong())
-                val bytes = body.bytes()
-                require(bytes.isNotEmpty() && bytes.size <= NovelIllustration.MAX_BYTES)
-                Payload(mime, bytes, media.charset())
-            }
-        }
+        val payload = readOwnedImagePayload(content, NovelIllustration.MAX_BYTES)
         return withContext(Dispatchers.Default) {
             val bounds = androidIllustrationBounds(payload.bytes)
             require(bounds.mime == payload.mime)
             NovelIllustration(payload.mime, payload.bytes, bounds.width, bounds.height)
+        }
+    }
+
+    /** Establish response ownership before the cancellable dispatcher switch. */
+    private suspend fun readOwnedImagePayload(content: ComicPageContent, limit: Int): Payload {
+        val response = requireNotNull(content.response) {
+            "This reader requires a source-owned validated image response"
+        }
+        return response.use {
+            withContext(Dispatchers.IO) {
+                require(response.isSuccessful)
+                require(response.request.url.toString() == content.url)
+                val body = requireNotNull(response.body)
+                val media = requireNotNull(body.contentType())
+                val mime = "${media.type}/${media.subtype}"
+                require(mime in setOf("image/jpeg", "image/png"))
+                val length = body.contentLength()
+                require(length in 1..limit.toLong())
+                val output = ByteArrayOutputStream(minOf(length.toInt(), 8192))
+                val input = body.byteStream()
+                val buffer = ByteArray(8192)
+                while (true) {
+                    currentCoroutineContext().ensureActive()
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    require(output.size().toLong() + count <= length) {
+                        "Comic image exceeded its declared length"
+                    }
+                    output.write(buffer, 0, count)
+                }
+                require(output.size().toLong() == length) { "Incomplete comic image body" }
+                Payload(mime, output.toByteArray(), media.charset())
+            }
         }
     }
 
