@@ -39,7 +39,7 @@ class DumanwuAdapterTest {
 
         override suspend fun htmlPostForm(url: okhttp3.HttpUrl, fields: Map<String, String>): String {
             requests += "POST_HTML $url"
-            forms += url.toString() to fields
+            forms.add(url.toString() to fields)
             return """
                 <div class="item-data"><div class="itemnar">
                   <a href="/OMssxtS/"><img alt="作品甲" data-src="/cover.jpg"></a>
