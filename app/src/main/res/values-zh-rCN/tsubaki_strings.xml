@@ -419,4 +419,7 @@
     <string name="rc55f_result">已保存 %1$d 条禁用源，跳过 %2$d 条重复源。</string>
     <string name="rc56a_novel_export">导出禁用状态书源 JSON</string>
     <string name="rc56a_novel_export_done">书源 JSON 已导出（默认禁用）</string>
+    <string name="rc56b_manga_import">打开漫画 JSON（替换草稿）</string>
+    <string name="rc56b_manga_export">导出漫画书源草稿 JSON</string>
+    <string name="rc56b_manga_export_done">漫画书源草稿已导出</string>
 </resources>
