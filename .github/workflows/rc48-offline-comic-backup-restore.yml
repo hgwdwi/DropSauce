@@ -5,6 +5,7 @@ on:
     branches:
       - feat/rc48-offline-comic-backup-restore
       - feat/rc49-source-and-acceptance-bugfix
+      - feat/rc50-source-compatibility-audit
   workflow_dispatch:
 
 permissions:
