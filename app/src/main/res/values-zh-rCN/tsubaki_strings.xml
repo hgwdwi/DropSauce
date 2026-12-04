@@ -454,4 +454,10 @@
     <string name="rc56f_notice">仅预览本地 DOM 结构，不渲染网页或发送请求。匹配数量来自清理后的样本，保存前请测试完整规则。</string>
     <string name="rc56f_truncated">最多展示 60 个候选元素。</string>
     <string name="rc56f_matches">%1$s · 匹配 %2$d 个元素</string>
+    <string name="rc56g_picker">选择相对字段</string>
+    <string name="rc56g_notice">候选选择器在清理后的本地样本每一行中恰好匹配一次。请确认字段含义并测试完整书源，不会发送网络请求。</string>
+    <string name="rc56g_title">标题</string>
+    <string name="rc56g_link">链接</string>
+    <string name="rc56g_analyze">分析相对字段</string>
+    <string name="rc56g_count">%1$d 行，%2$d 个候选</string>
 </resources>
