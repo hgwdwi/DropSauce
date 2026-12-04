@@ -11,7 +11,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.koitharu.kotatsu.comic.source.ComicSourceEngine
 import org.koitharu.kotatsu.comic.source.ComicWork
-import org.koitharu.kotatsu.legado.LegadoUrl
 
 class DumanwuAdapterTest {
     private val base = DumanwuSource.defaultBase
