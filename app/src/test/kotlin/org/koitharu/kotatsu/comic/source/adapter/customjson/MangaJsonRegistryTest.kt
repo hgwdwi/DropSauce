@@ -51,6 +51,20 @@ class MangaJsonRegistryTest {
         )) assertTrue(runCatching { MangaJsonConfig.parse(invalid) }.isFailure)
     }
 
+    @Test fun boundedDocumentImportChecksUtf8AndConfiguration() {
+        val bytes = ("\uFEFF" + raw).toByteArray(Charsets.UTF_8)
+        assertEquals(raw, MangaJsonConfig.readBounded(bytes.inputStream()))
+        assertTrue(runCatching {
+            MangaJsonConfig.readBounded(ByteArray(MangaJsonConfig.MAX_BYTES + 1).inputStream())
+        }.isFailure)
+        assertTrue(runCatching {
+            MangaJsonConfig.readBounded(byteArrayOf(0xC3.toByte(), 0x28).inputStream())
+        }.isFailure)
+        assertTrue(runCatching {
+            MangaJsonConfig.readBounded("{}".byteInputStream())
+        }.isFailure)
+    }
+
     @Test fun staleEntryCannotRemoveChangedSource() {
         val registry = MangaJsonRegistry(folder.root)
         val entry = registry.create(raw)

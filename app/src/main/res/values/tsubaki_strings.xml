@@ -389,4 +389,12 @@
     <string name="tsubaki_store_preset_novelapk">NovelSourcery · Novels (APK)</string>
     <string name="tsubaki_legado_manga_import_notice">%1$d manga candidates will be retained disabled for separate adapter review. Legado rules are not automatically converted to manga extensions.</string>
     <string name="tsubaki_legado_manga_review">Manga — adapter review</string>
+    <string name="rc54k_json_title">JSON manga sources</string>
+    <string name="rc54k_json_notice">Import or paste a JSON manga configuration. Validation is local; saved sources start disabled. Online reading integration is not available in this build.</string>
+    <string name="rc54k_json_import">Import JSON file</string>
+    <string name="rc54k_json_config">JSON configuration</string>
+    <string name="rc54k_json_check">Validate configuration</string>
+    <string name="rc54k_json_valid">Configuration valid: %1$s. Online reading not tested.</string>
+    <string name="rc54k_json_save">Save disabled</string>
+    <string name="rc54k_json_enable_confirm">Enable %1$s for future JSON manga integration? No network requests start now.</string>
 </resources>

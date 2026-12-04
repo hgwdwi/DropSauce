@@ -58,6 +58,23 @@ internal data class MangaJsonConfig(
     companion object {
         const val MAX_BYTES = 16384
 
+        fun readBounded(input: java.io.InputStream): String {
+            val output = java.io.ByteArrayOutputStream()
+            val buffer = ByteArray(4096)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                require(output.size() <= MAX_BYTES - count) { "JSON source exceeds size limit" }
+                output.write(buffer, 0, count)
+            }
+            val raw = Charsets.UTF_8.newDecoder()
+                .onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
+                .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT)
+                .decode(java.nio.ByteBuffer.wrap(output.toByteArray())).toString().removePrefix("\uFEFF")
+            parse(raw)
+            return raw
+        }
+
         fun parse(raw: String): MangaJsonConfig {
             require(raw.length in 1..MAX_BYTES && raw.toByteArray(Charsets.UTF_8).size <= MAX_BYTES)
             var depth = 0

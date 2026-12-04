@@ -389,4 +389,12 @@
     <string name="tsubaki_store_preset_novelapk">NovelSourcery · 小说（APK）</string>
     <string name="tsubaki_legado_manga_import_notice">%1$d 条漫画候选规则将保留为禁用，等待独立漫画适配。不会自动转换为漫画扩展。</string>
     <string name="tsubaki_legado_manga_review">漫画 · 待独立适配</string>
+    <string name="rc54k_json_title">JSON 漫画书源</string>
+    <string name="rc54k_json_notice">导入或粘贴 JSON 漫画配置。预检仅在本地执行，保存时默认禁用。本版本尚未接入在线阅读。</string>
+    <string name="rc54k_json_import">导入 JSON 文件</string>
+    <string name="rc54k_json_config">JSON 配置</string>
+    <string name="rc54k_json_check">检查配置</string>
+    <string name="rc54k_json_valid">配置有效：%1$s。尚未验证在线阅读。</string>
+    <string name="rc54k_json_save">保存为禁用</string>
+    <string name="rc54k_json_enable_confirm">启用 %1$s 供后续 JSON 漫画引擎使用？现在不会发送网络请求。</string>
 </resources>

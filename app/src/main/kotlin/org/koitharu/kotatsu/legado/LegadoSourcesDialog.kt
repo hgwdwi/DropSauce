@@ -72,6 +72,8 @@ import org.koitharu.kotatsu.comic.source.ComicSourceRegistry
 import org.koitharu.kotatsu.comic.source.ComicSourcePageResult
 import org.koitharu.kotatsu.comic.source.ComicWork
 import org.koitharu.kotatsu.comic.source.adapter.customcss.MangaWorkshopCssAdapter
+import org.koitharu.kotatsu.comic.source.adapter.customjson.MangaJsonConfig
+import org.koitharu.kotatsu.comic.source.adapter.customjson.MangaJsonRegistry
 import org.koitharu.kotatsu.core.model.getTitle
 import org.koitharu.kotatsu.parsers.model.Manga
 import org.koitharu.kotatsu.search.domain.UnifiedSearchAggregation
@@ -141,6 +143,12 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
     private var showWorkshop by mutableStateOf(false)
     private var showMangaWorkshop by mutableStateOf(false)
     private var showMangaRegistry by mutableStateOf(false)
+    private var showJsonMangaRegistry by mutableStateOf(false)
+    private var jsonMangaDraft by mutableStateOf("")
+    private var jsonMangaRevision by mutableIntStateOf(0)
+    private val jsonMangaRegistry by lazy {
+        MangaJsonRegistry(File(requireContext().applicationContext.noBackupFilesDir, "manga-json"))
+    }
     private var registeredManga by mutableStateOf<MangaWorkshopRegistry.Entry?>(null)
     private var showComicOfflineLibrary by mutableStateOf(false)
     private var comicReaderRightToLeft by mutableStateOf(true)
@@ -404,6 +412,20 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
             }
             pending = imported
             pendingVisibleCount = 100
+        }
+    }
+
+    private val jsonMangaPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null && integratedMangaAllowed()) task {
+            val resolver = requireContext().contentResolver
+            val raw = withContext(Dispatchers.IO) {
+                val input = resolver.openInputStream(uri) ?: error("Cannot open source file")
+                input.use { MangaJsonConfig.readBounded(it) }
+            }
+            if (integratedMangaAllowed()) {
+                jsonMangaDraft = raw
+                showJsonMangaRegistry = true
+            }
         }
     }
 
@@ -1031,6 +1053,12 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                             Text(stringResource(R.string.rc41e1_title))
                         }
                         if (showMangaWorkshop) MangaWorkshopContent()
+                        if (integratedMangaAllowed()) {
+                            TextButton(enabled = !busy, onClick = { showJsonMangaRegistry = !showJsonMangaRegistry }) {
+                                Text(stringResource(R.string.rc54k_json_title))
+                            }
+                            if (showJsonMangaRegistry) JsonMangaRegistryContent()
+                        }
                         TextButton(enabled = !busy, onClick = {
                             showMangaRegistry = !showMangaRegistry; registeredManga = null
                         }) { Text(stringResource(R.string.rc41e3_registry)) }
@@ -1437,6 +1465,10 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                     if (error) Text(stringResource(R.string.rc41e3_storage_error), color = MaterialTheme.colorScheme.error)
                     message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                     if (customSourcesAllowed) {
+                        TextButton(enabled = !busy, onClick = { showJsonMangaRegistry = !showJsonMangaRegistry }) {
+                            Text(stringResource(R.string.rc54k_json_title))
+                        }
+                        if (showJsonMangaRegistry) JsonMangaRegistryContent()
                         TextButton(enabled = !busy, onClick = {
                             showComicOfflineLibrary = !showComicOfflineLibrary
                             if (!showComicOfflineLibrary) selectedOfflineComic = null
@@ -2260,6 +2292,110 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                     }
                 },
             )
+        }
+    }
+
+    @Composable
+    private fun JsonMangaRegistryContent() {
+        var entries by remember { mutableStateOf<List<MangaJsonRegistry.Entry>>(emptyList()) }
+        var loadError by remember { mutableStateOf(false) }
+        var checked by remember { mutableStateOf<String?>(null) }
+        var pendingEnable by remember { mutableStateOf<MangaJsonRegistry.Entry?>(null) }
+        var pendingRemove by remember { mutableStateOf<MangaJsonRegistry.Entry?>(null) }
+        LaunchedEffect(jsonMangaRevision) {
+            try {
+                entries = withContext(Dispatchers.IO) { jsonMangaRegistry.list() }
+                loadError = false
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) { loadError = true }
+        }
+        Text(stringResource(R.string.rc54k_json_notice), style = MaterialTheme.typography.bodySmall)
+        if (loadError) Text(stringResource(R.string.rc41e3_storage_error), color = MaterialTheme.colorScheme.error)
+        TextButton(enabled = !busy, onClick = { jsonMangaRevision++ }) {
+            Text(stringResource(R.string.rc41e3_refresh))
+        }
+        TextButton(enabled = !busy, onClick = {
+            checked = null
+            jsonMangaPicker.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
+        }) { Text(stringResource(R.string.rc54k_json_import)) }
+        OutlinedTextField(
+            value = jsonMangaDraft,
+            onValueChange = { jsonMangaDraft = it.take(MangaJsonConfig.MAX_BYTES); checked = null },
+            label = { Text(stringResource(R.string.rc54k_json_config)) },
+            enabled = !busy,
+            minLines = 3,
+            maxLines = 6,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        TextButton(enabled = !busy && jsonMangaDraft.isNotBlank(), onClick = {
+            val raw = jsonMangaDraft
+            checked = null
+            task {
+                val config = withContext(Dispatchers.Default) { MangaJsonConfig.parse(raw) }
+                if (jsonMangaDraft == raw && integratedMangaAllowed()) {
+                    checked = raw
+                    message = getString(R.string.rc54k_json_valid, config.name)
+                }
+            }
+        }) { Text(stringResource(R.string.rc54k_json_check)) }
+        TextButton(enabled = !busy && checked == jsonMangaDraft && checked != null, onClick = {
+            val raw = checked ?: return@TextButton
+            task {
+                check(integratedMangaAllowed())
+                withContext(Dispatchers.IO) { jsonMangaRegistry.create(raw) }
+                jsonMangaDraft = ""
+                checked = null
+                jsonMangaRevision++
+            }
+        }) { Text(stringResource(R.string.rc54k_json_save)) }
+        if (!loadError && entries.isEmpty()) Text(stringResource(R.string.rc41e3_empty))
+        entries.forEach { entry ->
+            val config = remember(entry.raw) { entry.config() }
+            Text(config.name, style = MaterialTheme.typography.titleSmall)
+            Text(config.base().toString(), style = MaterialTheme.typography.bodySmall)
+            Text(stringResource(if (entry.enabled) R.string.tsubaki_online_source_ready
+                else R.string.tsubaki_online_source_disabled))
+            Row {
+                TextButton(enabled = !busy, onClick = {
+                    if (!entry.enabled) pendingEnable = entry
+                    else task {
+                        check(integratedMangaAllowed())
+                        withContext(Dispatchers.IO) { jsonMangaRegistry.setEnabled(entry, false) }
+                        jsonMangaRevision++
+                    }
+                }) { Text(stringResource(if (entry.enabled) R.string.rc41e3_disable else R.string.rc41e3_enable)) }
+                TextButton(enabled = !busy, onClick = { pendingRemove = entry }) {
+                    Text(stringResource(R.string.rc41e3_remove))
+                }
+            }
+        }
+        pendingEnable?.let { entry ->
+            AlertDialog(onDismissRequest = { pendingEnable = null },
+                title = { Text(stringResource(R.string.rc41e3_enable)) },
+                text = { Text(stringResource(R.string.rc54k_json_enable_confirm, entry.config().name)) },
+                confirmButton = { TextButton(enabled = !busy, onClick = {
+                    pendingEnable = null
+                    task {
+                        check(integratedMangaAllowed())
+                        withContext(Dispatchers.IO) { jsonMangaRegistry.setEnabled(entry, true) }
+                        jsonMangaRevision++
+                    }
+                }) { Text(stringResource(android.R.string.ok)) } },
+                dismissButton = { TextButton(onClick = { pendingEnable = null }) { Text(stringResource(android.R.string.cancel)) } })
+        }
+        pendingRemove?.let { entry ->
+            AlertDialog(onDismissRequest = { pendingRemove = null },
+                title = { Text(stringResource(R.string.rc41e3_remove)) },
+                text = { Text(stringResource(R.string.rc41e3_remove_confirm, entry.config().name)) },
+                confirmButton = { TextButton(enabled = !busy, onClick = {
+                    pendingRemove = null
+                    task {
+                        check(integratedMangaAllowed())
+                        withContext(Dispatchers.IO) { jsonMangaRegistry.remove(entry) }
+                        jsonMangaRevision++
+                    }
+                }) { Text(stringResource(android.R.string.ok)) } },
+                dismissButton = { TextButton(onClick = { pendingRemove = null }) { Text(stringResource(android.R.string.cancel)) } })
         }
     }
 
