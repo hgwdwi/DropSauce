@@ -53,6 +53,26 @@ internal class MangaWorkshopRegistry(private val directory: File) {
         entry
     }
 
+    data class BatchCreateResult(val saved: Int, val duplicates: Int)
+
+    /** Validate all candidates before a single atomic write. Existing entries are never modified. */
+    fun createDisabledBatch(raws: List<String>): BatchCreateResult = synchronized(guard) {
+        require(raws.size in 1..2000)
+        val validated = raws.map { raw ->
+            val source = MangaWorkshopSource.parse(raw)
+            require(source.base.host != "example.invalid" && !source.base.host.endsWith(".example.invalid"))
+            raw to source.base
+        }
+        val data = read()
+        val seen = data.sources.map { it.source().base }.toMutableSet()
+        val additions = validated.mapNotNull { (raw, base) ->
+            if (seen.add(base)) Entry(UUID.randomUUID().toString(), raw, "") else null
+        }
+        require(data.sources.size + additions.size <= 50) { "Registry full" }
+        if (additions.isNotEmpty()) write(data.copy(sources = data.sources + additions))
+        BatchCreateResult(additions.size, raws.size - additions.size)
+    }
+
     fun setEnabled(expected: Entry, enabled: Boolean): Entry = synchronized(guard) {
         val data = read()
         require(expected in data.sources) { "Source changed" }
