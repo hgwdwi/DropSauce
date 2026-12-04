@@ -29,6 +29,7 @@ internal class LegadoHttpReader(
 ) {
 
     private val origin = LegadoUrl.parse(source.url)
+    private val publicLoginPolicy = LegadoPublicLoginPolicy.parse(source.url, source.original["loginUrl"])
     init {
         require(source.supportedSubset && source.enabled) { "Source is disabled or unsupported" }
         LegadoRequestPacingRegistry.register(origin, LegadoRequestRate.parse(source.original["concurrentRate"]))
@@ -115,18 +116,21 @@ internal class LegadoHttpReader(
                 .header("Accept", "*/*")
                 .header("User-Agent", "TsubakiReader/0.4")
             LegadoRequestRule.sourceHeaders(source.original).forEach { (key, value) -> builder.header(key, value) }
+            publicLoginPolicy?.checkRequest(current)
             LegadoRequestPacingRegistry.awaitTurn(current)
             val response = ajaxClient.newCall(builder.get().build()).await()
             if (response.code in REDIRECT_CODES) {
-                val target = LegadoRedirectPolicy.resolve(
-                    origin, response.request.url, response.code, response.header("Location"), "GET", null,
-                )
-                response.close()
+                val target = response.use {
+                    LegadoRedirectPolicy.resolve(
+                        origin, it.request.url, it.code, it.header("Location"), "GET", null,
+                    )
+                }
                 require(++redirects <= MAX_REDIRECTS) { "Too many AJAX redirects" }
                 current = target.url
                 continue
             }
             return@withContext response.use { finalResponse ->
+                publicLoginPolicy?.checkStatus(finalResponse.code)
                 if (!finalResponse.isSuccessful) throw IOException("HTTP " + finalResponse.code)
                 val body = finalResponse.body ?: throw IOException("Empty AJAX response")
                 val media = body.contentType()
@@ -183,6 +187,7 @@ internal class LegadoHttpReader(
                 if (key != "content-type" && key != "accept") builder.header(key, value)
             }
             builder.header("Accept", "image/png,image/jpeg")
+            publicLoginPolicy?.checkRequest(current)
             LegadoRequestPacingRegistry.awaitTurn(current)
             val response = client.newCall(builder.build()).await()
             if (response.code in REDIRECT_CODES) {
@@ -193,6 +198,7 @@ internal class LegadoHttpReader(
                 continue
             }
             return response.use {
+                publicLoginPolicy?.checkStatus(it.code)
                 if (!it.isSuccessful) throw IOException("Illustration HTTP " + it.code)
                 val body = it.body ?: throw IOException("Empty illustration")
                 val mime = body.contentType()?.let { type -> "${type.type}/${type.subtype}" }
@@ -240,13 +246,15 @@ internal class LegadoHttpReader(
                 val type = (spec.headers["content-type"] ?: "application/x-www-form-urlencoded").toMediaType()
                 builder.post(requireNotNull(requestBody).toRequestBody(type))
             } else builder.get()
+            publicLoginPolicy?.checkRequest(current)
             LegadoRequestPacingRegistry.awaitTurn(current)
             val response = client.newCall(builder.build()).await()
             if (response.code in setOf(301, 302, 303, 307, 308)) {
-                val target = LegadoRedirectPolicy.resolve(
-                    origin, response.request.url, response.code, response.header("Location"), method, requestBody,
-                )
-                response.close()
+                val target = response.use {
+                    LegadoRedirectPolicy.resolve(
+                        origin, it.request.url, it.code, it.header("Location"), method, requestBody,
+                    )
+                }
                 require(++redirects <= MAX_REDIRECTS) { "Too many redirects" }
                 current = target.url
                 method = target.method
@@ -254,6 +262,7 @@ internal class LegadoHttpReader(
                 continue
             }
             return@withContext response.use { finalResponse ->
+                publicLoginPolicy?.checkStatus(finalResponse.code)
                 if (!finalResponse.isSuccessful) throw IOException("HTTP " + finalResponse.code)
                 val body = finalResponse.body ?: throw IOException("Empty response")
                 val media = body.contentType()
