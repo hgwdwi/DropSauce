@@ -38,7 +38,6 @@ internal class ZaiMangaV4Adapter(
             ComicSourceCapability.AUTHENTICATION,
         ),
         language = "zh",
-        homepage = "https://www.zaimanhua.com/",
     )
 
     override suspend fun search(query: String): List<ComicWork> {
@@ -89,7 +88,7 @@ internal class ZaiMangaV4Adapter(
         val url = work.url.toHttpUrl()
         require(url.isHttps && url.host == ZaiMangaV4Contract.apiBase.host &&
             url.encodedPath.startsWith("/app/v1/comic/detail/") &&
-            url.querySize == 0 && url.fragment == null)
+            url.fragment == null)
         val id = url.pathSegments.last()
         require(ZaiMangaV4Contract.detailUrl(id) == url)
         return id
