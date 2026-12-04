@@ -190,18 +190,22 @@ internal class ComicSourceEngine(
                 .toList()
                 .takeLast(MAX_TRACKED_WORK_URLS)
                 .toSet()
+            val priorTokens = continuation?.seenAdapterTokens.orEmpty() +
+                listOfNotNull(continuation?.adapterToken)
             ComicSourcePageResult(
                 source = descriptor,
                 works = uniqueWorks,
-                // Stop if a source repeats only previously returned works (for example, a
-                // site that ignores its configured page parameter). This prevents endless paging.
-                next = nextToken?.takeIf { uniqueWorks.isNotEmpty() }?.let {
+                // Preserve new works, but stop on repeated opaque cursors or duplicate-only pages.
+                next = nextToken?.takeIf {
+                    uniqueWorks.isNotEmpty() && it !in priorTokens
+                }?.let {
                     ComicSearchContinuation(
                         sourceId = sourceId,
                         query = normalizedQuery,
                         adapterToken = it,
                         engineGeneration = generation,
                         seenWorkUrls = nextSeenUrls,
+                        seenAdapterTokens = priorTokens.toList().takeLast(MAX_TRACKED_CONTINUATION_TOKENS).toSet(),
                     )
                 },
                 totalCount = page.totalCount,
@@ -318,5 +322,6 @@ internal class ComicSourceEngine(
         const val MAX_URL_LENGTH = 8192
         const val MAX_CONTINUATION_TOKEN_LENGTH = 2048
         const val MAX_TRACKED_WORK_URLS = 10_000
+        const val MAX_TRACKED_CONTINUATION_TOKENS = 256
     }
 }

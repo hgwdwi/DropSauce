@@ -85,6 +85,33 @@ class ComicSourcePaginationTest {
     }
 
     @Test
+    fun repeatedCursorStopsEvenWhenNewWorksAreReturned() = runBlocking {
+        val adapter = PagedFakeAdapter("first", pagination = true, alwaysReturnToken = true)
+        val engine = ComicSourceEngine(listOf(adapter))
+        val first = engine.searchPage("first", "one piece")
+        val second = engine.searchPage("first", "one piece", requireNotNull(first.next))
+
+        assertEquals(listOf("first-2"), second.works.map { it.title })
+        assertNull(second.failure)
+        assertNull(second.next)
+        assertEquals(listOf(null, "page-2"), adapter.tokens)
+    }
+
+    @Test
+    fun cyclicCursorStopsAndPreservesFinalPage() = runBlocking {
+        val adapter = PagedFakeAdapter("first", pagination = true, cycleTokens = true)
+        val engine = ComicSourceEngine(listOf(adapter))
+        val first = engine.searchPage("first", "one piece")
+        val second = engine.searchPage("first", "one piece", requireNotNull(first.next))
+        val third = engine.searchPage("first", "one piece", requireNotNull(second.next))
+
+        assertEquals(listOf("first-3"), third.works.map { it.title })
+        assertNull(third.failure)
+        assertNull(third.next)
+        assertEquals(listOf(null, "page-2", "page-3"), adapter.tokens)
+    }
+
+    @Test
     fun continuationCannotBeReplayedForAnotherSourceOrQuery() = runBlocking {
         val first = PagedFakeAdapter("first", pagination = true)
         val second = PagedFakeAdapter("second", pagination = true)
@@ -136,6 +163,7 @@ class ComicSourcePaginationTest {
         private val alwaysReturnToken: Boolean = false,
         private val duplicateOnSecondPage: Boolean = false,
         private val duplicateOnlySecondPage: Boolean = false,
+        private val cycleTokens: Boolean = false,
     ) : ComicSourceAdapter {
         var enabled: Boolean = true
         val tokens = mutableListOf<String?>()
@@ -159,8 +187,16 @@ class ComicSourcePaginationTest {
 
         override suspend fun searchPage(query: String, continuationToken: String?): ComicAdapterSearchPage {
             tokens += continuationToken
-            val page = if (continuationToken == null) 1 else 2
-            val next = if (alwaysReturnToken || (pagination && page == 1)) "page-2" else null
+            val page = when (continuationToken) {
+                null -> 1
+                "page-3" -> 3
+                else -> 2
+            }
+            val next = when {
+                cycleTokens -> if (page == 2) "page-3" else "page-2"
+                alwaysReturnToken || (pagination && page == 1) -> "page-2"
+                else -> null
+            }
             val works = when {
                 page == 2 && duplicateOnlySecondPage ->
                     listOf(ComicWork(id, "$id-1", "https://$id.example/1"))
@@ -173,7 +209,7 @@ class ComicSourcePaginationTest {
             return ComicAdapterSearchPage(
                 works = works,
                 nextToken = next,
-                totalCount = if (pagination) 2 else 1,
+                totalCount = if (cycleTokens) 3 else if (pagination) 2 else 1,
             )
         }
 
