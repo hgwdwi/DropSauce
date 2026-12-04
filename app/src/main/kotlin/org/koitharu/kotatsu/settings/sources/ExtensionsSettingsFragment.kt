@@ -1,6 +1,7 @@
 package org.koitharu.kotatsu.settings.sources
 
 import android.content.pm.PackageManager
+import android.content.Intent
 import androidx.activity.result.contract.ActivityResultContracts
 import android.os.Bundle
 import android.view.LayoutInflater
@@ -315,7 +316,7 @@ class ExtensionsSettingsFragment : BaseComposeSettingsFragment(R.string.extensio
 
 	private fun showCustomJsonSourceActions(entry: org.koitharu.kotatsu.comic.source.adapter.customjson.MangaJsonRegistry.Entry) {
 		if (!isResumed || parentFragmentManager.isStateSaved) return
-		val actions = arrayOf(if (entry.enabled) "停用来源" else "启用来源", "删除来源")
+		val actions = arrayOf(if (entry.enabled) "停用来源" else "启用来源", "导出 JSON 书源", "删除来源")
 		MaterialAlertDialogBuilder(requireContext())
 			.setTitle(entry.config().name)
 			.setItems(actions) { _, which ->
@@ -324,6 +325,13 @@ class ExtensionsSettingsFragment : BaseComposeSettingsFragment(R.string.extensio
 						if (which == 0) {
 						comicSourceRegistry.setCustomJsonSourceEnabled(entry.id, !entry.enabled)
 						Toast.makeText(requireContext(), if (entry.enabled) "来源已停用" else "来源已启用", Toast.LENGTH_SHORT).show()
+					} else if (which == 1) {
+						val share = Intent(Intent.ACTION_SEND).apply {
+							type = "application/json"
+							putExtra(Intent.EXTRA_SUBJECT, "${entry.config().name}.json")
+							putExtra(Intent.EXTRA_TEXT, entry.raw)
+						}
+						startActivity(Intent.createChooser(share, "导出漫画书源 JSON"))
 					} else if (isResumed && !parentFragmentManager.isStateSaved) {
 						MaterialAlertDialogBuilder(requireContext())
 							.setTitle("删除漫画书源？")
