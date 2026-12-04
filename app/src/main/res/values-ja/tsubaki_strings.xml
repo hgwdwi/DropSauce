@@ -397,4 +397,7 @@
     <string name="rc54k_json_valid">設定有効：%1$s。オンライン閲覧は未検証です。</string>
     <string name="rc54k_json_save">無効で保存</string>
     <string name="rc54k_json_enable_confirm">今後の JSON 漫画機能で %1$s を有効にしますか？現在は通信しません。</string>
+    <string name="rc54l_json_directory">章一覧を取得</string>
+    <string name="rc54l_json_read">JSON 漫画の章を読む</string>
+    <string name="rc54l_json_images_confirm">%2$s から %1$d 枚の画像を読み込みますか？先読みまたはダウンロードを有効にしない限り、選択したページのみ取得します。</string>
 </resources>

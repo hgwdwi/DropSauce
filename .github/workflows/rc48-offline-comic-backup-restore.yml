@@ -32,6 +32,7 @@ on:
       - feat/rc54i-json-comic-adapter
       - feat/rc54j-json-source-registry
       - feat/rc54k-json-source-management
+      - feat/rc54l-json-online-reader
   workflow_dispatch:
 
 permissions:

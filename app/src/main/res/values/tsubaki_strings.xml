@@ -397,4 +397,7 @@
     <string name="rc54k_json_valid">Configuration valid: %1$s. Online reading not tested.</string>
     <string name="rc54k_json_save">Save disabled</string>
     <string name="rc54k_json_enable_confirm">Enable %1$s for future JSON manga integration? No network requests start now.</string>
+    <string name="rc54l_json_directory">Load chapter directory</string>
+    <string name="rc54l_json_read">Read JSON manga chapter</string>
+    <string name="rc54l_json_images_confirm">Load %1$d images from %2$s? The shared reader will request only selected pages unless you enable prefetch or downloads.</string>
 </resources>
