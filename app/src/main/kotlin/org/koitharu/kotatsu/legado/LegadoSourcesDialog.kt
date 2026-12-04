@@ -143,6 +143,8 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
     private var showWorkshop by mutableStateOf(false)
     private var showMangaWorkshop by mutableStateOf(false)
     private var showMangaRegistry by mutableStateOf(false)
+    private var mangaConversionReview by mutableStateOf<LegadoSourcePreflight.Inspection?>(null)
+    private var mangaConversionRevision by mutableIntStateOf(0)
     private var showJsonMangaRegistry by mutableStateOf(false)
     private var jsonMangaDraft by mutableStateOf("")
     private var jsonMangaRevision by mutableIntStateOf(0)
@@ -1287,6 +1289,11 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                     FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        if (LegadoMediaClassification.isMangaCandidate(source.original)) {
+                                            TextButton(enabled = !busy, onClick = { mangaConversionReview = source }) {
+                                                Text(stringResource(R.string.rc55d_convert))
+                                            }
+                                        }
                                         TextButton(enabled = !busy && source.enabled && source.supportedSubset,
                                             onClick = { active = source; resetSearch(); cachedBooks = null }) {
                                             Text(stringResource(R.string.tsubaki_legado_search))
@@ -1311,6 +1318,9 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                     }
                 }
             }
+        }
+        mangaConversionReview?.let { source ->
+            androidx.compose.runtime.key(source) { MangaConversionReview(source) }
         }
         if (cacheBatchOpen) {
             val range = OnlineNovelCacheBatch.range(cacheStart.toIntOrNull() ?: 0,
@@ -2570,12 +2580,59 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
     }
 
     @Composable
+    private fun MangaConversionReview(source: LegadoSourcePreflight.Inspection) {
+        val converted = remember(source) { runCatching { LegadoStaticMangaConverter.convert(source.original) }.getOrNull() }
+        var raw by remember(source) { mutableStateOf(converted.orEmpty()) }
+        val valid = remember(raw) { raw.isNotBlank() && runCatching { MangaWorkshopSource.parse(raw) }.isSuccess }
+        val explicit = LegadoMediaClassification.classify(source.original) == LegadoMediaClassification.Kind.MANGA
+        AlertDialog(
+            onDismissRequest = { if (!busy) mangaConversionReview = null },
+            title = { Text(stringResource(R.string.rc55d_convert)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(source.name)
+                    if (converted == null) {
+                        Text(stringResource(if (explicit) R.string.rc55d_unsupported else R.string.rc55d_ambiguous),
+                            color = MaterialTheme.colorScheme.error)
+                    } else {
+                        Text(stringResource(R.string.rc55d_review_notice))
+                        OutlinedTextField(value = raw, onValueChange = { raw = it.take(MangaWorkshopSource.MAX_JSON) },
+                            enabled = !busy, isError = !valid, modifier = Modifier.fillMaxWidth().heightIn(max = 220.dp),
+                            label = { Text(stringResource(R.string.rc41b_json)) })
+                        if (!valid) Text(stringResource(R.string.rc55d_invalid), color = MaterialTheme.colorScheme.error)
+                    }
+                }
+            },
+            confirmButton = {
+                if (converted != null) TextButton(enabled = !busy && valid, onClick = {
+                    val reviewed = raw
+                    task {
+                        withContext(Dispatchers.IO) {
+                            check(store.list().any { it.url == source.url && it.original == source.original })
+                            mangaRegistry.create(reviewed, "")
+                        }
+                        mangaConversionRevision++
+                        mangaConversionReview = null
+                        showMangaRegistry = true
+                        registeredManga = null
+                        Toast.makeText(requireContext(), R.string.rc55d_saved, Toast.LENGTH_SHORT).show()
+                    }
+                }) { Text(stringResource(R.string.tsubaki_legado_save_disabled)) }
+            },
+            dismissButton = { TextButton(enabled = !busy, onClick = { mangaConversionReview = null }) {
+                Text(stringResource(android.R.string.cancel))
+            } },
+        )
+    }
+
+    @Composable
     private fun MangaRegistryContent() {
         var entries by remember { mutableStateOf<List<MangaWorkshopRegistry.Entry>>(emptyList()) }
         var loadError by remember { mutableStateOf(false) }
         var reload by remember { mutableIntStateOf(0) }
         var removal by remember { mutableStateOf<MangaWorkshopRegistry.Entry?>(null) }
-        LaunchedEffect(reload) {
+        var enableReview by remember { mutableStateOf<MangaWorkshopRegistry.Entry?>(null) }
+        LaunchedEffect(reload, mangaConversionRevision) {
             try {
                 entries = withContext(Dispatchers.IO) { mangaRegistry.list() }
                 loadError = false
@@ -2593,8 +2650,9 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
             Text(source.base.toString(), style = MaterialTheme.typography.bodySmall)
             Row {
                 TextButton(enabled = !busy, onClick = {
-                    task {
-                        withContext(Dispatchers.IO) { mangaRegistry.setEnabled(entry, !entry.enabled) }
+                    if (!entry.enabled) enableReview = entry
+                    else task {
+                        withContext(Dispatchers.IO) { mangaRegistry.setEnabled(entry, false) }
                         reload++
                     }
                 }) { Text(stringResource(if (entry.enabled) R.string.rc41e3_disable else R.string.rc41e3_enable)) }
@@ -2605,6 +2663,16 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                     Text(stringResource(R.string.rc41e3_remove))
                 }
             }
+        }
+        enableReview?.let { entry ->
+            AlertDialog(onDismissRequest = { enableReview = null },
+                title = { Text(stringResource(R.string.rc41e3_enable)) },
+                text = { Text(stringResource(R.string.rc55d_enable_confirm, entry.source().name)) },
+                confirmButton = { TextButton(enabled = !busy, onClick = {
+                    enableReview = null
+                    task { withContext(Dispatchers.IO) { mangaRegistry.setEnabled(entry, true) }; reload++ }
+                }) { Text(stringResource(android.R.string.ok)) } },
+                dismissButton = { TextButton(onClick = { enableReview = null }) { Text(stringResource(android.R.string.cancel)) } })
         }
         removal?.let { entry ->
             AlertDialog(onDismissRequest = { removal = null },
