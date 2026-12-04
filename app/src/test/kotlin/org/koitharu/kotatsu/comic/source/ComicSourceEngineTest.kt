@@ -26,6 +26,20 @@ class ComicSourceEngineTest {
     }
 
     @Test
+    fun legacyOneShotSourceWithOverTwentyResultsIsNotReportedOffline() = runBlocking {
+        val adapter = FakeAdapter("legacy", works = (1..25).map { work("legacy", it) })
+        val engine = ComicSourceEngine(listOf(adapter))
+
+        val result = engine.searchPages("title", listOf("legacy")).single()
+
+        assertEquals(null, result.failure)
+        assertEquals(25, result.totalCount)
+        assertEquals((1..20).map { work("legacy", it) }, result.works)
+        assertEquals(null, result.next)
+        assertEquals(listOf("title"), adapter.searchQueries)
+    }
+
+    @Test
     fun disabledSourceIsReportedWithoutCallingAdapter() = runBlocking {
         val disabled = FakeAdapter("disabled", enabled = false)
         val section = ComicSourceEngine(listOf(disabled)).search("title", listOf("disabled")).single()
