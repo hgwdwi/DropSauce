@@ -3,6 +3,7 @@ package org.koitharu.kotatsu.comic.source.adapter.customjson
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import okhttp3.HttpUrl
+import okhttp3.FormBody
 import okhttp3.Response
 import org.koitharu.kotatsu.comic.source.ComicChapter
 import org.koitharu.kotatsu.comic.source.ComicPage
@@ -44,6 +45,7 @@ internal class MangaJsonAdapter(
     private val htmlPageRules: MangaWorkshopSource.PageRules? = null,
     private val loadHtml: suspend (HttpUrl) -> String = MangaWorkshopOnline::html,
     private val searchMode: String = "query",
+    private val loadForm: suspend (HttpUrl, FormBody, Boolean) -> String = MangaWorkshopOnline::postSearchDocument,
 ) : ComicSourceAdapter, ComicPageContentProvider {
     private val knownPages = LinkedHashSet<ComicPage>()
 
@@ -99,8 +101,17 @@ internal class MangaJsonAdapter(
     override suspend fun search(query: String): List<ComicWork> {
         require(query.isNotBlank() && query.length <= 256 && query.none { it.isISOControl() })
         val url = MangaSearchRequest.build(base, searchEndpoint, searchParameter, searchMode, query)
-        val result = if (htmlSearchRules == null) MangaJsonResponse.items(base, url, document(url), searchRules, allowEmpty = true)
-        else MangaWorkshopSource.mixedItems(base, document(url, html = true), url.toString(), htmlSearchRules, allowEmpty = true)
+        val html = htmlSearchRules != null
+        val raw = if (searchMode == "form") {
+            checkDocument(url)
+            val form = MangaSearchRequest.form(base, searchEndpoint, searchParameter, query)
+            ensureAvailable()
+            val response = loadForm(url, form, html)
+            ensureAvailable()
+            response
+        } else document(url, html)
+        val result = if (htmlSearchRules == null) MangaJsonResponse.items(base, url, raw, searchRules, allowEmpty = true)
+        else MangaWorkshopSource.mixedItems(base, raw, url.toString(), htmlSearchRules, allowEmpty = true)
         ensureAvailable()
         return result.map { ComicWork(descriptor.id, it.title, it.url) }
     }

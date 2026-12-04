@@ -59,6 +59,10 @@ internal data class MangaJsonConfig(
     fun endpoint(): HttpUrl = LegadoUrl.resolve(base(), searchEndpoint) ?: error("Invalid search endpoint")
     fun imageCdn(): HttpUrl? = cdn.takeIf { it.isNotBlank() }?.let(LegadoUrl::parse)
     fun searchUrl(query: String): HttpUrl = MangaSearchRequest.build(base(), endpoint(), searchParameter, searchMode, query)
+    fun searchPreview(query: String): String {
+        val url = searchUrl(query)
+        return if (searchMode == "form") "POST $url ($searchParameter)" else "GET $url"
+    }
 
     fun validate(): MangaJsonConfig {
         require(schemaVersion == 1 && media == "manga-json")

@@ -41,6 +41,7 @@ on:
       - feat/rc54r-grouped-chapters
       - feat/rc54s-id-query-mapping
       - feat/rc54t-html-attribute-mapping
+      - feat/rc54u-form-search
   workflow_dispatch:
 
 permissions:
