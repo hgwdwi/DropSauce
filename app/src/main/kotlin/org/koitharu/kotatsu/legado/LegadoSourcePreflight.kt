@@ -41,7 +41,6 @@ internal object LegadoSourcePreflight {
     )
     private val scriptFields = setOf(
         "jsLib", "loginUrl", "loginUi", "loginCheckJs", "coverDecodeJs",
-        "concurrentRate",
     )
 
     // These fields are never consulted by the current search/TOC/content path.
@@ -99,6 +98,9 @@ internal object LegadoSourcePreflight {
             }
             for (field in scriptFields) {
                 if (present(item, field)) issues += "Unsupported $field"
+            }
+            if (runCatching { LegadoRequestRate.parse(item["concurrentRate"]) }.isFailure) {
+                issues += "Unsupported concurrentRate"
             }
             val inactiveFeatures = inactiveFeatureFields.filter { present(item, it) }.toMutableList()
             for ((group, fields) in required) {
