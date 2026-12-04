@@ -288,7 +288,7 @@ class ExtensionsSettingsFragment : BaseComposeSettingsFragment(R.string.extensio
 								Toast.makeText(requireContext(), "没有识别到可信字段，请手动填写", Toast.LENGTH_LONG).show()
 							} else {
 								val labels = suggestions.map { item ->
-									"\${item.rowsPath} • 标题=\${item.titlePath ?: "无"} • 链接=\${item.linkPath ?: "数组元素本身"} • 置信度 \${item.confidence}%"
+									"${item.rowsPath} • 标题=${item.titlePath ?: "无"} • 链接=${item.linkPath ?: "数组元素本身"} • 置信度 ${item.confidence}%"
 								}.toTypedArray()
 								MaterialAlertDialogBuilder(requireContext())
 									.setTitle("选择规则建议（必须人工核对）")
@@ -303,7 +303,7 @@ class ExtensionsSettingsFragment : BaseComposeSettingsFragment(R.string.extensio
 									.show()
 							}
 						} catch (e: Exception) {
-							Toast.makeText(requireContext(), "样本分析失败：\${e.message}", Toast.LENGTH_LONG).show()
+							Toast.makeText(requireContext(), "样本分析失败：${e.message}", Toast.LENGTH_LONG).show()
 						}
 					}
 					.setNegativeButton(android.R.string.cancel, null)
