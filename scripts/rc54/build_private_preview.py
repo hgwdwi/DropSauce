@@ -99,12 +99,12 @@ def build(root, inputs, output, expected_commit):
     data, counts = prepare(inputs)
     output.mkdir(parents=True, exist_ok=False)
     asset.parent.mkdir(parents=True, exist_ok=True)
+    command = ["cmd.exe", "/d", "/c", "gradlew.bat"] if os.name == "nt" else ["./gradlew"]
     created = False
     try:
         with asset.open("xb") as f:
             created = True
             f.write(data)
-        command = ["cmd.exe", "/d", "/c", "gradlew.bat"] if os.name == "nt" else ["./gradlew"]
         # Clean first to prevent a stale public APK or stale private resource from being selected.
         subprocess.run(command + [":app:clean", ":app:assembleGithubPreview", "--no-daemon",
                                   "--console=plain"], cwd=root, check=True)
@@ -112,23 +112,28 @@ def build(root, inputs, output, expected_commit):
         if len(apks) != 1:
             raise ValueError("Expected exactly one Preview APK")
         check_apk(apks[0], data)
-        # Move a copy to a private directory, never into a public release path.
-        dest = output / ("DropSauce-PRIVATE-" + expected_commit[:12] + ".apk")
         apk_bytes = apks[0].read_bytes()
-        with dest.open("xb") as f:
-            f.write(apk_bytes)
-        report = {**counts, "commit": expected_commit, "pack_sha256": digest(data),
-                  "apk_sha256": digest(apk_bytes), "packaged_asset_verified": True,
-                  "live_reading_verified": False, "private": True}
-        (output / "PRIVATE-build-report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
-        print(json.dumps(report, indent=2))
     finally:
         if created:
-            asset.unlink()
-        # Build intermediates/APKs may contain the private pack; clean before reuse.
-        if created:
-            subprocess.run(command + [":app:clean", "--no-daemon", "--console=plain"],
-                           cwd=root, check=True)
+            # Attempt cleanup even if removal of the temporary asset fails.
+            try:
+                asset.unlink()
+            finally:
+                subprocess.run(command + [":app:clean", "--no-daemon", "--console=plain"],
+                               cwd=root, check=True)
+
+    # Publish neither the APK nor the success report unless cleanup completed.
+    dest = output / ("DropSauce-PRIVATE-" + expected_commit[:12] + ".apk")
+    report = {**counts, "commit": expected_commit, "pack_sha256": digest(data),
+              "apk_sha256": digest(apk_bytes), "packaged_asset_verified": True,
+              "post_build_cleanup_verified": True,
+              "live_reading_verified": False, "private": True}
+    with dest.open("xb") as f:
+        f.write(apk_bytes)
+    with (output / "PRIVATE-build-report.json").open("x", encoding="utf-8") as f:
+        json.dump(report, f, indent=2)
+    print(json.dumps(report, indent=2))
+
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)

@@ -45,6 +45,7 @@ on:
       - feat/rc54v-local-search-pagination
       - feat/rc54w-parent-id-mapping
       - feat/rc54x-integrated-acceptance
+      - feat/rc55b-private-build-cleanup
   workflow_dispatch:
 
 permissions:

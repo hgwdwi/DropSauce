@@ -1,10 +1,12 @@
 import json
 from pathlib import Path
 import tempfile
+import subprocess
 import unittest
+from unittest.mock import patch
 import zipfile
 
-from build_private_preview import prepare, check_apk, ZIP_ASSET
+from build_private_preview import prepare, check_apk, build, ASSET, ZIP_ASSET
 
 class PrivatePackTests(unittest.TestCase):
     def setUp(self):
@@ -59,3 +61,63 @@ class PrivatePackTests(unittest.TestCase):
             z.writestr("AndroidManifest.xml", b"fixture")
         with self.assertRaises(ValueError):
             check_apk(apk, b"[]")
+
+    def run_private_build(self, fail_build=False, fail_cleanup=False):
+        repo = self.root / "repo"
+        repo.mkdir()
+        output = self.root / "private"
+        source = self.write("sources.json", self.source("synthetic"))
+        commit = "a" * 40
+        asset = repo / ASSET
+        apk = repo / "app/build/outputs/apk/github/preview/test.apk"
+        calls = []
+
+        def fake_git(root, *args):
+            if args[0] == "rev-parse":
+                return commit
+            if args[0] == "check-ignore":
+                return ASSET
+            return ""
+
+        def fake_gradle(command, **kwargs):
+            calls.append(command)
+            if ":app:assembleGithubPreview" in command:
+                self.assertTrue(asset.is_file())
+                if fail_build:
+                    raise subprocess.CalledProcessError(1, command)
+                apk.parent.mkdir(parents=True)
+                with zipfile.ZipFile(apk, "w") as z:
+                    z.writestr(ZIP_ASSET, asset.read_bytes())
+            else:
+                self.assertFalse(asset.exists())
+                self.assertEqual([], list(output.iterdir()))
+                if fail_cleanup:
+                    raise subprocess.CalledProcessError(1, command)
+                apk.unlink(missing_ok=True)
+
+        with patch("build_private_preview.git", side_effect=fake_git), \
+                patch("build_private_preview.subprocess.run", side_effect=fake_gradle):
+            if fail_build or fail_cleanup:
+                with self.assertRaises(subprocess.CalledProcessError):
+                    build(repo, [source], output, commit)
+            else:
+                build(repo, [source], output, commit)
+        self.assertFalse(asset.exists())
+        self.assertEqual(2, len(calls))
+        return output
+
+    def test_publish_only_after_cleanup(self):
+        output = self.run_private_build()
+        report = json.loads((output / "PRIVATE-build-report.json").read_text())
+        self.assertTrue(report["post_build_cleanup_verified"])
+        self.assertTrue(report["packaged_asset_verified"])
+        self.assertFalse(report["live_reading_verified"])
+        self.assertEqual(1, len(list(output.glob("*.apk"))))
+
+    def test_cleanup_failure_blocks_publication(self):
+        output = self.run_private_build(fail_cleanup=True)
+        self.assertEqual([], list(output.iterdir()))
+
+    def test_build_failure_attempts_cleanup(self):
+        output = self.run_private_build(fail_build=True)
+        self.assertEqual([], list(output.iterdir()))
