@@ -43,17 +43,7 @@ internal class ZaiMangaV4ImageOnline(
     override suspend fun image(url: HttpUrl): Response {
         require(isSafeZaiMangaV4ImageUrl(url)) { "拒绝不安全的再漫画图片地址" }
         LegadoRequestPacingRegistry.awaitTurn(url)
-        val requestBuilder = Request.Builder()
-            .url(url)
-            .get()
-            .header("Accept", ComicImageFormat.ACCEPT)
-            .header("Referer", IMAGE_REFERER)
-            .header("User-Agent", USER_AGENT)
-        tokenProvider()?.trim()?.takeIf(String::isNotEmpty)?.let { token ->
-            require(isValidZaiMangaV4Token(token))
-            requestBuilder.header("Authorization", "Bearer $token")
-        }
-        val request = requestBuilder.build()
+        val request = buildZaiMangaV4ImageRequest(url, tokenProvider())
         return suspendCancellableCoroutine { continuation ->
             val call = client.newCall(request)
             continuation.invokeOnCancellation { call.cancel() }
@@ -120,10 +110,21 @@ internal class ZaiMangaV4ImageOnline(
         }
     }
 
-    private companion object {
-        const val USER_AGENT = "Mozilla/5.0 (Linux; Android) Mobile"
-        const val IMAGE_REFERER = "https://www.zaimanhua.com/"
+}
+
+internal fun buildZaiMangaV4ImageRequest(url: HttpUrl, suppliedToken: String?): Request {
+    require(isSafeZaiMangaV4ImageUrl(url))
+    val builder = Request.Builder()
+        .url(url)
+        .get()
+        .header("Accept", ComicImageFormat.ACCEPT)
+        .header("Referer", "https://www.zaimanhua.com/")
+        .header("User-Agent", "Mozilla/5.0 (Linux; Android) Mobile")
+    suppliedToken?.trim()?.takeIf(String::isNotEmpty)?.let { token ->
+        require(isValidZaiMangaV4Token(token))
+        builder.header("Authorization", "Bearer $token")
     }
+    return builder.build()
 }
 
 internal fun isSafeZaiMangaV4ImageUrl(url: HttpUrl): Boolean {
