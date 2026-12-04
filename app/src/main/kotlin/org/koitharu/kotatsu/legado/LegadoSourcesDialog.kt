@@ -1683,6 +1683,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                                     when (source.kind) {
                                         ComicSourceKind.MIHON_EXTENSION -> R.string.rc42e_source_mihon
                                         ComicSourceKind.CUSTOM_JSON -> R.string.rc54k_json_title
+                                        ComicSourceKind.LEGADO_RULE -> R.string.rc56l_zaimanhua_kind
                                         else -> R.string.rc42e_source_custom
                                     },
                                 )
