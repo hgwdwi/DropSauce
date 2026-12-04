@@ -47,6 +47,7 @@ internal class ZaiMangaV4ImageOnline(
             .url(url)
             .get()
             .header("Accept", ComicImageFormat.ACCEPT)
+            .header("Referer", IMAGE_REFERER)
             .header("User-Agent", USER_AGENT)
         tokenProvider()?.trim()?.takeIf(String::isNotEmpty)?.let { token ->
             require(isValidZaiMangaV4Token(token))
@@ -121,6 +122,7 @@ internal class ZaiMangaV4ImageOnline(
 
     private companion object {
         const val USER_AGENT = "Mozilla/5.0 (Linux; Android) Mobile"
+        const val IMAGE_REFERER = "https://www.zaimanhua.com/"
     }
 }
 
