@@ -440,4 +440,14 @@
     <string name="rc56d_apply">設定の下書きを使用</string>
     <string name="rc56d_export">API ソース JSON を出力</string>
     <string name="rc56d_export_done">API ソース JSON を出力しました</string>
+    <string name="rc56e_wizard">小説 API ソース作成ウィザード</string>
+    <string name="rc56e_notice">既知の HTTPS 接続先とローカル JSON サンプルを使用します。フィールドパスは選択したオブジェクトからの相対パスです。詳細と目次が同じ応答の場合は詳細サンプルを空欄にしてください。通信は行いません。</string>
+    <string name="rc56e_page_parameter">検索ページ番号パラメータ（任意）</string>
+    <string name="rc56e_details">作品詳細（任意）</string>
+    <string name="rc56e_toc_link">目次 URL フィールド（任意）</string>
+    <string name="rc56e_intro">あらすじフィールド（任意）</string>
+    <string name="rc56e_next_toc">次の目次ページ URL フィールド（任意）</string>
+    <string name="rc56e_next_body">次の本文ページ URL フィールド（任意）</string>
+    <string name="rc56e_result">サンプル：%1$d 作品、%2$d 章、目次リンク %3$d 件、本文リンク %4$d 件</string>
+    <string name="rc56e_review">無効な状態でインポートを確認</string>
 </resources>
