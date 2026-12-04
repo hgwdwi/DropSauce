@@ -14,9 +14,10 @@ class ComicSourceHealthCheckTest {
         private val withImageResponse: Boolean = true,
         private val failAt: String? = null,
         private val imageMime: String = "image/webp",
+        private val sourceId: String = "fixture:health",
     ) : ComicSourceAdapter, ComicPageContentProvider {
         override val descriptor = ComicSourceDescriptor(
-            id = "fixture:health",
+            id = sourceId,
             name = "Health fixture",
             kind = ComicSourceKind.CUSTOM_JSON,
             enabled = true,
@@ -51,6 +52,39 @@ class ComicSourceHealthCheckTest {
                     .toResponseBody(okhttp3.MediaType.get("$imageMime")))
                 .build()
             return ComicPageContent(page.url, response = response)
+        }
+    }
+
+    @Test fun selectedSourcesAreCheckedSequentiallyAndInRequestedOrder() = runBlocking {
+        val first = FixtureAdapter(sourceId = "fixture:first")
+        val second = FixtureAdapter(sourceId = "fixture:second")
+        val checker = ComicSourceHealthCheck(ComicSourceEngine(listOf(first, second)))
+        val reports = checker.runSelected(listOf("fixture:second", "fixture:first"), "fixture")
+        assertEquals(listOf("fixture:second", "fixture:first"), reports.map { it.sourceId })
+        assertTrue(reports.all { it.overall == ComicHealthOverall.PASS })
+    }
+
+    @Test fun selectedSourceBatchRejectsDuplicatesUnknownIdsAndOversizedLists() = runBlocking {
+        val first = FixtureAdapter(sourceId = "fixture:first")
+        val checker = ComicSourceHealthCheck(ComicSourceEngine(listOf(first)))
+        assertTrue(runCatching {
+            runBlocking { checker.runSelected(listOf("fixture:first", "fixture:first"), "fixture") }
+        }.isFailure)
+        assertTrue(runCatching {
+            runBlocking { checker.runSelected(listOf("fixture:missing"), "fixture") }
+        }.isFailure)
+        assertTrue(runCatching {
+            runBlocking {
+                checker.runSelected((1..6).map { "fixture:$it" }, "fixture", maxSources = 5)
+            }
+        }.isFailure)
+    }
+
+    @Test fun healthCheckRejectsBlankOversizedAndControlCharacterQueries() = runBlocking {
+        val adapter = FixtureAdapter()
+        val checker = ComicSourceHealthCheck(ComicSourceEngine(listOf(adapter)))
+        listOf("", " ".repeat(3), "x".repeat(257), "fixture\\nquery").forEach { query ->
+            assertTrue(runCatching { runBlocking { checker.run(adapter.descriptor.id, query) } }.isFailure)
         }
     }
 
