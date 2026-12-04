@@ -63,11 +63,12 @@ internal class DumanwuOnline(
             .also { require(it.isNotBlank() && it.length <= MAX_HTML_BYTES) }
     }
 
-    override suspend fun jsonPostForm(url: HttpUrl, fields: Map<String, String>): String {
+    override suspend fun jsonPostForm(url: HttpUrl, fields: Map<String, String>, referer: HttpUrl?): String {
         requireSiteOrigin(url)
         LegadoRequestPacingRegistry.awaitTurn(url)
         val payload = fetch(
             url, "POST", formBody(fields), setOf("application/json", "text/plain", "text/html"), MAX_JSON_BYTES,
+            referer = referer,
         )
         require(payload.charset == null || payload.charset == Charsets.UTF_8)
         return Charsets.UTF_8.newDecoder()
@@ -124,6 +125,7 @@ internal class DumanwuOnline(
         body: FormBody?,
         acceptedMime: Set<String>,
         maxBytes: Int,
+        referer: HttpUrl? = null,
     ): Payload = suspendCancellableCoroutine { continuation ->
         val requestBuilder = Request.Builder()
             .url(url)
@@ -134,6 +136,7 @@ internal class DumanwuOnline(
             .header("sec-ch-ua-platform", "\"Android\"")
             .header("cache-control", "max-age=0")
             .header("accept-language", "zh-CN,zh;q=0.9,en-US;q=0.8,en;q=0.7")
+        referer?.let { requestBuilder.header("Referer", it.toString()) }
         if (method == "POST") {
             requestBuilder.header("X-Requested-With", "XMLHttpRequest")
             requestBuilder.post(requireNotNull(body))
