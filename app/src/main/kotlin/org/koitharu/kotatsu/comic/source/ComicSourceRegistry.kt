@@ -5,6 +5,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.koitharu.kotatsu.comic.source.adapter.customcss.MangaWorkshopCssAdapter
+import org.koitharu.kotatsu.comic.source.adapter.customjson.MangaJsonRegistry
 import org.koitharu.kotatsu.comic.source.adapter.mihon.MihonComicSourceAdapterFactory
 import org.koitharu.kotatsu.legado.MangaWorkshopRegistry
 import java.io.File
@@ -29,12 +30,14 @@ internal class ComicSourceRegistry @Inject constructor(
         File(context.noBackupFilesDir, CUSTOM_SOURCE_DIRECTORY),
     )
 
+    private val jsonRegistry = MangaJsonRegistry(File(context.noBackupFilesDir, "manga-json"))
+
     /**
      * [customSourceAllowed] is re-evaluated before every CSS operation, rather than being captured
      * as a one-time permission snapshot. Installed Mihon sources independently obey AppSettings'
      * content-warning filter in [MihonComicSourceAdapterFactory].
      */
-    suspend fun createEngine(customSourceAllowed: () -> Boolean): ComicSourceEngine {
+    suspend fun createEngine(customSourceAllowed: () -> Boolean, includeJson: Boolean = false): ComicSourceEngine {
         val installed = mihonFactory.createAll()
         val entries = withContext(Dispatchers.IO) { customRegistry.list() }
         val configured = createCustomCssAdapters(
@@ -44,7 +47,10 @@ internal class ComicSourceRegistry @Inject constructor(
             },
             allowed = customSourceAllowed,
         )
-        return ComicSourceEngine(installed + configured)
+        val json = if (includeJson && customSourceAllowed()) {
+            withContext(Dispatchers.IO) { jsonRegistry.list().map { jsonRegistry.adapter(it, customSourceAllowed) } }
+        } else emptyList()
+        return ComicSourceEngine(installed + configured + json)
     }
 
     private fun createCustomCssAdapters(

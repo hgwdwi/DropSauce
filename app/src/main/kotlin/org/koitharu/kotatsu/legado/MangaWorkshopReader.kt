@@ -74,12 +74,16 @@ internal fun MangaWorkshopReader(
     offlineWorkTitle: String? = null,
     offlineChapterTitle: String? = null,
     offlineChapterOrdinal: Int = 0,
+    customSourceScope: String? = null,
+    checkCustomSource: (suspend () -> Unit)? = null,
     onClose: (Int) -> Unit,
 ) {
     require(comicPages.size == chapter.pages.size) { "Comic page metadata is out of sync" }
     require(!offlineOnly || offlineChapterId != null) { "Offline reader requires a catalog chapter ID" }
-    val cacheScope = remember(entry, offlineChapterId) {
-        entry?.let { "${it.id}\n${it.raw}\n${it.cdn}" } ?: "offline:${offlineChapterId.orEmpty()}"
+    require((customSourceScope == null) == (checkCustomSource == null))
+    require(customSourceScope == null || (!offlineOnly && entry == null && registry == null && savedBook == null))
+    val cacheScope = remember(entry, offlineChapterId, customSourceScope) {
+        customSourceScope ?: entry?.let { "${it.id}\n${it.raw}\n${it.cdn}" } ?: "offline:${offlineChapterId.orEmpty()}"
     }
     val appContext = LocalContext.current.applicationContext
     val swipeThresholdPx = with(LocalDensity.current) { ComicPageNavigation.DEFAULT_SWIPE_THRESHOLD_DP.dp.toPx() }
@@ -94,7 +98,7 @@ internal fun MangaWorkshopReader(
     val tileDecodeGate = remember(chapter, cacheScope) { IllustrationLoadGate<String>(parallelism = 1) }
     var index by remember(chapter, savedBook, initialIndex, offlineChapterId) {
         mutableIntStateOf(
-            if (offlineOnly) initialIndex.coerceIn(chapter.pages.indices)
+            if (offlineOnly || customSourceScope != null) initialIndex.coerceIn(chapter.pages.indices)
             else requireNotNull(registry).initialPageIndex(savedBook, chapter, initialIndex),
         )
     }
@@ -229,7 +233,8 @@ internal fun MangaWorkshopReader(
 
     suspend fun ensureSourceAvailable() {
         if (!offlineOnly) {
-            withContext(Dispatchers.IO) {
+            if (checkCustomSource != null) checkCustomSource()
+            else withContext(Dispatchers.IO) {
                 requireNotNull(registry).requireEnabled(requireNotNull(entry))
             }
         }
@@ -573,8 +578,8 @@ internal fun MangaWorkshopReader(
                                                             "Comic source cannot provide an offline page response"
                                                         }
                                                         val asset = MangaWorkshopOnline.readComicPageAsset(content)
+                                                        ensureSourceAvailable()
                                                         withContext(Dispatchers.IO) {
-                                                            requireNotNull(registry).requireEnabled(requireNotNull(entry))
                                                             offlineStore.putPage(
                                                                 page = page,
                                                                 pageCount = comicPages.size,

@@ -1425,12 +1425,16 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
         var selected by remember { mutableStateOf<Set<String>>(emptySet()) }
         var sections by remember { mutableStateOf<List<ComicSourcePageResult>>(emptyList()) }
         var target by remember { mutableStateOf<MangaWorkshopBatch.Hit?>(null) }
+        var jsonTarget by remember { mutableStateOf<ComicWork?>(null) }
+        var jsonEntries by remember { mutableStateOf<List<MangaJsonRegistry.Entry>>(emptyList()) }
         var confirm by remember { mutableStateOf(false) }
         var reload by remember { mutableIntStateOf(0) }
         var error by remember { mutableStateOf(false) }
         val customSourcesAllowed = integratedMangaAllowed()
         val allowed = !settings.isIncognitoModeEnabled(false) && (searchMode || customSourcesAllowed)
-        LaunchedEffect(reload, allowed, customSourcesAllowed) {
+        LaunchedEffect(reload, allowed, customSourcesAllowed, jsonMangaRevision) {
+            jsonTarget = null
+            jsonEntries = emptyList()
             entries = emptyList()
             shelf = emptyList()
             descriptors = emptyList()
@@ -1442,8 +1446,9 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
             if (allowed) try {
                 // The unified registry combines active Mihon manga sources with registered CSS rules.
                 val loadedEngine = withContext(Dispatchers.Default) {
-                    comicSourceRegistry.createEngine(::integratedMangaAllowed)
+                    comicSourceRegistry.createEngine(::integratedMangaAllowed, includeJson = true)
                 }
+                if (customSourcesAllowed) jsonEntries = withContext(Dispatchers.IO) { jsonMangaRegistry.list() }
                 val data = withContext(Dispatchers.IO) { mangaRegistry.list() to mangaRegistry.shelf() }
                 engine = loadedEngine
                 descriptors = loadedEngine.sources().sortedBy { it.name.lowercase() }
@@ -1497,7 +1502,19 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                         }
                     }
                     val opened = target
-                    if (opened != null) {
+                    val jsonWork = jsonTarget
+                    if (jsonWork != null && customSourcesAllowed) {
+                        TextButton(enabled = !busy, onClick = { jsonTarget = null }) {
+                            Text(stringResource(R.string.tsubaki_legado_back))
+                        }
+                        val jsonEntry = jsonEntries.firstOrNull { it.sourceId == jsonWork.sourceId && it.enabled }
+                        val activeEngine = engine
+                        if (jsonEntry != null && activeEngine != null) {
+                            androidx.compose.runtime.key(jsonEntry.id, jsonWork.url) {
+                                JsonMangaWorkContent(jsonEntry, jsonWork, activeEngine)
+                            }
+                        } else Text(stringResource(R.string.rc42e_stale_result))
+                    } else if (opened != null) {
                         TextButton(enabled = !busy, onClick = { target = null; reload++ }) {
                             Text(stringResource(R.string.tsubaki_legado_back))
                         }
@@ -1521,10 +1538,10 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                             eligible.forEach { source ->
                                 val checked = source.id in selected
                                 val kindLabel = stringResource(
-                                    if (source.kind == ComicSourceKind.MIHON_EXTENSION) {
-                                        R.string.rc42e_source_mihon
-                                    } else {
-                                        R.string.rc42e_source_custom
+                                    when (source.kind) {
+                                        ComicSourceKind.MIHON_EXTENSION -> R.string.rc42e_source_mihon
+                                        ComicSourceKind.CUSTOM_JSON -> R.string.rc54k_json_title
+                                        else -> R.string.rc42e_source_custom
                                     },
                                 )
                                 val languageLabel = source.language?.takeIf { it.isNotBlank() }?.uppercase()
@@ -1560,6 +1577,10 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                                 val destination = if (source.kind == ComicSourceKind.CUSTOM_CSS) {
                                     entries.firstOrNull { "custom-css:${it.id}" == source.id }?.let {
                                         MangaWorkshopSource.searchUrl(it.source(), query.trim())
+                                    }
+                                } else if (source.kind == ComicSourceKind.CUSTOM_JSON) {
+                                    jsonEntries.firstOrNull { it.sourceId == source.id }?.config()?.let {
+                                        it.endpoint().newBuilder().addQueryParameter(it.searchParameter, query.trim()).build().toString()
                                     }
                                 } else {
                                     source.homepage
@@ -1621,6 +1642,10 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                                         if (native != null) {
                                             AppRouter(this@LegadoSourcesDialog).openDetails(native)
                                             dismiss()
+                                        } else if (section.source.kind == ComicSourceKind.CUSTOM_JSON) {
+                                            if (customSourcesAllowed && jsonEntries.any { it.sourceId == work.sourceId && it.enabled }) {
+                                                jsonTarget = work
+                                            } else message = getString(R.string.rc42e_stale_result)
                                         } else {
                                             val entry = entries.firstOrNull {
                                                 "custom-css:${it.id}" == work.sourceId && it.enabled
@@ -1690,6 +1715,91 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                         }
                     }
                 }
+            }
+        }
+    }
+
+    @Composable
+    private fun JsonMangaWorkContent(entry: MangaJsonRegistry.Entry, work: ComicWork, engine: ComicSourceEngine) {
+        var chapters by remember { mutableStateOf<List<ComicChapter>>(emptyList()) }
+        var selectedChapter by remember { mutableStateOf<ComicChapter?>(null) }
+        var pages by remember { mutableStateOf<List<ComicPage>>(emptyList()) }
+        var confirmDirectory by remember { mutableStateOf(false) }
+        var confirmChapter by remember { mutableStateOf<ComicChapter?>(null) }
+        var confirmImages by remember { mutableStateOf(false) }
+        var readerOpen by remember { mutableStateOf(false) }
+        var index by remember { mutableIntStateOf(0) }
+        val config = remember(entry.raw) { entry.config() }
+        suspend fun checkSource() {
+            check(integratedMangaAllowed())
+            withContext(Dispatchers.IO) { jsonMangaRegistry.requireEnabled(entry) }
+        }
+        Text(work.title, style = MaterialTheme.typography.titleMedium)
+        Text(config.name, style = MaterialTheme.typography.bodySmall)
+        TextButton(enabled = !busy, onClick = { confirmDirectory = true }) {
+            Text(stringResource(R.string.rc54l_json_directory))
+        }
+        if (confirmDirectory) AlertDialog(onDismissRequest = { confirmDirectory = false },
+            title = { Text(stringResource(R.string.rc54l_json_directory)) },
+            text = { Text(work.url) },
+            confirmButton = { TextButton(enabled = !busy, onClick = {
+                confirmDirectory = false
+                task {
+                    checkSource()
+                    chapters = engine.chapters(work)
+                    checkSource()
+                    selectedChapter = null; pages = emptyList(); readerOpen = false
+                }
+            }) { Text(stringResource(android.R.string.ok)) } },
+            dismissButton = { TextButton(onClick = { confirmDirectory = false }) { Text(stringResource(android.R.string.cancel)) } })
+        chapters.forEach { chapter ->
+            TextButton(enabled = !busy, onClick = { confirmChapter = chapter }) { Text(chapter.title) }
+        }
+        confirmChapter?.let { chapter ->
+            AlertDialog(onDismissRequest = { confirmChapter = null },
+                title = { Text(chapter.title) }, text = { Text(chapter.url) },
+                confirmButton = { TextButton(enabled = !busy, onClick = {
+                    confirmChapter = null
+                    task {
+                        checkSource()
+                        val result = engine.pages(chapter)
+                        checkSource()
+                        selectedChapter = chapter; pages = result; index = 0; confirmImages = true
+                    }
+                }) { Text(stringResource(android.R.string.ok)) } },
+                dismissButton = { TextButton(onClick = { confirmChapter = null }) { Text(stringResource(android.R.string.cancel)) } })
+        }
+        if (confirmImages) AlertDialog(onDismissRequest = { confirmImages = false },
+            title = { Text(stringResource(R.string.rc54l_json_read)) },
+            text = { Text(stringResource(R.string.rc54l_json_images_confirm, pages.size,
+                pages.map { LegadoUrl.parse(it.url).host }.distinct().joinToString(", "))) },
+            confirmButton = { TextButton(enabled = !busy, onClick = {
+                confirmImages = false
+                task { checkSource(); readerOpen = true }
+            }) { Text(stringResource(android.R.string.ok)) } },
+            dismissButton = { TextButton(onClick = { confirmImages = false }) { Text(stringResource(android.R.string.cancel)) } })
+        val chapter = selectedChapter
+        if (chapter != null && pages.isNotEmpty()) {
+            TextButton(enabled = !busy, onClick = { confirmImages = true }) {
+                Text(stringResource(R.string.rc54l_json_read))
+            }
+            if (readerOpen && integratedMangaAllowed()) {
+                // The reader's legacy Chapter carrier is metadata-only here; all requests go via the JSON adapter.
+                val carrier = remember(chapter, pages) {
+                    MangaWorkshopOnline.Chapter(MangaWorkshopSource.parse(MangaWorkshopSource.template),
+                        chapter.url, null, pages.map { it.url })
+                }
+                MangaWorkshopReader(chapter = carrier, comicPages = pages,
+                    pageContentLoader = ComicPageContentLoader(engine), diskCache = comicPageDiskCache,
+                    offlineStore = comicOfflineChapterStore, initialIndex = index,
+                    registry = null, entry = null, savedBook = null,
+                    rightToLeft = comicReaderRightToLeft, onRightToLeftChange = { comicReaderRightToLeft = it },
+                    autoSave = false, onAutoSaveChange = {},
+                    offlineWorkUrl = work.url, offlineWorkTitle = work.title,
+                    offlineChapterTitle = chapter.title, offlineChapterOrdinal = chapter.ordinal,
+                    customSourceScope = "${entry.sourceId}\n${entry.raw}",
+                    checkCustomSource = { checkSource() },
+                    onClose = { page -> index = page; readerOpen = false })
             }
         }
     }
