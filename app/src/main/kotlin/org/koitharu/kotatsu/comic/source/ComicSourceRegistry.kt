@@ -12,6 +12,8 @@ import org.koitharu.kotatsu.comic.source.adapter.zaimanhua.ZaiMangaAdapter
 import org.koitharu.kotatsu.comic.source.adapter.zaimanhua.ZaiMangaV4TokenStore
 import org.koitharu.kotatsu.comic.source.adapter.zaimanhua.ZaiMangaV4Online
 import org.koitharu.kotatsu.comic.source.adapter.zaimanhua.ZaiMangaV4Transport
+import org.koitharu.kotatsu.comic.source.adapter.zaimanhua.ZaiMangaV4Adapter
+import org.koitharu.kotatsu.comic.source.adapter.zaimanhua.ZaiMangaV4Service
 import org.koitharu.kotatsu.legado.MangaWorkshopRegistry
 import java.io.File
 
@@ -61,6 +63,13 @@ internal class ComicSourceRegistry @Inject constructor(
     }
 
     fun hasZaiMangaV4Token(): Boolean = readZaiMangaV4Token() != null
+
+    /** V4 is independently opt-in and remains disabled until live compatibility is accepted. */
+    fun isZaiMangaV4Enabled(): Boolean = sourceFlags.getBoolean(KEY_ZAIMANHUA_V4_ENABLED, false)
+
+    fun setZaiMangaV4Enabled(enabled: Boolean) {
+        sourceFlags.edit().putBoolean(KEY_ZAIMANHUA_V4_ENABLED, enabled).apply()
+    }
 
     /** Creates a fresh V4 client whose bearer token is read only when each request is sent. */
     fun createZaiMangaV4Transport(): ZaiMangaV4Transport =
@@ -114,7 +123,14 @@ internal class ComicSourceRegistry @Inject constructor(
             },
             allowed = customSourceAllowed,
         )
-        return ComicSourceEngine(installed + configured + json + zaiManga)
+        val zaiMangaV4 = ZaiMangaV4Adapter(
+            service = ZaiMangaV4Service(createZaiMangaV4Transport()),
+            enabled = isZaiMangaV4Enabled() && customSourceAllowed(),
+            allowed = customSourceAllowed,
+            // No live-verified image CDN host has been accepted yet; page parsing fails closed.
+            allowedImageHosts = emptySet(),
+        )
+        return ComicSourceEngine(installed + configured + json + zaiManga + zaiMangaV4)
     }
 
     private fun createCustomCssAdapters(
@@ -137,5 +153,6 @@ internal class ComicSourceRegistry @Inject constructor(
         const val SOURCE_FLAGS = "comic_source_flags"
         const val ZAIMANHUA_PROGRESS = "zaimanhua_reading_progress"
         const val KEY_ZAIMANHUA_ENABLED = "zaimanhua_enabled_v1"
+        const val KEY_ZAIMANHUA_V4_ENABLED = "zaimanhua_v4_enabled_v1"
     }
 }
