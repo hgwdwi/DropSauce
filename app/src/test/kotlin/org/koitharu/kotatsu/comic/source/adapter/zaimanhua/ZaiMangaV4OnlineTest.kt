@@ -14,7 +14,9 @@ class ZaiMangaV4OnlineTest {
         val request = buildZaiMangaV4Request(url, null)
         assertEquals("GET", request.method)
         assertEquals("application/json", request.header("Accept"))
-        assertEquals("Mozilla/5.0 (Linux; Android) Mobile", request.header("User-Agent"))
+        assertEquals("Dart/3.4 (dart:io)", request.header("User-Agent"))
+        assertEquals("h5", request.header("Platform"))
+        assertEquals("2.3.4", request.url.queryParameter("_v"))
         assertNull(request.header("Authorization"))
     }
 
@@ -22,6 +24,7 @@ class ZaiMangaV4OnlineTest {
         val url = ZaiMangaV4Contract.detailUrl("123")
         val request = buildZaiMangaV4Request(url, "user.token_123+/abc==")
         assertEquals("Bearer user.token_123+/abc==", request.header("Authorization"))
+        assertEquals("2.3.4", request.url.queryParameter("_v"))
 
         assertNull(buildZaiMangaV4Request(url, null).header("Authorization"))
         assertNull(buildZaiMangaV4Request(url, "  ").header("Authorization"))
