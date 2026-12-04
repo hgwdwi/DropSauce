@@ -107,6 +107,19 @@ internal class ComicSourceRegistry @Inject constructor(
         jsonRegistry.remove(entry)
     }
 
+    /** Runs the same search → chapters → pages → image-provider path used by the reader. */
+    suspend fun checkCustomJsonSource(
+        id: String,
+        query: String,
+        allowed: () -> Boolean,
+    ): ComicSourceHealthReport {
+        require(id.length in 1..64)
+        val entry = withContext(Dispatchers.IO) { jsonRegistry.list().single { it.id == id } }
+        require(entry.enabled) { "Enable this source before running its online check" }
+        val engine = createEngine(allowed, includeJson = true)
+        return ComicSourceHealthCheck(engine).run(entry.sourceId, query)
+    }
+
     /** Last successfully decoded page, scoped to the exact work and chapter URLs. */
     fun getZaiMangaProgress(workUrl: String, chapterUrl: String): Int? {
         require(workUrl.length in 1..8192 && chapterUrl.length in 1..8192)
