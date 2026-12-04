@@ -28,9 +28,10 @@ internal data class MangaJsonConfig(
         val groupRows: String? = null, val reverseGroups: Boolean = false, val reverseItems: Boolean = false,
         val idEndpoint: String? = null, val idParameter: String? = null,
         val idAttribute: String? = null, val extraIdField: String? = null, val extraIdParameter: String? = null,
-        val parentIdParameter: String? = null, val carryIdParameter: String? = null) {
+        val parentIdParameter: String? = null, val carryIdParameter: String? = null,
+        val titleAttribute: String? = null, val idPathPrefix: String? = null, val idPathSuffix: String? = null) {
         fun rules(): MangaJsonResponse.ListRules {
-            require(idAttribute == null || format == "html")
+            require(format == "html" || (idAttribute == null && titleAttribute == null && idPathPrefix == null && idPathSuffix == null))
             return MangaJsonResponse.ListRules(rows, title, link, groupRows, reverseGroups, reverseItems,
                 idEndpoint, idParameter, extraIdField, extraIdParameter, parentIdParameter, carryIdParameter)
         }
@@ -41,7 +42,8 @@ internal data class MangaJsonConfig(
                     parentIdParameter == null && carryIdParameter == null) {
                     "Grouping, ordering and extra ID fields require JSON"
                 }
-                MangaWorkshopSource.validatedListRules(MangaWorkshopSource.ListRules(rows, title, link, idAttribute, idEndpoint, idParameter))
+                MangaWorkshopSource.validatedListRules(MangaWorkshopSource.ListRules(rows, title, link, idAttribute, idEndpoint, idParameter,
+                    titleAttribute, idPathPrefix, idPathSuffix))
             }
             else -> error("Unsupported response format")
         }

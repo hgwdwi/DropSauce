@@ -96,4 +96,54 @@ class MangaJsonRegistryTest {
         assertTrue(runCatching { registry.remove(entry) }.isFailure)
         assertEquals(active, registry.list().single())
     }
+
+    private val pathMapping = """
+        {"schemaVersion":1,"media":"manga-json","name":"Path fixture",
+         "baseUrl":"https://library.example/","searchEndpoint":"/search","searchParameter":"q",
+         "search":{"format":"html","rows":".entry","title":"img","titleAttribute":"alt","link":"a",
+                   "idAttribute":"href","idPathPrefix":"/work/","idPathSuffix":".html",
+                   "idEndpoint":"/api/detail?mode=public","idParameter":"slug"},
+         "chapters":{"rows":"chapters","title":"name","link":"url"},
+         "pages":{"rows":"pages"}}
+    """.trimIndent()
+
+    @Test fun hrefPathMappingPreservesFixedQueryAndTitle() {
+        val entry = MangaJsonRegistry(folder.root).create(pathMapping)
+        val config = entry.config()
+        val rules = requireNotNull(config.search.htmlRules())
+        val items = org.koitharu.kotatsu.legado.MangaWorkshopSource.mixedItems(
+            config.base(), """<div class="entry"><a href="/work/book_42.html"><img alt="Fixture"></a></div>""",
+            config.searchUrl("fixture").toString(), rules, true)
+        assertEquals("Fixture", items.single().title)
+        assertEquals("https://library.example/api/detail?mode=public&slug=book_42", items.single().url)
+        assertFalse(entry.enabled)
+        assertEquals(entry, MangaJsonRegistry(folder.root).list().single())
+    }
+
+    @Test fun hrefPathMappingRejectsForeignOrAmbiguousIdentifiers() {
+        val config = MangaJsonConfig.parse(pathMapping)
+        val rules = requireNotNull(config.search.htmlRules())
+        for (href in listOf(
+            "https://outside.example/work/book.html", "/work/a/b.html", "/work/.html",
+            "/work/a%2Fb.html", "/work/book.html?other=1", "/work/book.html#fragment",
+            "/other/book.html", "/work/book.txt", "/work/a%20b.html"
+        )) {
+            assertTrue(runCatching {
+                org.koitharu.kotatsu.legado.MangaWorkshopSource.mixedItems(config.base(),
+                    """<div class="entry"><a href="$href"><img alt="Fixture"></a></div>""",
+                    config.searchUrl("fixture").toString(), rules, true)
+            }.isFailure)
+        }
+    }
+
+    @Test fun pathMappingRequiresExplicitHtmlAndCompleteConfiguration() {
+        for (invalid in listOf(
+            pathMapping.replace("\"format\":\"html\"", "\"format\":\"json\""),
+            pathMapping.replace("\"idPathSuffix\":\".html\",", ""),
+            pathMapping.replace("\"idAttribute\":\"href\"", "\"idAttribute\":\"data-id\""),
+            pathMapping.replace("\"idPathPrefix\":\"/work/\"", "\"idPathPrefix\":\"//outside.example/\""),
+            pathMapping.replace("\"titleAttribute\":\"alt\"", "\"titleAttribute\":\"onclick\""),
+            pathMapping.replace("/api/detail?mode=public", "https://outside.example/detail")
+        )) assertTrue(runCatching { MangaJsonConfig.parse(invalid) }.isFailure)
+    }
 }
