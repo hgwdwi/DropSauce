@@ -158,6 +158,8 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
     private var showComicOfflineLibrary by mutableStateOf(false)
     private var comicReaderRightToLeft by mutableStateOf(true)
     private var selectedOfflineComic by mutableStateOf<ComicOfflineChapterRecord?>(null)
+    private var importedMangaDraft by mutableStateOf<MangaWorkshopFile.Draft?>(null)
+    private var pendingMangaSourceExport by mutableStateOf<String?>(null)
     private var pendingNovelSourceExport by mutableStateOf<String?>(null)
     private var pendingOfflineCbzExportId by mutableStateOf<String?>(null)
     private var pendingOfflineBackupIds by mutableStateOf<Set<String>?>(null)
@@ -435,6 +437,32 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
         }
     }
 
+    private val mangaWorkshopPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) task {
+            val resolver = requireContext().contentResolver
+            importedMangaDraft = withContext(Dispatchers.IO) {
+                val input = resolver.openInputStream(uri) ?: error("Cannot open manga draft")
+                input.use(MangaWorkshopFile::read)
+            }
+        }
+    }
+
+    private val mangaWorkshopCreator = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        val payload = pendingMangaSourceExport
+        pendingMangaSourceExport = null
+        if (uri != null && payload != null) task {
+            val resolver = requireContext().contentResolver
+            withContext(Dispatchers.Default) { MangaWorkshopFile.decode(payload) }
+            withContext(Dispatchers.IO) {
+                val output = resolver.openOutputStream(uri, "wt") ?: error("Cannot open manga draft destination")
+                output.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
+            }
+            Toast.makeText(requireContext(), R.string.rc56b_manga_export_done, Toast.LENGTH_SHORT).show()
+        }
+    }
+
     private val novelSourceCreator = registerForActivityResult(
         ActivityResultContracts.CreateDocument("application/json"),
     ) { uri ->
@@ -564,6 +592,8 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
             ?: arguments?.getString(ARG_INITIAL_BATCH_QUERY)).orEmpty().take(256)
         batchOpen = savedInstanceState?.getBoolean("batch_open") ?: batchQuery.isNotBlank()
         batchSourceQuery = savedInstanceState?.getString("batch_source_query").orEmpty().take(128)
+        pendingMangaSourceExport = savedInstanceState?.getString("pending_manga_source_export")
+            ?.takeIf { it.length in 1..MangaWorkshopFile.MAX_BYTES }
         pendingNovelSourceExport = savedInstanceState?.getString("pending_novel_source_export")
             ?.takeIf { it.length in 1..SourceWorkshop.MAX_RULE_CHARS }
         pendingOfflineCbzExportId = savedInstanceState?.getString("pending_offline_cbz_export_id")
@@ -578,6 +608,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
         outState.putBoolean("batch_open", batchOpen)
         outState.putString("batch_query", batchQuery)
         outState.putString("batch_source_query", batchSourceQuery)
+        pendingMangaSourceExport?.let { outState.putString("pending_manga_source_export", it) }
         pendingNovelSourceExport?.let { outState.putString("pending_novel_source_export", it) }
         pendingOfflineCbzExportId?.let { outState.putString("pending_offline_cbz_export_id", it) }
         pendingOfflineBackupIds?.let {
@@ -2905,7 +2936,23 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
             validated = false; preview = null; failed = false
         }
         if (registered == null) {
+        LaunchedEffect(importedMangaDraft) {
+            val imported = importedMangaDraft ?: return@LaunchedEffect
+            importedMangaDraft = null
+            resetEvidence()
+            raw = imported.raw
+            liveCdn = imported.cdn
+            search = ""; toc = ""; pages = ""; liveQuery = ""
+            apiKey = ""; registerConfirm = false
+            val converted = runCatching { MangaWorkshopForm.fromJson(raw) }.getOrNull()
+            draft = converted ?: MangaWorkshopForm()
+            formMode = converted != null
+            step = 0
+        }
         Text(stringResource(R.string.rc41e1_notice), style = MaterialTheme.typography.bodySmall)
+        TextButton(enabled = !busy, onClick = {
+            mangaWorkshopPicker.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
+        }) { Text(stringResource(R.string.rc56b_manga_import)) }
         fun edit(next: MangaWorkshopForm) {
             draft = next; raw = next.json(); resetEvidence()
         }
@@ -3661,6 +3708,15 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                 as android.content.ClipboardManager
             clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Manga source draft", raw))
         }) { Text(stringResource(R.string.rc41e1_copy)) }
+        TextButton(enabled = !busy && validated && pendingMangaSourceExport == null, onClick = {
+            try {
+                pendingMangaSourceExport = MangaWorkshopFile.encode(raw, liveCdn)
+                mangaWorkshopCreator.launch("manga-source.json")
+            } catch (_: Exception) {
+                pendingMangaSourceExport = null
+                message = getString(R.string.tsubaki_online_discovery_error)
+            }
+        }) { Text(stringResource(R.string.rc56b_manga_export)) }
         }
     }
 
