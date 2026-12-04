@@ -61,9 +61,10 @@ internal class LegadoCssReader(
             ?.takeIf { it.isNotBlank() }
         val doc = if (init == null) documentRoot else LegadoDetailInit.select(documentRoot, init)
         val vars = newVariables(book.variables)
+        val allowRename = LegadoDetailRenamePolicy.parse((source.original["ruleBookInfo"] as? JsonObject)?.get("canReName"))
         val updated = book.copy(
-            title = metadata("ruleBookInfo", "name", doc, vars) ?: book.title,
-            author = metadata("ruleBookInfo", "author", doc, vars) ?: book.author,
+            title = LegadoDetailRenamePolicy.merge(book.title, metadata("ruleBookInfo", "name", doc, vars), allowRename) ?: book.title,
+            author = LegadoDetailRenamePolicy.merge(book.author, metadata("ruleBookInfo", "author", doc, vars), allowRename),
             intro = metadata("ruleBookInfo", "intro", doc, vars) ?: book.intro,
             lastChapter = metadata("ruleBookInfo", "lastChapter", doc, vars) ?: book.lastChapter,
             kind = metadata("ruleBookInfo", "kind", doc, vars) ?: book.kind,
