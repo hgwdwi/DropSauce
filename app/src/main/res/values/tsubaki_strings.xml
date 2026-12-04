@@ -409,4 +409,12 @@
     <string name="rc55d_invalid">Invalid or unsupported manga configuration.</string>
     <string name="rc55d_saved">Converted source saved disabled. Enable separately after review.</string>
     <string name="rc55d_enable_confirm">Enable %1$s? This allows the source to participate in manga search. Only enable sources you trust.</string>
+    <string name="rc55f_audit">Manga compatibility audit</string>
+    <string name="rc55f_summary">Candidates: %1$d · Convertible: %2$d · Blocked: %3$d</string>
+    <string name="rc55f_notice">Offline static checks only. Select trusted candidates to save disabled; no live reading has been verified.</string>
+    <string name="rc55f_ready">Statically convertible</string>
+    <string name="rc55f_select_ready">Select convertible</string>
+    <string name="rc55f_clear">Clear selection</string>
+    <string name="rc55f_save">Save %1$d disabled</string>
+    <string name="rc55f_result">Saved %1$d disabled; skipped %2$d duplicate sources.</string>
 </resources>

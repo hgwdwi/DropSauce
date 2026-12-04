@@ -1,6 +1,8 @@
 package org.koitharu.kotatsu.legado
 
 import android.os.Bundle
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
@@ -145,6 +147,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
     private var showMangaRegistry by mutableStateOf(false)
     private var mangaConversionReview by mutableStateOf<LegadoSourcePreflight.Inspection?>(null)
     private var mangaConversionRevision by mutableIntStateOf(0)
+    private var mangaBatchReview by mutableStateOf<List<MangaBatchConversionReview.Row>?>(null)
     private var showJsonMangaRegistry by mutableStateOf(false)
     private var jsonMangaDraft by mutableStateOf("")
     private var jsonMangaRevision by mutableIntStateOf(0)
@@ -1262,6 +1265,13 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                                 }) { Text(stringResource(R.string.tsubaki_online_source_reset)) }
                             }
                         }
+                        TextButton(enabled = !busy && sources.isNotEmpty(), onClick = {
+                            task {
+                                mangaBatchReview = withContext(Dispatchers.IO) {
+                                    MangaBatchConversionReview.inspect(store.list())
+                                }
+                            }
+                        }) { Text(stringResource(R.string.rc55f_audit)) }
                         val matching = remember(sources, sourceQuery, sourceStatus) {
                             LegadoSourceDiscovery.select(sources, sourceQuery, sourceStatus)
                         }
@@ -1318,6 +1328,9 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                     }
                 }
             }
+        }
+        mangaBatchReview?.let { rows ->
+            androidx.compose.runtime.key(rows) { MangaBatchReviewContent(rows) }
         }
         mangaConversionReview?.let { source ->
             androidx.compose.runtime.key(source) { MangaConversionReview(source) }
@@ -2577,6 +2590,100 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                 }) { Text(stringResource(android.R.string.ok)) } },
                 dismissButton = { TextButton(onClick = { pendingRemove = null }) { Text(stringResource(android.R.string.cancel)) } })
         }
+    }
+
+    @Composable
+    private fun MangaBatchReviewContent(rows: List<MangaBatchConversionReview.Row>) {
+        val eligible = remember(rows) { rows.filter { it.raw != null } }
+        val codes = remember(rows) { rows.flatMap { it.blockers }.distinct().sorted() }
+        var filter by remember { mutableStateOf("") }
+        var menu by remember { mutableStateOf(false) }
+        var limit by remember { mutableIntStateOf(20) }
+        var selected by remember(rows) { mutableStateOf<Set<String>>(emptySet()) }
+        val visible = remember(rows, filter) {
+            when (filter) {
+                "" -> rows
+                "ready" -> eligible
+                else -> rows.filter { filter in it.blockers }
+            }
+        }
+        AlertDialog(
+            onDismissRequest = { if (!busy) mangaBatchReview = null },
+            title = { Text(stringResource(R.string.rc55f_audit)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(stringResource(R.string.rc55f_summary, rows.size, eligible.size, rows.size - eligible.size))
+                    Text(stringResource(R.string.rc55f_notice), style = MaterialTheme.typography.bodySmall)
+                    Box {
+                        TextButton(enabled = !busy, onClick = { menu = true }) {
+                            Text(when (filter) {
+                                "" -> stringResource(R.string.tsubaki_online_source_all)
+                                "ready" -> stringResource(R.string.rc55f_ready)
+                                else -> filter
+                            })
+                        }
+                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                            DropdownMenuItem(text = { Text(stringResource(R.string.tsubaki_online_source_all)) },
+                                onClick = { filter = ""; limit = 20; menu = false })
+                            DropdownMenuItem(text = { Text(stringResource(R.string.rc55f_ready)) },
+                                onClick = { filter = "ready"; limit = 20; menu = false })
+                            codes.forEach { code ->
+                                DropdownMenuItem(text = { Text(code) },
+                                    onClick = { filter = code; limit = 20; menu = false })
+                            }
+                        }
+                    }
+                    Row {
+                        TextButton(enabled = !busy && eligible.isNotEmpty(), onClick = {
+                            selected = eligible.map { it.source.url }.toSet()
+                        }) { Text(stringResource(R.string.rc55f_select_ready)) }
+                        TextButton(enabled = !busy && selected.isNotEmpty(), onClick = { selected = emptySet() }) {
+                            Text(stringResource(R.string.rc55f_clear))
+                        }
+                    }
+                    Column(Modifier.heightIn(max = 240.dp).verticalScroll(rememberScrollState())) {
+                        visible.take(limit).forEach { row ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Checkbox(checked = row.source.url in selected,
+                                    enabled = !busy && row.raw != null,
+                                    onCheckedChange = { checked ->
+                                        selected = if (checked) selected + row.source.url else selected - row.source.url
+                                    })
+                                Column(Modifier.weight(1f)) {
+                                    Text(row.source.name)
+                                    Text(if (row.raw != null) stringResource(R.string.rc55f_ready)
+                                        else row.blockers.joinToString(", "),
+                                        style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                        }
+                        if (visible.size > limit) TextButton(onClick = { limit += 20 }, enabled = !busy) {
+                            Text(stringResource(R.string.tsubaki_legado_show_more, visible.size - limit))
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = !busy && selected.isNotEmpty(), onClick = {
+                    val reviewed = eligible.filter { it.source.url in selected }
+                    task {
+                        val result = withContext(Dispatchers.IO) {
+                            val raws = MangaBatchConversionReview.selectedRaw(reviewed, store.list())
+                            mangaRegistry.createDisabledBatch(raws)
+                        }
+                        mangaConversionRevision++
+                        mangaBatchReview = null
+                        showMangaRegistry = true
+                        registeredManga = null
+                        Toast.makeText(requireContext(), getString(R.string.rc55f_result, result.saved, result.duplicates),
+                            Toast.LENGTH_LONG).show()
+                    }
+                }) { Text(stringResource(R.string.rc55f_save, selected.size)) }
+            },
+            dismissButton = { TextButton(enabled = !busy, onClick = { mangaBatchReview = null }) {
+                Text(stringResource(android.R.string.cancel))
+            } },
+        )
     }
 
     @Composable

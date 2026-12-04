@@ -92,4 +92,43 @@ class LegadoStaticMangaConverterTest {
             directory.deleteRecursively()
         }
     }
+
+    @Test fun batchSaveSkipsDuplicatesAndNeverEnablesOrOverwritesExistingEntries() {
+        val dir = java.nio.file.Files.createTempDirectory("batch-manga").toFile()
+        try {
+            val registry = MangaWorkshopRegistry(dir)
+            val raw = LegadoStaticMangaConverter.convert(fixture())
+            val next = raw.replace("comics.test", "second.test")
+            val existing = registry.setEnabled(registry.create(raw, ""), true)
+            val result = registry.createDisabledBatch(listOf(raw, next, next))
+            assertEquals(1, result.saved)
+            assertEquals(2, result.duplicates)
+            assertEquals(existing, registry.list().first())
+            assertEquals(false, registry.list().last().enabled)
+            assertEquals(2, MangaWorkshopRegistry(dir).list().size)
+        } finally { dir.deleteRecursively() }
+    }
+
+    @Test fun invalidBatchDoesNotPartiallyWrite() {
+        val dir = java.nio.file.Files.createTempDirectory("batch-manga-invalid").toFile()
+        try {
+            val registry = MangaWorkshopRegistry(dir)
+            val raw = LegadoStaticMangaConverter.convert(fixture())
+            assertTrue(runCatching { registry.createDisabledBatch(listOf(raw, "{}")) }.isFailure)
+            assertTrue(registry.list().isEmpty())
+        } finally { dir.deleteRecursively() }
+    }
+
+    @Test fun batchReviewRejectsStaleSourceSnapshot() {
+        val original = fixture()
+        val source = LegadoSourcePreflight.inspect(original.toString()).single()
+        val reviewed = MangaBatchConversionReview.inspect(listOf(source))
+        assertEquals(1, reviewed.size)
+        assertEquals(listOf(LegadoStaticMangaConverter.convert(original)),
+            MangaBatchConversionReview.selectedRaw(reviewed, listOf(source)))
+        val changed = source.copy(original = JsonObject(original +
+            ("bookSourceName" to JsonPrimitive("Changed"))))
+        assertTrue(runCatching { MangaBatchConversionReview.selectedRaw(reviewed, listOf(changed)) }.isFailure)
+        assertTrue(runCatching { MangaBatchConversionReview.selectedRaw(reviewed, emptyList()) }.isFailure)
+    }
 }
