@@ -1,6 +1,8 @@
 package org.koitharu.kotatsu.comic.source.adapter.zaimanhua
 
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import org.koitharu.kotatsu.comic.source.ComicPageContent
+import org.koitharu.kotatsu.comic.source.ComicPageContentProvider
 import org.koitharu.kotatsu.comic.source.ComicChapter
 import org.koitharu.kotatsu.comic.source.ComicPage
 import org.koitharu.kotatsu.comic.source.ComicSourceAdapter
@@ -23,7 +25,10 @@ internal class ZaiMangaV4Adapter(
     enabled: Boolean,
     private val allowed: () -> Boolean,
     private val allowedImageHosts: Set<String> = emptySet(),
-) : ComicSourceAdapter {
+    private val imageTransport: ZaiMangaV4ImageTransport = ZaiMangaV4ImageOnline(),
+) : ComicSourceAdapter, ComicPageContentProvider {
+
+    private val knownPages = LinkedHashSet<ComicPage>()
 
     override val descriptor = ComicSourceDescriptor(
         id = ZAI_MANGA_V4_SOURCE_ID,
@@ -73,13 +78,37 @@ internal class ZaiMangaV4Adapter(
         val comicId = parseWorkId(ComicWork(descriptor.id, "chapter", chapter.workUrl))
         val chapterId = parseChapterId(chapter.url, comicId)
         val urls = service.pages(comicId, chapterId, allowedImageHosts)
-        return urls.mapIndexed { index, url ->
+        val pages = urls.mapIndexed { index, url ->
             ComicPage(
                 sourceId = descriptor.id,
                 chapterUrl = chapter.url,
                 url = url,
                 index = index,
             )
+        }
+        synchronized(knownPages) {
+            if (knownPages.size + pages.size > MAX_PAGE_REFERENCES) knownPages.clear()
+            knownPages.addAll(pages)
+        }
+        return pages
+    }
+
+    override suspend fun loadPageContent(page: ComicPage): ComicPageContent {
+        ensureAvailable()
+        require(page.sourceId == descriptor.id)
+        require(synchronized(knownPages) { page in knownPages }) {
+            "再漫画 V4 图片不属于当前来源会话"
+        }
+        val url = page.url.toHttpUrl()
+        require(isSafeZaiMangaV4ImageUrl(url))
+        val response = imageTransport.image(url)
+        try {
+            require(response.request.url == url)
+            ensureAvailable()
+            return ComicPageContent(url = page.url, response = response)
+        } catch (failure: Throwable) {
+            runCatching { response.close() }
+            throw failure
         }
     }
 
@@ -108,5 +137,9 @@ internal class ZaiMangaV4Adapter(
 
     private fun ensureAvailable() {
         check(descriptor.enabled && allowed()) { "再漫画 V4 来源当前不可用" }
+    }
+
+    private companion object {
+        const val MAX_PAGE_REFERENCES = 2_000
     }
 }
