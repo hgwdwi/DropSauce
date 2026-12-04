@@ -68,6 +68,7 @@ on:
       - feat/rc56i-cookie-flag-fix
       - feat/rc56j-zaimanhua-api-adapter
       - feat/rc56k-zaimanhua-transport
+      - feat/rc56l-zaimanhua-ui-integration
   workflow_dispatch:
 
 permissions:
