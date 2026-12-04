@@ -119,6 +119,13 @@ internal object LegadoSourcePreflight {
                 for ((field, value) in rules) {
                     if (field in required[group].orEmpty()) continue
                     if (value.toString() in listOf("null", "\"\"")) continue
+                    if (group == "ruleContent" && field == "title") {
+                        if (value !is JsonPrimitive || !value.isString ||
+                            runCatching { LegadoChapterTitle.parse(value.content) }.isFailure) {
+                            issues += "Unsupported ruleContent.title"
+                        }
+                        continue
+                    }
                     if (group == "ruleBookInfo" && field == "canReName") {
                         if (runCatching { LegadoDetailRenamePolicy.parse(value) }.isFailure) {
                             issues += "Unsupported ruleBookInfo.canReName"

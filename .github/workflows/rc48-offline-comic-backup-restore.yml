@@ -10,6 +10,7 @@ on:
       - feat/rc50c-static-detail-init
       - feat/rc50d-detail-rename-policy
       - feat/rc50e-source-request-pacing
+      - feat/rc50f-static-chapter-title
   workflow_dispatch:
 
 permissions:

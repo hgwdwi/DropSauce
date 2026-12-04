@@ -158,6 +158,14 @@ internal class LegadoCssReader(
         }.distinctBy { it.url }.take(MAX_ROWS).toList()
     }
 
+    fun chapterTitle(html: String, pageUrl: String): String? {
+        val titleRule = (source.original["ruleContent"] as? JsonObject)?.string("title")
+            ?.takeIf { it.isNotBlank() } ?: return null
+        val doc = document(html, pageUrl)
+        if (doc is Element) doc.select("script,style,noscript,iframe,object,embed,form,svg,video,audio").remove()
+        return LegadoChapterTitle.extract(doc, titleRule)
+    }
+
     fun chapterHtml(
         html: String,
         pageUrl: String,
