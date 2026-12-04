@@ -109,6 +109,49 @@ class LegadoHttpReaderIntegrationTest {
     }
 
     @Test
+    fun staticLoginLinkDoesNotPreventOrdinaryPublicSearch() = runBlocking {
+        server.enqueue(htmlResponse())
+        val inspection = source(loginLink = "/login")
+        assertTrue(inspection.issues.toString(), inspection.supportedSubset)
+        assertTrue("loginUrl" in inspection.inactiveFeatures)
+        val reader = LegadoHttpReader(inspection)
+        assertEquals(1, reader.search("public").size)
+        assertEquals("/search?q=public", server.takeRequest().target)
+        assertEquals(1, server.requestCount)
+    }
+
+    @Test
+    fun redirectToKnownLoginPathIsNotFollowed() = runBlocking {
+        server.enqueue(MockResponse.Builder().code(302).addHeader("Location", "/login/?next=/book").build())
+        val reader = LegadoHttpReader(source(loginLink = "/login"))
+        val failure = runCatching { reader.search("protected") }.exceptionOrNull()
+        assertTrue(failure is java.io.IOException)
+        assertTrue(failure?.message.orEmpty().contains("authentication is unsupported"))
+        assertEquals(1, server.requestCount)
+    }
+
+    @Test
+    fun accessDeniedIsReportedWithoutLoginRetry() = runBlocking {
+        for (code in listOf(401, 403)) {
+            server.enqueue(MockResponse.Builder().code(code).build())
+            val reader = LegadoHttpReader(source(loginLink = "/login"))
+            val failure = runCatching { reader.search("protected") }.exceptionOrNull()
+            assertTrue(failure is java.io.IOException)
+            assertTrue(failure?.message.orEmpty().contains("HTTP $code"))
+            assertTrue(failure?.message.orEmpty().contains("authentication is unsupported"))
+        }
+        assertEquals(2, server.requestCount)
+    }
+
+    @Test
+    fun searchCannotDirectlyTargetTheDeclaredLoginPath() = runBlocking {
+        val reader = LegadoHttpReader(source(searchUrl = "/login?q={{key}}", loginLink = "/login"))
+        val failure = runCatching { reader.search("blocked") }.exceptionOrNull()
+        assertTrue(failure is java.io.IOException)
+        assertEquals(0, server.requestCount)
+    }
+
+    @Test
     fun responseCookieIsSentOnTheNextRequest() = runBlocking {
         server.enqueue(
             MockResponse.Builder()
@@ -400,11 +443,13 @@ class LegadoHttpReaderIntegrationTest {
         rate: String? = null,
         titleRule: String? = null,
         nextContentRule: String? = null,
+        loginLink: String? = null,
     ): LegadoSourcePreflight.Inspection {
         val json = buildJsonObject {
             put("bookSourceName", "Local Mock Source")
             put("bookSourceUrl", server.url("/").toString())
             put("searchUrl", searchUrl)
+            if (loginLink != null) put("loginUrl", loginLink)
             if (rate != null) put("concurrentRate", rate)
             put(
                 "ruleSearch",
