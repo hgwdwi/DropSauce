@@ -430,4 +430,14 @@
     <string name="rc56c_copy_report">Copy analysis report</string>
     <string name="rc56c_copy_list">Copy list mapping</string>
     <string name="rc56c_copy_pages">Copy page mapping</string>
+    <string name="rc56d_wizard">API source wizard</string>
+    <string name="rc56d_notice">Enter known endpoints and local samples for the first work and chapter. No requests are sent; a successful preview only verifies the supplied samples.</string>
+    <string name="rc56d_endpoint">Search endpoint</string>
+    <string name="rc56d_parameter">Search parameter</string>
+    <string name="rc56d_mapping">Editable field mapping JSON</string>
+    <string name="rc56d_generate">Generate source configuration</string>
+    <string name="rc56d_result">Sample results: %1$d works, %2$d chapters, %3$d pages</string>
+    <string name="rc56d_apply">Use configuration draft</string>
+    <string name="rc56d_export">Export API source JSON</string>
+    <string name="rc56d_export_done">API source JSON exported</string>
 </resources>

@@ -430,4 +430,14 @@
     <string name="rc56c_copy_report">分析レポートをコピー</string>
     <string name="rc56c_copy_list">リストマッピングをコピー</string>
     <string name="rc56c_copy_pages">ページマッピングをコピー</string>
+    <string name="rc56d_wizard">API ソース作成ウィザード</string>
+    <string name="rc56d_notice">既知の接続先と最初の作品・章のローカルサンプルを入力してください。通信は行いません。プレビューはサンプルのみを検証します。</string>
+    <string name="rc56d_endpoint">検索エンドポイント</string>
+    <string name="rc56d_parameter">検索パラメータ</string>
+    <string name="rc56d_mapping">編集可能なフィールドマッピング JSON</string>
+    <string name="rc56d_generate">ソース設定を生成</string>
+    <string name="rc56d_result">サンプル結果：%1$d 作品、%2$d 章、%3$d ページ</string>
+    <string name="rc56d_apply">設定の下書きを使用</string>
+    <string name="rc56d_export">API ソース JSON を出力</string>
+    <string name="rc56d_export_done">API ソース JSON を出力しました</string>
 </resources>
