@@ -23,6 +23,7 @@ on:
       - feat/rc51f-comic-integration-gates
       - feat/rc52b-mihon-image-request-parity
       - feat/rc52c-extension-diagnostic-accuracy
+      - feat/rc52d-device-acceptance-webp
   workflow_dispatch:
 
 permissions:

@@ -47,6 +47,38 @@ function Get-RC48ByteArraySha256 {
     }
 }
 
+# Static WebP RIFF validation mirrors the Android container rules without decoding pixels.
+function Test-RC52StaticWebp {
+    param([byte[]]$Bytes)
+    if ($Bytes.Length -lt 21) { return $false }
+    $ascii = [System.Text.Encoding]::ASCII
+    if ($ascii.GetString($Bytes, 0, 4) -cne "RIFF" -or
+        $ascii.GetString($Bytes, 8, 4) -cne "WEBP") { return $false }
+    $first = $ascii.GetString($Bytes, 12, 4)
+    if ($first -cnotin @("VP8 ", "VP8L", "VP8X")) { return $false }
+    if ($first -ceq "VP8X" -and ($Bytes[20] -band 2) -ne 0) { return $false }
+    if ([long][BitConverter]::ToUInt32($Bytes, 4) + 8 -ne $Bytes.LongLength) { return $false }
+    [long]$offset = 12
+    $images = 0
+    while ($offset + 8 -le $Bytes.LongLength) {
+        $tag = $ascii.GetString($Bytes, [int]$offset, 4)
+        [long]$length = [BitConverter]::ToUInt32($Bytes, [int]($offset + 4))
+        [long]$end = $offset + 8 + $length
+        [long]$paddedEnd = $end + ($length -band 1)
+        if ($end -gt $Bytes.LongLength -or $paddedEnd -gt $Bytes.LongLength) { return $false }
+        if ($tag -cin @("ANIM", "ANMF")) { return $false }
+        if ($tag -ceq "VP8X") {
+            if ($length -ne 10 -or ($Bytes[[int]($offset + 8)] -band 2) -ne 0) { return $false }
+        }
+        if ($tag -cin @("VP8 ", "VP8L")) {
+            $images++
+            if ($length -eq 0 -or $images -gt 1) { return $false }
+        }
+        $offset = $paddedEnd
+    }
+    return ($offset -eq $Bytes.LongLength -and $images -eq 1)
+}
+
 function Test-RC48ComicBackupArchive {
     [CmdletBinding()]
     param(
@@ -84,7 +116,7 @@ function Test-RC48ComicBackupArchive {
                 throw "Backup ZIP contains duplicate entry names: $name"
             }
             if ($name -ne "backup.json" -and
-                $name -notmatch '^chapters/(comic-offline-v1-[0-9a-f]{64})/(manifest\.json|comicv1-[0-9a-f]{64}-[0-9a-f]{64}\.(jpg|png))$') {
+                $name -notmatch '^chapters/(comic-offline-v1-[0-9a-f]{64})/(manifest\.json|comicv1-[0-9a-f]{64}-[0-9a-f]{64}\.(jpg|png|webp))$') {
                 throw "Backup ZIP contains an unexpected path: $name"
             }
 
@@ -221,6 +253,7 @@ function Test-RC48ComicBackupArchive {
 
                 $extension = if ($pageMime -ceq "image/jpeg") { "jpg" }
                     elseif ($pageMime -ceq "image/png") { "png" }
+                    elseif ($pageMime -ceq "image/webp") { "webp" }
                     else { throw "Unsupported page MIME type: $pageMime" }
 
                 # The Android store names payload files with the content SHA-256, not the URL hash.
@@ -246,6 +279,8 @@ function Test-RC48ComicBackupArchive {
                 if ($pageMime -ceq "image/jpeg") {
                     $validImageSignature = ($payload.Length -ge 3 -and
                         [int]$payload[0] -eq 255 -and [int]$payload[1] -eq 216 -and [int]$payload[2] -eq 255)
+                } elseif ($pageMime -ceq "image/webp") {
+                    $validImageSignature = Test-RC52StaticWebp -Bytes $payload
                 } else {
                     $validImageSignature = ($payload.Length -ge 8 -and
                         [int]$payload[0] -eq 137 -and [int]$payload[1] -eq 80 -and
