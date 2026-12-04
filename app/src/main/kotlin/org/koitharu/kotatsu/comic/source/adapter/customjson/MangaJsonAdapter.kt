@@ -39,6 +39,10 @@ internal class MangaJsonAdapter(
     private val allowed: () -> Boolean,
     private val loadJson: suspend (HttpUrl) -> String = MangaWorkshopOnline::jsonDocument,
     private val loadImage: suspend (HttpUrl) -> Response = MangaWorkshopOnline::validatedImageResponse,
+    private val htmlSearchRules: MangaWorkshopSource.ListRules? = null,
+    private val htmlChapterRules: MangaWorkshopSource.ListRules? = null,
+    private val htmlPageRules: MangaWorkshopSource.PageRules? = null,
+    private val loadHtml: suspend (HttpUrl) -> String = MangaWorkshopOnline::html,
 ) : ComicSourceAdapter, ComicPageContentProvider {
     private val knownPages = LinkedHashSet<ComicPage>()
 
@@ -49,9 +53,12 @@ internal class MangaJsonAdapter(
         checkDocument(searchEndpoint)
         require(searchParameter.matches(Regex("[A-Za-z_][A-Za-z0-9_-]{0,63}")))
         require(searchParameter !in searchEndpoint.queryParameterNames)
-        MangaJsonResponse.validate(searchRules)
-        MangaJsonResponse.validate(chapterRules)
-        MangaJsonResponse.validate(pageRules)
+        if (htmlSearchRules == null) MangaJsonResponse.validate(searchRules)
+        else MangaWorkshopSource.validatedListRules(htmlSearchRules)
+        if (htmlChapterRules == null) MangaJsonResponse.validate(chapterRules)
+        else MangaWorkshopSource.validatedListRules(htmlChapterRules)
+        if (htmlPageRules == null) MangaJsonResponse.validate(pageRules)
+        else MangaWorkshopSource.validatedPageRules(htmlPageRules)
         cdn?.let {
             require(it.isHttps && it.username.isEmpty() && it.password.isEmpty() &&
                 it.encodedPath == "/" && it.encodedQuery == null && it.fragment == null)
@@ -81,10 +88,10 @@ internal class MangaJsonAdapter(
         check(allowed()) { "Comic operation is no longer active" }
     }
 
-    private suspend fun document(url: HttpUrl): String {
+    private suspend fun document(url: HttpUrl, html: Boolean = false): String {
         checkDocument(url)
         ensureAvailable()
-        val raw = loadJson(url)
+        val raw = if (html) loadHtml(url) else loadJson(url)
         ensureAvailable()
         return raw
     }
@@ -92,7 +99,8 @@ internal class MangaJsonAdapter(
     override suspend fun search(query: String): List<ComicWork> {
         require(query.isNotBlank() && query.length <= 256 && query.none { it.isISOControl() })
         val url = searchEndpoint.newBuilder().addQueryParameter(searchParameter, query).build()
-        val result = MangaJsonResponse.items(base, url, document(url), searchRules, allowEmpty = true)
+        val result = if (htmlSearchRules == null) MangaJsonResponse.items(base, url, document(url), searchRules, allowEmpty = true)
+        else MangaWorkshopSource.mixedItems(base, document(url, html = true), url.toString(), htmlSearchRules, allowEmpty = true)
         ensureAvailable()
         return result.map { ComicWork(descriptor.id, it.title, it.url) }
     }
@@ -100,7 +108,8 @@ internal class MangaJsonAdapter(
     override suspend fun chapters(work: ComicWork): List<ComicChapter> {
         require(work.sourceId == descriptor.id)
         val url = LegadoUrl.parse(work.url)
-        val result = MangaJsonResponse.items(base, url, document(url), chapterRules)
+        val result = if (htmlChapterRules == null) MangaJsonResponse.items(base, url, document(url), chapterRules)
+        else MangaWorkshopSource.mixedItems(base, document(url, html = true), url.toString(), htmlChapterRules, allowEmpty = false)
         ensureAvailable()
         return result.mapIndexed { index, item ->
             ComicChapter(descriptor.id, work.url, item.title, item.url, index)
@@ -111,7 +120,8 @@ internal class MangaJsonAdapter(
         require(chapter.sourceId == descriptor.id)
         checkDocument(LegadoUrl.parse(chapter.workUrl))
         val url = LegadoUrl.parse(chapter.url)
-        val result = MangaJsonResponse.pages(base, url, document(url), pageRules, cdn)
+        val result = if (htmlPageRules == null) MangaJsonResponse.pages(base, url, document(url), pageRules, cdn)
+        else MangaWorkshopSource.mixedPages(base, document(url, html = true), url.toString(), htmlPageRules, cdn)
         ensureAvailable()
         val pages = result.mapIndexed { index, item -> ComicPage(descriptor.id, url.toString(), item, index) }
         synchronized(knownPages) {

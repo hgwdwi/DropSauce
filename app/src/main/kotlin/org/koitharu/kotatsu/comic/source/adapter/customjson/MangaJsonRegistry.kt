@@ -143,6 +143,9 @@ internal class MangaJsonRegistry(private val directory: File) {
             enabled = entry.enabled,
             ensureSourceEnabled = { withContext(Dispatchers.IO) { requireEnabled(entry) } },
             allowed = allowed,
+            htmlSearchRules = config.search.htmlRules(),
+            htmlChapterRules = config.chapters.htmlRules(),
+            htmlPageRules = config.pages.htmlRules(),
         )
     }
 
