@@ -316,7 +316,9 @@ class ExtensionsSettingsFragment : BaseComposeSettingsFragment(R.string.extensio
 
 	private fun showCustomJsonSourceActions(entry: org.koitharu.kotatsu.comic.source.adapter.customjson.MangaJsonRegistry.Entry) {
 		if (!isResumed || parentFragmentManager.isStateSaved) return
-		val actions = arrayOf(if (entry.enabled) "停用来源" else "启用来源", "编辑 JSON 规则", "导出 JSON 书源", "删除来源")
+		val actions = (listOf(if (entry.enabled) "停用来源" else "启用来源", "编辑 JSON 规则", "导出 JSON 书源") +
+			(if (entry.enabled) listOf("运行在线健康检查") else emptyList()) +
+			listOf("删除来源")).toTypedArray()
 		MaterialAlertDialogBuilder(requireContext())
 			.setTitle(entry.config().name)
 			.setItems(actions) { _, which ->
@@ -334,6 +336,8 @@ class ExtensionsSettingsFragment : BaseComposeSettingsFragment(R.string.extensio
 							putExtra(Intent.EXTRA_TEXT, entry.raw)
 						}
 						startActivity(Intent.createChooser(share, "导出漫画书源 JSON"))
+					} else if (entry.enabled && which == 3) {
+						showCustomJsonSourceHealthCheck(entry)
 					} else if (isResumed && !parentFragmentManager.isStateSaved) {
 						MaterialAlertDialogBuilder(requireContext())
 							.setTitle("删除漫画书源？")
@@ -359,6 +363,56 @@ class ExtensionsSettingsFragment : BaseComposeSettingsFragment(R.string.extensio
 			.show()
 	}
 
+
+
+	private fun showCustomJsonSourceHealthCheck(entry: org.koitharu.kotatsu.comic.source.adapter.customjson.MangaJsonRegistry.Entry) {
+		if (!isResumed || parentFragmentManager.isStateSaved) return
+		val query = EditText(requireContext()).apply {
+			hint = "输入一个已知可搜索的漫画名称"
+			isSingleLine = true
+			setPadding(24, 18, 24, 18)
+		}
+		MaterialAlertDialogBuilder(requireContext())
+			.setTitle("在线验收：\${entry.config().name}")
+			.setMessage("将实际请求搜索、第一部作品的章节目录、第一页列表，并在来源提供专用图片传输时验证图片响应。请使用公开可访问的测试作品。")
+			.setView(query)
+			.setPositiveButton("开始检查") { _, _ ->
+				val term = query.text.toString().trim()
+				if (term.isBlank()) {
+					Toast.makeText(requireContext(), "请先输入测试作品名称", Toast.LENGTH_SHORT).show()
+					return@setPositiveButton
+				}
+				viewLifecycleOwner.lifecycleScope.launch {
+					try {
+						val report = comicSourceRegistry.checkCustomJsonSource(entry.id, term) {
+							isAdded && isResumed
+						}
+						val details = report.stages.joinToString("\n") {
+							"• \${it.name}: \${it.status} — \${it.detail}" +
+								if (it.itemCount > 0) " (\${it.itemCount})" else ""
+						}
+						val headline = when (report.overall) {
+							org.koitharu.kotatsu.comic.source.ComicHealthOverall.PASS -> "完整通过"
+							org.koitharu.kotatsu.comic.source.ComicHealthOverall.PARTIAL -> "部分通过，仍有未验收环节"
+							org.koitharu.kotatsu.comic.source.ComicHealthOverall.FAIL -> "验收失败"
+						}
+						if (isResumed && !parentFragmentManager.isStateSaved) {
+							MaterialAlertDialogBuilder(requireContext())
+								.setTitle("书源检查：\$headline")
+								.setMessage(details)
+								.setPositiveButton(android.R.string.ok, null)
+								.show()
+						}
+					} catch (e: CancellationException) {
+						throw e
+					} catch (e: Exception) {
+						Toast.makeText(requireContext(), "健康检查失败：\${e.message}", Toast.LENGTH_LONG).show()
+					}
+				}
+			}
+			.setNegativeButton(android.R.string.cancel, null)
+			.show()
+	}
 
 	private fun showCustomJsonSourceEditor(entry: org.koitharu.kotatsu.comic.source.adapter.customjson.MangaJsonRegistry.Entry) {
 		if (!isResumed || parentFragmentManager.isStateSaved) return
