@@ -37,7 +37,11 @@ internal class ComicSourceRegistry @Inject constructor(
      * as a one-time permission snapshot. Installed Mihon sources independently obey AppSettings'
      * content-warning filter in [MihonComicSourceAdapterFactory].
      */
-    suspend fun createEngine(customSourceAllowed: () -> Boolean, includeJson: Boolean = false): ComicSourceEngine {
+    // Retain the original single-function overload: legacy callers use trailing lambdas.
+    suspend fun createEngine(customSourceAllowed: () -> Boolean): ComicSourceEngine =
+        createEngine(customSourceAllowed, includeJson = false)
+
+    suspend fun createEngine(customSourceAllowed: () -> Boolean, includeJson: Boolean): ComicSourceEngine {
         val installed = mihonFactory.createAll()
         val entries = withContext(Dispatchers.IO) { customRegistry.list() }
         val configured = createCustomCssAdapters(
