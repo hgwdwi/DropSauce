@@ -81,7 +81,8 @@ internal object ZaiMangaV4Contract {
     }
 
     fun parseSearch(raw: String, allowedImageHosts: Set<String>): List<SearchItem> {
-        val list = dataObject(raw)["list"] as? JsonArray ?: error("Missing V4 search data.list")
+        val data = dataObject(raw)["data"] as? JsonObject ?: error("Missing V4 search data")
+        val list = data["list"] as? JsonArray ?: error("Missing V4 search data.list")
         require(list.size <= MAX_ITEMS)
         return list.map { element ->
             val item = element as? JsonObject ?: error("Invalid V4 search item")
@@ -193,7 +194,13 @@ internal object ZaiMangaV4Contract {
     private fun tags(value: JsonElement?, maxItems: Int): List<String> {
         if (value == null || value.toString() == "null") return emptyList()
         val values = when (value) {
-            is JsonArray -> value.mapNotNull { scalarOrNull(it) }
+            is JsonArray -> value.mapNotNull { element ->
+                when (element) {
+                    is JsonPrimitive -> scalarOrNull(element)
+                    is JsonObject -> optionalScalar(element["tag_name"], 300)
+                    else -> null
+                }
+            }
             is JsonPrimitive -> value.content.split('/')
             else -> error("Invalid V4 tag field")
         }
