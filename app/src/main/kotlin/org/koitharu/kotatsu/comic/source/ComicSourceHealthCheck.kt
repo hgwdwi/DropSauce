@@ -1,0 +1,143 @@
+package org.koitharu.kotatsu.comic.source
+
+import kotlinx.coroutines.CancellationException
+
+internal enum class ComicHealthStatus { PASS, EMPTY, FAIL, RESOLVED_ONLY }
+internal enum class ComicHealthOverall { PASS, PARTIAL, FAIL }
+
+internal data class ComicHealthStage(
+    val name: String,
+    val status: ComicHealthStatus,
+    val detail: String,
+    val itemCount: Int = 0,
+)
+
+internal data class ComicSourceHealthReport(
+    val sourceId: String,
+    val sourceName: String,
+    val overall: ComicHealthOverall,
+    val stages: List<ComicHealthStage>,
+) {
+    val passedStages: Int get() = stages.count { it.status == ComicHealthStatus.PASS }
+    val failedStages: Int get() = stages.count { it.status == ComicHealthStatus.FAIL }
+}
+
+/**
+ * Runs a bounded, read-only smoke test through the same engine methods used by the reader.
+ * The query is supplied by the caller and should identify a known, publicly readable work.
+ * A source is never marked fully healthy when image bytes have not actually been fetched.
+ */
+internal class ComicSourceHealthCheck(private val engine: ComicSourceEngine) {
+
+    suspend fun run(sourceId: String, query: String): ComicSourceHealthReport {
+        val descriptor = engine.sources().singleOrNull { it.id == sourceId }
+            ?: error("Unknown comic source")
+        val stages = ArrayList<ComicHealthStage>(4)
+
+        if (!descriptor.enabled) {
+            return ComicSourceHealthReport(
+                sourceId, descriptor.name, ComicHealthOverall.FAIL,
+                listOf(ComicHealthStage("source", ComicHealthStatus.FAIL, "Source is disabled")),
+            )
+        }
+
+        val search = try {
+            engine.searchPage(sourceId, query)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            stages += ComicHealthStage("search", ComicHealthStatus.FAIL, safeMessage(e))
+            return report(descriptor, stages)
+        }
+        if (search.failure != null) {
+            stages += ComicHealthStage("search", ComicHealthStatus.FAIL, search.failure.name)
+            return report(descriptor, stages)
+        }
+        if (search.works.isEmpty()) {
+            stages += ComicHealthStage("search", ComicHealthStatus.EMPTY, "No matching works")
+            return report(descriptor, stages)
+        }
+        val work = search.works.first()
+        stages += ComicHealthStage("search", ComicHealthStatus.PASS, "Search result parsed", search.works.size)
+
+        val chapters = try {
+            engine.chapters(work)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            stages += ComicHealthStage("chapters", ComicHealthStatus.FAIL, safeMessage(e))
+            return report(descriptor, stages)
+        }
+        if (chapters.isEmpty()) {
+            stages += ComicHealthStage("chapters", ComicHealthStatus.EMPTY, "No chapters")
+            return report(descriptor, stages)
+        }
+        val chapter = chapters.first()
+        stages += ComicHealthStage("chapters", ComicHealthStatus.PASS, "Chapter list parsed", chapters.size)
+
+        val pages = try {
+            engine.pages(chapter)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            stages += ComicHealthStage("pages", ComicHealthStatus.FAIL, safeMessage(e))
+            return report(descriptor, stages)
+        }
+        if (pages.isEmpty()) {
+            stages += ComicHealthStage("pages", ComicHealthStatus.EMPTY, "No pages")
+            return report(descriptor, stages)
+        }
+        val firstPage = pages.first()
+        stages += ComicHealthStage("pages", ComicHealthStatus.PASS, "Page list parsed", pages.size)
+
+        val image = try {
+            engine.loadPageContent(firstPage)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            stages += ComicHealthStage("image", ComicHealthStatus.FAIL, safeMessage(e))
+            return report(descriptor, stages)
+        }
+
+        if (image == null || image.response == null) {
+            stages += ComicHealthStage(
+                "image", ComicHealthStatus.RESOLVED_ONLY,
+                "Image URL resolved; shared reader downloader must verify image bytes",
+            )
+        } else {
+            val response = image.response
+            try {
+                val body = response.body
+                val mime = body?.contentType()?.let { "${it.type}/${it.subtype}" }.orEmpty()
+                if (!response.isSuccessful || body == null || !mime.startsWith("image/")) {
+                    stages += ComicHealthStage(
+                        "image", ComicHealthStatus.FAIL,
+                        "HTTP ${response.code}; content-type=${mime.ifBlank { "missing" }}",
+                    )
+                } else {
+                    stages += ComicHealthStage("image", ComicHealthStatus.PASS, "Image response verified: $mime")
+                }
+            } finally {
+                response.close()
+            }
+        }
+        return report(descriptor, stages)
+    }
+
+    private fun report(
+        descriptor: ComicSourceDescriptor,
+        stages: List<ComicHealthStage>,
+    ): ComicSourceHealthReport {
+        val overall = when {
+            stages.any { it.status == ComicHealthStatus.FAIL || it.status == ComicHealthStatus.EMPTY } ->
+                if (stages.any { it.status == ComicHealthStatus.PASS }) ComicHealthOverall.PARTIAL else ComicHealthOverall.FAIL
+            stages.any { it.status == ComicHealthStatus.RESOLVED_ONLY } -> ComicHealthOverall.PARTIAL
+            stages.all { it.status == ComicHealthStatus.PASS } -> ComicHealthOverall.PASS
+            else -> ComicHealthOverall.FAIL
+        }
+        return ComicSourceHealthReport(descriptor.id, descriptor.name, overall, stages.toList())
+    }
+
+    private fun safeMessage(error: Exception): String =
+        error.message?.take(240)?.replace(Regex("[\\r\\n\\t]+"), " ") ?: error.javaClass.simpleName
+}
