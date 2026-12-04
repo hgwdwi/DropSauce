@@ -1689,16 +1689,22 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                                     when (source.kind) {
                                         ComicSourceKind.MIHON_EXTENSION -> R.string.rc42e_source_mihon
                                         ComicSourceKind.CUSTOM_JSON -> R.string.rc54k_json_title
+                                        ComicSourceKind.LEGADO_RULE -> R.string.rc56m_dumanwu_kind
                                         else -> R.string.rc42e_source_custom
                                     },
                                 )
                                 val languageLabel = source.language?.takeIf { it.isNotBlank() }?.uppercase()
+                                val trustLabel = if (source.trust == org.koitharu.kotatsu.comic.source.ComicSourceTrust.UNVERIFIED) {
+                                    stringResource(R.string.rc56m_dumanwu_unverified)
+                                } else {
+                                    null
+                                }
                                 val disabledLabel = if (!source.enabled) {
                                     stringResource(R.string.rc41e6_disabled)
                                 } else {
                                     null
                                 }
-                                val subtitle = listOfNotNull(kindLabel, languageLabel, disabledLabel)
+                                val subtitle = listOfNotNull(kindLabel, languageLabel, trustLabel, disabledLabel)
                                     .joinToString(" · ")
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Checkbox(
@@ -1718,7 +1724,90 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
                                     }
+                                    if (source.id == DUMANWU_SOURCE_ID) {
+                                        TextButton(
+                                            enabled = !busy && customSourcesAllowed,
+                                            onClick = { dumanwuConfigOpen = true },
+                                        ) { Text(stringResource(R.string.rc56m_dumanwu_address)) }
+                                        Switch(
+                                            checked = dumanwuEnabled,
+                                            enabled = !busy && customSourcesAllowed,
+                                            onCheckedChange = { enabled ->
+                                                if (enabled) {
+                                                    dumanwuEnableConfirm = true
+                                                } else {
+                                                    comicSourceRegistry.setDumanwuEnabled(false)
+                                                    dumanwuEnabled = false
+                                                    selected = selected - source.id
+                                                    sections = emptyList()
+                                                    reload++
+                                                }
+                                            },
+                                        )
+                                    }
                                 }
+                            }
+                            if (dumanwuConfigOpen) {
+                                AlertDialog(
+                                    onDismissRequest = { dumanwuConfigOpen = false },
+                                    title = { Text(stringResource(R.string.rc56m_dumanwu_address_title)) },
+                                    text = {
+                                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            Text(stringResource(R.string.rc56m_dumanwu_address_notice))
+                                            OutlinedTextField(
+                                                value = dumanwuBaseUrl,
+                                                onValueChange = { dumanwuBaseUrl = it; dumanwuConfigError = false },
+                                                singleLine = true,
+                                                label = { Text(stringResource(R.string.rc56m_dumanwu_address)) },
+                                            )
+                                            if (dumanwuConfigError) {
+                                                Text(
+                                                    stringResource(R.string.rc56m_dumanwu_address_invalid),
+                                                    color = MaterialTheme.colorScheme.error,
+                                                )
+                                            }
+                                        }
+                                    },
+                                    confirmButton = {
+                                        TextButton(onClick = {
+                                            val saved = runCatching {
+                                                comicSourceRegistry.setDumanwuBaseUrl(dumanwuBaseUrl)
+                                            }.isSuccess
+                                            if (saved) {
+                                                dumanwuBaseUrl = comicSourceRegistry.getDumanwuBaseUrl()
+                                                dumanwuConfigOpen = false
+                                                reload++
+                                            } else {
+                                                dumanwuConfigError = true
+                                            }
+                                        }) { Text(stringResource(android.R.string.ok)) }
+                                    },
+                                    dismissButton = {
+                                        TextButton(onClick = { dumanwuConfigOpen = false }) {
+                                            Text(stringResource(android.R.string.cancel))
+                                        }
+                                    },
+                                )
+                            }
+                            if (dumanwuEnableConfirm) {
+                                AlertDialog(
+                                    onDismissRequest = { dumanwuEnableConfirm = false },
+                                    title = { Text(stringResource(R.string.rc56m_dumanwu_enable_title)) },
+                                    text = { Text(stringResource(R.string.rc56m_dumanwu_enable_confirm, dumanwuBaseUrl)) },
+                                    confirmButton = {
+                                        TextButton(onClick = {
+                                            dumanwuEnableConfirm = false
+                                            comicSourceRegistry.setDumanwuEnabled(true)
+                                            dumanwuEnabled = true
+                                            reload++
+                                        }) { Text(stringResource(android.R.string.ok)) }
+                                    },
+                                    dismissButton = {
+                                        TextButton(onClick = { dumanwuEnableConfirm = false }) {
+                                            Text(stringResource(android.R.string.cancel))
+                                        }
+                                    },
+                                )
                             }
                             val chosen = eligible.filter { it.enabled && it.id in selected }
                             val confirmationTargets = chosen.joinToString("\n") { source ->
