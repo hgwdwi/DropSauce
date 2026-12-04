@@ -31,6 +31,7 @@ on:
       - feat/rc54h-json-response-parser
       - feat/rc54i-json-comic-adapter
       - feat/rc54j-json-source-registry
+      - feat/rc54k-json-source-management
   workflow_dispatch:
 
 permissions:
