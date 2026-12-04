@@ -458,4 +458,99 @@ class MangaWorkshopComicImagePipelineInstrumentedTest {
         .message("OK")
         .body(bytes.toResponseBody("image/png".toMediaType()))
         .build()
+
+    @Test
+    fun convertedBatchPersistsAndReadsThroughNeutralEngineOnlyAfterEnable() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val root = java.nio.file.Files.createTempDirectory(context.cacheDir.toPath(), "converted-manga-").toFile()
+        val input = """
+            [{"bookSourceName":"Converted fixture","bookSourceUrl":"https://library.example/",
+              "bookSourceType":2,"searchUrl":"/search?q={{key}}",
+              "ruleSearch":{"bookList":"@css:.book","name":"@css:a@text","bookUrl":"@css:a@href"},
+              "ruleToc":{"chapterList":"@css:.chapter","chapterName":"@css:a@text","chapterUrl":"@css:a@href"},
+              "ruleContent":{"content":"@css:.reader img@data-src"}}]
+        """.trimIndent()
+        val initial = LegadoSourcePreflight.inspect(input)
+        val reviewed = MangaBatchConversionReview.inspect(initial)
+        val registry = MangaWorkshopRegistry(root)
+        var searchCalls = 0
+        var directoryCalls = 0
+        var pageCalls = 0
+        var imageCalls = 0
+        val bytes = pngFixture()
+        fun engine(entry: MangaWorkshopRegistry.Entry): ComicSourceEngine {
+            val adapter = MangaWorkshopCssAdapter(
+                sourceId = org.koitharu.kotatsu.comic.source.mangaWorkshopComicSourceId(entry.id),
+                raw = entry.raw, cdnRaw = entry.cdn, enabled = entry.enabled,
+                ensureSourceEnabled = { MangaWorkshopRegistry(root).requireEnabled(entry) },
+                allowed = { true },
+                loadSearch = { source, query, page ->
+                    searchCalls++
+                    assertEquals(1, page)
+                    MangaWorkshopSource.searchItems(source,
+                        """<div class="book"><a href="/work/1">Converted work</a></div>""",
+                        MangaWorkshopSource.searchUrl(source, query, page))
+                },
+                loadDirectory = { source, url ->
+                    directoryCalls++
+                    MangaWorkshopSource.chapterItems(source,
+                        """<div class="chapter"><a href="/chapter/1">One</a></div>""", url)
+                },
+                loadChapter = { source, url, cdn ->
+                    pageCalls++
+                    MangaWorkshopOnline.Chapter(source, url, cdn,
+                        MangaWorkshopSource.imagePages(source,
+                            """<div class="reader"><img data-src="/images/1.png"></div>""", url, cdn))
+                },
+                loadImageResponse = { chapter, index ->
+                    imageCalls++
+                    response(chapter.pages[index], bytes)
+                },
+            )
+            return ComicSourceEngine(listOf(adapter))
+        }
+        try {
+            val result = registry.createDisabledBatch(MangaBatchConversionReview.selectedRaw(reviewed, initial))
+            assertEquals(1, result.saved)
+            assertEquals(0, result.duplicates)
+            val cold = MangaWorkshopRegistry(root)
+            val disabled = cold.list().single()
+            assertFalse(disabled.enabled)
+            val sourceId = org.koitharu.kotatsu.comic.source.mangaWorkshopComicSourceId(disabled.id)
+            val disabledResult = engine(disabled).searchPage(sourceId, "fixture")
+            assertEquals(org.koitharu.kotatsu.comic.source.ComicSourceFailure.DISABLED, disabledResult.failure)
+            assertEquals(0, searchCalls)
+
+            val enabled = cold.setEnabled(disabled, true)
+            val reopened = MangaWorkshopRegistry(root).list().single()
+            assertEquals(enabled, reopened)
+            val online = engine(reopened)
+            val work = online.search("fixture", listOf(sourceId)).single().works.single()
+            assertEquals("Converted work", work.title)
+            assertEquals(work, online.searchPage(sourceId, "fixture").works.single())
+            val chapter = online.chapters(work).single()
+            val page = online.pages(chapter).single()
+            val content = requireNotNull(ComicPageContentLoader(online).load(page))
+            val preview = MangaWorkshopOnline.image(content, maxSide = 1024)
+            try {
+                assertEquals(37, preview.bitmap.width)
+                assertEquals(23, preview.bitmap.height)
+            } finally { preview.bitmap.recycle() }
+            assertEquals(2, searchCalls)
+            assertEquals(1, directoryCalls)
+            assertEquals(1, pageCalls)
+            assertEquals(1, imageCalls)
+            val book = cold.saveBook(reopened, MangaWorkshopSource.Item(work.title, work.url))
+            val reopenedBook = MangaWorkshopRegistry(root).books(reopened).single()
+            assertEquals(book, reopenedBook)
+
+            cold.setEnabled(reopened, false)
+            assertTrue(runCatching { online.chapters(work) }.isFailure)
+            assertTrue(runCatching { online.pages(chapter) }.isFailure)
+            assertTrue(runCatching { ComicPageContentLoader(online).load(page) }.isFailure)
+            assertEquals(1, directoryCalls)
+            assertEquals(1, pageCalls)
+            assertEquals(1, imageCalls)
+        } finally { root.deleteRecursively() }
+    }
 }
