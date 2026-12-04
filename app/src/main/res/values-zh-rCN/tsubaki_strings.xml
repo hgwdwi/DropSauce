@@ -402,4 +402,11 @@
     <string name="rc54l_json_images_confirm">从 %2$s 加载 %1$d 张图片？除非主动开启预加载或下载，否则阅读器仅请求选中的页面。</string>
     <string name="rc54m_json_resume">继续上次阅读章节</string>
     <string name="rc54n_json_enabled">已启用（真实网站兼容性未验证）</string>
+    <string name="rc55d_convert">转换漫画规则</string>
+    <string name="rc55d_unsupported">该规则超出静态 HTML 支持范围（请求、选择器或附加规则）。原始规则保持不变。</string>
+    <string name="rc55d_ambiguous">仅凭分组标签不能确定漫画类型，需要明确的漫画源类型。</string>
+    <string name="rc55d_review_notice">请检查转换后的 JSON。保存会创建默认禁用的独立漫画源；静态校验不代表在线阅读成功。</string>
+    <string name="rc55d_invalid">漫画配置无效或暂不支持。</string>
+    <string name="rc55d_saved">转换结果已保存为禁用状态，请审核后单独启用。</string>
+    <string name="rc55d_enable_confirm">启用 %1$s？启用后该源可以参与漫画搜索。请仅启用信任的来源。</string>
 </resources>
