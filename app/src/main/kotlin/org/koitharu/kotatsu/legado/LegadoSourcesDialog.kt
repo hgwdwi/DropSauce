@@ -3265,6 +3265,18 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                 }
             }) { Text(stringResource(R.string.rc41a_test)) }
         if (formMode) {
+            Text(stringResource(R.string.rc41b_search), style = MaterialTheme.typography.labelMedium)
+            StaticDomPickerContent(search, WorkshopDomPicker.Target.ROW) { selector, _ ->
+                edit(draft.copy(searchRows = selector))
+            }
+            Text(stringResource(R.string.rc41b_toc), style = MaterialTheme.typography.labelMedium)
+            StaticDomPickerContent(toc, WorkshopDomPicker.Target.ROW) { selector, _ ->
+                edit(draft.copy(chapterRows = selector))
+            }
+            Text(stringResource(R.string.rc41e1_pages_sample), style = MaterialTheme.typography.labelMedium)
+            StaticDomPickerContent(pages, WorkshopDomPicker.Target.IMAGE) { selector, attr ->
+                edit(draft.copy(pageSelector = selector, pageAttribute = requireNotNull(attr)))
+            }
             Text(stringResource(R.string.rc41e4_notice), style = MaterialTheme.typography.bodySmall)
             WorkshopField(liveCdn, R.string.rc41e2_cdn, 512) { liveCdn = it; resetLive(); clearAssistant(); preview = null; stored = false }
             Button(enabled = !busy && search.isNotBlank() && toc.isNotBlank() && pages.isNotBlank(), onClick = {
@@ -3947,6 +3959,73 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
     }
 
     @Composable
+    private fun StaticDomPickerContent(
+        sample: String,
+        target: WorkshopDomPicker.Target,
+        onPick: (String, String?) -> Unit,
+    ) {
+        var open by remember(sample, target) { mutableStateOf(false) }
+        var result by remember(sample, target) { mutableStateOf<WorkshopDomPicker.Result?>(null) }
+        var selected by remember(sample, target) { mutableIntStateOf(-1) }
+        var page by remember(sample, target) { mutableIntStateOf(0) }
+        var failed by remember(sample, target) { mutableStateOf(false) }
+        TextButton(enabled = !busy && sample.isNotBlank(), onClick = {
+            if (open) open = false
+            else task {
+                val found = withContext(Dispatchers.Default) {
+                    runCatching { WorkshopDomPicker.inspect(sample, target) }.getOrNull()
+                }
+                result = found; selected = -1; page = 0; failed = found == null; open = true
+            }
+        }) { Text(stringResource(R.string.rc56f_picker)) }
+        if (open) {
+            Text(stringResource(R.string.rc56f_notice), style = MaterialTheme.typography.bodySmall)
+            if (failed) Text(stringResource(R.string.rc41a_failed), color = MaterialTheme.colorScheme.error)
+            result?.let { found ->
+                if (found.truncated) Text(stringResource(R.string.rc56f_truncated), style = MaterialTheme.typography.bodySmall)
+                if (found.nodes.isEmpty()) Text(stringResource(R.string.rc41c_none))
+                val start = page * 12
+                found.nodes.drop(start).take(12).forEachIndexed { index, node ->
+                    val ordinal = start + index
+                    TextButton(enabled = !busy, onClick = { selected = ordinal }) {
+                        val indent = "  ".repeat(node.depth.coerceAtMost(5))
+                        Text("$indent<${node.tag}> ${node.text}", color = if (selected == ordinal)
+                            MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                            style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+                Row {
+                    TextButton(enabled = !busy && page > 0, onClick = { page--; selected = -1 }) {
+                        Text(stringResource(R.string.rc41b_previous))
+                    }
+                    TextButton(enabled = !busy && start + 12 < found.nodes.size, onClick = { page++; selected = -1 }) {
+                        Text(stringResource(R.string.rc38d_next))
+                    }
+                }
+                found.nodes.getOrNull(selected)?.let { node ->
+                    node.choices.forEach { choice ->
+                        Text(stringResource(R.string.rc56f_matches, choice.selector, choice.matches),
+                            style = MaterialTheme.typography.bodySmall)
+                        if (target == WorkshopDomPicker.Target.IMAGE) {
+                            Row {
+                                node.imageAttributes.forEach { attr ->
+                                    TextButton(enabled = !busy, onClick = {
+                                        onPick(choice.selector, attr); open = false
+                                    }) { Text(attr) }
+                                }
+                            }
+                        } else {
+                            TextButton(enabled = !busy, onClick = {
+                                onPick(choice.selector, null); open = false
+                            }) { Text(stringResource(R.string.rc41d1_apply)) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @Composable
     private fun NovelApiWizardContent() {
         var form by remember { mutableStateOf(NovelApiWizard.Form()) }
         var query by remember { mutableStateOf("") }
@@ -4297,6 +4376,18 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
         }, label = { Text(stringResource(R.string.rc41a_chapter_sample)) }, enabled = !busy,
             maxLines = 4, modifier = Modifier.fillMaxWidth())
         if (formMode) {
+            Text(stringResource(R.string.rc41b_search), style = MaterialTheme.typography.labelMedium)
+            StaticDomPickerContent(searchSample, WorkshopDomPicker.Target.ROW) { selector, _ ->
+                change(form.copy(bookList = selector))
+            }
+            Text(stringResource(R.string.rc41b_toc), style = MaterialTheme.typography.labelMedium)
+            StaticDomPickerContent(tocSample, WorkshopDomPicker.Target.ROW) { selector, _ ->
+                change(form.copy(chapterList = selector))
+            }
+            Text(stringResource(R.string.rc41b_body), style = MaterialTheme.typography.labelMedium)
+            StaticDomPickerContent(chapterSample, WorkshopDomPicker.Target.BODY) { selector, _ ->
+                change(form.copy(content = selector))
+            }
             Text(stringResource(R.string.rc41c_notice), style = MaterialTheme.typography.bodySmall)
             Button(enabled = !busy && (searchSample.isNotBlank() || tocSample.isNotBlank() || chapterSample.isNotBlank()),
                 onClick = {

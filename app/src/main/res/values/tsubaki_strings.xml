@@ -450,4 +450,8 @@
     <string name="rc56e_next_body">Next content page URL field (optional)</string>
     <string name="rc56e_result">Sample: %1$d works, %2$d chapters, %3$d directory links, %4$d content links</string>
     <string name="rc56e_review">Review disabled source for import</string>
+    <string name="rc56f_picker">Select HTML element</string>
+    <string name="rc56f_notice">Local structural preview only. No web page rendering or requests. Match counts refer to the cleaned sample; test the complete rules before saving.</string>
+    <string name="rc56f_truncated">Showing up to 60 candidate elements.</string>
+    <string name="rc56f_matches">%1$s · %2$d matches</string>
 </resources>

@@ -450,4 +450,8 @@
     <string name="rc56e_next_body">下一正文页地址字段（可选）</string>
     <string name="rc56e_result">样本：%1$d 部作品、%2$d 章、%3$d 个目录翻页链接、%4$d 个正文翻页链接</string>
     <string name="rc56e_review">审核并导入禁用书源</string>
+    <string name="rc56f_picker">选择 HTML 元素</string>
+    <string name="rc56f_notice">仅预览本地 DOM 结构，不渲染网页或发送请求。匹配数量来自清理后的样本，保存前请测试完整规则。</string>
+    <string name="rc56f_truncated">最多展示 60 个候选元素。</string>
+    <string name="rc56f_matches">%1$s · 匹配 %2$d 个元素</string>
 </resources>
