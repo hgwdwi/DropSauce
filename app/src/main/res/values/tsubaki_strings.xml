@@ -390,15 +390,16 @@
     <string name="tsubaki_legado_manga_import_notice">%1$d manga candidates will be retained disabled for separate adapter review. Legado rules are not automatically converted to manga extensions.</string>
     <string name="tsubaki_legado_manga_review">Manga — adapter review</string>
     <string name="rc54k_json_title">JSON manga sources</string>
-    <string name="rc54k_json_notice">Import or paste a JSON manga configuration. Validation is local; saved sources start disabled. Online reading integration is not available in this build.</string>
+    <string name="rc54k_json_notice">Import or paste a JSON manga configuration. Validation is local; saved sources start disabled. Enabled sources can be selected in manga search, but live compatibility is not guaranteed.</string>
     <string name="rc54k_json_import">Import JSON file</string>
     <string name="rc54k_json_config">JSON configuration</string>
     <string name="rc54k_json_check">Validate configuration</string>
     <string name="rc54k_json_valid">Configuration valid: %1$s. Online reading not tested.</string>
     <string name="rc54k_json_save">Save disabled</string>
-    <string name="rc54k_json_enable_confirm">Enable %1$s for future JSON manga integration? No network requests start now.</string>
+    <string name="rc54k_json_enable_confirm">Enable %1$s for manga search? No network requests start now.</string>
     <string name="rc54l_json_directory">Load chapter directory</string>
     <string name="rc54l_json_read">Read JSON manga chapter</string>
     <string name="rc54l_json_images_confirm">Load %1$d images from %2$s? The shared reader will request only selected pages unless you enable prefetch or downloads.</string>
     <string name="rc54m_json_resume">Resume saved chapter</string>
+    <string name="rc54n_json_enabled">Enabled (live compatibility unverified)</string>
 </resources>

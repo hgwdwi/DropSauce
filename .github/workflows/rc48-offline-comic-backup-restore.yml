@@ -34,6 +34,7 @@ on:
       - feat/rc54k-json-source-management
       - feat/rc54l-json-online-reader
       - feat/rc54m-json-shelf-progress
+      - feat/rc54n-json-offline-regression
   workflow_dispatch:
 
 permissions:

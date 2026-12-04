@@ -20,6 +20,7 @@ internal class MangaJsonRegistry(private val directory: File) {
     data class Entry(val id: String, val raw: String, val enabled: Boolean = false) {
         fun config() = MangaJsonConfig.parse(raw)
         val sourceId: String get() = "custom-json:$id"
+        val cacheScope: String get() = "$sourceId\n$raw"
     }
 
     @Serializable
