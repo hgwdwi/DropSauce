@@ -5,7 +5,6 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.contentOrNull
 import okhttp3.HttpUrl
 import org.jsoup.Jsoup
 
@@ -60,7 +59,7 @@ internal object ZaiMangaSource {
     }
 
     /** Search HTML is parsed only; no JavaScript, WebView, remote script or DOM mutation runs. */
-    fun searchItems(html: String, responseUrl: HttpUrl): List<SearchItem> {
+    fun searchItems(html: String, responseUrl: HttpUrl, cdn: HttpUrl? = null): List<SearchItem> {
         requireSameOrigin(responseUrl)
         require(html.length in 1..MAX_SEARCH_HTML)
         require(html.toByteArray(Charsets.UTF_8).size <= MAX_SEARCH_HTML)
@@ -83,7 +82,7 @@ internal object ZaiMangaSource {
                 val raw = it.attr("data-src").ifBlank { it.attr("src") }
                 if (raw.isBlank()) null else {
                     val url = LegadoUrl.resolve(responseUrl, raw) ?: error("Invalid cover URL")
-                    requireSameOrigin(url)
+                    requireImageOrigin(url, cdn)
                     url.toString()
                 }
             }
@@ -117,7 +116,7 @@ internal object ZaiMangaSource {
     }
 
     /** Parse the comicInfo object selected by the original source's $..comicInfo.* rules. */
-    fun work(raw: String, responseUrl: HttpUrl): Work {
+    fun work(raw: String, responseUrl: HttpUrl, cdn: HttpUrl? = null): Work {
         requireSameOrigin(responseUrl)
         val root = parseJson(raw)
         val info = uniqueNamed(root, "comicInfo") as? JsonObject
@@ -125,7 +124,7 @@ internal object ZaiMangaSource {
         val id = scalar(info["id"] ?: uniqueNamed(root, "id"), 128)
         val title = scalar(info["title"], 300)
         val author = optionalScalar(info["authorName"], 200)
-        val cover = optionalUrl(info["cover"], responseUrl)
+        val cover = optionalUrl(info["cover"], responseUrl, cdn)
         val description = optionalScalar(info["description"], 12000)
         val status = optionalScalar(info["status"], 200)
         val readerGroup = optionalScalar(info["readerGroup"], 200)
@@ -265,11 +264,19 @@ internal object ZaiMangaSource {
         return scalar(value, max)
     }
 
-    private fun optionalUrl(value: JsonElement?, responseUrl: HttpUrl): String? {
+    private fun optionalUrl(value: JsonElement?, responseUrl: HttpUrl, cdn: HttpUrl?): String? {
         val raw = optionalScalar(value, 4096) ?: return null
         val url = LegadoUrl.resolve(responseUrl, raw) ?: error("Invalid metadata image URL")
-        requireSameOrigin(url)
+        requireImageOrigin(url, cdn)
         return url.toString()
+    }
+
+    private fun requireImageOrigin(url: HttpUrl, cdn: HttpUrl?) {
+        require(url.isHttps && url.username.isEmpty() && url.password.isEmpty())
+        require(LegadoRedirectPolicy.isSameOrigin(base, url) ||
+            (cdn != null && cdn.isHttps && cdn.username.isEmpty() && cdn.password.isEmpty() &&
+                cdn.encodedPath == "/" && cdn.encodedQuery == null && cdn.fragment == null &&
+                LegadoRedirectPolicy.isSameOrigin(cdn, url)))
     }
 
     private fun stringList(value: JsonElement?, maxItems: Int, maxChars: Int): List<String> {
