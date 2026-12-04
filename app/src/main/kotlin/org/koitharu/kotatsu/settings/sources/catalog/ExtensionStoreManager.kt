@@ -108,6 +108,7 @@ class ExtensionStoreManager @Inject constructor(
 	suspend fun initialize(forceRefresh: Boolean = false) = mutex.withLock {
 		withContext(Dispatchers.IO) {
 			val migrationPerformed = ensureMigrated()
+			seedRecommendedMangaStoreIfNeeded()
 			// Drive sync can add or remove stores behind our back.
 			val isStale = registry.state.stores.map { it.id } != mutableStates.value.map { it.store.id }
 			if (!initialized || forceRefresh || isStale) {
@@ -120,6 +121,7 @@ class ExtensionStoreManager @Inject constructor(
 	suspend fun refresh(forceRefresh: Boolean = true) = mutex.withLock {
 		withContext(Dispatchers.IO) {
 			val migrationPerformed = ensureMigrated()
+			seedRecommendedMangaStoreIfNeeded()
 			refreshLocked(shouldForceStoreRefresh(forceRefresh, migrationPerformed))
 			initialized = true
 		}
@@ -181,6 +183,31 @@ class ExtensionStoreManager @Inject constructor(
 	fun removeOwner(mode: ExtensionInstallMode, packageName: String) {
 		registry.removeOwner(mode, packageName)
 		syncRecords()
+	}
+
+	/**
+	 * Preconfigure the maintained Keiyoushi manga store on a fresh install. This only adds its
+	 * verified catalogue; it does not download, install or execute any extension APK.
+	 *
+	 * Respect existing user stores and removals. Network failure leaves the marker unset for retry.
+	 */
+	private suspend fun seedRecommendedMangaStoreIfNeeded() {
+		val prefs = context.getSharedPreferences("recommended_extension_store", Context.MODE_PRIVATE)
+		if (prefs.getBoolean("keiyoushi_seeded_v1", false)) return
+		if (registry.state.stores.isNotEmpty()) {
+			prefs.edit().putBoolean("keiyoushi_seeded_v1", true).apply()
+			return
+		}
+		val validated = runCatching {
+			repository.validateStore(KEIYOUSHI_INDEX_URL, forceRefresh = true)
+		}.getOrNull() ?: return
+		if (validated.catalog.none { !it.isNovelExtension }) return
+		val store = validated.store.copy(id = stableExtensionStoreId(validated.store.indexUrl))
+		val added = registry.add(store).isSuccess
+		if (added) publishState(ExtensionStoreState(store, StoreHealth.AVAILABLE, validated.catalog))
+		if (added || registry.containsStoreUrl(KEIYOUSHI_INDEX_URL)) {
+			prefs.edit().putBoolean("keiyoushi_seeded_v1", true).apply()
+		}
 	}
 
 	private fun ensureMigrated(): Boolean {
