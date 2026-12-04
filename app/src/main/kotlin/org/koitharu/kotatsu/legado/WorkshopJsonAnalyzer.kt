@@ -20,7 +20,20 @@ internal object WorkshopJsonAnalyzer {
         val idFields: List<String>,
         val bodyFields: List<String>,
         val scalarLinks: Boolean,
-    )
+    ) {
+        /** Only field-path hints. No URL origin, endpoint or response validity is inferred. */
+        fun listDraft(): String? {
+            val title = titleFields.firstOrNull() ?: return null
+            val link = linkFields.firstOrNull() ?: return null
+            MangaJsonResponse.validate(MangaJsonResponse.ListRules(rows, title, link))
+            return buildJsonObject { put("rows", rows); put("title", title); put("link", link) }.toString()
+        }
+        fun pageDraft(): String? {
+            val link = if (scalarLinks) null else linkFields.firstOrNull() ?: return null
+            MangaJsonResponse.validate(MangaJsonResponse.PageRules(rows, link))
+            return buildJsonObject { put("rows", rows); link?.let { put("link", it) } }.toString()
+        }
+    }
     data class Report(val arrays: List<Candidate>, val bodyFields: List<String>) {
         fun json(): String = buildJsonObject {
             put("arrays", buildJsonArray {
