@@ -1,0 +1,5 @@
+# RC51-B source-owned image response handoff
+
+The OkHttp suspend bridge already closes responses when a resumed continuation is cancelled. However, a resource acquired inside the repository's withContext(IO) or the comic engine's timeout scope can be discarded at scope return. Record acquired ownership inside each boundary; close on unsuccessful handoff without replacing the original failure. Successful handoff leaves the response open for its caller. Keep the extension's getImage call, resolved URL invalidation on fetch error, and synthetic novel response behavior. No new network requests or source data.
+
+Three JVM regression methods cover cancelled timeout scope, successful ownership transfer, and invalid content cleanup at the engine boundary. Repository dispatcher handoff is code-reviewed but not directly exercised by these tests; CI and physical-device verification are pending. Arbitrary third-party extension internals and blocking transport timeouts remain outside this guarantee.
