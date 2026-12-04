@@ -55,6 +55,7 @@ on:
       - feat/rc55k-bounded-selector-chain
       - feat/rc55l-html-path-id-mapping
       - feat/rc55m-json-parent-field
+      - feat/rc55n-build-convergence
   workflow_dispatch:
 
 permissions:
