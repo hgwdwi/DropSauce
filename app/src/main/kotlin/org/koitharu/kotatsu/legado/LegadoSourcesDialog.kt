@@ -1883,6 +1883,10 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                                             if (customSourcesAllowed && jsonEntries.any { it.sourceId == work.sourceId && it.enabled }) {
                                                 jsonTarget = work
                                             } else message = getString(R.string.rc42e_stale_result)
+                                        } else if (section.source.kind == ComicSourceKind.LEGADO_RULE &&
+                                            work.sourceId == DUMANWU_SOURCE_ID &&
+                                            dumanwuEnabled && comicSourceRegistry.isDumanwuEnabled()) {
+                                            dumanwuTarget = work
                                         } else {
                                             val entry = entries.firstOrNull {
                                                 "custom-css:${it.id}" == work.sourceId && it.enabled
