@@ -2540,6 +2540,54 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
     }
 
     @Composable
+    private fun JsonSampleAnalyzerContent() {
+        var sample by remember { mutableStateOf("") }
+        var report by remember { mutableStateOf<WorkshopJsonAnalyzer.Report?>(null) }
+        var failed by remember { mutableStateOf(false) }
+        fun copy(value: String) {
+            val clipboard = requireContext().getSystemService(android.content.Context.CLIPBOARD_SERVICE)
+                as android.content.ClipboardManager
+            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("JSON field mapping", value))
+        }
+        Text(stringResource(R.string.rc56c_notice), style = MaterialTheme.typography.bodySmall)
+        OutlinedTextField(value = sample, onValueChange = {
+            sample = it.take(WorkshopJsonAnalyzer.MAX_SAMPLE); report = null; failed = false
+        }, label = { Text(stringResource(R.string.rc56c_sample)) }, enabled = !busy,
+            minLines = 3, maxLines = 6, modifier = Modifier.fillMaxWidth())
+        TextButton(enabled = !busy && sample.isNotBlank(), onClick = {
+            val snapshot = sample
+            task {
+                val found = withContext(Dispatchers.Default) {
+                    runCatching { WorkshopJsonAnalyzer.analyze(snapshot) }.getOrNull()
+                }
+                if (sample == snapshot) { report = found; failed = found == null }
+            }
+        }) { Text(stringResource(R.string.rc56c_analyze)) }
+        if (failed) Text(stringResource(R.string.rc41a_failed), color = MaterialTheme.colorScheme.error)
+        report?.let { result ->
+            OutlinedTextField(value = result.json(), onValueChange = {}, readOnly = true,
+                label = { Text(stringResource(R.string.rc56c_report)) },
+                minLines = 3, maxLines = 8, modifier = Modifier.fillMaxWidth())
+            TextButton(enabled = !busy, onClick = { copy(result.json()) }) {
+                Text(stringResource(R.string.rc56c_copy_report))
+            }
+            result.arrays.forEach { candidate ->
+                Text("${candidate.rows} · ${candidate.count}", style = MaterialTheme.typography.bodySmall)
+                candidate.listDraft()?.let { draft ->
+                    TextButton(enabled = !busy, onClick = { copy(draft) }) {
+                        Text(stringResource(R.string.rc56c_copy_list))
+                    }
+                }
+                candidate.pageDraft()?.let { draft ->
+                    TextButton(enabled = !busy, onClick = { copy(draft) }) {
+                        Text(stringResource(R.string.rc56c_copy_pages))
+                    }
+                }
+            }
+        }
+    }
+
+    @Composable
     private fun JsonMangaRegistryContent() {
         var entries by remember { mutableStateOf<List<MangaJsonRegistry.Entry>>(emptyList()) }
         var loadError by remember { mutableStateOf(false) }
@@ -2554,6 +2602,12 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
             catch (_: Exception) { loadError = true }
         }
         Text(stringResource(R.string.rc54k_json_notice), style = MaterialTheme.typography.bodySmall)
+        var analyzeOpen by remember { mutableStateOf(false) }
+        TextButton(enabled = !busy, onClick = { analyzeOpen = !analyzeOpen }) {
+            Text(stringResource(R.string.rc56c_analyzer))
+        }
+        if (analyzeOpen) JsonSampleAnalyzerContent()
+
         if (loadError) Text(stringResource(R.string.rc41e3_storage_error), color = MaterialTheme.colorScheme.error)
         TextButton(enabled = !busy, onClick = { jsonMangaRevision++ }) {
             Text(stringResource(R.string.rc41e3_refresh))
