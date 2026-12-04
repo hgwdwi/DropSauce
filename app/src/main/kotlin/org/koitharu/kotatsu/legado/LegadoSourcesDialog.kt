@@ -161,6 +161,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
     private var importedMangaDraft by mutableStateOf<MangaWorkshopFile.Draft?>(null)
     private var pendingJsonWizardExport by mutableStateOf<String?>(null)
     private var pendingMangaSourceExport by mutableStateOf<String?>(null)
+    private var pendingNovelApiExport by mutableStateOf<String?>(null)
     private var pendingNovelSourceExport by mutableStateOf<String?>(null)
     private var pendingOfflineCbzExportId by mutableStateOf<String?>(null)
     private var pendingOfflineBackupIds by mutableStateOf<Set<String>?>(null)
@@ -480,6 +481,25 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
         }
     }
 
+    private val novelApiCreator = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        val payload = pendingNovelApiExport
+        pendingNovelApiExport = null
+        if (uri != null && payload != null) task {
+            val resolver = requireContext().contentResolver
+            withContext(Dispatchers.Default) {
+                val source = LegadoSourcePreflight.inspect(payload).single()
+                require(source.supportedSubset && !source.enabled)
+            }
+            withContext(Dispatchers.IO) {
+                val output = resolver.openOutputStream(uri, "wt") ?: error("Cannot open source destination")
+                output.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
+            }
+            Toast.makeText(requireContext(), R.string.rc56a_novel_export_done, Toast.LENGTH_SHORT).show()
+        }
+    }
+
     private val novelSourceCreator = registerForActivityResult(
         ActivityResultContracts.CreateDocument("application/json"),
     ) { uri ->
@@ -613,6 +633,8 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
             ?.takeIf { it.length in 1..MangaJsonConfig.MAX_BYTES }
         pendingMangaSourceExport = savedInstanceState?.getString("pending_manga_source_export")
             ?.takeIf { it.length in 1..MangaWorkshopFile.MAX_BYTES }
+        pendingNovelApiExport = savedInstanceState?.getString("pending_novel_api_export")
+            ?.takeIf { it.length in 1..SourceWorkshop.MAX_RULE_CHARS }
         pendingNovelSourceExport = savedInstanceState?.getString("pending_novel_source_export")
             ?.takeIf { it.length in 1..SourceWorkshop.MAX_RULE_CHARS }
         pendingOfflineCbzExportId = savedInstanceState?.getString("pending_offline_cbz_export_id")
@@ -629,6 +651,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
         outState.putString("batch_source_query", batchSourceQuery)
         pendingJsonWizardExport?.let { outState.putString("pending_json_wizard_export", it) }
         pendingMangaSourceExport?.let { outState.putString("pending_manga_source_export", it) }
+        pendingNovelApiExport?.let { outState.putString("pending_novel_api_export", it) }
         pendingNovelSourceExport?.let { outState.putString("pending_novel_source_export", it) }
         pendingOfflineCbzExportId?.let { outState.putString("pending_offline_cbz_export_id", it) }
         pendingOfflineBackupIds?.let {
@@ -3924,7 +3947,147 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
     }
 
     @Composable
+    private fun NovelApiWizardContent() {
+        var form by remember { mutableStateOf(NovelApiWizard.Form()) }
+        var query by remember { mutableStateOf("") }
+        var stage by remember { mutableIntStateOf(0) }
+        var samples by remember { mutableStateOf(List(4) { "" }) }
+        var report by remember { mutableStateOf<WorkshopJsonAnalyzer.Report?>(null) }
+        var verified by remember { mutableStateOf<NovelApiWizard.Preview?>(null) }
+        var failed by remember { mutableStateOf(false) }
+        fun change(next: NovelApiWizard.Form) { form = next; verified = null; failed = false }
+        Text(stringResource(R.string.rc56e_notice), style = MaterialTheme.typography.bodySmall)
+        WorkshopField(form.name, R.string.rc41b_name, 100) { change(form.copy(name = it)) }
+        WorkshopField(form.base, R.string.rc41b_url, 2048) { change(form.copy(base = it)) }
+        WorkshopField(form.endpoint, R.string.rc56d_endpoint, 2048) { change(form.copy(endpoint = it)) }
+        WorkshopField(form.parameter, R.string.rc56d_parameter, 64) { change(form.copy(parameter = it)) }
+        WorkshopField(form.pageParameter, R.string.rc56e_page_parameter, 64) { change(form.copy(pageParameter = it)) }
+        Row {
+            TextButton(enabled = !busy && form.mode != "query", onClick = { change(form.copy(mode = "query")) }) { Text("GET") }
+            TextButton(enabled = !busy && form.mode != "form", onClick = { change(form.copy(mode = "form")) }) { Text("POST") }
+            Text(if (form.mode == "query") "GET" else "POST", modifier = Modifier.padding(top = 12.dp))
+        }
+        WorkshopField(query, R.string.rc41d3_query, 256) { query = it; verified = null }
+        Text(stringResource(when (stage) {
+            0 -> R.string.rc41b_search
+            1 -> R.string.rc56e_details
+            2 -> R.string.rc41b_toc
+            else -> R.string.rc41b_body
+        }), style = MaterialTheme.typography.titleSmall)
+        Row {
+            TextButton(enabled = !busy && stage > 0, onClick = { stage--; report = null }) {
+                Text(stringResource(R.string.rc41b_previous))
+            }
+            TextButton(enabled = !busy && stage < 3, onClick = { stage++; report = null }) {
+                Text(stringResource(R.string.rc38d_next))
+            }
+        }
+        OutlinedTextField(value = samples[stage], onValueChange = { value ->
+            samples = samples.mapIndexed { index, old ->
+                if (index == stage) value.take(WorkshopJsonAnalyzer.MAX_SAMPLE) else old
+            }
+            report = null; verified = null; failed = false
+        }, enabled = !busy, label = { Text(stringResource(R.string.rc56c_sample)) },
+            minLines = 3, maxLines = 6, modifier = Modifier.fillMaxWidth())
+        TextButton(enabled = !busy && samples[stage].isNotBlank(), onClick = {
+            val index = stage
+            val sample = samples[index]
+            task {
+                val found = withContext(Dispatchers.Default) {
+                    runCatching { WorkshopJsonAnalyzer.analyze(sample) }.getOrNull()
+                }
+                if (stage == index && samples[index] == sample) {
+                    report = found; failed = found == null
+                }
+            }
+        }) { Text(stringResource(R.string.rc56c_analyze)) }
+        report?.let { found ->
+            OutlinedTextField(value = found.json(), onValueChange = {}, readOnly = true,
+                label = { Text(stringResource(R.string.rc56c_report)) },
+                minLines = 2, maxLines = 5, modifier = Modifier.fillMaxWidth())
+            if (stage == 0 || stage == 2) found.arrays.forEach { candidate ->
+                val title = candidate.titleFields.firstOrNull()
+                val link = candidate.linkFields.firstOrNull()
+                if (title != null && link != null) {
+                    Text("${candidate.rows} · $title · $link", style = MaterialTheme.typography.bodySmall)
+                    TextButton(enabled = !busy, onClick = {
+                        if (stage == 0) change(form.copy(searchRows = candidate.rows, searchTitle = title, searchLink = link))
+                        else change(form.copy(tocRows = candidate.rows, tocTitle = title, tocLink = link))
+                    }) { Text(stringResource(R.string.rc41d1_apply)) }
+                }
+            }
+            if (stage == 3) found.bodyFields.forEach { field ->
+                TextButton(enabled = !busy, onClick = { change(form.copy(body = field)) }) { Text(field) }
+            }
+        }
+        when (stage) {
+            0 -> {
+                WorkshopField(form.searchRows, R.string.rc41b_book_list, 480) { change(form.copy(searchRows = it)) }
+                WorkshopField(form.searchTitle, R.string.rc41b_book_name, 480) { change(form.copy(searchTitle = it)) }
+                WorkshopField(form.searchLink, R.string.rc41b_book_url, 480) { change(form.copy(searchLink = it)) }
+                WorkshopField(form.searchAuthor, R.string.rc41b_author, 480) { change(form.copy(searchAuthor = it)) }
+            }
+            1 -> {
+                WorkshopField(form.detailToc, R.string.rc56e_toc_link, 480) { change(form.copy(detailToc = it)) }
+                WorkshopField(form.detailIntro, R.string.rc56e_intro, 480) { change(form.copy(detailIntro = it)) }
+            }
+            2 -> {
+                WorkshopField(form.tocRows, R.string.rc41b_chapter_list, 480) { change(form.copy(tocRows = it)) }
+                WorkshopField(form.tocTitle, R.string.rc41b_chapter_name, 480) { change(form.copy(tocTitle = it)) }
+                WorkshopField(form.tocLink, R.string.rc41b_chapter_url, 480) { change(form.copy(tocLink = it)) }
+                WorkshopField(form.nextToc, R.string.rc56e_next_toc, 480) { change(form.copy(nextToc = it)) }
+            }
+            else -> {
+                WorkshopField(form.body, R.string.rc41b_content, 480) { change(form.copy(body = it)) }
+                WorkshopField(form.nextBody, R.string.rc56e_next_body, 480) { change(form.copy(nextBody = it)) }
+            }
+        }
+        TextButton(enabled = !busy && query.isNotBlank() &&
+            listOf(0, 2, 3).all { samples[it].isNotBlank() }, onClick = {
+            val snapshot = form
+            val inputs = samples.toList()
+            val keyword = query
+            task {
+                val result = withContext(Dispatchers.Default) {
+                    runCatching { NovelApiWizard.preview(snapshot, keyword, inputs[0], inputs[1], inputs[2], inputs[3]) }.getOrNull()
+                }
+                if (form == snapshot && samples == inputs && query == keyword) { verified = result; failed = result == null }
+            }
+        }) { Text(stringResource(R.string.rc41a_test)) }
+        verified?.let { result ->
+            Text(stringResource(R.string.rc56e_result, result.books, result.chapters, result.nextDirectories, result.nextContents))
+            Text(result.text, style = MaterialTheme.typography.bodySmall)
+            TextButton(enabled = !busy && pending.isEmpty(), onClick = {
+                task {
+                    val imported = withContext(Dispatchers.Default) { LegadoSourcePreflight.inspect(form.generate()) }
+                    require(imported.all { it.supportedSubset && !it.enabled })
+                    pending = imported
+                    pendingVisibleCount = 100
+                }
+            }) { Text(stringResource(R.string.rc56e_review)) }
+            TextButton(enabled = !busy && pendingNovelApiExport == null, onClick = {
+                try {
+                    pendingNovelApiExport = form.generate()
+                    novelApiCreator.launch("novel-api-source.json")
+                } catch (_: Exception) {
+                    pendingNovelApiExport = null
+                    message = getString(R.string.tsubaki_online_discovery_error)
+                }
+            }) { Text(stringResource(R.string.rc56a_novel_export)) }
+        }
+        if (failed) Text(stringResource(R.string.rc41a_failed), color = MaterialTheme.colorScheme.error)
+    }
+
+    @Composable
     private fun WorkshopContent() {
+        var apiWizardOpen by remember { mutableStateOf(false) }
+        TextButton(enabled = !busy, onClick = { apiWizardOpen = !apiWizardOpen }) {
+            Text(stringResource(R.string.rc56e_wizard))
+        }
+        if (apiWizardOpen) {
+            NovelApiWizardContent()
+            return
+        }
         var form by remember { mutableStateOf(WorkshopForm()) }
         var raw by remember { mutableStateOf(WorkshopForm().json()) }
         var formMode by remember { mutableStateOf(true) }
