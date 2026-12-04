@@ -61,7 +61,7 @@ internal class MangaJsonAdapter(
         require(base.host != "example.invalid" && !base.host.endsWith(".example.invalid"))
         checkDocument(searchEndpoint)
         MangaSearchRequest.validate(base, searchEndpoint, searchParameter, searchMode)
-        require(searchRules.parentIdParameter == null && searchRules.carryIdParameter == null)
+        require(searchRules.parentIdParameter == null && searchRules.carryIdParameter == null && searchRules.parentIdField == null)
         if (htmlSearchRules == null) MangaJsonResponse.validateEndpoint(base, searchRules)
         else MangaWorkshopSource.validateIdEndpoint(base, htmlSearchRules)
         if (htmlChapterRules == null) MangaJsonResponse.validateEndpoint(base, chapterRules)

@@ -29,17 +29,18 @@ internal data class MangaJsonConfig(
         val idEndpoint: String? = null, val idParameter: String? = null,
         val idAttribute: String? = null, val extraIdField: String? = null, val extraIdParameter: String? = null,
         val parentIdParameter: String? = null, val carryIdParameter: String? = null,
-        val titleAttribute: String? = null, val idPathPrefix: String? = null, val idPathSuffix: String? = null) {
+        val titleAttribute: String? = null, val idPathPrefix: String? = null, val idPathSuffix: String? = null,
+        val parentIdField: String? = null) {
         fun rules(): MangaJsonResponse.ListRules {
             require(format == "html" || (idAttribute == null && titleAttribute == null && idPathPrefix == null && idPathSuffix == null))
             return MangaJsonResponse.ListRules(rows, title, link, groupRows, reverseGroups, reverseItems,
-                idEndpoint, idParameter, extraIdField, extraIdParameter, parentIdParameter, carryIdParameter)
+                idEndpoint, idParameter, extraIdField, extraIdParameter, parentIdParameter, carryIdParameter, parentIdField)
         }
         fun htmlRules(): MangaWorkshopSource.ListRules? = when (format) {
             "json" -> null
             "html" -> {
                 require(groupRows == null && !reverseGroups && !reverseItems && extraIdField == null && extraIdParameter == null &&
-                    parentIdParameter == null && carryIdParameter == null) {
+                    parentIdParameter == null && carryIdParameter == null && parentIdField == null) {
                     "Grouping, ordering and extra ID fields require JSON"
                 }
                 MangaWorkshopSource.validatedListRules(MangaWorkshopSource.ListRules(rows, title, link, idAttribute, idEndpoint, idParameter,
@@ -78,7 +79,7 @@ internal data class MangaJsonConfig(
         require(url.isHttps && url.fragment == null && url.username.isEmpty() && url.password.isEmpty())
         require(LegadoRedirectPolicy.isSameOrigin(origin, url))
         MangaSearchRequest.validate(origin, url, searchParameter, searchMode)
-        require(search.parentIdParameter == null && search.carryIdParameter == null) { "Parent ID mapping is chapter-only" }
+        require(search.parentIdParameter == null && search.carryIdParameter == null && search.parentIdField == null) { "Parent ID mapping is chapter-only" }
         val searchHtml = search.htmlRules()
         if (searchHtml == null) MangaJsonResponse.validateEndpoint(origin, search.rules())
         else MangaWorkshopSource.validateIdEndpoint(origin, searchHtml)
