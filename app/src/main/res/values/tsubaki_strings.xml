@@ -417,4 +417,6 @@
     <string name="rc55f_clear">Clear selection</string>
     <string name="rc55f_save">Save %1$d disabled</string>
     <string name="rc55f_result">Saved %1$d disabled; skipped %2$d duplicate sources.</string>
+    <string name="rc56a_novel_export">Export disabled source JSON</string>
+    <string name="rc56a_novel_export_done">Source JSON exported (disabled by default)</string>
 </resources>
