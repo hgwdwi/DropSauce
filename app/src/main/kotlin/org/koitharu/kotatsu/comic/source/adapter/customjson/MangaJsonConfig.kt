@@ -1,0 +1,81 @@
+package org.koitharu.kotatsu.comic.source.adapter.customjson
+
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import okhttp3.HttpUrl
+import org.koitharu.kotatsu.legado.LegadoRedirectPolicy
+import org.koitharu.kotatsu.legado.LegadoUrl
+import org.koitharu.kotatsu.legado.MangaJsonResponse
+
+/** Separate JSON comic configuration; no arbitrary request or script fields. */
+@Serializable
+internal data class MangaJsonConfig(
+    val schemaVersion: Int,
+    val media: String,
+    val name: String,
+    val baseUrl: String,
+    val searchEndpoint: String,
+    val searchParameter: String,
+    val search: ListFields,
+    val chapters: ListFields,
+    val pages: PageFields,
+    val cdn: String = "",
+) {
+    @Serializable
+    data class ListFields(val rows: String, val title: String, val link: String) {
+        fun rules() = MangaJsonResponse.ListRules(rows, title, link)
+    }
+
+    @Serializable
+    data class PageFields(val rows: String, val link: String? = null) {
+        fun rules() = MangaJsonResponse.PageRules(rows, link)
+    }
+
+    fun base(): HttpUrl = LegadoUrl.parse(baseUrl)
+    fun endpoint(): HttpUrl = LegadoUrl.resolve(base(), searchEndpoint) ?: error("Invalid search endpoint")
+    fun imageCdn(): HttpUrl? = cdn.takeIf { it.isNotBlank() }?.let(LegadoUrl::parse)
+
+    fun validate(): MangaJsonConfig {
+        require(schemaVersion == 1 && media == "manga-json")
+        require(name.isNotBlank() && name.length <= 120 && name.none { it.isISOControl() })
+        val origin = base()
+        require(origin.isHttps && origin.encodedQuery == null && origin.fragment == null)
+        require(origin.host != "example.invalid" && !origin.host.endsWith(".example.invalid"))
+        val url = endpoint()
+        require(url.isHttps && url.fragment == null && url.username.isEmpty() && url.password.isEmpty())
+        require(LegadoRedirectPolicy.isSameOrigin(origin, url))
+        require(searchParameter.matches(Regex("[A-Za-z_][A-Za-z0-9_-]{0,63}")))
+        require(searchParameter !in url.queryParameterNames)
+        MangaJsonResponse.validate(search.rules())
+        MangaJsonResponse.validate(chapters.rules())
+        MangaJsonResponse.validate(pages.rules())
+        imageCdn()?.let {
+            require(it.isHttps && it.encodedPath == "/" && it.encodedQuery == null && it.fragment == null)
+        }
+        return this
+    }
+
+    companion object {
+        const val MAX_BYTES = 16384
+
+        fun parse(raw: String): MangaJsonConfig {
+            require(raw.length in 1..MAX_BYTES && raw.toByteArray(Charsets.UTF_8).size <= MAX_BYTES)
+            var depth = 0
+            var quoted = false
+            var escaped = false
+            for (c in raw) {
+                if (quoted) {
+                    if (escaped) escaped = false
+                    else if (c == '\\') escaped = true
+                    else if (c == '"') quoted = false
+                } else when (c) {
+                    '"' -> quoted = true
+                    '{', '[' -> { depth++; require(depth <= 2) }
+                    '}', ']' -> { depth--; require(depth >= 0) }
+                }
+            }
+            require(!quoted && depth == 0)
+            return Json.decodeFromString(serializer(), raw).validate()
+        }
+    }
+}
