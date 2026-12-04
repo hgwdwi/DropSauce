@@ -29,7 +29,29 @@ internal data class ComicSourceHealthReport(
  */
 internal class ComicSourceHealthCheck(private val engine: ComicSourceEngine) {
 
+    /**
+     * Checks a user-selected, bounded set of sources sequentially. This avoids creating a burst
+     * of requests against community sites while still giving one consolidated acceptance report.
+     */
+    suspend fun runSelected(
+        sourceIds: List<String>,
+        query: String,
+        maxSources: Int = MAX_SELECTED_SOURCES,
+    ): List<ComicSourceHealthReport> {
+        require(maxSources in 1..MAX_SELECTED_SOURCES)
+        require(sourceIds.size in 1..maxSources) { "Select between 1 and $maxSources comic sources" }
+        require(sourceIds.distinct().size == sourceIds.size) { "Duplicate comic source selection" }
+        val knownIds = engine.sources().mapTo(HashSet()) { it.id }
+        require(sourceIds.all { it in knownIds }) { "Unknown comic source" }
+        return buildList(sourceIds.size) {
+            for (sourceId in sourceIds) add(run(sourceId, query))
+        }
+    }
+
     suspend fun run(sourceId: String, query: String): ComicSourceHealthReport {
+        require(query.isNotBlank() && query.length <= MAX_QUERY_LENGTH && query.none(Char::isISOControl)) {
+            "Invalid comic health-check query"
+        }
         val descriptor = engine.sources().singleOrNull { it.id == sourceId }
             ?: error("Unknown comic source")
         val stages = ArrayList<ComicHealthStage>(4)
@@ -150,6 +172,11 @@ internal class ComicSourceHealthCheck(private val engine: ComicSourceEngine) {
             bytes.copyOfRange(0, 4).contentEquals(byteArrayOf(0x52, 0x49, 0x46, 0x46)) &&
             bytes.copyOfRange(8, 12).contentEquals(byteArrayOf(0x57, 0x45, 0x42, 0x50))
         return png || jpeg || gif || webp
+    }
+
+    private companion object {
+        const val MAX_SELECTED_SOURCES = 5
+        const val MAX_QUERY_LENGTH = 256
     }
 
     private fun safeMessage(error: Exception): String =
