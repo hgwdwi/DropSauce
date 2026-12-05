@@ -230,7 +230,7 @@ for ($index = 1; $index -le $sourceCount; $index++) {
     $chapterCount = Read-Count "Chapter count (0 if none)"
     Assert-RC63StageCount -Status $chapterStatus -Count $chapterCount
 
-    $pageStatus = Read-Choice "Page-list stage [PASS/EMPTY/FAIL/BLOCKED/NOT_RUN]" @("PASS/EMPTY/FAIL/BLOCKED/NOT_RUN]" @("PASS","EMPTY","FAIL","BLOCKED","NOT_RUN")
+    $pageStatus = Read-Choice "Page-list stage [PASS/EMPTY/FAIL/BLOCKED/NOT_RUN]" @("PASS","EMPTY","FAIL","BLOCKED","NOT_RUN")
     $pageCount = Read-Count "Page count (0 if none)"
     Assert-RC63StageCount -Status $pageStatus -Count $pageCount
 
@@ -238,7 +238,8 @@ for ($index = 1; $index -le $sourceCount; $index++) {
     $stageStatuses = @($searchStatus, $chapterStatus, $pageStatus, $imageStatus)
     $overall = Get-RC63HealthOverall -StageStatuses $stageStatuses
 
-    if ($overall -in @("PASS","PARTIAL")) {
+    if ($searchStatus -eq "PASS" -and $chapterStatus -eq "PASS" -and $pageStatus -eq "PASS" -and
+        $imageStatus -in @("PASS","RESOLVED_ONLY")) {
         $readerSmoke = Read-Choice "Reader smoke: opened chapter, rendered image, next/previous page [PASS/FAIL/BLOCKED]" @("PASS","FAIL","BLOCKED")
     } else {
         $readerSmoke = "BLOCKED"
