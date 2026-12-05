@@ -176,7 +176,7 @@ internal class ComicSourceHealthCheck(private val engine: ComicSourceEngine) {
 
         val bytes = withTimeoutOrNull(IMAGE_READ_TIMEOUT_MS) {
             withContext(Dispatchers.IO) {
-                val initialCapacity = if (declaredLength in 1..8192) declaredLength.toInt() else 8192
+                val initialCapacity = if (declaredLength in 1L..8192L) declaredLength.toInt() else 8192
                 val output = ByteArrayOutputStream(initialCapacity)
                 body.byteStream().use { input ->
                     val buffer = ByteArray(8192)
