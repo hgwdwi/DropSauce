@@ -9,9 +9,9 @@ import org.koitharu.kotatsu.comic.source.adapter.customcss.MangaWorkshopCssAdapt
 import org.koitharu.kotatsu.comic.source.adapter.customjson.MangaJsonRegistry
 import org.koitharu.kotatsu.comic.source.adapter.dumanwu.DumanwuAdapter
 import org.koitharu.kotatsu.comic.source.adapter.dumanwu.DumanwuSource
+import org.koitharu.kotatsu.comic.source.adapter.mihon.MihonComicSourceAdapterFactory
 import org.koitharu.kotatsu.comic.source.adapter.shenshi.ShenshiAdapter
 import org.koitharu.kotatsu.comic.source.adapter.shenshi.ShenshiSource
-import org.koitharu.kotatsu.comic.source.adapter.mihon.MihonComicSourceAdapterFactory
 import org.koitharu.kotatsu.legado.MangaWorkshopRegistry
 import java.io.File
 
@@ -66,8 +66,9 @@ internal class ComicSourceRegistry @Inject constructor(
     }
 
     fun getShenshiBaseUrl(): String = runCatching {
-        ShenshiSource.parseBase(sourceFlags.getString(KEY_SHENSHI_BASE, null) ?: ShenshiSource.defaultBase.toString())
-            .toString()
+        ShenshiSource.parseBase(
+            sourceFlags.getString(KEY_SHENSHI_BASE, null) ?: ShenshiSource.defaultBase.toString(),
+        ).toString()
     }.getOrDefault(ShenshiSource.defaultBase.toString())
 
     fun setShenshiBaseUrl(raw: String) {
