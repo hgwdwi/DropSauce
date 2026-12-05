@@ -1,5 +1,7 @@
 package org.koitharu.kotatsu.comic.source.adapter.shenshi
 
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.suspendCancellableCoroutine
 import okhttp3.Call
 import okhttp3.Callback
@@ -70,10 +72,10 @@ internal class ShenshiAdapter(
     )
 
     private suspend fun ensureAvailable() {
-        kotlinx.coroutines.currentCoroutineContext().ensureActive()
+        currentCoroutineContext().ensureActive()
         check(descriptor.enabled && allowed()) { "绅士漫画来源当前不可用" }
         ensureSourceEnabled()
-        kotlinx.coroutines.currentCoroutineContext().ensureActive()
+        currentCoroutineContext().ensureActive()
         check(allowed()) { "漫画来源权限已变化" }
     }
 
