@@ -36,7 +36,7 @@ function Assert-RC63StageCount {
 }
 
 function Test-RC63DeviceAcceptance {
-    param([Parameter(Mandatory = $true)][object[]]$SourceReports)
+    param([Parameter(Mandatory = $true)][AllowEmptyCollection()][object[]]$SourceReports)
 
     if ($SourceReports.Count -lt 1 -or $SourceReports.Count -gt 5) { return $false }
     foreach ($report in $SourceReports) {
