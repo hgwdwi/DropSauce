@@ -28,14 +28,20 @@ Assert-RC63StageCount -Status "NOT_RUN" -Count 0
 if (-not (Test-RC63DeviceAcceptance -SourceReports @(
     [pscustomobject]@{ healthOverall = "PASS"; readerSmoke = "PASS" },
     [pscustomobject]@{ healthOverall = "PARTIAL"; readerSmoke = "PASS" }
-))) { throw "A verified partial-health source with a successful reader smoke test should be accepted." }
+) -WebtoonSmoke "PASS")) { throw "Verified source health, reader smoke, and Webtoon continuity should pass device acceptance." }
 if (Test-RC63DeviceAcceptance -SourceReports @(
     [pscustomobject]@{ healthOverall = "PASS"; readerSmoke = "BLOCKED" }
-)) { throw "A blocked reader smoke test must not pass device acceptance." }
+) -WebtoonSmoke "PASS") { throw "A blocked reader smoke test must not pass device acceptance." }
 if (Test-RC63DeviceAcceptance -SourceReports @(
     [pscustomobject]@{ healthOverall = "FAIL"; readerSmoke = "PASS" }
-)) { throw "A failed source health report must not pass device acceptance." }
-if (Test-RC63DeviceAcceptance -SourceReports @()) {
+) -WebtoonSmoke "PASS") { throw "A failed source health report must not pass device acceptance." }
+if (Test-RC63DeviceAcceptance -SourceReports @(
+    [pscustomobject]@{ healthOverall = "PASS"; readerSmoke = "PASS" }
+) -WebtoonSmoke "BLOCKED") { throw "Blocked Webtoon continuity must not pass device acceptance." }
+if (Test-RC63DeviceAcceptance -SourceReports @(
+    [pscustomobject]@{ healthOverall = "PASS"; readerSmoke = "PASS" }
+) -WebtoonSmoke "FAIL") { throw "Failed Webtoon continuity must not pass device acceptance." }
+if (Test-RC63DeviceAcceptance -SourceReports @() -WebtoonSmoke "PASS") {
     throw "An empty source report set must not pass device acceptance."
 }
 Write-Host "RC63_POLICY_TESTS=PASS"

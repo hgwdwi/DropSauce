@@ -4,7 +4,7 @@
 
 This is a manual-assisted acceptance kit for the actual Android comic reader. It verifies that the exact Preview APK is installed, records the in-app source health-check stages, and requires a separate reader smoke test. It does not send source requests itself.
 
-The in-app health check exercises search → chapters → page list → first image. It checks up to five selected sources sequentially. For adapters that use the shared image downloader, the health report may say RESOLVED_ONLY; that is partial health, not proof that the image rendered in the reader. The separate reader smoke test is therefore mandatory.
+The in-app health check exercises search → chapters → page list → first image. It checks up to five selected sources sequentially. For adapters that use the shared image downloader, the health report may say RESOLVED_ONLY; that is partial health, not proof that the image rendered in the reader. The separate reader smoke test is therefore mandatory. A Webtoon continuity smoke test is also required: it checks the real reader's cross-chapter append behavior, not just the pure chapter-index helper.
 
 ## Candidate gate
 
@@ -46,7 +46,8 @@ If the APK is already installed and its digest matches, omit -InstallApk. The de
 4. Run the in-app health check and wait for the report.
 5. Enter the displayed stage statuses and counts into the script.
 6. For every source that reaches PASS or PARTIAL, open a result in the reader, open a chapter, confirm the image actually renders, and test next/previous page navigation.
-7. Record FAIL or BLOCKED honestly. Do not convert an unresolved image URL into a successful image test.
+7. For one source that passed the reader smoke test, open a work with at least two readable chapters, switch the reader to Webtoon mode, and scroll across the chapter boundary. Confirm that the next chapter appends in order without a jump to the top, blank/duplicate pages, or a lost reading position; then scroll back across the boundary and confirm pages are not duplicated.
+8. Record the Webtoon continuity result as PASS, FAIL, or BLOCKED. Record FAIL or BLOCKED honestly. Do not convert an unresolved image URL into a successful image test.
 
 The script stores only a SHA-256 hash of the search query. It does not store the query text, source URLs, screenshots, or raw logcat. Keep the evidence folder local because it includes the device serial and build fingerprint.
 
@@ -58,9 +59,9 @@ The script writes:
 - package-before.txt / package-after.txt: installed package snapshots
 - storage-before.txt / storage-after.txt: storage snapshots
 - app-launch.txt: launch result
-- acceptance-summary.json: manually recorded source stages, reader smoke results, APK provenance and query hash
+- acceptance-summary.json: manually recorded source stages, reader smoke results, Webtoon continuity result, APK provenance and query hash
 
-deviceSourceAcceptancePass=true means every selected source reached PASS or PARTIAL in the in-app health check and its actual reader smoke test was manually marked PASS. It does not mean every source in the catalogue is working.
+deviceSourceAcceptancePass=true means every selected source reached PASS or PARTIAL in the in-app health check, every actual reader smoke test was manually marked PASS, and the Webtoon cross-chapter continuity test was manually marked PASS. It does not mean every source in the catalogue is working.
 
 releaseGatePass is deliberately always false. Full release readiness still requires wider source coverage, offline chapter verification, backup/restore acceptance, and review of the exact candidate.
 

@@ -91,6 +91,8 @@ jobs:
             'SHA256SUMS.txt',
             'Get-FileHash',
             'readerSmoke',
+            'webtoonSmoke',
+            'webtoonContinuity',
             'acceptance-summary.json',
             'deviceSourceAcceptancePass',
             'RESULTS-VISIBLE'

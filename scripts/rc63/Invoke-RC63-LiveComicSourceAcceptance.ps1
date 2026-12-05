@@ -259,7 +259,21 @@ for ($index = 1; $index -le $sourceCount; $index++) {
     }
 }
 
-$deviceAcceptancePass = Test-RC63DeviceAcceptance -SourceReports $sourceReports
+Write-Host ""
+$readerEligible = @($sourceReports | Where-Object {
+    $_.healthOverall -in @("PASS", "PARTIAL") -and $_.readerSmoke -eq "PASS"
+})
+if ($readerEligible.Count -gt 0) {
+    Write-Host "===== WEBTOON CROSS-CHAPTER CONTINUITY ====="
+    Write-Host "Use one verified source and a work with at least two readable chapters."
+    Write-Host "Switch to Webtoon mode, scroll across the chapter boundary, then back across it."
+    Write-Host "Check ordered append, no jump to top, no blank/duplicate pages, and continuous reading position."
+    $webtoonSmoke = Read-Choice "Webtoon continuity [PASS/FAIL/BLOCKED]" @("PASS","FAIL","BLOCKED")
+} else {
+    $webtoonSmoke = "BLOCKED"
+    Write-Host "Webtoon continuity is BLOCKED because no source passed the reader smoke test."
+}
+$deviceAcceptancePass = Test-RC63DeviceAcceptance -SourceReports $sourceReports -WebtoonSmoke $webtoonSmoke
 Save-Capture -Name "package-after.txt" -Arguments @("shell", "dumpsys", "package", $PackageName)
 Save-Capture -Name "storage-after.txt" -Arguments @("shell", "df", "/data")
 $installedAfter = Get-InstalledApkDigest
@@ -279,6 +293,10 @@ $summary = [ordered]@{
     querySha256 = $queryHash
     sourceCount = $sourceReports.Count
     sourceReports = $sourceReports
+    webtoonContinuity = [ordered]@{
+        status = $webtoonSmoke
+        requiredChecks = @("cross-chapter append", "chapter order", "no duplicate pages", "position continuity")
+    }
     deviceSourceAcceptancePass = $deviceAcceptancePass
     releaseGatePass = $false
     note = "Manual-assisted live-source evidence only. It does not prove every catalogue entry, all chapters, offline backup/restore, or release readiness. No raw query, URL, screenshot, or logcat is stored."
