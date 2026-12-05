@@ -50,7 +50,8 @@ internal object ShenshiSource {
     }
 
     /** Search syntax: plain text, #tag, or ■category-code. No imported JavaScript is evaluated. */
-    fun searchRequest(base: HttpUrl, rawQuery: String): SearchRequest {
+    fun searchRequest(base: HttpUrl, rawQuery: String, page: Int = 1): SearchRequest {
+        require(page in 1..1000)
         require(rawQuery.length in 1..256 && rawQuery.none { it.isISOControl() })
         val query = rawQuery.trim()
         require(query.isNotEmpty())
@@ -59,7 +60,7 @@ internal object ShenshiSource {
                 val tag = query.drop(1).trim()
                 require(tag.isNotEmpty() && tag.length <= 80 && !tag.contains('/'))
                 SearchRequest(
-                    base.newBuilder().addPathSegment("albums-index-page-1-tag-$tag.html").build(),
+                    base.newBuilder().addPathSegment("albums-index-page-$page-tag-$tag.html").build(),
                     "tag",
                 )
             }
@@ -67,7 +68,7 @@ internal object ShenshiSource {
                 val code = query.drop(1).trim()
                 require(code in categoryNames) { "Unsupported category" }
                 SearchRequest(
-                    base.newBuilder().addPathSegment("albums-index-page-1-cate-$code.html").build(),
+                    base.newBuilder().addPathSegment("albums-index-page-$page-cate-$code.html").build(),
                     "category",
                 )
             }
@@ -83,7 +84,7 @@ internal object ShenshiSource {
                     .addQueryParameter("m", "")
                     .addQueryParameter("f", "_all")
                     .addQueryParameter("s", "create_time_DESC")
-                    .addQueryParameter("p", "1")
+                    .addQueryParameter("p", page.toString())
                     .build()
                 SearchRequest(url, "keyword")
             }
@@ -125,6 +126,23 @@ internal object ShenshiSource {
             val category = categoryNames[categoryId]
             SearchItem(title, detail.toString(), cover, author, category, imageCount)
         }.distinctBy { it.url }
+    }
+
+    fun nextPage(html: String, responseUrl: HttpUrl, base: HttpUrl, currentPage: Int): Int? {
+        requireSiteOrigin(responseUrl, base)
+        require(html.length in 1..MAX_HTML_CHARS && currentPage in 1..1000)
+        val document = Jsoup.parse(html, responseUrl.toString())
+        val candidates = document.select(".block-pagination a[href], a[rel=next]")
+            .mapNotNull { anchor ->
+                val target = LegadoUrl.resolve(responseUrl, anchor.attr("href")) ?: return@mapNotNull null
+                requireSiteOrigin(target, base)
+                val pathPage = Regex("""(?:^|-)page-(\\d+)(?:-|\\.|$)""")
+                    .find(target.encodedPath)?.groupValues?.get(1)?.toIntOrNull()
+                val queryPage = target.queryParameter("p")?.toIntOrNull()
+                val textPage = anchor.text().trim().toIntOrNull()
+                listOfNotNull(pathPage, queryPage, textPage).firstOrNull { it > currentPage }
+            }
+        return candidates.minOrNull()?.takeIf { it <= 1000 }
     }
 
     /** The imported source exposes each ordinary album as a single chapter. */
