@@ -51,6 +51,17 @@ class ShenshiSourceTest {
         assertEquals(null, ShenshiSource.collectionQuery(base.resolve("/q/?q=测试合集")!!, base))
     }
 
+    @Test fun collectionTermsAlwaysUseTheKeywordRoute() {
+        for (term in listOf("#同人", "■1")) {
+            val collection = ShenshiSource.collectionUrl(base, term)
+            assertEquals("/q/", collection.encodedPath)
+            assertEquals(term, collection.queryParameter("q"))
+            assertEquals(term, ShenshiSource.collectionQuery(collection, base))
+        }
+        assertEquals("/albums-index-page-1-tag-%E5%90%8C%E4%BA%BA.html",
+            ShenshiSource.searchRequest(base, "#同人").url.encodedPath)
+    }
+
     @Test fun extractsOnlyForwardSearchPaginationLinks() {
         val responseUrl = base.resolve("/q/?q=作品&p=1")!!
         val html = """

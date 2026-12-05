@@ -54,7 +54,7 @@ internal object ShenshiSource {
     /** Internal same-origin URL used to identify the imported source's @collection view. */
     fun collectionUrl(base: HttpUrl, query: String): HttpUrl {
         require(query.isNotBlank() && query.length <= 256 && query.none { it.isISOControl() })
-        return searchRequest(base, query, 1).url.newBuilder()
+        return keywordSearchRequest(base, query, 1).url.newBuilder()
             .addQueryParameter(COLLECTION_MARKER, "1")
             .build()
     }
@@ -67,7 +67,25 @@ internal object ShenshiSource {
         }
     }
 
-    /** Search syntax: plain text, #tag, or ■category-code. No imported JavaScript is evaluated. */
+    /** Force the imported source's /q/ keyword route, including terms beginning with # or ■. */
+    fun keywordSearchRequest(base: HttpUrl, rawQuery: String, page: Int = 1): SearchRequest {
+        require(page in 1..1000)
+        require(rawQuery.length in 1..256 && rawQuery.none { it.isISOControl() })
+        val term = rawQuery.trim()
+        require(term.isNotEmpty())
+        val url = base.newBuilder()
+            .addPathSegment("q")
+            .addPathSegment("")
+            .addQueryParameter("q", term)
+            .addQueryParameter("m", "")
+            .addQueryParameter("f", "_all")
+            .addQueryParameter("s", "create_time_DESC")
+            .addQueryParameter("p", page.toString())
+            .build()
+        return SearchRequest(url, "keyword")
+    }
+
+    /** Search syntax: plain text, #tag, ■category-code; @collection is handled by the adapter. */
     fun searchRequest(base: HttpUrl, rawQuery: String, page: Int = 1): SearchRequest {
         require(page in 1..1000)
         require(rawQuery.length in 1..256 && rawQuery.none { it.isISOControl() })
@@ -95,22 +113,7 @@ internal object ShenshiSource {
                     "category",
                 )
             }
-            else -> {
-                // The legacy @ prefix selected a JS-generated collection view. Native v1 maps it
-                // to a normal keyword search instead of recreating the unsafe script runtime.
-                val term = query.removePrefix("@").trim()
-                require(term.isNotEmpty())
-                val url = base.newBuilder()
-                    .addPathSegment("q")
-                    .addPathSegment("")
-                    .addQueryParameter("q", term)
-                    .addQueryParameter("m", "")
-                    .addQueryParameter("f", "_all")
-                    .addQueryParameter("s", "create_time_DESC")
-                    .addQueryParameter("p", page.toString())
-                    .build()
-                SearchRequest(url, "keyword")
-            }
+            else -> keywordSearchRequest(base, query, page)
         }
     }
 

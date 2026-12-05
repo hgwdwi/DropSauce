@@ -100,7 +100,11 @@ internal class ShenshiAdapter(
             "Invalid 绅士漫画 page token"
         }
         ensureAvailable()
-        val request = ShenshiSource.searchRequest(base, effectiveQuery, page)
+        val request = if (collectionQuery != null) {
+            ShenshiSource.keywordSearchRequest(base, effectiveQuery, page)
+        } else {
+            ShenshiSource.searchRequest(base, effectiveQuery, page)
+        }
         val html = transport.htmlGet(request.url)
         ensureAvailable()
         val items = ShenshiSource.searchItems(html, request.url, base, request.mode)
@@ -159,7 +163,7 @@ internal class ShenshiAdapter(
                 "绅士漫画合集超过分页安全上限"
             }
             ensureAvailable()
-            val request = ShenshiSource.searchRequest(base, query, page)
+            val request = ShenshiSource.keywordSearchRequest(base, query, page)
             val html = transport.htmlGet(request.url)
             ensureAvailable()
             val items = ShenshiSource.searchItems(html, request.url, base, request.mode)
