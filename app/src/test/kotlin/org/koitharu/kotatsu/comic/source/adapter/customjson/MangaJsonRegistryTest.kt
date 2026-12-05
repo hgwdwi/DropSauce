@@ -68,6 +68,18 @@ class MangaJsonRegistryTest {
         assertEquals(secondRaw, registry.list().single { it.id == second.id }.raw)
     }
 
+    @Test fun updateRejectsOriginChangeThatWouldInvalidateSavedShelfEntries() {
+        val registry = MangaJsonRegistry(folder.root)
+        val initial = registry.setEnabled(registry.create(raw), true)
+        val work = ComicWork(initial.sourceId, "Fixture book", "https://library.example/book")
+        val saved = registry.saveBook(initial, work)
+        val changedOrigin = raw.replace("https://library.example/", "https://other.example/")
+        assertTrue(runCatching { registry.update(initial, changedOrigin) }.isFailure)
+        assertEquals(initial, registry.list().single())
+        assertEquals(saved, registry.shelf().single().book)
+        registry.requireEnabled(initial)
+    }
+
     @Test fun duplicateEndpointDoesNotOverwriteExistingSource() {
         val registry = MangaJsonRegistry(folder.root)
         val initial = registry.create(raw)
