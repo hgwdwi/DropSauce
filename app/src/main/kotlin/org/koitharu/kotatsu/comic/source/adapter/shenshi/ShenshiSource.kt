@@ -10,10 +10,9 @@ internal object ShenshiSource {
     private const val MAX_HTML_CHARS = 1024 * 1024
     private const val MAX_SEARCH_RESULTS = 200
     private const val MAX_PAGES = 512
-    private val imageExtension = Regex("""(?i)\.(?:webp|jpe?g|png)(?:\?[^"'<>\\s]*)?$""")
-    private val imageUrlPattern = Regex(
-        """(?i)(?:https?:)?//[^"'<>\\s]+?\.(?:webp|jpe?g|png)(?:\?[^"'<>\\s]*)?"""
-    )
+    private val imageExtension = Regex("""(?i)\.(?:webp|jpe?g|png)(?:\?[^"'<>\s]*)?$""")
+    private val imageUrlPattern = Regex("""(?i)(?:https?:)?//[^"'<>\s]+?\.(?:webp|jpe?g|png)(?:\?[^"'<>\s]*)?""")
+
     private val authorTitle = Regex("""^\[([^\[\]]+)]-?\s*([^\[\]]+)""")
     private val categoryTitle = Regex("""^(.+?)\s+[–-]\s+(.+)$""")
     private val categoryNames = mapOf(
@@ -116,7 +115,7 @@ internal object ShenshiSource {
             requireSiteOrigin(detail, base)
             val coverRaw = image?.let {
                 sequenceOf(it.attr("data-src"), it.attr("data-original"), it.attr("src"))
-                    .firstOrNull(String::isNotBlank)
+                    .firstOrNull { it.isNotBlank() }
             }
             val cover = coverRaw?.let { resolveImage(responseUrl, it, base).toString() }
             val info = row.selectFirst(".info")?.text().orEmpty()
