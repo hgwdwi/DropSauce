@@ -17,7 +17,7 @@ internal object DumanwuSource {
     private const val MAX_SEARCH_RESULTS = 200
     private const val MAX_CHAPTERS = 10000
     private const val MAX_PAGES = 10000
-    private val hostPattern = Regex("(^|\\.)dumanwu[0-9]*\\.com$", RegexOption.IGNORE_CASE)
+    private val hostPattern = Regex("^(?:[a-z0-9-]+\\.)*dumanwu[0-9]*\\.com$", RegexOption.IGNORE_CASE)
     private val idPattern = Regex("[A-Za-z0-9_-]{1,128}")
 
     val defaultBase: HttpUrl = parseBase("https://www.dumanwu1.com/")
