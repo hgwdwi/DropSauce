@@ -34,10 +34,8 @@ class ComicOfflineBackupRestoreTest {
         url = "https://cdn.example/page/2.png",
         index = 1,
     )
-    private val jpeg = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 1, 2, 3)
-    private val png = byteArrayOf(
-        0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 4, 5, 6,
-    )
+    private val jpeg = ComicOfflineTestImages.jpeg(1)
+    private val png = ComicOfflineTestImages.png()
 
     private fun newStore(name: String) =
         ComicOfflineChapterStore(File(directory.root, name))

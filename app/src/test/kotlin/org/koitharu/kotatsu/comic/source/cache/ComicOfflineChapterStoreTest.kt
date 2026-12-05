@@ -30,8 +30,8 @@ class ComicOfflineChapterStoreTest {
     )
     private val secondPage = firstPage.copy(url = "https://cdn.example/2.jpg", index = 1)
     private val thirdPage = firstPage.copy(url = "https://cdn.example/3.jpg", index = 2)
-    private val jpegOne = byteArrayOf(0xff.toByte(), 0xd8.toByte(), 0xff.toByte(), 1, 2, 3)
-    private val jpegTwo = byteArrayOf(0xff.toByte(), 0xd8.toByte(), 0xff.toByte(), 4, 5, 6)
+    private val jpegOne = ComicOfflineTestImages.jpeg(1)
+    private val jpegTwo = ComicOfflineTestImages.jpeg(4)
 
     private fun store() = ComicOfflineChapterStore(directory.root)
 
@@ -215,7 +215,7 @@ class ComicOfflineChapterStoreTest {
                 when (page.index) {
                     0 -> jpegOne
                     1 -> jpegTwo
-                    else -> byteArrayOf(0xff.toByte(), 0xd8.toByte(), 0xff.toByte(), 7, 8, 9)
+                    else -> ComicOfflineTestImages.jpeg(7)
                 },
             )
         }

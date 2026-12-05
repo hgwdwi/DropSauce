@@ -29,11 +29,18 @@ class ComicOfflineChapterStoreInstrumentedTest {
         url = "https://cdn.example/page/one.jpg",
         index = 0,
     )
-    private val validJpeg = byteArrayOf(0xff.toByte(), 0xd8.toByte(), 0xff.toByte(), 1, 2, 3)
-    private val sameLengthTamperedJpeg = byteArrayOf(0xff.toByte(), 0xd8.toByte(), 0xff.toByte(), 4, 5, 6)
+    private fun jpeg(seed: Int) = byteArrayOf(
+        0xff.toByte(), 0xd8.toByte(),
+        0xff.toByte(), 0xc0.toByte(), 0x00, 0x0b, 0x08, 0x00, 0x01, 0x00, 0x01,
+        0x01, 0x01, 0x11, 0x00,
+        0xff.toByte(), 0xda.toByte(), 0x00, 0x08, 0x01, 0x01, 0x00, 0x00, 0x3f, 0x00,
+        seed.toByte(), 0xff.toByte(), 0xd9.toByte(),
+    )
+    private val validJpeg = jpeg(1)
+    private val sameLengthTamperedJpeg = jpeg(4)
     private val secondPage = page.copy(url = "https://cdn.example/page/two.jpg", index = 1)
     private val thirdPage = page.copy(url = "https://cdn.example/page/three.jpg", index = 2)
-    private val secondValidJpeg = byteArrayOf(0xff.toByte(), 0xd8.toByte(), 0xff.toByte(), 7, 8, 9)
+    private val secondValidJpeg = jpeg(7)
 
     @Before
     fun setUp() {

@@ -13,6 +13,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.koitharu.kotatsu.comic.source.ComicSourceEngine
 import org.koitharu.kotatsu.comic.source.cache.ComicOfflineChapterStore
+import org.koitharu.kotatsu.comic.source.cache.ComicOfflineTestImages
 import org.koitharu.kotatsu.comic.source.cache.ComicOfflineDownloadCoordinator
 import org.koitharu.kotatsu.comic.source.cache.ComicPageCacheKey
 import java.io.ByteArrayInputStream
@@ -34,9 +35,7 @@ class MangaJsonOfflinePipelineTest {
          "pages":{"rows":"pages"},"cdn":"https://images.example/"}
     """.trimIndent()
 
-    private fun bytes(index: Int) = byteArrayOf(
-        0xff.toByte(), 0xd8.toByte(), 0xff.toByte(), index.toByte(), 9, 7,
-    )
+    private fun bytes(index: Int) = ComicOfflineTestImages.jpeg(index + 1)
 
     private fun zipEntries(archive: ByteArray): Map<String, ByteArray> =
         linkedMapOf<String, ByteArray>().apply {

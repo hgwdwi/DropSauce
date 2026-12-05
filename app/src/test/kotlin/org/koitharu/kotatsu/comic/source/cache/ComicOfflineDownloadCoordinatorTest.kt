@@ -21,9 +21,7 @@ class ComicOfflineDownloadCoordinatorTest {
         ComicPage("custom-css:resume", "https://reader.example/chapter/1", "https://cdn.example/3.jpg", 2),
     )
 
-    private fun bytes(index: Int) = byteArrayOf(
-        0xff.toByte(), 0xd8.toByte(), 0xff.toByte(), index.toByte(), 9, 7,
-    )
+    private fun bytes(index: Int) = ComicOfflineTestImages.jpeg(index + 1)
 
     @Test
     fun skipsVerifiedPagesAndDownloadsOnlyMissingPages() = runBlocking {
