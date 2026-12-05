@@ -115,6 +115,7 @@ class LocalSourceCompatibilityAuditTest {
                 }.distinct().map(::JsonPrimitive)))
             }
         }
+        val codes = entries.map { entry -> entry.issues.map(::issueCode).distinct() }
         val issueCounts = codes.flatten().groupingBy { it }.eachCount()
         val stageCounts = codes.flatMap { row -> row.map(::issueStage).distinct() }.groupingBy { it }.eachCount()
         val inactiveCounts = entries.flatMap { it.inactiveFeatures.distinct() }.groupingBy { it }.eachCount()
