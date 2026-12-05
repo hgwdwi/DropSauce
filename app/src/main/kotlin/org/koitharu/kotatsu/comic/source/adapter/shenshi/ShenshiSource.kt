@@ -136,7 +136,7 @@ internal object ShenshiSource {
             .mapNotNull { anchor ->
                 val target = LegadoUrl.resolve(responseUrl, anchor.attr("href")) ?: return@mapNotNull null
                 requireSiteOrigin(target, base)
-                val pathPage = Regex("""(?:^|-)page-(\\d+)(?:-|\\.|$)""")
+                val pathPage = Regex("""(?:^|-)page-(\d+)(?:-|\.|$)""")
                     .find(target.encodedPath)?.groupValues?.get(1)?.toIntOrNull()
                 val queryPage = target.queryParameter("p")?.toIntOrNull()
                 val textPage = anchor.text().trim().toIntOrNull()
