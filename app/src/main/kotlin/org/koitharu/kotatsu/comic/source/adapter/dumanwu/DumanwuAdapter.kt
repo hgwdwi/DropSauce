@@ -136,7 +136,9 @@ internal class DumanwuAdapter(
         require(url.isHttps && url.username.isEmpty() && url.password.isEmpty() && url.fragment == null)
         require(LegadoRedirectPolicyForDumanwu.isAllowed(url, base))
         ensureAvailable()
-        val response = transport.image(url)
+        val referer = LegadoUrl.parse(page.chapterUrl)
+        DumanwuSource.requireSiteOrigin(referer, base)
+        val response = transport.image(url, referer)
         try {
             require(response.request.url == url)
             ensureAvailable()
