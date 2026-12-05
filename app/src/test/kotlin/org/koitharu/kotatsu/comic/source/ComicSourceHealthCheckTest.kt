@@ -36,6 +36,7 @@ class ComicSourceHealthCheckTest {
         private val imageMime: String = "image/png",
         private val sourceId: String = "fixture:health",
         private val probe: ConcurrencyProbe? = null,
+        private val failMessage: String? = null,
     ) : ComicSourceAdapter, ComicPageContentProvider {
         override val descriptor = ComicSourceDescriptor(
             id = sourceId,
@@ -50,7 +51,7 @@ class ComicSourceHealthCheckTest {
             probe?.measure(block) ?: block()
 
         override suspend fun search(query: String): List<ComicWork> = measured {
-            check(failAt != "search") { "search unavailable" }
+            if (failAt == "search") error(failMessage ?: "search unavailable")
             listOf(ComicWork(descriptor.id, "Fixture work", "https://fixture.example/work"))
         }
 
@@ -172,6 +173,23 @@ class ComicSourceHealthCheckTest {
             .run(source.descriptor.id, "fixture")
         assertEquals(ComicHealthOverall.FAIL, report.overall)
         assertEquals(ComicHealthStatus.FAIL, report.stages.last().status)
+    }
+
+    @Test fun exceptionDetailsRedactUrlsAndCredentialLikeValues() = runBlocking {
+        val unsafeMessage =
+            "request failed https://private.example/chapter?token=topsecret Authorization: Bearer abc123 Cookie: session=secret"
+        val adapter = FixtureAdapter(failAt = "search", failMessage = unsafeMessage)
+        val report = ComicSourceHealthCheck(ComicSourceEngine(listOf(adapter)))
+            .run(adapter.descriptor.id, "fixture")
+        val detail = report.stages.single().detail
+
+        assertTrue(detail.contains("[URL redacted]"))
+        assertTrue(detail.contains("Authorization=[redacted]"))
+        assertTrue(detail.contains("Cookie=[redacted]"))
+        assertTrue(!detail.contains("private.example"))
+        assertTrue(!detail.contains("topsecret"))
+        assertTrue(!detail.contains("abc123"))
+        assertTrue(!detail.contains("session=secret"))
     }
 
     @Test fun stopsAtFirstBrokenReaderStage() = runBlocking {
