@@ -6,6 +6,7 @@ param(
     [string]$PackageName = "io.github.hgwdwi.tsubakireader.preview",
     [string]$Serial = "",
     [string]$OutputDirectory = "",
+    [string]$ReportJsonPath = "",
     [switch]$InstallApk
 )
 
@@ -169,6 +170,7 @@ Write-Host ""
 Write-Host "On the phone, open the comic source search screen."
 Write-Host "Select 1-5 enabled sources and run the in-app source health check."
 Write-Host "Use a publicly readable work title. Do not use private account content."
+Write-Host "Optional: save the in-app Copy health report JSON clipboard contents to a file and pass -ReportJsonPath."
 $confirmation = Read-Host "When the health-check report is visible on the phone, type RESULTS-VISIBLE"
 if ($confirmation -cne "RESULTS-VISIBLE") {
     throw "Stopped: no visible in-app health-check result was confirmed."
@@ -209,6 +211,28 @@ function Read-Count {
     }
 }
 
+$sourceReports = @()
+if (-not [string]::IsNullOrWhiteSpace($ReportJsonPath)) {
+    $importedReports = @(ConvertFrom-RC63HealthReportJson -Path $ReportJsonPath)
+    foreach ($report in $importedReports) {
+        $canOpenReader = $report.stages.search.status -eq "PASS" -and
+            $report.stages.chapters.status -eq "PASS" -and
+            $report.stages.pages.status -eq "PASS" -and
+            $report.stages.image.status -in @("PASS", "RESOLVED_ONLY")
+        if ($canOpenReader) {
+            $readerSmoke = Read-Choice "Reader smoke for '$($report.sourceName)': opened chapter, rendered image, next/previous page [PASS/FAIL/BLOCKED]" @("PASS", "FAIL", "BLOCKED")
+        } else {
+            $readerSmoke = "BLOCKED"
+            Write-Host "Reader smoke is BLOCKED for '$($report.sourceName)' because the imported report did not reach a usable page."
+        }
+        $sourceReports += [pscustomobject]@{
+            sourceName = $report.sourceName
+            healthOverall = $report.healthOverall
+            stages = $report.stages
+            readerSmoke = $readerSmoke
+        }
+    }
+} else {
 $sourceCount = Read-Count "How many source reports did you inspect (1-5)?"
 if ($sourceCount -lt 1 -or $sourceCount -gt 5) { throw "The in-app health check supports 1-5 selected sources." }
 
@@ -257,6 +281,8 @@ for ($index = 1; $index -le $sourceCount; $index++) {
         }
         readerSmoke = $readerSmoke
     }
+}
+
 }
 
 $deviceAcceptancePass = Test-RC63DeviceAcceptance -SourceReports $sourceReports
