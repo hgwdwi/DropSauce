@@ -23,23 +23,42 @@ class ShenshiAdapterTest {
         override suspend fun htmlGet(url: HttpUrl): String {
             requests += "GET $url"
             return when (url.encodedPath) {
-                "/q/" -> if (url.queryParameter("p") == "2") {
-                    """
-                        <ul id="classify_container">
-                          <li class="cate-1"><a href="/albums/def.html"><img alt="作品乙"></a></li>
-                        </ul>
-                    """.trimIndent()
-                } else {
-                    """
-                        <ul id="classify_container">
-                          <li class="cate-1"><a href="/albums/abc.html"><img alt="作品甲"></a></li>
-                        </ul>
-                        <div class="block-pagination">
-                          <a href="/q/?q=测试&p=1">1</a>
-                          <a href="/q/?q=测试&p=2">2</a>
-                        </div>
-                    """.trimIndent()
-                }
+                "/q/" -> when (url.queryParameter("q")) {
+                    "合集" -> if (url.queryParameter("p") == "2") {
+                        """
+                            <ul id="classify_container">
+                              <li class="cate-1"><a href="/albums/ghi.html"><img alt="作品丙"></a></li>
+                            </ul>
+                        """.trimIndent()
+                    } else {
+                        """
+                            <ul id="classify_container">
+                              <li class="cate-1"><a href="/albums/abc.html"><img alt="作品甲"></a></li>
+                              <li class="cate-1"><a href="/albums/def.html"><img alt="作品乙"></a></li>
+                            </ul>
+                            <div class="block-pagination">
+                              <a href="/q/?q=合集&p=1">1</a>
+                              <a href="/q/?q=合集&p=2">2</a>
+                            </div>
+                        """.trimIndent()
+                    }
+                    else -> if (url.queryParameter("p") == "2") {
+                        """
+                            <ul id="classify_container">
+                              <li class="cate-1"><a href="/albums/def.html"><img alt="作品乙"></a></li>
+                            </ul>
+                        """.trimIndent()
+                    } else {
+                        """
+                            <ul id="classify_container">
+                              <li class="cate-1"><a href="/albums/abc.html"><img alt="作品甲"></a></li>
+                            </ul>
+                            <div class="block-pagination">
+                              <a href="/q/?q=测试&p=1">1</a>
+                              <a href="/q/?q=测试&p=2">2</a>
+                            </div>
+                        """.trimIndent()
+                    }
                 "/albums/abc.html" -> """
                     <div class="album-content">
                       <img src="//cdn.wn03.ru/images/001.png">
@@ -114,6 +133,20 @@ class ShenshiAdapterTest {
         }
         assertTrue(transport.requests.any { it.startsWith("IMAGE ") })
         assertEquals(base.toString(), transport.referers.single().toString())
+    }
+
+    @Test fun collectionPrefixBuildsOneWorkAndLoadsAlbumsAcrossSearchPages() = runBlocking {
+        val (_, transport, engine) = adapter()
+        val work = engine.search("@合集", listOf(SHENSHI_SOURCE_ID)).single().works.single()
+        assertEquals("📚合集", work.title)
+        assertEquals("1", org.koitharu.kotatsu.legado.LegadoUrl.parse(work.url)
+            .queryParameter("dropsauce_collection"))
+
+        val chapters = engine.chapters(work)
+        assertEquals(listOf("作品甲", "作品乙", "作品丙"), chapters.map { it.title })
+        assertEquals(listOf(0, 1, 2), chapters.map { it.ordinal })
+        assertTrue(chapters.all { it.workUrl == work.url })
+        assertTrue(transport.requests.count { it.startsWith("GET https://www.wn03.ru/q/") } >= 3)
     }
 
     @Test fun disabledOrRevokedSourceDoesNotIssueRequests() = runBlocking {

@@ -43,6 +43,14 @@ class ShenshiSourceTest {
         assertTrue(runCatching { ShenshiSource.searchRequest(base, "#") }.isFailure)
     }
 
+    @Test fun marksCollectionWorkUrlsAndRecoversTheirSearchQuery() {
+        val collection = ShenshiSource.collectionUrl(base, "测试合集")
+        assertEquals("/q/", collection.encodedPath)
+        assertEquals("1", collection.queryParameter("dropsauce_collection"))
+        assertEquals("测试合集", ShenshiSource.collectionQuery(collection, base))
+        assertEquals(null, ShenshiSource.collectionQuery(base.resolve("/q/?q=测试合集")!!, base))
+    }
+
     @Test fun extractsOnlyForwardSearchPaginationLinks() {
         val responseUrl = base.resolve("/q/?q=作品&p=1")!!
         val html = """

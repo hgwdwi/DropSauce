@@ -49,6 +49,24 @@ internal object ShenshiSource {
         return url
     }
 
+    private const val COLLECTION_MARKER = "dropsauce_collection"
+
+    /** Internal same-origin URL used to identify the imported source's @collection view. */
+    fun collectionUrl(base: HttpUrl, query: String): HttpUrl {
+        require(query.isNotBlank() && query.length <= 256 && query.none { it.isISOControl() })
+        return searchRequest(base, query, 1).url.newBuilder()
+            .addQueryParameter(COLLECTION_MARKER, "1")
+            .build()
+    }
+
+    fun collectionQuery(workUrl: HttpUrl, base: HttpUrl): String? {
+        requireSiteOrigin(workUrl, base)
+        if (workUrl.encodedPath != "/q/" || workUrl.queryParameter(COLLECTION_MARKER) != "1") return null
+        return workUrl.queryParameter("q")?.trim()?.takeIf {
+            it.isNotEmpty() && it.length <= 256 && it.none(Char::isISOControl)
+        }
+    }
+
     /** Search syntax: plain text, #tag, or ■category-code. No imported JavaScript is evaluated. */
     fun searchRequest(base: HttpUrl, rawQuery: String, page: Int = 1): SearchRequest {
         require(page in 1..1000)

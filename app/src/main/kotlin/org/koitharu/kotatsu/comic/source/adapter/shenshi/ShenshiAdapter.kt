@@ -89,22 +89,43 @@ internal class ShenshiAdapter(
         continuationToken: String?,
     ): ComicAdapterSearchPage {
         require(query.isNotBlank() && query.length <= 256 && query.none { it.isISOControl() })
-        val page = continuationToken?.toIntOrNull() ?: 1
-        require(page in 1..1000 && (continuationToken == null || page.toString() == continuationToken)) {
+        val normalizedQuery = query.trim()
+        val collectionQuery = normalizedQuery.takeIf { it.startsWith("@") }?.drop(1)?.trim()
+        require(collectionQuery == null || (collectionQuery.isNotEmpty() && continuationToken == null)) {
+            "Invalid 绅士漫画 collection query"
+        }
+        val effectiveQuery = collectionQuery ?: normalizedQuery
+        val page = if (collectionQuery != null) 1 else continuationToken?.toIntOrNull() ?: 1
+        require(page in 1..1000 && (collectionQuery != null || continuationToken == null || page.toString() == continuationToken)) {
             "Invalid 绅士漫画 page token"
         }
         ensureAvailable()
-        val request = ShenshiSource.searchRequest(base, query, page)
+        val request = ShenshiSource.searchRequest(base, effectiveQuery, page)
         val html = transport.htmlGet(request.url)
         ensureAvailable()
-        val works = ShenshiSource.searchItems(html, request.url, base, request.mode).map {
-            ComicWork(SHENSHI_SOURCE_ID, it.title, it.url)
+        val items = ShenshiSource.searchItems(html, request.url, base, request.mode)
+
+        // Imported rule: @query becomes one synthetic work only when the first result page
+        // contains multiple albums. Its chapter list is the paginated album search result.
+        if (collectionQuery != null && items.size > 1) {
+            val collection = ComicWork(
+                sourceId = SHENSHI_SOURCE_ID,
+                title = "📚$collectionQuery",
+                url = ShenshiSource.collectionUrl(base, collectionQuery).toString(),
+            )
+            return ComicAdapterSearchPage(works = listOf(collection), nextToken = null, totalCount = 1)
         }
-        val nextPage = ShenshiSource.nextPage(html, request.url, base, page)
+
+        val works = items.map { ComicWork(SHENSHI_SOURCE_ID, it.title, it.url) }
+        val nextPage = if (collectionQuery == null) {
+            ShenshiSource.nextPage(html, request.url, base, page)
+        } else {
+            null
+        }
         return ComicAdapterSearchPage(
             works = works.take(MAX_RESULTS_PER_PAGE),
             nextToken = nextPage?.toString(),
-            totalCount = null,
+            totalCount = works.size,
         )
     }
 
@@ -113,6 +134,10 @@ internal class ShenshiAdapter(
         val workUrl = org.koitharu.kotatsu.legado.LegadoUrl.parse(work.url)
         ShenshiSource.requireSiteOrigin(workUrl, base)
         ensureAvailable()
+        val collectionQuery = ShenshiSource.collectionQuery(workUrl, base)
+        if (collectionQuery != null) {
+            return loadCollectionChapters(work, collectionQuery)
+        }
         return listOf(
             ComicChapter(
                 sourceId = SHENSHI_SOURCE_ID,
@@ -122,6 +147,43 @@ internal class ShenshiAdapter(
                 ordinal = 0,
             ),
         )
+    }
+
+    private suspend fun loadCollectionChapters(work: ComicWork, query: String): List<ComicChapter> {
+        val chapters = ArrayList<ComicChapter>()
+        val seenUrls = LinkedHashSet<String>()
+        var page = 1
+        var pagesLoaded = 0
+        while (true) {
+            require(pagesLoaded < MAX_COLLECTION_PAGES) {
+                "绅士漫画合集超过分页安全上限"
+            }
+            ensureAvailable()
+            val request = ShenshiSource.searchRequest(base, query, page)
+            val html = transport.htmlGet(request.url)
+            ensureAvailable()
+            val items = ShenshiSource.searchItems(html, request.url, base, request.mode)
+            items.forEach { item ->
+                if (seenUrls.add(item.url)) {
+                    require(chapters.size < MAX_COLLECTION_CHAPTERS) {
+                        "绅士漫画合集超过章节安全上限"
+                    }
+                    chapters += ComicChapter(
+                        sourceId = SHENSHI_SOURCE_ID,
+                        workUrl = work.url,
+                        title = item.title,
+                        url = item.url,
+                        ordinal = chapters.size,
+                    )
+                }
+            }
+            pagesLoaded++
+            val nextPage = ShenshiSource.nextPage(html, request.url, base, page) ?: break
+            require(nextPage > page) { "Invalid 绅士漫画 collection pagination" }
+            page = nextPage
+        }
+        require(chapters.isNotEmpty()) { "绅士漫画合集没有作品" }
+        return chapters
     }
 
     override suspend fun pages(chapter: ComicChapter): List<ComicPage> {
@@ -173,6 +235,8 @@ internal class ShenshiAdapter(
 
     private companion object {
         const val MAX_PAGE_REFERENCES = 512
+        const val MAX_COLLECTION_PAGES = 50
+        const val MAX_COLLECTION_CHAPTERS = 1000
         const val REQUEST_INTERVAL_MS = 200L
         const val MAX_RESULTS_PER_PAGE = 20
     }
