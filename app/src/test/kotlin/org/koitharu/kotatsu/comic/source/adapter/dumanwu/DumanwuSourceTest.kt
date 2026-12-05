@@ -19,7 +19,18 @@ class DumanwuSourceTest {
         assertTrue(runCatching { DumanwuSource.parseBase("https://user@www.dumanwu1.com/") }.isFailure)
     }
 
-    @Test fun acceptsOnlyExactDumanwuDomainSuffixes() {
+    @Test fun acceptsExactImportedSourceHostAndDumanwuMirrorSuffixes() {
+        val imported = "https://读漫屋.luoyacheng.ip-ddns.com/"
+        assertEquals(
+            "https://xn--ogt125bh6u.luoyacheng.ip-ddns.com/",
+            DumanwuSource.parseBase(imported).toString(),
+        )
+        assertEquals(imported, DumanwuSource.defaultBase.toString().replace(
+            "https://xn--ogt125bh6u.luoyacheng.ip-ddns.com/",
+            imported,
+        ))
+        assertTrue(DumanwuSource.isAllowedHost("xn--ogt125bh6u.luoyacheng.ip-ddns.com"))
+        assertFalse(DumanwuSource.isAllowedHost("sub.xn--ogt125bh6u.luoyacheng.ip-ddns.com"))
         assertTrue(DumanwuSource.isAllowedHost("www.dumanwu1.com"))
         assertTrue(DumanwuSource.isAllowedHost("dumanwu.com"))
         assertTrue(DumanwuSource.isAllowedHost("img.cdn.dumanwu2.com"))
@@ -42,8 +53,8 @@ class DumanwuSourceTest {
         """.trimIndent()
         val items = DumanwuSource.searchItems(html, searchUrl, base)
         assertEquals(listOf("作品甲", "作品乙"), items.map { it.title })
-        assertEquals("https://www.dumanwu1.com/OMssxtS/", items.first().url)
-        assertEquals("https://www.dumanwu1.com/cover/a.jpg", items.first().coverUrl)
+        assertEquals("${base}/OMssxtS/", items.first().url)
+        assertEquals("${base}/cover/a.jpg", items.first().coverUrl)
         assertEquals("第十二话", items.first().lastChapter)
     }
 
@@ -60,7 +71,7 @@ class DumanwuSourceTest {
         assertEquals("OMssxtS", info.id)
         assertEquals("作品甲", info.title)
         assertEquals("作者甲", info.author)
-        assertEquals("https://www.dumanwu1.com/cover.jpg", info.coverUrl)
+        assertEquals("${base}/cover.jpg", info.coverUrl)
         assertEquals("作品简介", info.description)
         assertEquals("动作 科幻", info.tags)
     }
@@ -80,8 +91,8 @@ class DumanwuSourceTest {
         assertEquals("OMssxtS", directory.workId)
         assertEquals(listOf("第十二话", "第十一话"), directory.chapters.map { it.first })
         assertEquals(listOf(
-            "https://www.dumanwu1.com/OMssxtS/12.html",
-            "https://www.dumanwu1.com/OMssxtS/11.html",
+            "${base}/OMssxtS/12.html",
+            "${base}/OMssxtS/11.html",
         ), directory.chapters.map { it.second })
         assertTrue(directory.hasMore)
     }
@@ -95,7 +106,7 @@ class DumanwuSourceTest {
         """.trimIndent()
         val chapters = DumanwuSource.moreChapters(raw, "OMssxtS", base)
         assertEquals(listOf("第十话", "第九话"), chapters.map { it.first })
-        assertEquals("https://www.dumanwu1.com/OMssxtS/10.html", chapters.first().second)
+        assertEquals("${base}/OMssxtS/10.html", chapters.first().second)
         assertTrue(runCatching {
             DumanwuSource.moreChapters("""{"code":"-1","data":[]}""", "OMssxtS", base)
         }.isFailure)
@@ -111,9 +122,9 @@ class DumanwuSourceTest {
             </div>
         """.trimIndent()
         assertEquals(listOf(
-            "https://www.dumanwu1.com/images/001.webp",
+            "${base}/images/001.webp",
             "https://img2.dumanwu1.com/images/002.webp",
-            "https://www.dumanwu1.com/images/003.webp",
+            "${base}/images/003.webp",
         ), DumanwuSource.pageUrls(html, chapter, base))
     }
 
