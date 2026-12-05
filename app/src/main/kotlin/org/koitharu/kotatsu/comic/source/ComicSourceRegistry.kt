@@ -12,7 +12,6 @@ import org.koitharu.kotatsu.comic.source.adapter.dumanwu.DumanwuSource
 import org.koitharu.kotatsu.comic.source.adapter.mihon.MihonComicSourceAdapterFactory
 import org.koitharu.kotatsu.comic.source.adapter.shenshi.ShenshiAdapter
 import org.koitharu.kotatsu.comic.source.adapter.shenshi.ShenshiSource
-import org.koitharu.kotatsu.comic.source.adapter.zaimanhua.ZAI_MANGA_V4_SOURCE_ID
 import org.koitharu.kotatsu.comic.source.adapter.zaimanhua.ZaiMangaV4Adapter
 import org.koitharu.kotatsu.comic.source.adapter.zaimanhua.ZaiMangaV4ImageOnline
 import org.koitharu.kotatsu.comic.source.adapter.zaimanhua.ZaiMangaV4Online
