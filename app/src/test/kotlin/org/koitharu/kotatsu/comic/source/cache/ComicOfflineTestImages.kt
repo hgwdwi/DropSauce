@@ -20,4 +20,22 @@ internal object ComicOfflineTestImages {
     }
 
     fun png(): ByteArray = pngBytes.copyOf()
+
+    fun webp(): ByteArray = Base64.getDecoder().decode(
+        "UklGRhwAAABXRUJQVlA4TA8AAAAvAAAAAAcQ/Y/+ByKi/wEA",
+    )
+
+    /** Extends valid JPEG entropy data while keeping the SOI/SOF/SOS/EOI structure intact. */
+    fun largeJpeg(size: Int, seed: Int): ByteArray {
+        val base = jpeg(seed)
+        require(size >= base.size)
+        return ByteArray(size).also { result ->
+            base.copyInto(result, endIndex = base.size - 2)
+            for (index in base.size - 2 until size - 2) {
+                result[index] = ((index - (base.size - 2)) % 251).toByte()
+            }
+            result[size - 2] = 0xff.toByte()
+            result[size - 1] = 0xd9.toByte()
+        }
+    }
 }
