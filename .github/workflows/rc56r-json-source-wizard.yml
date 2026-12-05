@@ -1,0 +1,134 @@
+name: RC56R JSON source wizard verification
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches:
+      - feat/rc56l-zaimanhua-ui-integration
+      - feat/rc56m-zaimanhua-v4-contract
+    types: [opened, synchronize, reopened]
+  push:
+    branches:
+      - feat/rc56r-json-source-wizard
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rc56r-json-wizard-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    if: github.actor == github.repository_owner
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      CANDIDATE_SHA: ${{ github.sha }}
+    steps:
+      - name: Checkout exact candidate
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.CANDIDATE_SHA }}
+          submodules: false
+          persist-credentials: false
+
+      - name: Verify candidate SHA
+        run: test "$(git rev-parse HEAD)" = "$CANDIDATE_SHA"
+
+      - name: Fetch libjxl source
+        run: |
+          git submodule update --init --depth 1 app/src/main/cpp/libjxl
+          git -C app/src/main/cpp/libjxl submodule update --init --depth 1 \
+            third_party/highway third_party/brotli third_party/skcms
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Install Android NDK and CMake
+        timeout-minutes: 25
+        run: |
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMANAGER" --licenses >/dev/null
+          "$SDKMANAGER" --install "ndk;28.2.13676358" "cmake;3.31.6"
+
+      - name: Grant Gradle wrapper permission
+        run: chmod +x gradlew
+
+      - name: Run focused comic source regression tests
+        timeout-minutes: 25
+        run: |
+          ./gradlew --max-workers=2 :app:testGithubDebugUnitTest \
+            --tests "*MangaJsonSourceDraftTest" \
+            --tests "*MangaJsonRegistryTest" \
+            --tests "*MangaJsonSampleAnalyzerTest" \
+            --tests "*ComicSourceHealthCheckTest" \
+            --tests "*ComicSourceEngineTest" \
+            --tests "*ComicSourcePaginationTest" \
+            --tests "*MihonComicSourceAdapterTest" \
+            --tests "*ZaiMangaV4AdapterTest" \
+            --tests "*ZaiMangaV4ContractTest" \
+            --tests "*ZaiMangaV4ImagePolicyTest" \
+            --tests "*ZaiMangaV4OnlineTest" \
+            --tests "*ZaiMangaV4ServiceTest" \
+            --tests "*ZaiMangaV4TokenValidationTest" \
+            --tests "*ExtensionStoreRegistryTest" \
+            --tests "*ExtensionStoreManagerTest" \
+            --no-daemon --stacktrace --console=plain
+
+      - name: Run complete JVM unit suite
+        timeout-minutes: 60
+        run: ./gradlew --max-workers=2 :app:testGithubDebugUnitTest --no-daemon --stacktrace --console=plain
+
+      - name: Run strict Android Preview lint
+        timeout-minutes: 30
+        run: ./gradlew --max-workers=2 :app:lintGithubPreview --no-daemon --stacktrace --console=plain
+
+      - name: Compile Android instrumentation tests
+        timeout-minutes: 30
+        run: ./gradlew --max-workers=2 :app:assembleGithubDebugAndroidTest --no-daemon --stacktrace --console=plain
+
+      - name: Run comic pipeline and offline-store tests on Android 15 emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        timeout-minutes: 80
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          disable-linux-hw-accel: false
+          emulator-boot-timeout: 600
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -camera-back none
+          script: |
+            mkdir -p build/rc56r
+            adb wait-for-device
+            adb logcat -c
+            set +e
+            ./gradlew --max-workers=2 :app:connectedGithubDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=org.koitharu.kotatsu.comic.source.cache.ComicOfflineChapterStoreInstrumentedTest,org.koitharu.kotatsu.comic.source.cache.ComicOfflineBatchJobStoreInstrumentedTest,org.koitharu.kotatsu.comic.source.cache.ComicOfflineBatchDownloadSchedulerInstrumentedTest,org.koitharu.kotatsu.legado.MangaWorkshopComicImagePipelineInstrumentedTest,org.koitharu.kotatsu.legado.ComicPageTileDecoderInstrumentedTest,org.koitharu.kotatsu.legado.ComicPageStressInstrumentedTest --no-daemon --stacktrace --console=plain
+            result=$?
+            adb logcat -d > build/rc56r/emulator-logcat.txt 2>&1
+            exit "$result"
+
+      - name: Build Github Preview APK
+        timeout-minutes: 40
+        run: ./gradlew --max-workers=2 :app:assembleGithubPreview --no-daemon --stacktrace --console=plain
+
+      - name: Upload unit, lint and emulator diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rc56r-diagnostics-${{ github.sha }}
+          path: |
+            app/build/reports/tests/testGithubDebugUnitTest/
+            app/build/test-results/testGithubDebugUnitTest/
+            app/build/reports/lint-results-*
+            app/build/reports/androidTests/connected/
+            app/build/outputs/androidTest-results/connected/
+            build/rc56r/
+          if-no-files-found: warn
+          retention-days: 14

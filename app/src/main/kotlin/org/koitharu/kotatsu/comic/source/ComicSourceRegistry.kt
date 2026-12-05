@@ -84,6 +84,14 @@ internal class ComicSourceRegistry @Inject constructor(
     suspend fun importCustomJsonSource(raw: String): MangaJsonRegistry.Entry =
         withContext(Dispatchers.IO) { jsonRegistry.create(raw) }
 
+    /** Replaces validated rules and disables the edited source until it is retested. */
+    suspend fun updateCustomJsonSource(id: String, raw: String): MangaJsonRegistry.Entry =
+        withContext(Dispatchers.IO) {
+            require(id.length in 1..64)
+            val entry = jsonRegistry.list().single { it.id == id }
+            jsonRegistry.update(entry, raw)
+        }
+
     /** Toggle uses a fresh registry snapshot so stale UI rows cannot overwrite newer state. */
     suspend fun setCustomJsonSourceEnabled(id: String, enabled: Boolean): MangaJsonRegistry.Entry =
         withContext(Dispatchers.IO) {
@@ -97,6 +105,34 @@ internal class ComicSourceRegistry @Inject constructor(
         require(id.length in 1..64)
         val entry = jsonRegistry.list().single { it.id == id }
         jsonRegistry.remove(entry)
+    }
+
+    /** Lists sources available to the reader after applying the current source permission gate. */
+    suspend fun listComicSources(allowed: () -> Boolean): List<ComicSourceDescriptor> =
+        createEngine(allowed, includeJson = true).sources()
+
+    /** Runs a selected, bounded set of enabled sources through the real reader pipeline. */
+    suspend fun checkComicSources(
+        sourceIds: List<String>,
+        query: String,
+        allowed: () -> Boolean,
+    ): List<ComicSourceHealthReport> {
+        require(sourceIds.size in 1..5)
+        require(sourceIds.all { it.length in 1..128 })
+        val engine = createEngine(allowed, includeJson = true)
+        return ComicSourceHealthCheck(engine).runSelected(sourceIds, query)
+    }
+
+    /** Runs the same search → chapters → pages → image-provider path used by the reader. */
+    suspend fun checkCustomJsonSource(
+        id: String,
+        query: String,
+        allowed: () -> Boolean,
+    ): ComicSourceHealthReport {
+        require(id.length in 1..64)
+        val entry = withContext(Dispatchers.IO) { jsonRegistry.list().single { it.id == id } }
+        require(entry.enabled) { "Enable this source before running its online check" }
+        return checkComicSources(listOf(entry.sourceId), query, allowed).single()
     }
 
     /** Last successfully decoded page, scoped to the exact work and chapter URLs. */

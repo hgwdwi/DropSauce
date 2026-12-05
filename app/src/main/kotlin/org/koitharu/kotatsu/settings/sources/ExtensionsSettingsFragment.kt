@@ -1,12 +1,18 @@
 package org.koitharu.kotatsu.settings.sources
 
 import android.content.pm.PackageManager
+import android.content.Intent
 import androidx.activity.result.contract.ActivityResultContracts
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Toast
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import android.text.InputType
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -32,6 +38,8 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import org.koitharu.kotatsu.legado.LegadoSourceStore
 import org.koitharu.kotatsu.comic.source.ComicSourceRegistry
 import org.koitharu.kotatsu.comic.source.adapter.customjson.MangaJsonConfig
+import org.koitharu.kotatsu.comic.source.adapter.customjson.MangaJsonSourceDraft
+import org.koitharu.kotatsu.comic.source.adapter.customjson.MangaJsonSampleAnalyzer
 import org.koitharu.kotatsu.legado.OnlineLibraryNavigation
 import org.koitharu.kotatsu.lnreader.LnPluginManager
 import java.io.File
@@ -141,10 +149,11 @@ class ExtensionsSettingsFragment : BaseComposeSettingsFragment(R.string.extensio
 				MaterialAlertDialogBuilder(requireContext())
 					.setTitle("自定义漫画书源（JSON）")
 					.setItems(labels) { _, index -> showCustomJsonSourceActions(entries[index]) }
-					.setPositiveButton("导入 JSON") { _, _ ->
+					.setPositiveButton("导入 JSON 文件") { _, _ ->
 						jsonComicSourcePicker.launch(arrayOf("application/json", "text/*", "application/octet-stream"))
 					}
-					.setNegativeButton(android.R.string.cancel, null)
+					.setNeutralButton("可视化创建") { _, _ -> openJsonComicSourceWizard() }
+					.setNegativeButton("批量在线验收") { _, _ -> showBatchComicSourceHealthCheck() }
 					.show()
 			} catch (e: CancellationException) {
 					throw e
@@ -154,9 +163,254 @@ class ExtensionsSettingsFragment : BaseComposeSettingsFragment(R.string.extensio
 		}
 	}
 
+
+	private fun showBatchComicSourceHealthCheck() {
+		if (!isResumed || parentFragmentManager.isStateSaved) return
+		viewLifecycleOwner.lifecycleScope.launch {
+			try {
+				val sources = comicSourceRegistry.listComicSources { isAdded && isResumed }
+					.filter { it.enabled }
+				if (sources.isEmpty()) {
+					Toast.makeText(requireContext(), "当前没有已启用的漫画来源", Toast.LENGTH_LONG).show()
+					return@launch
+				}
+				val labels: Array<String> = sources.map { source ->
+					"${source.name} • ${source.language ?: "语言未知"} • ${source.kind}"
+				}.toTypedArray()
+				val selected = BooleanArray(sources.size)
+				MaterialAlertDialogBuilder(requireContext())
+					.setTitle("选择在线验收来源（最多 5 个）")
+					.setMultiChoiceItems(labels, selected) { _, which, checked -> selected[which] = checked }
+					.setPositiveButton("下一步") { _, _ ->
+						val ids = sources.filterIndexed { index, _ -> selected[index] }.map { it.id }
+						if (ids.isEmpty() || ids.size > 5) {
+							Toast.makeText(requireContext(), "请选择 1–5 个来源", Toast.LENGTH_LONG).show()
+						} else {
+							runBatchComicSourceHealthCheck(ids)
+						}
+					}
+					.setNegativeButton(android.R.string.cancel, null)
+					.show()
+			} catch (e: CancellationException) {
+				throw e
+			} catch (e: Exception) {
+				Toast.makeText(requireContext(), "读取漫画来源失败：${e.message}", Toast.LENGTH_LONG).show()
+			}
+		}
+	}
+
+	private fun runBatchComicSourceHealthCheck(sourceIds: List<String>) {
+		if (!isResumed || parentFragmentManager.isStateSaved) return
+		val query = EditText(requireContext()).apply {
+			hint = "输入一个已知可搜索的漫画名称"
+			isSingleLine = true
+			setPadding(24, 18, 24, 18)
+		}
+		MaterialAlertDialogBuilder(requireContext())
+			.setTitle("批量在线验收")
+			.setMessage("将按顺序逐个请求所选来源，最多 5 个。每个来源检查搜索、章节、图片列表及可用的图片传输。请使用公开可访问的测试作品。")
+			.setView(query)
+			.setPositiveButton("开始检查") { _, _ ->
+				val term = query.text.toString().trim()
+				if (term.isBlank()) {
+					Toast.makeText(requireContext(), "请先输入测试作品名称", Toast.LENGTH_SHORT).show()
+					return@setPositiveButton
+				}
+				viewLifecycleOwner.lifecycleScope.launch {
+					try {
+						val reports = comicSourceRegistry.checkComicSources(sourceIds, term) {
+							isAdded && isResumed
+						}
+						val details = reports.joinToString("\n\n") { report ->
+							val headline = when (report.overall) {
+								org.koitharu.kotatsu.comic.source.ComicHealthOverall.PASS -> "完整通过"
+								org.koitharu.kotatsu.comic.source.ComicHealthOverall.PARTIAL -> "部分通过"
+								org.koitharu.kotatsu.comic.source.ComicHealthOverall.FAIL -> "失败"
+							}
+							buildString {
+								append(report.sourceName).append(" — ").append(headline).append('\n')
+								report.stages.forEach { stage ->
+									append("• ").append(stage.name).append(": ")
+										.append(stage.status).append(" — ").append(stage.detail)
+									if (stage.itemCount > 0) append(" (").append(stage.itemCount).append(')')
+									append('\n')
+								}
+							}.trim()
+						}
+						if (isResumed && !parentFragmentManager.isStateSaved) {
+							MaterialAlertDialogBuilder(requireContext())
+								.setTitle("漫画来源验收报告")
+								.setMessage(details)
+								.setPositiveButton(android.R.string.ok, null)
+								.show()
+						}
+					} catch (e: CancellationException) {
+						throw e
+					} catch (e: Exception) {
+						Toast.makeText(requireContext(), "批量验收失败：${e.message}", Toast.LENGTH_LONG).show()
+					}
+				}
+			}
+			.setNegativeButton(android.R.string.cancel, null)
+			.show()
+	}
+
+	private fun openJsonComicSourceWizard() {
+		if (!isResumed || parentFragmentManager.isStateSaved) return
+		val fields = listOf(
+			"书源名称" to "name",
+			"HTTPS 基础地址" to "base",
+			"搜索接口路径（相对地址）" to "searchEndpoint",
+			"搜索关键词参数名" to "searchParameter",
+			"搜索结果数组路径（如 data.items）" to "searchRows",
+			"搜索作品标题字段" to "searchTitle",
+			"搜索作品详情链接字段" to "searchLink",
+			"章节数组路径（如 data.chapters）" to "chapterRows",
+			"章节标题字段" to "chapterTitle",
+			"章节详情链接字段" to "chapterLink",
+			"图片数组路径（如 data.images）" to "pageRows",
+			"图片链接字段（数组元素是字符串可留空）" to "pageLink",
+			"可选图片 CDN HTTPS 根地址" to "cdn",
+		)
+		val inputs = fields.associate { (label, key) ->
+			key to EditText(requireContext()).apply {
+				hint = label
+				isSingleLine = true
+				textSize = 14f
+				setPadding(24, 18, 24, 18)
+			}
+		}
+		inputs.getValue("name").setText("自定义漫画源")
+		inputs.getValue("searchEndpoint").setText("/api/search")
+		inputs.getValue("searchParameter").setText("q")
+		inputs.getValue("searchRows").setText("data.items")
+		inputs.getValue("searchTitle").setText("title")
+		inputs.getValue("searchLink").setText("url")
+		inputs.getValue("chapterRows").setText("data.chapters")
+		inputs.getValue("chapterTitle").setText("title")
+		inputs.getValue("chapterLink").setText("url")
+		inputs.getValue("pageRows").setText("data.images")
+		val layout = LinearLayout(requireContext()).apply {
+			orientation = LinearLayout.VERTICAL
+			setPadding(20, 8, 20, 8)
+			fields.forEach { (_, key) -> addView(inputs.getValue(key),
+				LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)) }
+		}
+		attachJsonSampleAnalyzer(layout, inputs, "分析搜索响应样本", MangaJsonSampleAnalyzer.Mode.WORKS, "searchRows", "searchTitle", "searchLink")
+		attachJsonSampleAnalyzer(layout, inputs, "分析章节响应样本", MangaJsonSampleAnalyzer.Mode.CHAPTERS, "chapterRows", "chapterTitle", "chapterLink")
+		attachJsonSampleAnalyzer(layout, inputs, "分析图片响应样本", MangaJsonSampleAnalyzer.Mode.PAGES, "pageRows", null, "pageLink")
+		val scroll = ScrollView(requireContext()).apply { addView(layout) }
+		MaterialAlertDialogBuilder(requireContext())
+			.setTitle("可视化创建 JSON 漫画源")
+			.setMessage("填写 API 与 JSON 字段路径。仅支持 HTTPS、同源接口和静态字段路径；不执行 JS。")
+			.setView(scroll)
+			.setPositiveButton("预览并校验") { _, _ ->
+				try {
+					val draft = MangaJsonSourceDraft(
+						name = inputs.getValue("name").text.toString(),
+						baseUrl = inputs.getValue("base").text.toString(),
+						searchEndpoint = inputs.getValue("searchEndpoint").text.toString(),
+						searchParameter = inputs.getValue("searchParameter").text.toString(),
+						searchRows = inputs.getValue("searchRows").text.toString(),
+						searchTitle = inputs.getValue("searchTitle").text.toString(),
+						searchLink = inputs.getValue("searchLink").text.toString(),
+						chapterRows = inputs.getValue("chapterRows").text.toString(),
+						chapterTitle = inputs.getValue("chapterTitle").text.toString(),
+						chapterLink = inputs.getValue("chapterLink").text.toString(),
+						pageRows = inputs.getValue("pageRows").text.toString(),
+						pageLink = inputs.getValue("pageLink").text.toString(),
+						imageCdn = inputs.getValue("cdn").text.toString(),
+					)
+					val json = draft.previewJson()
+					val preview = TextView(requireContext()).apply {
+						text = json + "\n\n搜索请求预览：\n" + draft.searchRequestPreview("测试")
+						textSize = 12f
+						setPadding(24, 16, 24, 16)
+					}
+					MaterialAlertDialogBuilder(requireContext())
+						.setTitle("书源规则预览")
+						.setView(ScrollView(requireContext()).apply { addView(preview) })
+						.setPositiveButton("校验并导入（默认停用）") { _, _ ->
+							viewLifecycleOwner.lifecycleScope.launch {
+								try {
+									val entry = comicSourceRegistry.importCustomJsonSource(json)
+									Toast.makeText(requireContext(), "已创建：${entry.config().name}，默认停用", Toast.LENGTH_LONG).show()
+								} catch (e: Exception) {
+									Toast.makeText(requireContext(), "创建失败：${e.message}", Toast.LENGTH_LONG).show()
+								}
+							}
+						}
+						.setNegativeButton(android.R.string.cancel, null)
+						.show()
+				} catch (e: Exception) {
+					Toast.makeText(requireContext(), "规则校验失败：${e.message}", Toast.LENGTH_LONG).show()
+				}
+			}
+			.setNegativeButton(android.R.string.cancel, null)
+			.show()
+	}
+
+	private fun attachJsonSampleAnalyzer(
+		layout: LinearLayout,
+		inputs: Map<String, EditText>,
+		label: String,
+		mode: MangaJsonSampleAnalyzer.Mode,
+		rowsField: String,
+		titleField: String?,
+		linkField: String?,
+	) {
+		val action = TextView(requireContext()).apply {
+			text = label
+			textSize = 14f
+			setPadding(24, 20, 24, 20)
+			setOnClickListener {
+				val sampleInput = EditText(requireContext()).apply {
+					hint = "粘贴对应接口返回的 JSON（最大 256 KiB）"
+					inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+					minLines = 6
+					maxLines = 12
+					setPadding(24, 16, 24, 16)
+				}
+				MaterialAlertDialogBuilder(requireContext())
+					.setTitle(label)
+					.setView(ScrollView(requireContext()).apply { addView(sampleInput) })
+					.setPositiveButton("分析") { _, _ ->
+						try {
+							val suggestions = MangaJsonSampleAnalyzer.analyze(sampleInput.text.toString(), mode)
+							if (suggestions.isEmpty()) {
+								Toast.makeText(requireContext(), "没有识别到可信字段，请手动填写", Toast.LENGTH_LONG).show()
+							} else {
+								val labels = suggestions.map { item ->
+									"${item.rowsPath} • 标题=${item.titlePath ?: "无"} • 链接=${item.linkPath ?: "数组元素本身"} • 置信度 ${item.confidence}%"
+								}.toTypedArray()
+								MaterialAlertDialogBuilder(requireContext())
+									.setTitle("选择规则建议（必须人工核对）")
+									.setItems(labels) { _, index ->
+										val selected = suggestions[index]
+										inputs.getValue(rowsField).setText(selected.rowsPath)
+										if (titleField != null) selected.titlePath?.let { inputs.getValue(titleField).setText(it) }
+										if (linkField != null) selected.linkPath?.let { inputs.getValue(linkField).setText(it) }
+										Toast.makeText(requireContext(), "规则已填入，请核对后再预览", Toast.LENGTH_LONG).show()
+									}
+									.setNegativeButton(android.R.string.cancel, null)
+									.show()
+							}
+						} catch (e: Exception) {
+							Toast.makeText(requireContext(), "样本分析失败：${e.message}", Toast.LENGTH_LONG).show()
+						}
+					}
+					.setNegativeButton(android.R.string.cancel, null)
+					.show()
+			}
+		}
+		layout.addView(action)
+	}
+
 	private fun showCustomJsonSourceActions(entry: org.koitharu.kotatsu.comic.source.adapter.customjson.MangaJsonRegistry.Entry) {
 		if (!isResumed || parentFragmentManager.isStateSaved) return
-		val actions = arrayOf(if (entry.enabled) "停用来源" else "启用来源", "删除来源")
+		val actions = (listOf(if (entry.enabled) "停用来源" else "启用来源", "编辑 JSON 规则", "导出 JSON 书源") +
+			(if (entry.enabled) listOf("运行在线健康检查") else emptyList()) +
+			listOf("删除来源")).toTypedArray()
 		MaterialAlertDialogBuilder(requireContext())
 			.setTitle(entry.config().name)
 			.setItems(actions) { _, which ->
@@ -165,6 +419,17 @@ class ExtensionsSettingsFragment : BaseComposeSettingsFragment(R.string.extensio
 						if (which == 0) {
 						comicSourceRegistry.setCustomJsonSourceEnabled(entry.id, !entry.enabled)
 						Toast.makeText(requireContext(), if (entry.enabled) "来源已停用" else "来源已启用", Toast.LENGTH_SHORT).show()
+					} else if (which == 1) {
+						showCustomJsonSourceEditor(entry)
+					} else if (which == 2) {
+						val share = Intent(Intent.ACTION_SEND).apply {
+							type = "application/json"
+							putExtra(Intent.EXTRA_SUBJECT, "${entry.config().name}.json")
+							putExtra(Intent.EXTRA_TEXT, entry.raw)
+						}
+						startActivity(Intent.createChooser(share, "导出漫画书源 JSON"))
+					} else if (entry.enabled && which == 3) {
+						showCustomJsonSourceHealthCheck(entry)
 					} else if (isResumed && !parentFragmentManager.isStateSaved) {
 						MaterialAlertDialogBuilder(requireContext())
 							.setTitle("删除漫画书源？")
@@ -184,6 +449,91 @@ class ExtensionsSettingsFragment : BaseComposeSettingsFragment(R.string.extensio
 					} catch (e: Exception) {
 						Toast.makeText(requireContext(), "操作失败：${e.message}", Toast.LENGTH_LONG).show()
 					}
+				}
+			}
+			.setNegativeButton(android.R.string.cancel, null)
+			.show()
+	}
+
+
+
+	private fun showCustomJsonSourceHealthCheck(entry: org.koitharu.kotatsu.comic.source.adapter.customjson.MangaJsonRegistry.Entry) {
+		if (!isResumed || parentFragmentManager.isStateSaved) return
+		val query = EditText(requireContext()).apply {
+			hint = "输入一个已知可搜索的漫画名称"
+			isSingleLine = true
+			setPadding(24, 18, 24, 18)
+		}
+		MaterialAlertDialogBuilder(requireContext())
+			.setTitle("在线验收：${entry.config().name}")
+			.setMessage("将实际请求搜索、第一部作品的章节目录、第一页列表，并在来源提供专用图片传输时验证图片响应。请使用公开可访问的测试作品。")
+			.setView(query)
+			.setPositiveButton("开始检查") { _, _ ->
+				val term = query.text.toString().trim()
+				if (term.isBlank()) {
+					Toast.makeText(requireContext(), "请先输入测试作品名称", Toast.LENGTH_SHORT).show()
+					return@setPositiveButton
+				}
+				viewLifecycleOwner.lifecycleScope.launch {
+					try {
+						val report = comicSourceRegistry.checkCustomJsonSource(entry.id, term) {
+							isAdded && isResumed
+						}
+						val details = report.stages.joinToString("\n") {
+							"• ${it.name}: ${it.status} — ${it.detail}" +
+								if (it.itemCount > 0) " (${it.itemCount})" else ""
+						}
+						val headline = when (report.overall) {
+							org.koitharu.kotatsu.comic.source.ComicHealthOverall.PASS -> "完整通过"
+							org.koitharu.kotatsu.comic.source.ComicHealthOverall.PARTIAL -> "部分通过，仍有未验收环节"
+							org.koitharu.kotatsu.comic.source.ComicHealthOverall.FAIL -> "验收失败"
+						}
+						if (isResumed && !parentFragmentManager.isStateSaved) {
+							MaterialAlertDialogBuilder(requireContext())
+								.setTitle("书源检查：\$headline")
+								.setMessage(details)
+								.setPositiveButton(android.R.string.ok, null)
+								.show()
+						}
+					} catch (e: CancellationException) {
+						throw e
+					} catch (e: Exception) {
+						Toast.makeText(requireContext(), "健康检查失败：${e.message}", Toast.LENGTH_LONG).show()
+					}
+				}
+			}
+			.setNegativeButton(android.R.string.cancel, null)
+			.show()
+	}
+
+	private fun showCustomJsonSourceEditor(entry: org.koitharu.kotatsu.comic.source.adapter.customjson.MangaJsonRegistry.Entry) {
+		if (!isResumed || parentFragmentManager.isStateSaved) return
+		val editor = EditText(requireContext()).apply {
+			setText(entry.raw)
+			inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+			minLines = 12
+			maxLines = 24
+			textSize = 12f
+			setPadding(24, 16, 24, 16)
+		}
+		MaterialAlertDialogBuilder(requireContext())
+			.setTitle("编辑 JSON 规则")
+			.setMessage("保存前会重新执行完整安全校验。修改后的书源自动停用，需重新测试后手动启用。")
+			.setView(ScrollView(requireContext()).apply { addView(editor) })
+			.setPositiveButton("校验并保存") { _, _ ->
+				try {
+					val raw = editor.text.toString()
+					MangaJsonConfig.parse(raw)
+					viewLifecycleOwner.lifecycleScope.launch {
+						try {
+							comicSourceRegistry.updateCustomJsonSource(entry.id, raw)
+							Toast.makeText(requireContext(), "规则已更新，来源已停用，请重新测试", Toast.LENGTH_LONG).show()
+						} catch (e: Exception) {
+							Toast.makeText(requireContext(), "保存失败：${e.message}", Toast.LENGTH_LONG).show()
+						}
+					}
+				} catch (e: Exception) {
+					Toast.makeText(requireContext(), "规则校验失败：${e.message}", Toast.LENGTH_LONG).show()
 				}
 			}
 			.setNegativeButton(android.R.string.cancel, null)
