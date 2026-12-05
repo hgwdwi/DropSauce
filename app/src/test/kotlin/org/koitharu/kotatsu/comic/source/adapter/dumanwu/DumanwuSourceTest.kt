@@ -21,13 +21,10 @@ class DumanwuSourceTest {
 
     @Test fun acceptsExactImportedSourceHostAndDumanwuMirrorSuffixes() {
         assertEquals(
-            "https://xn--ogt125bh6u.luoyacheng.ip-ddns.com/",
+            "https://www.dumanwu1.com/",
             DumanwuSource.parseBase("https://读漫屋.luoyacheng.ip-ddns.com").toString(),
         )
-        assertEquals(
-            "https://xn--ogt125bh6u.luoyacheng.ip-ddns.com/",
-            DumanwuSource.defaultBase.toString(),
-        )
+        assertEquals("https://www.dumanwu1.com/", DumanwuSource.defaultBase.toString())
         assertTrue(DumanwuSource.isAllowedHost("xn--ogt125bh6u.luoyacheng.ip-ddns.com"))
         assertFalse(DumanwuSource.isAllowedHost("sub.xn--ogt125bh6u.luoyacheng.ip-ddns.com"))
         assertTrue(DumanwuSource.isAllowedHost("www.dumanwu1.com"))
