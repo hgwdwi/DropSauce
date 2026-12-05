@@ -45,7 +45,7 @@ internal class ComicSourceRegistry @Inject constructor(
         sourceFlags.edit().putBoolean(KEY_DUMANWU_ENABLED, enabled).apply()
     }
 
-    /** Current HTTPS mirror; users may switch only among dumanwu.com mirror domains. */
+    /** HTTPS base URL: the exact imported source host or an approved dumanwu.com mirror. */
     fun getDumanwuBaseUrl(): String = runCatching {
         DumanwuSource.parseBase(sourceFlags.getString(KEY_DUMANWU_BASE, null) ?: DumanwuSource.defaultBase.toString())
             .toString()
