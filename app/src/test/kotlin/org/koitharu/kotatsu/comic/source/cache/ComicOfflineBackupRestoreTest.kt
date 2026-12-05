@@ -123,9 +123,8 @@ class ComicOfflineBackupRestoreTest {
             chapterTitle = "Chapter 1",
             chapterOrdinal = 1,
         )
-        // Structural RIFF fixture; actual raster decoding is covered by instrumentation.
-        val bytes = "RIFF".toByteArray() + byteArrayOf(14, 0, 0, 0) +
-            "WEBPVP8L".toByteArray() + byteArrayOf(1, 0, 0, 0, 0x2f, 0)
+        // Real 1x1 lossless WebP fixture; actual raster decoding is covered by instrumentation.
+        val bytes = ComicOfflineTestImages.webp()
         source.putPage(firstPage, 1, sourceScope, "image/webp", bytes)
         val archive = ByteArrayOutputStream()
         assertEquals(1, source.exportBackup(outputFactory = { archive }).pages)
@@ -151,15 +150,19 @@ class ComicOfflineBackupRestoreTest {
             chapterTitle = "Chapter 1",
             chapterOrdinal = 1,
         )
-        val bytes = "RIFF".toByteArray() + byteArrayOf(22, 0, 0, 0) +
-            "WEBPVP8L".toByteArray() + byteArrayOf(1, 0, 0, 0, 0x2f, 0) +
-            "JUNK".toByteArray() + byteArrayOf(0, 0, 0, 0)
+        // Seed the archive with a valid static WebP, then tamper the exported payload into
+        // an animated RIFF container while keeping the manifest digest internally consistent.
+        val bytes = ComicOfflineTestImages.webp()
         source.putPage(firstPage, 1, sourceScope, "image/webp", bytes)
         val original = ByteArrayOutputStream()
         source.exportBackup(outputFactory = { original })
         val entries = readZip(original.toByteArray())
         val pagePath = entries.keys.single { it.endsWith(".webp") }
-        val invalid = bytes.copyOf().also { "ANIM".toByteArray().copyInto(it, 22) }
+        val invalid = bytes + "ANIM".toByteArray() + byteArrayOf(0, 0, 0, 0)
+        val riffSize = invalid.size - 8
+        for (index in 0..3) {
+            invalid[4 + index] = (riffSize ushr (index * 8)).toByte()
+        }
         fun digest(data: ByteArray): String = java.security.MessageDigest.getInstance("SHA-256")
             .digest(data).joinToString("") { "%02x".format(it.toInt() and 255) }
         val oldHash = digest(bytes)
