@@ -4,11 +4,17 @@ on:
   push:
     branches:
       - test/rc63-live-comic-source-acceptance
+      - feat/rc64-structured-comic-health-report
   pull_request:
     branches:
       - feat/rc62-zaimanhua-v4-request-parity
+      - test/rc63-live-comic-source-acceptance
     paths:
       - scripts/rc63/**
+      - app/src/main/kotlin/org/koitharu/kotatsu/comic/source/ComicSourceHealthReportJson.kt
+      - app/src/main/kotlin/org/koitharu/kotatsu/legado/LegadoSourcesDialog.kt
+      - app/src/test/kotlin/org/koitharu/kotatsu/comic/source/ComicSourceHealthReportJsonTest.kt
+      - app/src/main/res/values*/tsubaki_strings.xml
       - docs/RC63_LIVE_COMIC_SOURCE_ACCEPTANCE.md
       - .github/workflows/rc63-device-acceptance-script.yml
   workflow_dispatch:
@@ -80,6 +86,24 @@ jobs:
         shell: pwsh
         run: .\scripts\rc63\Test-RC63ComicAcceptancePolicy.ps1
 
+
+      - name: Verify structured health report privacy contract
+        shell: pwsh
+        run: |
+          $path = "app/src/main/kotlin/org/koitharu/kotatsu/comic/source/ComicSourceHealthReportJson.kt"
+          $source = Get-Content -Raw $path
+          foreach ($field in @('"sourceId"', '"detail"', '"query"', '"url"', '"token"')) {
+            if ($source.Contains($field)) {
+              throw "Structured health report must not export sensitive field $field."
+            }
+          }
+          foreach ($field in @('"sourceName"', '"overall"', '"stages"', '"itemCount"', '"schemaVersion"')) {
+            if (-not $source.Contains($field)) {
+              throw "Structured health report is missing required field $field."
+            }
+          }
+          Write-Host "RC63_STRUCTURED_REPORT_PRIVACY=PASS"
+
       - name: Verify provenance and non-destructive safety guards
         shell: pwsh
         run: |
@@ -93,7 +117,10 @@ jobs:
             'readerSmoke',
             'acceptance-summary.json',
             'deviceSourceAcceptancePass',
-            'RESULTS-VISIBLE'
+            'RESULTS-VISIBLE',
+            'ReportJsonPath',
+            'ConvertFrom-RC63HealthReportJson',
+            'buildComicSourceHealthReportJson'
           )
           foreach ($pattern in $required) {
             if (-not $source.Contains($pattern)) {
