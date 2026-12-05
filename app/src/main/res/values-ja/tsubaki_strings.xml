@@ -472,8 +472,8 @@
     <string name="rc56m_dumanwu_unverified">未検証ソース：実サイトとの互換性は未確認です</string>
     <string name="rc56m_dumanwu_address">ミラー URL</string>
     <string name="rc56m_dumanwu_address_title">読漫屋ミラーを設定</string>
-    <string name="rc56m_dumanwu_address_notice">HTTPS の dumanwu.com 系ミラーのルート URL のみ対応します。保存時に通信は行いません。</string>
-    <string name="rc56m_dumanwu_address_invalid">無効なミラー URL です。HTTPS の dumanwu.com 系ルートを指定してください。</string>
+    <string name="rc56m_dumanwu_address_notice">HTTPS の元の読漫屋書源ホスト、または dumanwu.com 系ミラーのルート URL のみ対応します。保存時に通信は行いません。</string>
+    <string name="rc56m_dumanwu_address_invalid">無効なミラー URL です。元の読漫屋書源ホスト、または HTTPS の dumanwu.com 系ルートを指定してください。</string>
     <string name="rc56m_dumanwu_enable_title">読漫屋を有効にする</string>
     <string name="rc56m_dumanwu_enable_confirm">%1$s の未検証ソースを有効にしますか？検索と閲覧のリクエストはこのサイトに送信されます。今は通信しません。</string>
 </resources>
