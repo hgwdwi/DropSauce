@@ -23,7 +23,7 @@ class ShenshiAdapterTest {
         override suspend fun htmlGet(url: HttpUrl): String {
             requests += "GET $url"
             return when (url.encodedPath) {
-                "/q" -> """
+                "/q/" -> """
                     <ul id="classify_container">
                       <li class="cate-1"><a href="/albums/abc.html"><img alt="作品甲"></a></li>
                     </ul>
