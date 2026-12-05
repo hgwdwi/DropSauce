@@ -28,7 +28,7 @@ class ShenshiSourceTest {
         val keyword = ShenshiSource.searchRequest(base, "测试作品")
         assertEquals("keyword", keyword.mode)
         assertEquals("测试作品", keyword.url.queryParameter("q"))
-        assertEquals("/q", keyword.url.encodedPath)
+        assertEquals("/q/", keyword.url.encodedPath)
         assertEquals("create_time_DESC", keyword.url.queryParameter("s"))
 
         val tag = ShenshiSource.searchRequest(base, "#同人")
