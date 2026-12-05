@@ -1,6 +1,9 @@
 package org.koitharu.kotatsu.legado
 
 import android.os.Bundle
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import android.widget.Toast
@@ -76,6 +79,7 @@ import org.koitharu.kotatsu.comic.source.ComicSourceKind
 import org.koitharu.kotatsu.comic.source.ComicSourceRegistry
 import org.koitharu.kotatsu.comic.source.ComicSourcePageResult
 import org.koitharu.kotatsu.comic.source.ComicSourceHealthReport
+import org.koitharu.kotatsu.comic.source.buildComicSourceHealthReportJson
 import org.koitharu.kotatsu.comic.source.ComicWork
 import org.koitharu.kotatsu.comic.source.adapter.customcss.MangaWorkshopCssAdapter
 import org.koitharu.kotatsu.comic.source.adapter.customjson.MangaJsonConfig
@@ -2110,6 +2114,23 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                                             Text(stageText, style = MaterialTheme.typography.bodySmall)
                                         }
                                     }
+                                }
+                            }
+                            if (healthReports.isNotEmpty()) {
+                                TextButton(enabled = !busy, onClick = {
+                                    val context = requireContext()
+                                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                    val reportJson = buildComicSourceHealthReportJson(healthReports)
+                                    clipboard.setPrimaryClip(
+                                        ClipData.newPlainText("DropSauce comic source health report", reportJson),
+                                    )
+                                    Toast.makeText(
+                                        context,
+                                        R.string.rc63_comic_health_copied,
+                                        Toast.LENGTH_SHORT,
+                                    ).show()
+                                }) {
+                                    Text(stringResource(R.string.rc63_comic_health_copy_report))
                                 }
                             }
                             if (healthConfirm) {
