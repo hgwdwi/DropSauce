@@ -472,8 +472,8 @@
     <string name="rc56m_dumanwu_unverified">Unverified source: live website compatibility has not been confirmed</string>
     <string name="rc56m_dumanwu_address">Mirror URL</string>
     <string name="rc56m_dumanwu_address_title">Configure 读漫屋 mirror</string>
-    <string name="rc56m_dumanwu_address_notice">Only HTTPS dumanwu.com-family mirror root URLs are supported. Saving does not send a network request.</string>
-    <string name="rc56m_dumanwu_address_invalid">Invalid mirror URL. Use an HTTPS dumanwu.com-family root domain.</string>
+    <string name="rc56m_dumanwu_address_notice">Only the exact imported 读漫屋 source host or an HTTPS dumanwu.com-family mirror root is supported. Saving does not send a network request.</string>
+    <string name="rc56m_dumanwu_address_invalid">Invalid mirror URL. Use the exact imported 读漫屋 source host or an HTTPS dumanwu.com-family root domain.</string>
     <string name="rc56m_dumanwu_enable_title">Enable 读漫屋</string>
     <string name="rc56m_dumanwu_enable_confirm">Enable the unverified source at %1$s? Search and reading requests will be sent to this site. No request starts now.</string>
 </resources>
