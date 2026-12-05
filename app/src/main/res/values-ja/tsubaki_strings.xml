@@ -476,4 +476,11 @@
     <string name="rc56m_dumanwu_address_invalid">無効なミラー URL です。元の読漫屋書源ホスト、または HTTPS の dumanwu.com 系ルートを指定してください。</string>
     <string name="rc56m_dumanwu_enable_title">読漫屋を有効にする</string>
     <string name="rc56m_dumanwu_enable_confirm">%1$s の未検証ソースを有効にしますか？検索と閲覧のリクエストはこのサイトに送信されます。今は通信しません。</string>
+    <string name="rc57s_shenshi_unverified">未検証ソース：実サイトとの互換性は未確認です</string>
+    <string name="rc57s_shenshi_address">サイト URL</string>
+    <string name="rc57s_shenshi_address_title">绅士漫画サイトを設定</string>
+    <string name="rc57s_shenshi_address_notice">公開 HTTPS ルート URL を指定してください。ページ要求は同一オリジンに限定し、画像ホストは同じベースドメインまたはそのサブドメインのみ許可します。Cookie、クロスオリジンリダイレクト、取り込んだ JavaScript は無効です。保存時に通信は行いません。</string>
+    <string name="rc57s_shenshi_address_invalid">URL が無効です。パス、クエリ、認証情報を含まない公開 HTTPS ルート URL を指定してください。</string>
+    <string name="rc57s_shenshi_enable_title">绅士漫画を有効にする</string>
+    <string name="rc57s_shenshi_enable_confirm">%1$s の未検証ソースを有効にしますか？検索と閲覧のリクエストはこのサイトに送信されます。今は通信しません。</string>
 </resources>
