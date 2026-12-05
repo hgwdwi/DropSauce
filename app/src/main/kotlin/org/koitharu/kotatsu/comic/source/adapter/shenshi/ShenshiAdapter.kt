@@ -6,6 +6,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.CookieJar
+import okhttp3.Dns
 import okhttp3.HttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -28,6 +29,7 @@ import org.koitharu.kotatsu.legado.ComicPageAsset
 import org.koitharu.kotatsu.legado.LegadoRequestPacingRegistry
 import java.io.ByteArrayOutputStream
 import java.io.IOException
+import java.net.InetAddress
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -152,6 +154,47 @@ internal class ShenshiAdapter(
     }
 }
 
+/** Reject loopback, private, link-local, multicast, documentation and reserved DNS targets. */
+private object ShenshiPublicDns : Dns {
+    override fun lookup(hostname: String): List<InetAddress> {
+        val addresses = Dns.SYSTEM.lookup(hostname)
+        require(addresses.isNotEmpty() && addresses.all(::isPublicAddress)) {
+            "Only public internet addresses are supported"
+        }
+        return addresses
+    }
+
+    private fun isPublicAddress(address: InetAddress): Boolean {
+        if (address.isAnyLocalAddress || address.isLoopbackAddress ||
+            address.isLinkLocalAddress || address.isSiteLocalAddress || address.isMulticastAddress) {
+            return false
+        }
+        val bytes = address.address
+        if (bytes.size == 4) {
+            val a = bytes[0].toInt() and 0xff
+            val b = bytes[1].toInt() and 0xff
+            val c = bytes[2].toInt() and 0xff
+            if (a == 0 || a == 10 || a == 127 || a >= 224) return false
+            if (a == 100 && b in 64..127) return false
+            if (a == 169 && b == 254) return false
+            if (a == 172 && b in 16..31) return false
+            if (a == 192 && (b == 0 || b == 168)) return false
+            if (a == 198 && b in 18..19) return false
+            if (a == 198 && b == 51 && c == 100) return false
+            if (a == 203 && b == 0 && c == 113) return false
+            return true
+        }
+        if (bytes.size == 16) {
+            val first = bytes[0].toInt() and 0xff
+            if ((first and 0xe0) != 0x20) return false
+            if (first == 0x20 && bytes[1] == 0x01.toByte() &&
+                bytes[2] == 0x0d.toByte() && bytes[3] == 0xb8.toByte()) return false
+            return true
+        }
+        return false
+    }
+}
+
 /** Stateless, redirect-closed transport. No imported headers, cookies, or JavaScript are persisted. */
 internal class ShenshiOnline(
     private val base: HttpUrl,
@@ -159,6 +202,7 @@ internal class ShenshiOnline(
 
     private val client = OkHttpClient.Builder()
         .cookieJar(CookieJar.NO_COOKIES)
+        .dns(ShenshiPublicDns)
         .followRedirects(false)
         .followSslRedirects(false)
         .retryOnConnectionFailure(false)
