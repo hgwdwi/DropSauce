@@ -14,6 +14,7 @@ import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
+import org.koitharu.kotatsu.comic.source.ComicAdapterSearchPage
 import org.koitharu.kotatsu.comic.source.ComicChapter
 import org.koitharu.kotatsu.comic.source.ComicImageFormat
 import org.koitharu.kotatsu.comic.source.ComicPage
@@ -68,6 +69,7 @@ internal class ShenshiAdapter(
             ComicSourceCapability.CHAPTERS,
             ComicSourceCapability.PAGES,
             ComicSourceCapability.FILTERS,
+            ComicSourceCapability.PAGINATION,
         ),
         language = "zh",
         homepage = base.toString(),
@@ -81,15 +83,30 @@ internal class ShenshiAdapter(
         check(allowed()) { "漫画来源权限已变化" }
     }
 
-    override suspend fun search(query: String): List<ComicWork> {
+    override suspend fun search(query: String): List<ComicWork> = searchPage(query, null).works
+
+    override suspend fun searchPage(
+        query: String,
+        continuationToken: String?,
+    ): ComicAdapterSearchPage {
         require(query.isNotBlank() && query.length <= 256 && query.none { it.isISOControl() })
+        val page = continuationToken?.toIntOrNull() ?: 1
+        require(page in 1..1000 && (continuationToken == null || page.toString() == continuationToken)) {
+            "Invalid 绅士漫画 page token"
+        }
         ensureAvailable()
-        val request = ShenshiSource.searchRequest(base, query)
+        val request = ShenshiSource.searchRequest(base, query, page)
         val html = transport.htmlGet(request.url)
         ensureAvailable()
-        return ShenshiSource.searchItems(html, request.url, base, request.mode).map {
+        val works = ShenshiSource.searchItems(html, request.url, base, request.mode).map {
             ComicWork(SHENSHI_SOURCE_ID, it.title, it.url)
         }
+        val nextPage = ShenshiSource.nextPage(html, request.url, base, page)
+        return ComicAdapterSearchPage(
+            works = works.take(MAX_RESULTS_PER_PAGE),
+            nextToken = nextPage?.toString(),
+            totalCount = null,
+        )
     }
 
     override suspend fun chapters(work: ComicWork): List<ComicChapter> {
@@ -151,6 +168,7 @@ internal class ShenshiAdapter(
 
     private companion object {
         const val MAX_PAGE_REFERENCES = 512
+        const val MAX_RESULTS_PER_PAGE = 20
     }
 }
 
