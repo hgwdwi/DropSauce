@@ -102,6 +102,14 @@ jobs:
               throw "Structured health report is missing required field $field."
             }
           }
+          $uiPath = "app/src/main/kotlin/org/koitharu/kotatsu/legado/LegadoSourcesDialog.kt"
+          $ui = Get-Content -Raw $uiPath
+          if (-not $ui.Contains("buildComicSourceHealthReportJson")) {
+            throw "Comic source health report UI is missing the structured export action."
+          }
+          if (-not $ui.Contains("rc63_comic_health_copy_report")) {
+            throw "Comic source health report UI is missing the copy action label."
+          }
           Write-Host "RC63_STRUCTURED_REPORT_PRIVACY=PASS"
 
       - name: Verify provenance and non-destructive safety guards
@@ -119,8 +127,7 @@ jobs:
             'deviceSourceAcceptancePass',
             'RESULTS-VISIBLE',
             'ReportJsonPath',
-            'ConvertFrom-RC63HealthReportJson',
-            'buildComicSourceHealthReportJson'
+            'ConvertFrom-RC63HealthReportJson'
           )
           foreach ($pattern in $required) {
             if (-not $source.Contains($pattern)) {
