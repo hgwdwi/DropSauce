@@ -199,6 +199,9 @@ internal class ComicSourceHealthCheck(private val engine: ComicSourceEngine) {
                 """(?i)\b(authorization|proxy-authorization|cookie|set-cookie|x-api-key|api[_-]?key|access[_-]?token|refresh[_-]?token|token|session|password|passwd|secret)\b\s*[:=]\s*(?:bearer\s+)?[^\s,;]+""",
             ),
         ) { match -> match.groupValues[1] + "=[redacted]" }
-        return withoutSecrets.replace(Regex("[\\r\\n\\t]+"), " ").take(240)
+        val withoutAuthSchemes = withoutSecrets.replace(
+            Regex("""(?i)\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]+"""),
+        ) { match -> match.groupValues[1] + " [redacted]" }
+        return withoutAuthSchemes.replace(Regex("[\\r\\n\\t]+"), " ").take(240)
     }
 }
