@@ -43,24 +43,13 @@ class ChaptersLoader @Inject constructor(
 	suspend fun loadPrevNextChapter(manga: MangaDetails, currentId: Long, isNext: Boolean): Boolean {
 		val newChapter = findAdjacentChapter(manga, currentId, isNext) ?: return false
 		val newPages = loadChapter(newChapter.id)
-		mutex.withLock {
-			if (chapterPages.chaptersSize > 1) {
-				// trim pages
-				if (chapterPages.size > PAGES_TRIM_THRESHOLD) {
-					if (isNext) {
-						chapterPages.removeFirst()
-					} else {
-						chapterPages.removeLast()
-					}
-				}
-			}
+		return mutex.withLock {
 			if (isNext) {
-				chapterPages.addLast(newChapter.id, newPages)
+				chapterPages.addLastBounded(newChapter.id, newPages, PAGES_TRIM_THRESHOLD)
 			} else {
-				chapterPages.addFirst(newChapter.id, newPages)
+				chapterPages.addFirstBounded(newChapter.id, newPages, PAGES_TRIM_THRESHOLD)
 			}
 		}
-		return true
 	}
 
 	/** Online pages of the chapter after [currentId] for preloading, without adding it to the reader. */

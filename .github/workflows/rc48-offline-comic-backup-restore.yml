@@ -74,6 +74,7 @@ on:
       - feat/rc60-json-manga-source-edit
       - feat/rc61-comic-health-check-full-image-verification
       - feat/rc62-zaimanhua-v4-request-parity
+      - fix/rc64-webtoon-chapter-dedup
   workflow_dispatch:
 
 permissions:
