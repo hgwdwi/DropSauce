@@ -123,6 +123,11 @@ internal fun buildZaiMangaV4Request(url: HttpUrl, suppliedToken: String?): Reque
         .get()
         .header("Accept", "application/json")
         .header("User-Agent", "Mozilla/5.0 (Linux; Android) Mobile")
+        .apply {
+            if (url.encodedPath.startsWith("/app/v1/comic/chapter/")) {
+                header("Platform", "h5")
+            }
+        }
     val token = suppliedToken?.trim()?.takeIf { it.isNotEmpty() }
     if (token != null) {
         require(isValidZaiMangaV4Token(token)) {

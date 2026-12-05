@@ -56,6 +56,7 @@ internal object ZaiMangaV4Contract {
         return apiBase.newBuilder()
             .addPathSegments("search/index")
             .addQueryParameter("keyword", keyword)
+            .addQueryParameter("source", "0")
             .addQueryParameter("page", page.toString())
             .addQueryParameter("sort", "0")
             .addQueryParameter("size", "20")
@@ -67,7 +68,7 @@ internal object ZaiMangaV4Contract {
         return apiBase.newBuilder()
             .addPathSegments("comic/detail")
             .addPathSegment(comicId)
-            .addQueryParameter("channel", "android")
+            .addQueryParameter("_v", "2.2.5")
             .build()
     }
 
@@ -77,6 +78,7 @@ internal object ZaiMangaV4Contract {
             .addPathSegments("comic/chapter")
             .addPathSegment(comicId)
             .addPathSegment(chapterId)
+            .addQueryParameter("_v", "2.2.5")
             .build()
     }
 

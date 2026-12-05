@@ -12,13 +12,17 @@ class ZaiMangaV4ContractTest {
         assertEquals("/app/v1/search/index", search.encodedPath)
         assertEquals("异世界 / 测试", search.queryParameter("keyword"))
         assertEquals("2", search.queryParameter("page"))
+        assertEquals("0", search.queryParameter("source"))
+        assertEquals("20", search.queryParameter("size"))
 
         val detail = ZaiMangaV4Contract.detailUrl("comic_123")
         assertEquals("/app/v1/comic/detail/comic_123", detail.encodedPath)
-        assertEquals("android", detail.queryParameter("channel"))
+        assertEquals("2.2.5", detail.queryParameter("_v"))
+        assertEquals(null, detail.queryParameter("channel"))
 
         val chapter = ZaiMangaV4Contract.chapterUrl("comic_123", "chapter_9")
         assertEquals("/app/v1/comic/chapter/comic_123/chapter_9", chapter.encodedPath)
+        assertEquals("2.2.5", chapter.queryParameter("_v"))
         assertTrue(runCatching { ZaiMangaV4Contract.detailUrl("../escape") }.isFailure)
     }
 
