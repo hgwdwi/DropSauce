@@ -128,7 +128,7 @@ internal class ZaiMangaV4Adapter(
         val url = urlText.toHttpUrl()
         require(url.isHttps && url.host == ZaiMangaV4Contract.apiBase.host &&
             url.encodedPath.startsWith("/app/v1/comic/chapter/") &&
-            url.querySize == 0 && url.fragment == null)
+            url.fragment == null)
         val segments = url.pathSegments
         require(segments.size >= 5 && segments[segments.size - 2] == comicId)
         val chapterId = segments.last()

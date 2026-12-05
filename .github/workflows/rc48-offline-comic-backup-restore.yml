@@ -73,6 +73,7 @@ on:
       - feat/rc59-comic-source-health-check-ui
       - feat/rc60-json-manga-source-edit
       - feat/rc61-comic-health-check-full-image-verification
+      - feat/rc62-zaimanhua-v4-request-parity
   workflow_dispatch:
 
 permissions:
