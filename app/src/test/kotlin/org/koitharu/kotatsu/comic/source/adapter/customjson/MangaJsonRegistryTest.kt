@@ -37,6 +37,30 @@ class MangaJsonRegistryTest {
         assertTrue(registry.list().isEmpty())
     }
 
+    @Test fun updatePreservesIdentityAndDisablesSourceUntilRetest() {
+        val registry = MangaJsonRegistry(folder.root)
+        val initial = registry.setEnabled(registry.create(raw), true)
+        val changedRaw = raw.replace("Fixture", "Edited")
+        val updated = registry.update(initial, changedRaw)
+        assertEquals(initial.id, updated.id)
+        assertEquals("Edited", updated.config().name)
+        assertFalse(updated.enabled)
+        assertEquals(updated, registry.list().single())
+        assertTrue(runCatching { registry.requireEnabled(initial) }.isFailure)
+        val reenabled = registry.setEnabled(updated, true)
+        registry.requireEnabled(reenabled)
+    }
+
+    @Test fun updateRejectsDuplicateEndpointWithoutMutatingEitherSource() {
+        val registry = MangaJsonRegistry(folder.root)
+        val first = registry.create(raw)
+        val secondRaw = raw.replace("Fixture", "Second").replace("/search", "/search2")
+        val second = registry.create(secondRaw)
+        assertTrue(runCatching { registry.update(second, raw.replace("Fixture", "Conflict")) }.isFailure)
+        assertEquals(setOf(first.id, second.id), registry.list().map { it.id }.toSet())
+        assertEquals(secondRaw, registry.list().single { it.id == second.id }.raw)
+    }
+
     @Test fun duplicateEndpointDoesNotOverwriteExistingSource() {
         val registry = MangaJsonRegistry(folder.root)
         val initial = registry.create(raw)
