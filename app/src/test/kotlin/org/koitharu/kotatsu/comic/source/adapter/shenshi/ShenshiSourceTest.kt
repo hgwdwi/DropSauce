@@ -37,7 +37,8 @@ class ShenshiSourceTest {
 
         val category = ShenshiSource.searchRequest(base, "■1")
         assertEquals("category", category.mode)
-        assertEquals("/albums-index-page-1-cate-1.html", category.url.encodedPath)
+        assertEquals("/albums-index-cate-1.html", category.url.encodedPath)
+        assertEquals("/albums-index-page-2-cate-1.html", ShenshiSource.searchRequest(base, "■1", 2).url.encodedPath)
         assertTrue(runCatching { ShenshiSource.searchRequest(base, "■999") }.isFailure)
         assertTrue(runCatching { ShenshiSource.searchRequest(base, "#") }.isFailure)
     }
