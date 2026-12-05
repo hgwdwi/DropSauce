@@ -65,8 +65,8 @@ class ComicImageFormatTest {
     }
 
     @Test fun rejectsLossyWebpChunksWithoutACompleteVp8KeyFrameHeader() {
-        val truncatedVp8 = "RIFF".toByteArray() + byteArrayOf(13, 0, 0, 0) +
-            "WEBPVP8 ".toByteArray() + byteArrayOf(1, 0, 0, 0, 0)
+        val truncatedVp8 = "RIFF".toByteArray() + byteArrayOf(14, 0, 0, 0) +
+            "WEBPVP8 ".toByteArray() + byteArrayOf(1, 0, 0, 0, 0, 0)
         assertFalse(ComicImageFormat.isValidEncodedFormat("image/webp", truncatedVp8))
     }
 
