@@ -9,6 +9,14 @@ import org.junit.Test
 class ExtensionStoreRegistryTest {
 
 	@Test
+	fun `recommended store seeds only once on an empty first-run registry`() {
+		assertTrue(shouldSeedRecommendedStore(alreadySeeded = false, existingStoreCount = 0))
+		assertFalse(shouldSeedRecommendedStore(alreadySeeded = true, existingStoreCount = 0))
+		assertFalse(shouldSeedRecommendedStore(alreadySeeded = false, existingStoreCount = 1))
+		assertFalse(shouldSeedRecommendedStore(alreadySeeded = false, existingStoreCount = 3))
+	}
+
+	@Test
 	fun `duplicate normalized urls and fingerprints are rejected`() {
 		val first = store(id = "one", url = "https://example.com/repo/index.min.json", fingerprint = "abc")
 		val state = ExtensionStoreRegistryState(stores = listOf(first))
