@@ -177,7 +177,9 @@ class ComicSourceHealthCheckTest {
 
     @Test fun exceptionDetailsRedactUrlsAndCredentialLikeValues() = runBlocking {
         val unsafeMessage =
-            "request failed https://private.example/chapter?token=topsecret Authorization: Bearer abc123 Cookie: session=secret"
+            "request failed https://private.example/chapter?token=topsecret Authorization: Bearer abc123 " +
+                "Cookie: session=secret X-API-Key: api-secret access_token=token-secret password=pw-secret " +
+                "session=session-secret standalone Bearer orphan-token Basic dXNlcjpwYXNz"
         val adapter = FixtureAdapter(failAt = "search", failMessage = unsafeMessage)
         val report = ComicSourceHealthCheck(ComicSourceEngine(listOf(adapter)))
             .run(adapter.descriptor.id, "fixture")
@@ -190,6 +192,12 @@ class ComicSourceHealthCheckTest {
         assertTrue(!detail.contains("topsecret"))
         assertTrue(!detail.contains("abc123"))
         assertTrue(!detail.contains("session=secret"))
+        assertTrue(!detail.contains("api-secret"))
+        assertTrue(!detail.contains("token-secret"))
+        assertTrue(!detail.contains("pw-secret"))
+        assertTrue(!detail.contains("session-secret"))
+        assertTrue(!detail.contains("orphan-token"))
+        assertTrue(!detail.contains("dXNlcjpwYXNz"))
     }
 
     @Test fun stopsAtFirstBrokenReaderStage() = runBlocking {
