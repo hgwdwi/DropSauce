@@ -2108,7 +2108,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                                             work.sourceId == ZAI_MANGA_V4_SOURCE_ID &&
                                             zaiMangaV4Enabled && comicSourceRegistry.isZaiMangaV4Enabled()) {
                                             zaiMangaV4Target = work
-                                        } else if (section.source.kind == ComicSourceKind.LEGADO_RULE &&
+                                        } else {
                                             val entry = entries.firstOrNull {
                                                 "custom-css:${it.id}" == work.sourceId && it.enabled
                                             }
