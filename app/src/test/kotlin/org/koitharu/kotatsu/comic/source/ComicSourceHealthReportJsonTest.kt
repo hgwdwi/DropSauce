@@ -28,6 +28,11 @@ class ComicSourceHealthReportJsonTest {
         assertFalse(json.contains("private.example"))
         assertFalse(json.contains("private query"))
         assertFalse(json.contains("private-secret"))
+
+        val namedWithUrl = report.copy(sourceName = "Source B https://private.example/path")
+        val sanitized = buildComicSourceHealthReportJson(listOf(namedWithUrl))
+        assertTrue(sanitized.contains("Source B [URL redacted]"))
+        assertFalse(sanitized.contains("private.example"))
     }
 
     @Test fun escapesQuotesBackslashesAndControlCharacters() {
