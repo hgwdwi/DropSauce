@@ -47,6 +47,21 @@ class ChapterPages private constructor(private val pages: ArrayDeque<ReaderPage>
 		return true
 	}
 
+	/**
+	 * Adds an adjacent next chapter and trims the oldest chapter only after confirming that this
+	 * chapter is not already present. This ordering makes repeated/concurrent boundary callbacks
+	 * idempotent: a duplicate append must never evict a still-visible chapter.
+	 */
+	@Synchronized
+	fun addLastBounded(id: Long, newPages: List<ReaderPage>, trimThreshold: Int): Boolean {
+		require(trimThreshold > 0)
+		if (id in indices) return false
+		if (indices.size() > 1 && pages.size > trimThreshold) {
+			removeFirst()
+		}
+		return addLast(id, newPages)
+	}
+
 	@Synchronized
 	fun addFirst(id: Long, newPages: List<ReaderPage>): Boolean {
 		if (id in indices) {
@@ -56,6 +71,20 @@ class ChapterPages private constructor(private val pages: ArrayDeque<ReaderPage>
 		indices.put(id, newPages.indices)
 		pages.addAll(0, newPages)
 		return true
+	}
+
+	/**
+	 * Adds an adjacent previous chapter and trims the newest chapter only after confirming that
+	 * this chapter is not already present.
+	 */
+	@Synchronized
+	fun addFirstBounded(id: Long, newPages: List<ReaderPage>, trimThreshold: Int): Boolean {
+		require(trimThreshold > 0)
+		if (id in indices) return false
+		if (indices.size() > 1 && pages.size > trimThreshold) {
+			removeLast()
+		}
+		return addFirst(id, newPages)
 	}
 
 	@Synchronized

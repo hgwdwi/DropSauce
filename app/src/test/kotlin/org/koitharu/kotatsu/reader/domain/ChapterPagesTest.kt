@@ -1,6 +1,7 @@
 package org.koitharu.kotatsu.reader.domain
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.koitharu.kotatsu.core.model.UnknownMangaSource
@@ -61,6 +62,36 @@ class ChapterPagesTest {
 		// Removing when already empty should not throw
 		pages.removeLast()
 		assertEquals(0, pages.chaptersSize)
+	}
+
+	@Test
+	fun boundedAppendDoesNotTrimBeforeRejectingDuplicateChapter() {
+		val pages = ChapterPages()
+		pages.addLast(1L, List(80) { page(1L) })
+		pages.addLast(2L, List(50) { page(2L) })
+
+		assertFalse(pages.addLastBounded(2L, List(10) { page(2L) }, trimThreshold = 120))
+		assertEquals(130, pages.size)
+		assertEquals(listOf(1L, 2L), pages.map { it.chapterId }.distinct())
+
+		assertTrue(pages.addLastBounded(3L, List(5) { page(3L) }, trimThreshold = 120))
+		assertEquals(listOf(2L, 3L), pages.map { it.chapterId }.distinct())
+		assertEquals(55, pages.size)
+	}
+
+	@Test
+	fun boundedPrependDoesNotTrimBeforeRejectingDuplicateChapter() {
+		val pages = ChapterPages()
+		pages.addLast(1L, List(80) { page(1L) })
+		pages.addLast(2L, List(50) { page(2L) })
+
+		assertFalse(pages.addFirstBounded(1L, List(10) { page(1L) }, trimThreshold = 120))
+		assertEquals(130, pages.size)
+		assertEquals(listOf(1L, 2L), pages.map { it.chapterId }.distinct())
+
+		assertTrue(pages.addFirstBounded(0L, List(5) { page(0L) }, trimThreshold = 120))
+		assertEquals(listOf(0L, 1L), pages.map { it.chapterId }.distinct())
+		assertEquals(85, pages.size)
 	}
 
 	@Test
