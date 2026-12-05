@@ -28,7 +28,13 @@ class ZaiMangaV4ImagePolicyTest {
         val request = buildZaiMangaV4ImageRequest(url, "user.token_123+/abc==")
         assertEquals("https://www.zaimanhua.com/", request.header("Referer"))
         assertEquals("Mozilla/5.0 (Linux; Android) Mobile", request.header("User-Agent"))
-        assertEquals("Bearer user.token_123+/abc==", request.header("Authorization"))
+        assertNull(request.header("Authorization")) // API token must never leak to a third-party CDN.
+
+        val apiImageRequest = buildZaiMangaV4ImageRequest(
+            "https://v4api.zaimanhua.com/page.jpg?sig=abc".toHttpUrl(),
+            "user.token_123+/abc==",
+        )
+        assertEquals("Bearer user.token_123+/abc==", apiImageRequest.header("Authorization"))
         assertEquals("GET", request.method)
         assertTrue(runCatching {
             buildZaiMangaV4ImageRequest(url, "bad\\r\\nHeader: injection")
