@@ -43,7 +43,7 @@ class ZaiMangaV4AdapterTest {
         assertEquals(chapter.url, pages.single().chapterUrl)
     }
 
-    @Test fun adapterFailsClosedWhenDisabledOrImageHostIsNotVerified() = runBlocking {
+    @Test fun adapterFailsClosedWhenDisabledOrImageUrlIsUnsafe() = runBlocking {
         val noImageAllowlistTransport = ZaiMangaV4Transport { url ->
             when {
                 url.encodedPath.endsWith("/search/index") ->
