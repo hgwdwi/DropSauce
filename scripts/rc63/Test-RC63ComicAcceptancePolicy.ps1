@@ -38,4 +38,75 @@ if (Test-RC63DeviceAcceptance -SourceReports @(
 if (Test-RC63DeviceAcceptance -SourceReports @()) {
     throw "An empty source report set must not pass device acceptance."
 }
+
+function Test-RC63ImportFails {
+    param([string]$Path)
+    try {
+        $null = ConvertFrom-RC63HealthReportJson -Path $Path
+        return $false
+    } catch {
+        return $true
+    }
+}
+
+$fixtureDirectory = Join-Path ([System.IO.Path]::GetTempPath()) ("rc63-health-report-" + [guid]::NewGuid().ToString("N"))
+New-Item -ItemType Directory -Path $fixtureDirectory -Force | Out-Null
+try {
+    $fixturePath = Join-Path $fixtureDirectory "health-report.json"
+    $fixture = [ordered]@{
+        schemaVersion = 1
+        sourceCount = 1
+        sources = @(
+            [ordered]@{
+                sourceName = "Fixture source"
+                overall = "PARTIAL"
+                stages = @(
+                    @{ name = "search"; status = "PASS"; itemCount = 2 },
+                    @{ name = "chapters"; status = "PASS"; itemCount = 3 },
+                    @{ name = "pages"; status = "PASS"; itemCount = 4 },
+                    @{ name = "image"; status = "RESOLVED_ONLY"; itemCount = 0 }
+                )
+            }
+        )
+    }
+    $fixture | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $fixturePath -Encoding UTF8
+    $imported = @(ConvertFrom-RC63HealthReportJson -Path $fixturePath)
+    Assert-Equal -Name "JSON import source count" -Expected 1 -Actual $imported.Count
+    Assert-Equal -Name "JSON import overall" -Expected "PARTIAL" -Actual $imported[0].healthOverall
+    Assert-Equal -Name "JSON import image status" -Expected "RESOLVED_ONLY" -Actual $imported[0].stages.image.status
+
+    $fixture.sources[0].overall = "FAIL"
+    $fixture.sources[0].stages = @(
+        @{ name = "source"; status = "FAIL"; itemCount = 0 }
+    )
+    $fixture | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $fixturePath -Encoding UTF8
+    $imported = @(ConvertFrom-RC63HealthReportJson -Path $fixturePath)
+    Assert-Equal -Name "JSON import disabled source status" -Expected "FAIL" -Actual $imported[0].stages.search.status
+    Assert-Equal -Name "JSON import disabled source overall" -Expected "FAIL" -Actual $imported[0].healthOverall
+
+    $fixture.sources[0].overall = "FAIL"
+    $fixture.sources[0].stages = @(
+        @{ name = "search"; status = "PASS"; itemCount = 2 },
+        @{ name = "chapters"; status = "FAIL"; itemCount = 0 }
+    )
+    $fixture | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $fixturePath -Encoding UTF8
+    $imported = @(ConvertFrom-RC63HealthReportJson -Path $fixturePath)
+    Assert-Equal -Name "JSON import unrun stage default" -Expected "NOT_RUN" -Actual $imported[0].stages.pages.status
+
+    $fixture.sources[0].overall = "PASS"
+    $fixture | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $fixturePath -Encoding UTF8
+    if (-not (Test-RC63ImportFails -Path $fixturePath)) {
+        throw "Mismatched overall status must be rejected."
+    }
+
+    $fixture.sources[0].overall = "FAIL"
+    $fixture.sources[0].stages += @{ name = "search"; status = "PASS"; itemCount = 1 }
+    $fixture | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $fixturePath -Encoding UTF8
+    if (-not (Test-RC63ImportFails -Path $fixturePath)) {
+        throw "Duplicate stages must be rejected."
+    }
+} finally {
+    Remove-Item -LiteralPath $fixtureDirectory -Recurse -Force -ErrorAction SilentlyContinue
+}
+
 Write-Host "RC63_POLICY_TESTS=PASS"

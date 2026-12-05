@@ -33,10 +33,22 @@ From the repository root in Windows PowerShell 5.1 or PowerShell 7:
 ~~~powershell
 Set-ExecutionPolicy -Scope Process Bypass -Force
 
-.\scripts\rc63\Invoke-RC63-LiveComicSourceAcceptance.ps1 -ApkPath "E:\Downloads\rc62-preview\DropSauce-RC48-preview-db0ff58c0206.apk" -ExpectedSha256 "<64-character APK SHA-256>" -ExpectedCommit "db0ff58c02060be2a35cba2ea3d441df98442f62" -InstallApk
+.\scripts\rc63\Invoke-RC63-LiveComicSourceAcceptance.ps1 -ApkPath "E:\Downloads\rc62-preview\DropSauce-RC48-preview-db0ff58c0206.apk" -ExpectedSha256 "<64-character APK SHA-256>" -ExpectedCommit "db0ff58c02060be2a35cba2ea3d441df98442f62" -InstallApk -ReportJsonPath "E:\Downloads\RC63-health-report.json"
 ~~~
 
 If the APK is already installed and its digest matches, omit -InstallApk. The default package is io.github.hgwdwi.tsubakireader.preview.
+
+## Structured health report export
+
+After the in-app health check finishes, tap **Copy health report JSON** below the report cards. Paste the clipboard contents into a local file, for example:
+
+~~~text
+E:\Downloads\RC63-health-report.json
+~~~
+
+The JSON includes only the source display name, overall status, stage names, stage outcomes and item counts. It intentionally excludes source IDs, URLs, query text, diagnostics and credentials.
+
+Pass the file to the acceptance script with **-ReportJsonPath**. The script validates the schema, stage names, counts and recomputed overall status. It still asks you to manually confirm that the real reader opened a chapter, rendered an image, and navigated to the next and previous pages.
 
 ## In-app test
 
@@ -44,7 +56,7 @@ If the APK is already installed and its digest matches, omit -InstallApk. The de
 2. Select between one and five enabled sources.
 3. Use a public, non-account-restricted work title.
 4. Run the in-app health check and wait for the report.
-5. Enter the displayed stage statuses and counts into the script.
+5. Tap **Copy health report JSON**, save it locally, and pass its path using **-ReportJsonPath**; manual stage entry remains available as a fallback.
 6. For every source that reaches PASS or PARTIAL, open a result in the reader, open a chapter, confirm the image actually renders, and test next/previous page navigation.
 7. Record FAIL or BLOCKED honestly. Do not convert an unresolved image URL into a successful image test.
 
@@ -58,7 +70,7 @@ The script writes:
 - package-before.txt / package-after.txt: installed package snapshots
 - storage-before.txt / storage-after.txt: storage snapshots
 - app-launch.txt: launch result
-- acceptance-summary.json: manually recorded source stages, reader smoke results, APK provenance and query hash
+- acceptance-summary.json: imported or manually recorded source stages, reader smoke results, APK provenance and query hash
 
 deviceSourceAcceptancePass=true means every selected source reached PASS or PARTIAL in the in-app health check and its actual reader smoke test was manually marked PASS. It does not mean every source in the catalogue is working.
 

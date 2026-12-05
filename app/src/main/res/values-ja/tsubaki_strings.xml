@@ -514,4 +514,6 @@
     <string name="rc59_comic_health_resolved">URL のみ解決・画像データ未検証</string>
     <string name="rc59_comic_health_stage">%1$s：%2$s</string>
     <string name="rc59_comic_health_stage_count">%1$s：%2$s（%3$d 件）</string>
+    <string name="rc63_comic_health_copy_report">検査レポート JSON をコピー</string>
+    <string name="rc63_comic_health_copied">検査レポートをコピーしました</string>
 </resources>
