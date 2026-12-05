@@ -56,7 +56,7 @@ class ComicSourceHealthCheckTest {
         }
 
         override suspend fun chapters(work: ComicWork): List<ComicChapter> = measured {
-            check(failAt != "chapters") { "chapter endpoint unavailable" }
+            if (failAt == "chapters") error(failMessage ?: "chapter endpoint unavailable")
             listOf(ComicChapter(descriptor.id, work.url, "Chapter 1", "https://fixture.example/chapter", 0))
         }
 
@@ -180,10 +180,10 @@ class ComicSourceHealthCheckTest {
             "request failed https://private.example/chapter?token=topsecret Authorization: Bearer abc123 " +
                 "Cookie: session=secret X-API-Key: api-secret access_token=token-secret password=pw-secret " +
                 "session=session-secret standalone Bearer orphan-token Basic dXNlcjpwYXNz"
-        val adapter = FixtureAdapter(failAt = "search", failMessage = unsafeMessage)
+        val adapter = FixtureAdapter(failAt = "chapters", failMessage = unsafeMessage)
         val report = ComicSourceHealthCheck(ComicSourceEngine(listOf(adapter)))
             .run(adapter.descriptor.id, "fixture")
-        val detail = report.stages.single().detail
+        val detail = report.stages.last().detail
 
         assertTrue(detail.contains("[URL redacted]"))
         assertTrue(detail.contains("Authorization=[redacted]"))
@@ -198,6 +198,19 @@ class ComicSourceHealthCheckTest {
         assertTrue(!detail.contains("session-secret"))
         assertTrue(!detail.contains("orphan-token"))
         assertTrue(!detail.contains("dXNlcjpwYXNz"))
+        assertEquals(listOf("search", "chapters"), report.stages.map { it.name })
+
+        // Search exceptions are converted to a generic failure by ComicSourceEngine.
+        // Verify that this path also never exposes the original credential-bearing message.
+        val searchFailure = FixtureAdapter(
+            failAt = "search",
+            sourceId = "fixture:search-failure",
+            failMessage = unsafeMessage,
+        )
+        val searchReport = ComicSourceHealthCheck(ComicSourceEngine(listOf(searchFailure)))
+            .run(searchFailure.descriptor.id, "fixture")
+        assertEquals("REQUEST_FAILED", searchReport.stages.single().detail)
+        assertTrue(!searchReport.stages.single().detail.contains("topsecret"))
     }
 
     @Test fun stopsAtFirstBrokenReaderStage() = runBlocking {
