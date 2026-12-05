@@ -7,10 +7,14 @@ package org.koitharu.kotatsu.comic.source
 internal fun buildComicSourceHealthReportJson(reports: List<ComicSourceHealthReport>): String {
     require(reports.size in 1..5) { "Export between one and five source reports" }
     val sources = reports.joinToString(",") { report ->
+        val safeName = report.sourceName
+            .replace(Regex("""(?i)\bhttps?://[^\s"'<>]+"""), "[URL redacted]")
+            .take(128)
+            .ifBlank { "Unnamed source" }
         val stages = report.stages.joinToString(",") { stage ->
             """{"name":${stage.name.toJsonStringValue()},"status":${stage.status.name.toJsonStringValue()},"itemCount":${stage.itemCount}}"""
         }
-        """{"sourceName":${report.sourceName.toJsonStringValue()},"overall":${report.overall.name.toJsonStringValue()},"stages":[$stages]}"""
+        """{"sourceName":${safeName.toJsonStringValue()},"overall":${report.overall.name.toJsonStringValue()},"stages":[$stages]}"""
     }
     return """{"schemaVersion":1,"sourceCount":${reports.size},"sources":[$sources]}"""
 }
