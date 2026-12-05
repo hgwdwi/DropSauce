@@ -194,7 +194,7 @@ class ExtensionsSettingsFragment : BaseComposeSettingsFragment(R.string.extensio
 			} catch (e: CancellationException) {
 				throw e
 			} catch (e: Exception) {
-				Toast.makeText(requireContext(), "读取漫画来源失败：\${e.message}", Toast.LENGTH_LONG).show()
+				Toast.makeText(requireContext(), "读取漫画来源失败：${e.message}", Toast.LENGTH_LONG).show()
 			}
 		}
 	}
@@ -247,7 +247,7 @@ class ExtensionsSettingsFragment : BaseComposeSettingsFragment(R.string.extensio
 					} catch (e: CancellationException) {
 						throw e
 					} catch (e: Exception) {
-						Toast.makeText(requireContext(), "批量验收失败：\${e.message}", Toast.LENGTH_LONG).show()
+						Toast.makeText(requireContext(), "批量验收失败：${e.message}", Toast.LENGTH_LONG).show()
 					}
 				}
 			}
@@ -465,7 +465,7 @@ class ExtensionsSettingsFragment : BaseComposeSettingsFragment(R.string.extensio
 			setPadding(24, 18, 24, 18)
 		}
 		MaterialAlertDialogBuilder(requireContext())
-			.setTitle("在线验收：\${entry.config().name}")
+			.setTitle("在线验收：${entry.config().name}")
 			.setMessage("将实际请求搜索、第一部作品的章节目录、第一页列表，并在来源提供专用图片传输时验证图片响应。请使用公开可访问的测试作品。")
 			.setView(query)
 			.setPositiveButton("开始检查") { _, _ ->
@@ -480,8 +480,8 @@ class ExtensionsSettingsFragment : BaseComposeSettingsFragment(R.string.extensio
 							isAdded && isResumed
 						}
 						val details = report.stages.joinToString("\n") {
-							"• \${it.name}: \${it.status} — \${it.detail}" +
-								if (it.itemCount > 0) " (\${it.itemCount})" else ""
+							"• ${it.name}: ${it.status} — ${it.detail}" +
+								if (it.itemCount > 0) " (${it.itemCount})" else ""
 						}
 						val headline = when (report.overall) {
 							org.koitharu.kotatsu.comic.source.ComicHealthOverall.PASS -> "完整通过"
@@ -498,7 +498,7 @@ class ExtensionsSettingsFragment : BaseComposeSettingsFragment(R.string.extensio
 					} catch (e: CancellationException) {
 						throw e
 					} catch (e: Exception) {
-						Toast.makeText(requireContext(), "健康检查失败：\${e.message}", Toast.LENGTH_LONG).show()
+						Toast.makeText(requireContext(), "健康检查失败：${e.message}", Toast.LENGTH_LONG).show()
 					}
 				}
 			}
@@ -529,11 +529,11 @@ class ExtensionsSettingsFragment : BaseComposeSettingsFragment(R.string.extensio
 							comicSourceRegistry.updateCustomJsonSource(entry.id, raw)
 							Toast.makeText(requireContext(), "规则已更新，来源已停用，请重新测试", Toast.LENGTH_LONG).show()
 						} catch (e: Exception) {
-							Toast.makeText(requireContext(), "保存失败：\${e.message}", Toast.LENGTH_LONG).show()
+							Toast.makeText(requireContext(), "保存失败：${e.message}", Toast.LENGTH_LONG).show()
 						}
 					}
 				} catch (e: Exception) {
-					Toast.makeText(requireContext(), "规则校验失败：\${e.message}", Toast.LENGTH_LONG).show()
+					Toast.makeText(requireContext(), "规则校验失败：${e.message}", Toast.LENGTH_LONG).show()
 				}
 			}
 			.setNegativeButton(android.R.string.cancel, null)
