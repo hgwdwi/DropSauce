@@ -13,7 +13,8 @@ class ComicImageFormatTest {
         0x01, 0x01, 0x11, 0x00,
         0xff.toByte(), 0xda.toByte(), 0x00, 0x08, 0x01, 0x01, 0x00, 0x00, 0x3f, 0x00,
         0x11, 0xff.toByte(), 0xd9.toByte(),
-    )    private val png = Base64.getDecoder().decode(
+    )
+    private val png = Base64.getDecoder().decode(
         "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==",
     )
 
