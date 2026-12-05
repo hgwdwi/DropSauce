@@ -244,6 +244,9 @@ internal class ComicSourceRegistry @Inject constructor(
             allowed = customSourceAllowed,
             allowedImageHosts = emptySet(),
             imageTransport = ZaiMangaV4ImageOnline(tokenProvider = ::readZaiMangaV4Token),
+            ensureSourceEnabled = {
+                check(isZaiMangaV4Enabled()) { "再漫画 V4 来源已关闭" }
+            },
         )
         return ComicSourceEngine(installed + configured + json + dumanwu + shenshi + zaiMangaV4)
     }
