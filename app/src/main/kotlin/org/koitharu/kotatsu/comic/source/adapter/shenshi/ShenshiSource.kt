@@ -67,8 +67,13 @@ internal object ShenshiSource {
             query.startsWith("■") -> {
                 val code = query.drop(1).trim()
                 require(code in categoryNames) { "Unsupported category" }
+                val categoryPath = if (page == 1) {
+                    "albums-index-cate-$code.html"
+                } else {
+                    "albums-index-page-$page-cate-$code.html"
+                }
                 SearchRequest(
-                    base.newBuilder().addPathSegment("albums-index-page-$page-cate-$code.html").build(),
+                    base.newBuilder().addPathSegment(categoryPath).build(),
                     "category",
                 )
             }
