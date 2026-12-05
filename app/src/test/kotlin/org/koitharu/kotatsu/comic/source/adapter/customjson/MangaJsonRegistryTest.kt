@@ -80,6 +80,41 @@ class MangaJsonRegistryTest {
         registry.requireEnabled(initial)
     }
 
+    @Test fun updateChangingImageCdnPreservesShelfButClearsStaleReadingCheckpoint() {
+        val rawWithCdn = raw.replace(
+            "\\"pages\\":{\\"rows\\":\\"pages\\"}",
+            "\\"pages\\":{\\"rows\\":\\"pages\\"},\\"cdn\\":\\"https://images.example/\\"",
+        )
+        val registry = MangaJsonRegistry(folder.root)
+        val initial = registry.setEnabled(registry.create(rawWithCdn), true)
+        val work = ComicWork(initial.sourceId, "Fixture book", "https://library.example/book")
+        val chapter = ComicChapter(initial.sourceId, work.url, "Chapter", "https://library.example/chapter", 0)
+        val oldPage = ComicPage(initial.sourceId, chapter.url, "https://images.example/page.png", 0)
+        registry.saveBook(initial, work)
+        val checkpointed = registry.checkpoint(initial, work, chapter, oldPage)
+        assertEquals(0, registry.resumeIndex(checkpointed, chapter, listOf(oldPage)))
+
+        val changedRaw = rawWithCdn.replace(
+            "https://images.example/",
+            "https://new-images.example/",
+        )
+        val updated = registry.update(initial, changedRaw)
+        val expectedShelfBook = checkpointed.copy(chapterUrl = null, pageUrl = null)
+
+        assertEquals(initial.id, updated.id)
+        assertEquals(initial.sourceId, updated.sourceId)
+        assertFalse(updated.enabled)
+        assertEquals(expectedShelfBook, registry.shelf().single().book)
+        assertNull(registry.resumeIndex(registry.shelf().single().book, chapter, listOf(oldPage)))
+        assertEquals(expectedShelfBook, MangaJsonRegistry(folder.root).shelf().single().book)
+
+        val active = registry.setEnabled(updated, true)
+        assertTrue(runCatching { registry.checkpoint(active, work, chapter, oldPage) }.isFailure)
+        val newPage = oldPage.copy(url = "https://new-images.example/page.png")
+        val resumed = registry.checkpoint(active, work, chapter, newPage)
+        assertEquals(0, registry.resumeIndex(resumed, chapter, listOf(newPage)))
+    }
+
     @Test fun duplicateEndpointDoesNotOverwriteExistingSource() {
         val registry = MangaJsonRegistry(folder.root)
         val initial = registry.create(raw)
