@@ -59,6 +59,7 @@ class ShenshiAdapterTest {
                             </div>
                         """.trimIndent()
                     }
+                }
                 "/albums/abc.html" -> """
                     <div class="album-content">
                       <img src="//cdn.wn03.ru/images/001.png">
