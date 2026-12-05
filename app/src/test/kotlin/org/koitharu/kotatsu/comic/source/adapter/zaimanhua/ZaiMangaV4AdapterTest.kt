@@ -43,6 +43,26 @@ class ZaiMangaV4AdapterTest {
         assertEquals(chapter.url, pages.single().chapterUrl)
     }
 
+    @Test fun adapterRechecksLiveSourceEnablementAfterEngineCreation() = runBlocking {
+        var enabled = true
+        val transport = ZaiMangaV4Transport { url ->
+            if (url.encodedPath.endsWith("/search/index")) {
+                """{"errno":0,"data":{"list":[{"comic_id":123,"title":"作品甲"}]}}"""
+            } else {
+                error("Search-only test must not request other endpoints")
+            }
+        }
+        val adapter = ZaiMangaV4Adapter(
+            service = ZaiMangaV4Service(transport),
+            enabled = true,
+            allowed = { true },
+            ensureSourceEnabled = { check(enabled) { "source disabled" } },
+        )
+        assertEquals(1, adapter.search("作品").size)
+        enabled = false
+        assertTrue(runCatching { runBlocking { adapter.search("作品") } }.isFailure)
+    }
+
     @Test fun adapterFailsClosedWhenDisabledOrImageUrlIsUnsafe() = runBlocking {
         val noImageAllowlistTransport = ZaiMangaV4Transport { url ->
             when {
