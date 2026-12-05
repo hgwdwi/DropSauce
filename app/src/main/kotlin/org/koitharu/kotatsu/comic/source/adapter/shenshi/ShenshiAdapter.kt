@@ -133,6 +133,12 @@ internal class ShenshiAdapter(
         val html = transport.htmlGet(chapterUrl)
         ensureAvailable()
         val urls = ShenshiSource.pageUrls(html, chapterUrl, base)
+        urls.forEach { imageUrl ->
+            LegadoRequestPacingRegistry.register(
+                org.koitharu.kotatsu.legado.LegadoUrl.parse(imageUrl),
+                REQUEST_INTERVAL_MS,
+            )
+        }
         val pages = urls.mapIndexed { index, url ->
             ComicPage(SHENSHI_SOURCE_ID, chapter.url, url, index)
         }
@@ -168,6 +174,7 @@ internal class ShenshiAdapter(
 
     private companion object {
         const val MAX_PAGE_REFERENCES = 512
+        const val REQUEST_INTERVAL_MS = 200L
         const val MAX_RESULTS_PER_PAGE = 20
     }
 }
@@ -291,9 +298,9 @@ internal class ShenshiOnline(
         val call = client.newCall(request)
         continuation.invokeOnCancellation { call.cancel() }
         call.enqueue(object : Callback {
-            override fun onFailure(call: Call, error: IOException) {
+            override fun onFailure(call: Call, e: IOException) {
                 if (continuation.isActive) {
-                    continuation.resumeWithException(IOException("绅士漫画请求失败", error))
+                    continuation.resumeWithException(IOException("绅士漫画请求失败", e))
                 }
             }
 
