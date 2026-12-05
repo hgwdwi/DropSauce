@@ -23,6 +23,7 @@ The script verifies all three artifact records and compares the installed packag
 - Connect one Android device, or pass -Serial.
 - Use an unmetered network if possible.
 - Confirm the chosen source is enabled and the test work is publicly readable or otherwise authorized.
+- For the automatic Webtoon append test, turn the reader's Webtoon pull gesture OFF (this is the default). When that setting is enabled, automatic adjacent-chapter loading is intentionally suppressed in favor of manual pull-to-switch.
 - Do not enter an account password or share bearer tokens.
 - Do not clear app data, uninstall the app, reboot the device, or share the evidence folder publicly.
 
@@ -46,7 +47,7 @@ If the APK is already installed and its digest matches, omit -InstallApk. The de
 4. Run the in-app health check and wait for the report.
 5. Enter the displayed stage statuses and counts into the script.
 6. For every source that reaches PASS or PARTIAL, open a result in the reader, open a chapter, confirm the image actually renders, and test next/previous page navigation.
-7. For one source that passed the reader smoke test, open a work with at least two readable chapters, switch the reader to Webtoon mode, and scroll across the chapter boundary. Confirm that the next chapter appends in order without a jump to the top, blank/duplicate pages, or a lost reading position; then scroll back across the boundary and confirm pages are not duplicated.
+7. For one source that passed the reader smoke test, open a work with at least two readable chapters, switch the reader to Webtoon mode, confirm Webtoon pull gesture is OFF, and scroll across the chapter boundary. Confirm that the next chapter appends in order without a jump to the top, blank/duplicate pages, or a lost reading position; then scroll back across the boundary and confirm pages are not duplicated.
 8. Record the Webtoon continuity result as PASS, FAIL, or BLOCKED. Record FAIL or BLOCKED honestly. Do not convert an unresolved image URL into a successful image test.
 
 The script stores only a SHA-256 hash of the search query. It does not store the query text, source URLs, screenshots, or raw logcat. Keep the evidence folder local because it includes the device serial and build fingerprint.

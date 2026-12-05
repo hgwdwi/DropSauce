@@ -93,6 +93,7 @@ jobs:
             'readerSmoke',
             'webtoonSmoke',
             'webtoonContinuity',
+            'Webtoon pull gesture must be OFF',
             'acceptance-summary.json',
             'deviceSourceAcceptancePass',
             'RESULTS-VISIBLE'

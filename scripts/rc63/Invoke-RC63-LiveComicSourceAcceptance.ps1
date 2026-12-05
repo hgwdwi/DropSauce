@@ -268,6 +268,7 @@ if ($readerEligible.Count -gt 0) {
     Write-Host "Use one verified source and a work with at least two readable chapters."
     Write-Host "Switch to Webtoon mode, scroll across the chapter boundary, then back across it."
     Write-Host "Check ordered append, no jump to top, no blank/duplicate pages, and continuous reading position."
+    Write-Host "IMPORTANT: Webtoon pull gesture must be OFF for automatic adjacent-chapter append (the app default)."
     $webtoonSmoke = Read-Choice "Webtoon continuity [PASS/FAIL/BLOCKED]" @("PASS","FAIL","BLOCKED")
 } else {
     $webtoonSmoke = "BLOCKED"
