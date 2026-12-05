@@ -483,4 +483,12 @@
     <string name="rc57s_shenshi_address_invalid">Invalid URL. Use a public HTTPS root URL without a path, query, or credentials.</string>
     <string name="rc57s_shenshi_enable_title">Enable 绅士漫画</string>
     <string name="rc57s_shenshi_enable_confirm">Enable this unverified source at %1$s? Search and reading requests will be sent to this site. No request starts now.</string>
+
+    <string name="rc58v_zaimanhua_v4_kind">Native API adapter</string>
+    <string name="rc58v_zaimanhua_v4_unverified">Community source; online verification pending</string>
+    <string name="rc58v_zaimanhua_v4_enable_title">Enable ZaiManga V4</string>
+    <string name="rc58v_zaimanhua_v4_enable_confirm">Enable the separate ZaiManga V4 API adapter? It is off by default and has not been verified by the site operator.</string>
+    <string name="rc58v_zaimanhua_v4_token">Authorization token (optional)</string>
+    <string name="rc58v_zaimanhua_v4_token_notice">You can leave this empty and try the public API first. Only enter a token obtained through the site's legitimate account authorization flow if the API returns 401/403. Never enter your account password. Saving an empty value clears the stored token.</string>
+    <string name="rc58v_zaimanhua_v4_token_invalid">Token could not be saved. Check its length and format.</string>
 </resources>
