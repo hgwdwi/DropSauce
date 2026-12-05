@@ -69,6 +69,7 @@ on:
       - feat/rc56m-dumanwu-native-adapter
       - feat/rc56t-clean-manga-source-manager
       - feat/rc57-shenshi-native-adapter
+      - feat/rc58-zaimanhua-v4-reader-integration
   workflow_dispatch:
 
 permissions:
