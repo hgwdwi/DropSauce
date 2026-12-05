@@ -11,6 +11,7 @@ import okhttp3.Request
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.koitharu.kotatsu.comic.source.ComicImageFormat
+import org.koitharu.kotatsu.comic.source.ComicPublicDns
 import org.koitharu.kotatsu.legado.ComicPageAsset
 import org.koitharu.kotatsu.legado.LegadoRequestPacingRegistry
 import java.io.ByteArrayOutputStream
@@ -32,6 +33,7 @@ internal class ZaiMangaV4ImageOnline(
 ) : ZaiMangaV4ImageTransport {
 
     private val client = OkHttpClient.Builder()
+        .dns(ComicPublicDns)
         .followRedirects(false)
         .followSslRedirects(false)
         .retryOnConnectionFailure(false)
@@ -120,9 +122,13 @@ internal fun buildZaiMangaV4ImageRequest(url: HttpUrl, suppliedToken: String?): 
         .header("Accept", ComicImageFormat.ACCEPT)
         .header("Referer", "https://www.zaimanhua.com/")
         .header("User-Agent", "Mozilla/5.0 (Linux; Android) Mobile")
-    suppliedToken?.trim()?.takeIf(String::isNotEmpty)?.let { token ->
-        require(isValidZaiMangaV4Token(token))
-        builder.header("Authorization", "Bearer $token")
+    // Never disclose the API bearer token to a third-party CDN. It is sent only when
+    // the page image itself is served by the fixed V4 API origin.
+    if (url.host == ZaiMangaV4Contract.apiBase.host) {
+        suppliedToken?.trim()?.takeIf(String::isNotEmpty)?.let { token ->
+            require(isValidZaiMangaV4Token(token))
+            builder.header("Authorization", "Bearer $token")
+        }
     }
     return builder.build()
 }
