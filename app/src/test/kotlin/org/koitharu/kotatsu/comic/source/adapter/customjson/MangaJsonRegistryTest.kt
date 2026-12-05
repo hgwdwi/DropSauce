@@ -103,6 +103,7 @@ class MangaJsonRegistryTest {
 
         assertEquals(initial.id, updated.id)
         assertEquals(initial.sourceId, updated.sourceId)
+        assertNotEquals(initial.cacheScope, updated.cacheScope)
         assertFalse(updated.enabled)
         assertEquals(expectedShelfBook, registry.shelf().single().book)
         assertNull(registry.resumeIndex(registry.shelf().single().book, chapter, listOf(oldPage)))
