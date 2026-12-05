@@ -37,6 +37,21 @@ class ZaiMangaV4ServiceTest {
         )
     }
 
+    @Test fun serviceDoesNotUsePcFallbackWhenHiddenChaptersAreNotReadable() = runBlocking {
+        val requests = mutableListOf<HttpUrl>()
+        val transport = ZaiMangaV4Transport { url ->
+            requests += url
+            if (url.encodedPath == "/app/v1/comic/detail/123") {
+                """{"errno":0,"data":{"data":{"comic_id":123,"title":"作品甲","isHideChapter":1,"canRead":false,"chapters":[{"title":"试看","data":[{"chapter_id":11,"chapter_title":"试看章节"}]}]}}}"""
+            } else {
+                error("Unreadable hidden chapters must not call the PC fallback: $url")
+            }
+        }
+        val work = ZaiMangaV4Service(transport).work("123", emptySet())
+        assertEquals(listOf("11"), work.chapters.map { it.id })
+        assertEquals(1, requests.size)
+    }
+
     @Test fun serviceUsesOfficialPcFallbackOnlyForReadableHiddenChapters() = runBlocking {
         val requests = mutableListOf<HttpUrl>()
         val transport = ZaiMangaV4Transport { url ->

@@ -176,7 +176,6 @@ internal object ZaiMangaV4Contract {
         envelope["data"] as? JsonObject
             ?: envelope["comicInfo"] as? JsonObject
             ?: envelope
-    }
 
     fun parsePages(
         raw: String,
