@@ -98,7 +98,9 @@ internal object ZaiMangaV4Contract {
         require(list.size <= MAX_ITEMS)
         return list.map { element ->
             val item = element as? JsonObject ?: error("Invalid V4 search item")
-            val id = firstScalar(item, "comic_id", "id")
+            val comicId = firstOptionalScalar(item, "comic_id")?.takeIf { it != "0" }
+            val legacyId = firstOptionalScalar(item, "id")?.takeIf { it != "0" }
+            val id = comicId ?: legacyId ?: error("Missing V4 comic ID")
             require(idPattern.matches(id))
             SearchItem(
                 id = id,
@@ -161,7 +163,7 @@ internal object ZaiMangaV4Contract {
             val volume = optionalScalar(group["title"], 300) ?: "默认"
             val items = group["data"] as? JsonArray ?: JsonArray(emptyList())
             require(items.size <= MAX_CHAPTERS - chapters.size)
-            for (chapterElement in items.asReversed()) {
+            for (chapterElement in items) {
                 val item = chapterElement as? JsonObject ?: error("Invalid V4 chapter")
                 val id = firstScalar(item, "chapter_id", "id")
                 require(idPattern.matches(id))
@@ -186,6 +188,8 @@ internal object ZaiMangaV4Contract {
         require(idPattern.matches(comicId) && idPattern.matches(chapterId))
         val data = dataObject(raw)["data"] as? JsonObject ?: error("Missing V4 chapter data.data")
         val nested = data["data"] as? JsonObject ?: data
+        val canRead = firstOptionalScalar(nested, "canRead", "can_read")?.toBooleanStrictOrNull()
+        require(canRead == true) { "再漫画章节无读取权限或缺少权限标记" }
         val pageElement = nested["page_url_hd"]?.takeUnless { it.toString() == "null" }
             ?: nested["page_url"] ?: error("Missing V4 page_url_hd/page_url")
         val array = when (pageElement) {

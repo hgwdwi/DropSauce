@@ -17,7 +17,7 @@ class ZaiMangaV4AdapterTest {
                 url.encodedPath.endsWith("/comic/detail/123") ->
                     """{"errno":0,"data":{"data":{"comic_id":123,"title":"作品甲","chapters":[{"title":"第一卷","data":[{"chapter_id":11,"chapter_title":"第一话"}]}]}}}"""
                 url.encodedPath.endsWith("/comic/chapter/123/11") ->
-                    """{"errno":0,"data":{"data":{"page_url_hd":["https://img.example/p.jpg"]}}}"""
+                    """{"errno":0,"data":{"data":{"canRead":true,"page_url_hd":["https://img.example/p.jpg"]}}}"""
                 else -> error("Unexpected route: $url")
             }
         }

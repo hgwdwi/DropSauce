@@ -34,9 +34,9 @@ class ZaiMangaV4ContractTest {
     @Test fun parsesSearchDataListAndOmitsUnsafeCoverHosts() {
         val raw = """
             {"errno":0,"data":{"list":[
-              {"comic_id":123,"title":"作品甲","authors":"作者甲","cover":"https://img.example/a.jpg",
+              {"id":0,"comic_id":123,"title":"作品甲","authors":"作者甲","cover":"https://img.example/a.jpg",
                "last_update_chapter_name":"最新一话","status":"连载","types":"热血/冒险"},
-              {"id":"456","name":"作品乙","cover":null,"types":"校园"}
+              {"id":456,"comic_id":0,"name":"作品乙","cover":null,"types":"校园"}
             ]}}
         """.trimIndent()
         val items = ZaiMangaV4Contract.parseSearch(raw, setOf("img.example"))
@@ -69,10 +69,11 @@ class ZaiMangaV4ContractTest {
         assertEquals(listOf("作者甲"), work.authors)
         assertEquals(listOf("连载"), work.status)
         assertEquals(listOf("奇幻"), work.tags)
-        assertEquals(listOf("第二话", "第一话"), work.chapters.map { it.title })
+        assertEquals(listOf("第一话", "第二话"), work.chapters.map { it.title })
 
         val hd = """
             {"errno":0,"data":{"data":{
+              "canRead":true,
               "page_url_hd":["https://img.example/hd1.jpg","https://img.example/hd2.jpg"],
               "page_url":["https://img.example/low.jpg"]
             }}}
@@ -82,7 +83,7 @@ class ZaiMangaV4ContractTest {
             ZaiMangaV4Contract.parsePages(hd, "123", "11", setOf("img.example")),
         )
 
-        val fallback = """{"errno":0,"data":{"data":{"page_url":["https://img.example/low.jpg"]}}}"""
+        val fallback = """{"errno":0,"data":{"data":{"canRead":true,"page_url":["https://img.example/low.jpg"]}}}"""
         assertEquals(
             listOf("https://img.example/low.jpg"),
             ZaiMangaV4Contract.parsePages(fallback, "123", "11", setOf("img.example")),
@@ -110,8 +111,19 @@ class ZaiMangaV4ContractTest {
             }}}
         """.trimIndent()
         val chapters = ZaiMangaV4Contract.parsePcChapters(pc, "123")
-        assertEquals(listOf("第二话", "第一话"), chapters.map { it.title })
-        assertEquals(listOf("12", "11"), chapters.map { it.id })
+        assertEquals(listOf("第一话", "第二话"), chapters.map { it.title })
+        assertEquals(listOf("11", "12"), chapters.map { it.id })
+    }
+
+    @Test fun rejectsChapterImagesWhenReadPermissionIsFalseOrMissing() {
+        val unreadable = """{"errno":0,"data":{"data":{"canRead":false,"page_url":["https://img.example/a.jpg"]}}}"""
+        val missingFlag = """{"errno":0,"data":{"data":{"page_url":["https://img.example/a.jpg"]}}}"""
+        assertTrue(runCatching {
+            ZaiMangaV4Contract.parsePages(unreadable, "123", "11", setOf("img.example"))
+        }.isFailure)
+        assertTrue(runCatching {
+            ZaiMangaV4Contract.parsePages(missingFlag, "123", "11", setOf("img.example"))
+        }.isFailure)
     }
 
     @Test fun rejectsApiErrorsMalformedBodiesAndUntrustedImageUrls() {
@@ -120,7 +132,7 @@ class ZaiMangaV4ContractTest {
         }.isFailure)
         assertTrue(runCatching {
             ZaiMangaV4Contract.parsePages(
-                """{"errno":0,"data":{"data":{"page_url":["http://evil.example/a.jpg"]}}}""",
+                """{"errno":0,"data":{"data":{"canRead":true,"page_url":["http://evil.example/a.jpg"]}}}""",
                 "1", "2", setOf("img.example"),
             )
         }.isFailure)
