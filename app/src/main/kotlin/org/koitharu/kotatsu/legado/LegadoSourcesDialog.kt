@@ -2392,10 +2392,16 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
         var confirmImages by remember { mutableStateOf(false) }
         var readerOpen by remember { mutableStateOf(false) }
         var index by remember { mutableIntStateOf(0) }
+        val configuredBaseUrl = remember(work.sourceId, work.url) {
+            comicSourceRegistry.getShenshiBaseUrl()
+        }
 
         suspend fun checkSource() {
             check(integratedMangaAllowed()) { "漫画来源当前受内容或隐身设置限制" }
             check(comicSourceRegistry.isShenshiEnabled()) { "绅士漫画来源已关闭" }
+            check(comicSourceRegistry.getShenshiBaseUrl() == configuredBaseUrl) {
+                "绅士漫画站点地址已更改，请重新打开作品"
+            }
         }
 
         Text(work.title, style = MaterialTheme.typography.titleMedium)
