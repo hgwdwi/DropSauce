@@ -15,7 +15,7 @@ import org.koitharu.kotatsu.comic.source.ComicWork
 class DumanwuAdapterTest {
     private val base = DumanwuSource.defaultBase
 
-    private class FakeTransport : DumanwuTransport {
+    private class FakeTransport(private val pageCount: Int = 2) : DumanwuTransport {
         val requests = mutableListOf<String>()
         val forms = mutableListOf<Pair<String, Map<String, String>>>()
 
@@ -31,8 +31,14 @@ class DumanwuAdapterTest {
                     </ul></div>
                     <div class="chaplist-more"><button>更多章节</button></div>
                 """.trimIndent()
-                "/OMssxtS/12.html", "/OMssxtS/10.html" ->
-                    """<div class="main_img"><img data-src="/images/001.jpg"><img src="/images/002.jpg"></div>"""
+                "/OMssxtS/12.html", "/OMssxtS/10.html" -> buildString {
+                    append("""<div class="main_img">""")
+                    repeat(pageCount) { index ->
+                        val number = (index + 1).toString().padStart(3, '0')
+                        append("""<img src="/images/$number.jpg">""")
+                    }
+                    append("</div>")
+                }
                 else -> error("Unexpected GET URL: $url")
             }
         }
@@ -136,6 +142,14 @@ class DumanwuAdapterTest {
         assertTrue(runCatching {
             source.loadPageContent(pages.first().copy(url = "https://outside.example/fake.jpg"))
         }.isFailure)
+        assertTrue(transport.requests.none { it.startsWith("IMAGE ") })
+    }
+
+    @Test fun rejectsChapterPageListsAboveBoundedReferenceLimit() = runBlocking {
+        val (source, transport) = adapter(transport = FakeTransport(pageCount = 513))
+        val work = source.search("作品").single()
+        val chapter = source.chapters(work).first()
+        assertTrue(runCatching { source.pages(chapter) }.isFailure)
         assertTrue(transport.requests.none { it.startsWith("IMAGE ") })
     }
 
