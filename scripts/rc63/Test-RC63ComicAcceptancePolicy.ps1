@@ -77,6 +77,15 @@ try {
 
     $fixture.sources[0].overall = "FAIL"
     $fixture.sources[0].stages = @(
+        @{ name = "source"; status = "FAIL"; itemCount = 0 }
+    )
+    $fixture | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $fixturePath -Encoding UTF8
+    $imported = @(ConvertFrom-RC63HealthReportJson -Path $fixturePath)
+    Assert-Equal -Name "JSON import disabled source status" -Expected "FAIL" -Actual $imported[0].stages.search.status
+    Assert-Equal -Name "JSON import disabled source overall" -Expected "FAIL" -Actual $imported[0].healthOverall
+
+    $fixture.sources[0].overall = "FAIL"
+    $fixture.sources[0].stages = @(
         @{ name = "search"; status = "PASS"; itemCount = 2 },
         @{ name = "chapters"; status = "FAIL"; itemCount = 0 }
     )
