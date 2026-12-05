@@ -79,6 +79,7 @@ import org.koitharu.kotatsu.comic.source.adapter.customjson.MangaJsonConfig
 import org.koitharu.kotatsu.comic.source.adapter.customjson.MangaJsonRegistry
 import org.koitharu.kotatsu.comic.source.adapter.dumanwu.DUMANWU_SOURCE_ID
 import org.koitharu.kotatsu.comic.source.adapter.shenshi.SHENSHI_SOURCE_ID
+import org.koitharu.kotatsu.comic.source.adapter.zaimanhua.ZAI_MANGA_V4_SOURCE_ID
 import org.koitharu.kotatsu.core.model.getTitle
 import org.koitharu.kotatsu.parsers.model.Manga
 import org.koitharu.kotatsu.search.domain.UnifiedSearchAggregation
@@ -1563,12 +1564,20 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
         var shenshiEnableConfirm by remember { mutableStateOf(false) }
         var shenshiConfigOpen by remember { mutableStateOf(false) }
         var shenshiConfigError by remember { mutableStateOf(false) }
+        var zaiMangaV4Target by remember { mutableStateOf<ComicWork?>(null) }
+        var zaiMangaV4Enabled by remember { mutableStateOf(comicSourceRegistry.isZaiMangaV4Enabled()) }
+        var zaiMangaV4EnableConfirm by remember { mutableStateOf(false) }
+        var zaiMangaV4TokenDialog by remember { mutableStateOf(false) }
+        var zaiMangaV4Token by remember { mutableStateOf("") }
         val customSourcesAllowed = integratedMangaAllowed()
         val allowed = !settings.isIncognitoModeEnabled(false) && (searchMode || customSourcesAllowed)
         LaunchedEffect(reload, allowed, customSourcesAllowed, jsonMangaRevision) {
             jsonTarget = null
             dumanwuTarget = null
             shenshiTarget = null
+            zaiMangaV4Target = null
+            zaiMangaV4EnableConfirm = false
+            zaiMangaV4TokenDialog = false
             dumanwuEnableConfirm = false
             shenshiEnableConfirm = false
             shenshiConfigOpen = false
@@ -1601,6 +1610,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                 dumanwuBaseUrl = comicSourceRegistry.getDumanwuBaseUrl()
                 shenshiEnabled = comicSourceRegistry.isShenshiEnabled()
                 shenshiBaseUrl = comicSourceRegistry.getShenshiBaseUrl()
+                zaiMangaV4Enabled = comicSourceRegistry.isZaiMangaV4Enabled()
                 entries = data.first
                 shelf = data.second
                 error = false
@@ -1654,7 +1664,19 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                     val jsonWork = jsonTarget
                     val dumanwuWork = dumanwuTarget
                     val shenshiWork = shenshiTarget
-                    if (dumanwuWork != null && customSourcesAllowed) {
+                    val zaiMangaV4Work = zaiMangaV4Target
+                    if (zaiMangaV4Work != null && customSourcesAllowed) {
+                        TextButton(enabled = !busy, onClick = { zaiMangaV4Target = null; reload++ }) {
+                            Text(stringResource(R.string.tsubaki_legado_back))
+                        }
+                        val activeEngine = engine
+                        if (activeEngine != null && zaiMangaV4Enabled &&
+                            descriptors.any { it.id == ZAI_MANGA_V4_SOURCE_ID && it.enabled }) {
+                            androidx.compose.runtime.key(zaiMangaV4Work.sourceId, zaiMangaV4Work.url) {
+                                ZaiMangaV4WorkContent(zaiMangaV4Work, activeEngine)
+                            }
+                        } else Text(stringResource(R.string.rc42e_stale_result))
+                    } else if (dumanwuWork != null && customSourcesAllowed) {
                         TextButton(enabled = !busy, onClick = { dumanwuTarget = null; reload++ }) {
                             Text(stringResource(R.string.tsubaki_legado_back))
                         }
@@ -1715,11 +1737,13 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                                         ComicSourceKind.MIHON_EXTENSION -> R.string.rc42e_source_mihon
                                         ComicSourceKind.CUSTOM_JSON -> R.string.rc54k_json_title
                                         ComicSourceKind.LEGADO_RULE -> R.string.rc56m_dumanwu_kind
+                                        ComicSourceKind.KOTATSU_PARSER -> R.string.rc58v_zaimanhua_v4_kind
                                         else -> R.string.rc42e_source_custom
                                     },
                                 )
                                 val languageLabel = source.language?.takeIf { it.isNotBlank() }?.uppercase()
-                                val trustLabel = if ((source.id == DUMANWU_SOURCE_ID || source.id == SHENSHI_SOURCE_ID) &&
+                                val trustLabel = if ((source.id == DUMANWU_SOURCE_ID || source.id == SHENSHI_SOURCE_ID ||
+                                    source.id == ZAI_MANGA_V4_SOURCE_ID) &&
                                     source.trust == org.koitharu.kotatsu.comic.source.ComicSourceTrust.UNVERIFIED) {
                                     stringResource(R.string.rc56m_dumanwu_unverified)
                                 } else {
@@ -1784,6 +1808,29 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                                                 } else {
                                                     comicSourceRegistry.setShenshiEnabled(false)
                                                     shenshiEnabled = false
+                                                    selected = selected - source.id
+                                                    sections = emptyList()
+                                                    reload++
+                                                }
+                                            },
+                                        )
+                                    } else if (source.id == ZAI_MANGA_V4_SOURCE_ID) {
+                                        TextButton(
+                                            enabled = !busy && customSourcesAllowed,
+                                            onClick = {
+                                                zaiMangaV4Token = comicSourceRegistry.readZaiMangaV4Token().orEmpty()
+                                                zaiMangaV4TokenDialog = true
+                                            },
+                                        ) { Text(stringResource(R.string.rc58v_zaimanhua_v4_token)) }
+                                        Switch(
+                                            checked = zaiMangaV4Enabled,
+                                            enabled = !busy && customSourcesAllowed,
+                                            onCheckedChange = { enabled ->
+                                                if (enabled) {
+                                                    zaiMangaV4EnableConfirm = true
+                                                } else {
+                                                    comicSourceRegistry.setZaiMangaV4Enabled(false)
+                                                    zaiMangaV4Enabled = false
                                                     selected = selected - source.id
                                                     sections = emptyList()
                                                     reload++
@@ -1917,6 +1964,64 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                                     },
                                 )
                             }
+                            if (zaiMangaV4EnableConfirm) {
+                                AlertDialog(
+                                    onDismissRequest = { zaiMangaV4EnableConfirm = false },
+                                    title = { Text(stringResource(R.string.rc58v_zaimanhua_v4_enable_title)) },
+                                    text = { Text(stringResource(R.string.rc58v_zaimanhua_v4_enable_confirm)) },
+                                    confirmButton = {
+                                        TextButton(onClick = {
+                                            zaiMangaV4EnableConfirm = false
+                                            comicSourceRegistry.setZaiMangaV4Enabled(true)
+                                            zaiMangaV4Enabled = true
+                                            reload++
+                                        }) { Text(stringResource(android.R.string.ok)) }
+                                    },
+                                    dismissButton = {
+                                        TextButton(onClick = { zaiMangaV4EnableConfirm = false }) {
+                                            Text(stringResource(android.R.string.cancel))
+                                        }
+                                    },
+                                )
+                            }
+                            if (zaiMangaV4TokenDialog) {
+                                AlertDialog(
+                                    onDismissRequest = { zaiMangaV4TokenDialog = false },
+                                    title = { Text(stringResource(R.string.rc58v_zaimanhua_v4_token)) },
+                                    text = {
+                                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            Text(stringResource(R.string.rc58v_zaimanhua_v4_token_notice))
+                                            OutlinedTextField(
+                                                value = zaiMangaV4Token,
+                                                onValueChange = { value -> if (value.length <= 4096) zaiMangaV4Token = value },
+                                                singleLine = true,
+                                                visualTransformation = PasswordVisualTransformation(),
+                                                label = { Text(stringResource(R.string.rc58v_zaimanhua_v4_token)) },
+                                            )
+                                        }
+                                    },
+                                    confirmButton = {
+                                        TextButton(onClick = {
+                                            val saved = runCatching {
+                                                if (zaiMangaV4Token.isBlank()) comicSourceRegistry.clearZaiMangaV4Token()
+                                                else comicSourceRegistry.saveZaiMangaV4Token(zaiMangaV4Token.trim())
+                                            }.isSuccess
+                                            if (saved) {
+                                                zaiMangaV4TokenDialog = false
+                                                zaiMangaV4Token = ""
+                                                reload++
+                                            } else {
+                                                message = getString(R.string.rc58v_zaimanhua_v4_token_invalid)
+                                            }
+                                        }) { Text(stringResource(android.R.string.ok)) }
+                                    },
+                                    dismissButton = {
+                                        TextButton(onClick = { zaiMangaV4TokenDialog = false; zaiMangaV4Token = "" }) {
+                                            Text(stringResource(android.R.string.cancel))
+                                        }
+                                    },
+                                )
+                            }
                             val chosen = eligible.filter { it.enabled && it.id in selected }
                             val confirmationTargets = chosen.joinToString("\n") { source ->
                                 val destination = if (source.kind == ComicSourceKind.CUSTOM_CSS) {
@@ -1999,7 +2104,11 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                                             work.sourceId == SHENSHI_SOURCE_ID &&
                                             shenshiEnabled && comicSourceRegistry.isShenshiEnabled()) {
                                             shenshiTarget = work
-                                        } else {
+                                        } else if (section.source.kind == ComicSourceKind.KOTATSU_PARSER &&
+                                            work.sourceId == ZAI_MANGA_V4_SOURCE_ID &&
+                                            zaiMangaV4Enabled && comicSourceRegistry.isZaiMangaV4Enabled()) {
+                                            zaiMangaV4Target = work
+                                        } else if (section.source.kind == ComicSourceKind.LEGADO_RULE &&
                                             val entry = entries.firstOrNull {
                                                 "custom-css:${it.id}" == work.sourceId && it.enabled
                                             }
@@ -2557,6 +2666,176 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
             }
         }
     }
+
+    @Composable
+    private fun ZaiMangaV4WorkContent(work: ComicWork, engine: ComicSourceEngine) {
+        var chapters by remember { mutableStateOf<List<ComicChapter>>(emptyList()) }
+        var selectedChapter by remember { mutableStateOf<ComicChapter?>(null) }
+        var pages by remember { mutableStateOf<List<ComicPage>>(emptyList()) }
+        var confirmDirectory by remember { mutableStateOf(false) }
+        var confirmChapter by remember { mutableStateOf<ComicChapter?>(null) }
+        var confirmImages by remember { mutableStateOf(false) }
+        var readerOpen by remember { mutableStateOf(false) }
+        var index by remember { mutableIntStateOf(0) }
+        suspend fun checkSource() {
+            check(integratedMangaAllowed()) { "漫画来源当前受内容或隐身设置限制" }
+            check(comicSourceRegistry.isZaiMangaV4Enabled()) { "再漫画 V4 来源已关闭" }
+        }
+
+        Text(work.title, style = MaterialTheme.typography.titleMedium)
+        Text(stringResource(R.string.rc58v_zaimanhua_v4_unverified), style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+        TextButton(enabled = !busy, onClick = { confirmDirectory = true }) {
+            Text(stringResource(R.string.rc54l_json_directory))
+        }
+        if (confirmDirectory) {
+            AlertDialog(
+                onDismissRequest = { confirmDirectory = false },
+                title = { Text(stringResource(R.string.rc54l_json_directory)) },
+                text = { Text(work.url) },
+                confirmButton = {
+                    TextButton(enabled = !busy, onClick = {
+                        confirmDirectory = false
+                        task {
+                            checkSource()
+                            chapters = engine.chapters(work)
+                            checkSource()
+                            selectedChapter = null
+                            pages = emptyList()
+                            readerOpen = false
+                        }
+                    }) { Text(stringResource(android.R.string.ok)) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { confirmDirectory = false }) {
+                        Text(stringResource(android.R.string.cancel))
+                    }
+                },
+            )
+        }
+
+        val resumeChapter = chapters.firstOrNull {
+            comicSourceRegistry.getZaiMangaV4Progress(work.url, it.url) != null
+        }
+        resumeChapter?.let { chapter ->
+            TextButton(enabled = !busy, onClick = { confirmChapter = chapter }) {
+                Text(stringResource(R.string.rc54m_json_resume))
+            }
+        }
+        chapters.forEach { chapter ->
+            val hasProgress = comicSourceRegistry.getZaiMangaV4Progress(work.url, chapter.url) != null
+            TextButton(enabled = !busy, onClick = { confirmChapter = chapter }) {
+                Text(if (hasProgress) "↻ ${chapter.title}" else chapter.title)
+            }
+        }
+
+        confirmChapter?.let { chapter ->
+            AlertDialog(
+                onDismissRequest = { confirmChapter = null },
+                title = { Text(chapter.title) },
+                text = { Text(chapter.url) },
+                confirmButton = {
+                    TextButton(enabled = !busy, onClick = {
+                        confirmChapter = null
+                        task {
+                            checkSource()
+                            val result = engine.pages(chapter)
+                            checkSource()
+                            selectedChapter = chapter
+                            pages = result
+                            index = comicSourceRegistry.getZaiMangaV4Progress(work.url, chapter.url)
+                                ?.coerceIn(result.indices) ?: 0
+                            confirmImages = true
+                        }
+                    }) { Text(stringResource(android.R.string.ok)) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { confirmChapter = null }) {
+                        Text(stringResource(android.R.string.cancel))
+                    }
+                },
+            )
+        }
+
+        if (confirmImages) {
+            val hosts = pages.mapNotNull { page ->
+                runCatching { LegadoUrl.parse(page.url).host }.getOrNull()
+            }.distinct().joinToString(", ")
+            AlertDialog(
+                onDismissRequest = { confirmImages = false },
+                title = { Text(stringResource(R.string.rc54l_json_read)) },
+                text = { Text(stringResource(R.string.rc54l_json_images_confirm, pages.size, hosts)) },
+                confirmButton = {
+                    TextButton(enabled = !busy, onClick = {
+                        confirmImages = false
+                        task { checkSource(); readerOpen = true }
+                    }) { Text(stringResource(android.R.string.ok)) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { confirmImages = false }) {
+                        Text(stringResource(android.R.string.cancel))
+                    }
+                },
+            )
+        }
+
+        val chapter = selectedChapter
+        if (chapter != null && pages.isNotEmpty()) {
+            TextButton(enabled = !busy, onClick = { confirmImages = true }) {
+                Text(stringResource(R.string.rc54l_json_read))
+            }
+            if (readerOpen && integratedMangaAllowed()) {
+                val carrier = remember(chapter, pages) {
+                    MangaWorkshopOnline.Chapter(
+                        source = MangaWorkshopSource.parse(MangaWorkshopSource.template),
+                        url = chapter.url,
+                        cdn = null,
+                        pages = pages.map { it.url },
+                    )
+                }
+                val chapterPosition = chapters.indexOfFirst { it.url == chapter.url }
+                MangaWorkshopReader(
+                    chapter = carrier,
+                    comicPages = pages,
+                    pageContentLoader = ComicPageContentLoader(engine),
+                    diskCache = comicPageDiskCache,
+                    offlineStore = comicOfflineChapterStore,
+                    initialIndex = index,
+                    registry = null,
+                    entry = null,
+                    savedBook = null,
+                    rightToLeft = comicReaderRightToLeft,
+                    onRightToLeftChange = { comicReaderRightToLeft = it },
+                    autoSave = false,
+                    onAutoSaveChange = {},
+                    canOpenPreviousChapter = chapterPosition > 0,
+                    canOpenNextChapter = chapterPosition >= 0 && chapterPosition < chapters.lastIndex,
+                    offlineWorkUrl = work.url,
+                    offlineWorkTitle = work.title,
+                    offlineChapterTitle = chapter.title,
+                    offlineChapterOrdinal = chapter.ordinal,
+                    customSourceScope = "builtin:zaimanhua-v4",
+                    checkCustomSource = { checkSource() },
+                    onCustomDecodedPage = { page ->
+                        checkSource()
+                        comicSourceRegistry.saveZaiMangaV4Progress(work.url, chapter.url, page.index)
+                    },
+                    onChapterBoundary = { direction ->
+                        chapters.getOrNull(chapterPosition + direction)?.let { next ->
+                            readerOpen = false
+                            confirmChapter = next
+                        }
+                    },
+                    onClose = { page ->
+                        index = page
+                        readerOpen = false
+                    },
+                )
+            }
+        }
+    }
+
 
     @Composable
     private fun ComicOfflineReaderContent(
