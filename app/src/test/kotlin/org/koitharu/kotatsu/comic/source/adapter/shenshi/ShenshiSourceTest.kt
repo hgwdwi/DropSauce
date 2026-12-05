@@ -95,5 +95,11 @@ class ShenshiSourceTest {
         assertFalse(ShenshiSource.isAllowedImageUrl(
             LegadoUrl.parse("https://wn03.ru.evil.example/1.jpg"), base,
         ))
+        assertTrue(ShenshiSource.isAllowedImageUrl(
+            LegadoUrl.parse("https://cdn.external.org/1.jpg"), base,
+        ))
+        assertFalse(ShenshiSource.isAllowedImageUrl(
+            LegadoUrl.parse("http://cdn.external.org/1.jpg"), base,
+        ))
     }
 }
