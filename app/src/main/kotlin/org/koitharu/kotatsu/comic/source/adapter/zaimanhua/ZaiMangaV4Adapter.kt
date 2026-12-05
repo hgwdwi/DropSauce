@@ -26,6 +26,7 @@ internal class ZaiMangaV4Adapter(
     private val allowed: () -> Boolean,
     private val allowedImageHosts: Set<String> = emptySet(),
     private val imageTransport: ZaiMangaV4ImageTransport = ZaiMangaV4ImageOnline(),
+    private val ensureSourceEnabled: () -> Unit = {},
 ) : ComicSourceAdapter, ComicPageContentProvider {
 
     private val knownPages = LinkedHashSet<ComicPage>()
@@ -137,6 +138,7 @@ internal class ZaiMangaV4Adapter(
 
     private fun ensureAvailable() {
         check(descriptor.enabled && allowed()) { "再漫画 V4 来源当前不可用" }
+        ensureSourceEnabled()
     }
 
     private companion object {
