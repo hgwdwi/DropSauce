@@ -72,6 +72,7 @@ on:
       - feat/rc58-zaimanhua-v4-reader-integration
       - feat/rc59-comic-source-health-check-ui
       - feat/rc60-json-manga-source-edit
+      - feat/rc61-comic-health-check-full-image-verification
   workflow_dispatch:
 
 permissions:

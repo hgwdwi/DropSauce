@@ -1,6 +1,13 @@
 package org.koitharu.kotatsu.comic.source
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import okhttp3.Response
+import java.io.ByteArrayOutputStream
 
 internal enum class ComicHealthStatus { PASS, EMPTY, FAIL, RESOLVED_ONLY }
 internal enum class ComicHealthOverall { PASS, PARTIAL, FAIL }
@@ -129,23 +136,72 @@ internal class ComicSourceHealthCheck(private val engine: ComicSourceEngine) {
         } else {
             val response = image.response
             try {
-                val body = response.body
-                val mime = body?.contentType()?.let { "${it.type}/${it.subtype}" }.orEmpty()
-                val detectedMime = body?.let { detectedImageMime(response.peekBody(32).bytes()) }
-                val signatureValid = detectedMime != null && mimeMatchesSignature(mime, detectedMime)
-                if (!response.isSuccessful || body == null || !mime.startsWith("image/") || !signatureValid) {
-                    stages += ComicHealthStage(
-                        "image", ComicHealthStatus.FAIL,
-                        "HTTP ${response.code}; content-type=${mime.ifBlank { "missing" }}; detected-type=${detectedMime ?: "unknown"}",
-                    )
+                val failure = try {
+                    verifyImageResponse(image.url, response)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    safeMessage(e)
+                }
+                if (failure == null) {
+                    stages += ComicHealthStage("image", ComicHealthStatus.PASS, "Full image response and encoded container verified")
                 } else {
-                    stages += ComicHealthStage("image", ComicHealthStatus.PASS, "Image response and matching file signature verified: $mime")
+                    stages += ComicHealthStage("image", ComicHealthStatus.FAIL, failure)
                 }
             } finally {
                 response.close()
             }
         }
         return report(descriptor, stages)
+    }
+
+    /**
+     * Consumes the complete bounded body, matching the reader's supported JPEG/PNG/static-WebP
+     * formats. Unknown content lengths are allowed, but the streaming limit still applies.
+     * Returns null only when every transport and encoded-container check succeeds.
+     */
+    private suspend fun verifyImageResponse(expectedUrl: String, response: Response): String? {
+        if (response.request.url.toString() != expectedUrl) {
+            return "Image response URL does not match the requested page"
+        }
+        if (!response.isSuccessful) return "Image HTTP status " + response.code
+        val body = response.body ?: return "Image response body is missing"
+        val mime = body.contentType()?.let { it.type + "/" + it.subtype }?.lowercase().orEmpty()
+        if (mime !in SUPPORTED_IMAGE_MIMES) return "Unsupported image MIME: " + mime.ifBlank { "missing" }
+
+        val declaredLength = body.contentLength()
+        if (declaredLength == 0L || declaredLength > ComicImageFormat.MAX_ENCODED_BYTES) {
+            return "Image response exceeds or violates the encoded-byte limit"
+        }
+
+        val bytes = withTimeoutOrNull(IMAGE_READ_TIMEOUT_MS) {
+            withContext(Dispatchers.IO) {
+                val initialCapacity = if (declaredLength in 1..8192) declaredLength.toInt() else 8192
+                val output = ByteArrayOutputStream(initialCapacity)
+                body.byteStream().use { input ->
+                    val buffer = ByteArray(8192)
+                    while (true) {
+                        currentCoroutineContext().ensureActive()
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        require(output.size().toLong() + count <= ComicImageFormat.MAX_ENCODED_BYTES) {
+                            "Image response exceeds the encoded-byte limit"
+                        }
+                        output.write(buffer, 0, count)
+                    }
+                }
+                output.toByteArray()
+            }
+        } ?: return "Image body read timed out"
+
+        if (bytes.isEmpty()) return "Image response body is empty"
+        if (declaredLength >= 0 && bytes.size.toLong() != declaredLength) {
+            return "Image response length does not match Content-Length"
+        }
+        if (!ComicImageFormat.isValidEncodedFormat(mime, bytes)) {
+            return "Image MIME or encoded container is invalid: " + mime
+        }
+        return null
     }
 
     private fun report(
@@ -163,29 +219,11 @@ internal class ComicSourceHealthCheck(private val engine: ComicSourceEngine) {
         return ComicSourceHealthReport(descriptor.id, descriptor.name, overall, stages.toList())
     }
 
-    private fun detectedImageMime(bytes: ByteArray): String? {
-        fun starts(vararg values: Int): Boolean =
-            bytes.size >= values.size && values.indices.all { (bytes[it].toInt() and 0xff) == values[it] }
-        return when {
-            starts(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a) -> "image/png"
-            starts(0xff, 0xd8, 0xff) -> "image/jpeg"
-            starts(0x47, 0x49, 0x46, 0x38, 0x37, 0x61) ||
-                starts(0x47, 0x49, 0x46, 0x38, 0x39, 0x61) -> "image/gif"
-            bytes.size >= 12 &&
-                bytes.copyOfRange(0, 4).contentEquals(byteArrayOf(0x52, 0x49, 0x46, 0x46)) &&
-                bytes.copyOfRange(8, 12).contentEquals(byteArrayOf(0x57, 0x45, 0x42, 0x50)) -> "image/webp"
-            else -> null
-        }
-    }
-
-    private fun mimeMatchesSignature(declared: String, detected: String): Boolean {
-        val normalized = declared.lowercase()
-        return normalized == detected || (normalized == "image/pjpeg" && detected == "image/jpeg")
-    }
-
     private companion object {
         const val MAX_SELECTED_SOURCES = 5
         const val MAX_QUERY_LENGTH = 256
+        const val IMAGE_READ_TIMEOUT_MS = 30_000L
+        val SUPPORTED_IMAGE_MIMES = setOf("image/jpeg", "image/png", "image/webp")
     }
 
     private fun safeMessage(error: Exception): String {
