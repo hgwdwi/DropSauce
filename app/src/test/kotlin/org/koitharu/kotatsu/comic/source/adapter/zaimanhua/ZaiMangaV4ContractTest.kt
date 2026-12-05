@@ -24,6 +24,10 @@ class ZaiMangaV4ContractTest {
         val chapter = ZaiMangaV4Contract.chapterUrl("comic_123", "chapter_9")
         assertEquals("/app/v1/comic/chapter/comic_123/chapter_9", chapter.encodedPath)
         assertEquals("2.2.5", chapter.queryParameter("_v"))
+        val pcDetail = ZaiMangaV4Contract.pcDetailUrl("123")
+        assertEquals("manhua.zaimanhua.com", pcDetail.host)
+        assertEquals("/api/v1/comic2/comic/detail", pcDetail.encodedPath)
+        assertEquals("123", pcDetail.queryParameter("id"))
         assertTrue(runCatching { ZaiMangaV4Contract.detailUrl("../escape") }.isFailure)
     }
 
@@ -83,6 +87,31 @@ class ZaiMangaV4ContractTest {
             listOf("https://img.example/low.jpg"),
             ZaiMangaV4Contract.parsePages(fallback, "123", "11", setOf("img.example")),
         )
+    }
+
+    @Test fun parsesHiddenReadableChapterStateAndPcChapterFallback() {
+        val hidden = """
+            {"errno":0,"data":{"data":{
+              "comic_id":123,"title":"作品甲","isHideChapter":1,"canRead":true,"chapters":[]
+            }}}
+        """.trimIndent()
+        val work = ZaiMangaV4Contract.parseWork(hidden, "123", emptySet())
+        assertTrue(work.isHideChapter)
+        assertEquals(true, work.canRead)
+        assertTrue(work.chapters.isEmpty())
+
+        val pc = """
+            {"errno":0,"data":{"data":{
+              "id":123,"lastUpdateChapterId":12,"lastUpdateTime":1700000000,
+              "chapterList":[{"title":"第一卷","data":[
+                {"chapter_id":11,"chapter_title":"第一话"},
+                {"chapter_id":12,"chapter_title":"第二话"}
+              ]}]
+            }}}
+        """.trimIndent()
+        val chapters = ZaiMangaV4Contract.parsePcChapters(pc, "123")
+        assertEquals(listOf("第二话", "第一话"), chapters.map { it.title })
+        assertEquals(listOf("12", "11"), chapters.map { it.id })
     }
 
     @Test fun rejectsApiErrorsMalformedBodiesAndUntrustedImageUrls() {

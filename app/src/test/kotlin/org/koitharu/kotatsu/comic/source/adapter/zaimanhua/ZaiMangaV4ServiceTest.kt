@@ -36,4 +36,28 @@ class ZaiMangaV4ServiceTest {
             requests.map { it.encodedPath },
         )
     }
+
+    @Test fun serviceUsesOfficialPcFallbackOnlyForReadableHiddenChapters() = runBlocking {
+        val requests = mutableListOf<HttpUrl>()
+        val transport = ZaiMangaV4Transport { url ->
+            requests += url
+            when {
+                url.encodedPath == "/app/v1/comic/detail/123" ->
+                    """{"errno":0,"data":{"data":{"comic_id":123,"title":"作品甲","isHideChapter":1,"canRead":true,"chapters":[]}}}"""
+                url.encodedPath == "/api/v1/comic2/comic/detail" ->
+                    """{"errno":0,"data":{"data":{"id":123,"chapterList":[{"title":"第一卷","data":[{"chapter_id":11,"chapter_title":"第一话"}]}]}}}"""
+                else -> error("Unexpected route: $url")
+            }
+        }
+        val work = ZaiMangaV4Service(transport).work("123", emptySet())
+        assertEquals(listOf("11"), work.chapters.map { it.id })
+        assertEquals(
+            listOf(
+                "/app/v1/comic/detail/123",
+                "/api/v1/comic2/comic/detail",
+            ),
+            requests.map { it.encodedPath },
+        )
+        assertEquals("123", requests.last().queryParameter("id"))
+    }
 }

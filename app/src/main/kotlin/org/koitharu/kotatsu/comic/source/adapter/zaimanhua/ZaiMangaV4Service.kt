@@ -15,7 +15,10 @@ internal class ZaiMangaV4Service(
 
     suspend fun work(comicId: String, allowedImageHosts: Set<String>): ZaiMangaV4Contract.Work {
         val raw = transport.json(ZaiMangaV4Contract.detailUrl(comicId))
-        return ZaiMangaV4Contract.parseWork(raw, comicId, allowedImageHosts)
+        val work = ZaiMangaV4Contract.parseWork(raw, comicId, allowedImageHosts)
+        if (!work.isHideChapter || work.canRead != true) return work
+        val pcRaw = transport.json(ZaiMangaV4Contract.pcDetailUrl(comicId))
+        return work.copy(chapters = ZaiMangaV4Contract.parsePcChapters(pcRaw, comicId))
     }
 
     suspend fun pages(
