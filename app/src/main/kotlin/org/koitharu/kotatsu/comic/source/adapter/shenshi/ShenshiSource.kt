@@ -78,6 +78,7 @@ internal object ShenshiSource {
                 require(term.isNotEmpty())
                 val url = base.newBuilder()
                     .addPathSegment("q")
+                    .addPathSegment("")
                     .addQueryParameter("q", term)
                     .addQueryParameter("m", "")
                     .addQueryParameter("f", "_all")
