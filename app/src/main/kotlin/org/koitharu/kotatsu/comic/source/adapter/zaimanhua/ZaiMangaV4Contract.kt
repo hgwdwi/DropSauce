@@ -58,7 +58,6 @@ internal object ZaiMangaV4Contract {
             .addQueryParameter("keyword", keyword)
             .addQueryParameter("source", "0")
             .addQueryParameter("page", page.toString())
-            .addQueryParameter("sort", "0")
             .addQueryParameter("size", "20")
             .build()
     }

@@ -14,6 +14,7 @@ class ZaiMangaV4ContractTest {
         assertEquals("2", search.queryParameter("page"))
         assertEquals("0", search.queryParameter("source"))
         assertEquals("20", search.queryParameter("size"))
+        assertEquals(null, search.queryParameter("sort"))
 
         val detail = ZaiMangaV4Contract.detailUrl("comic_123")
         assertEquals("/app/v1/comic/detail/comic_123", detail.encodedPath)
