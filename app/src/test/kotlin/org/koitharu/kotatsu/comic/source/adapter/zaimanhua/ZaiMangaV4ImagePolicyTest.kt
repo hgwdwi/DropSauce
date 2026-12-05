@@ -54,7 +54,7 @@ class ZaiMangaV4ImagePolicyTest {
                 url.encodedPath.endsWith("/comic/detail/123") ->
                     """{"errno":0,"data":{"data":{"comic_id":123,"title":"作品甲","chapters":[{"data":[{"chapter_id":11,"chapter_title":"第一话"}]}]}}}"""
                 else ->
-                    """{"errno":0,"data":{"data":{"page_url":["https://cdn.example.org/p.jpg?sig=abc"]}}}"""
+                    """{"errno":0,"data":{"data":{"canRead":true,"page_url":["https://cdn.example.org/p.jpg?sig=abc"]}}}"""
             }
         }
         val imageTransport = ZaiMangaV4ImageTransport { url ->
