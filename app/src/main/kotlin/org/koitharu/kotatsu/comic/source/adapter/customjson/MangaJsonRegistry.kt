@@ -57,6 +57,8 @@ internal class MangaJsonRegistry(private val directory: File) {
             it.config().endpoint() == config.endpoint() &&
             it.config().searchParameter == config.searchParameter }) { "Duplicate JSON comic endpoint" }
         val updated = expected.copy(raw = raw, enabled = false)
+        // Existing shelf URLs must remain valid under the edited origin/CDN configuration.
+        state.books.filter { it.sourceId == expected.sourceId }.forEach { validateBook(updated, it) }
         write(state.copy(entries = state.entries.map { if (it.id == expected.id) updated else it }))
         updated
     }
