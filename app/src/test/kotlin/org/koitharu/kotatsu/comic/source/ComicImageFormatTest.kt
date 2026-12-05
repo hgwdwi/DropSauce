@@ -5,8 +5,10 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ComicImageFormatTest {
-    private val webp = "RIFF".toByteArray() + byteArrayOf(14, 0, 0, 0) +
-        "WEBPVP8L".toByteArray() + byteArrayOf(1, 0, 0, 0, 0x2f, 0)
+    // Real 1x1 lossless WebP fixture; the previous one-byte VP8L payload was not a valid image.
+    private val webp = Base64.getDecoder().decode(
+        "UklGRhwAAABXRUJQVlA4TA8AAAAvAAAAAAcQ/Y/+ByKi/wEA",
+    )
     private val jpeg = byteArrayOf(
         0xff.toByte(), 0xd8.toByte(),
         0xff.toByte(), 0xc0.toByte(), 0x00, 0x0b, 0x08, 0x00, 0x01, 0x00, 0x01,
@@ -48,6 +50,24 @@ class ComicImageFormatTest {
         assertFalse(ComicImageFormat.isValidEncodedFormat("image/webp", webp.copyOf(webp.size - 1)))
         assertFalse(ComicImageFormat.isValidEncodedFormat("image/png", webp))
         assertFalse(ComicImageFormat.isValidEncodedFormat("image/webp", webp + byteArrayOf(0)))
+    }
+
+    @Test fun rejectsIncompleteOrMalformedVp8lBitstreams() {
+        val incomplete = "RIFF".toByteArray() + byteArrayOf(14, 0, 0, 0) +
+            "WEBPVP8L".toByteArray() + byteArrayOf(1, 0, 0, 0, 0x2f, 0)
+        assertFalse(ComicImageFormat.isValidEncodedFormat("image/webp", incomplete))
+
+        val badSignature = webp.copyOf().also { it[20] = 0 }
+        assertFalse(ComicImageFormat.isValidEncodedFormat("image/webp", badSignature))
+
+        val badVersion = webp.copyOf().also { it[24] = 0x20 }
+        assertFalse(ComicImageFormat.isValidEncodedFormat("image/webp", badVersion))
+    }
+
+    @Test fun rejectsLossyWebpChunksWithoutACompleteVp8KeyFrameHeader() {
+        val truncatedVp8 = "RIFF".toByteArray() + byteArrayOf(9, 0, 0, 0) +
+            "WEBPVP8 ".toByteArray() + byteArrayOf(1, 0, 0, 0, 0)
+        assertFalse(ComicImageFormat.isValidEncodedFormat("image/webp", truncatedVp8))
     }
 
     @Test fun rejectsAnimatedWebpFlagAndAnimationChunks() {

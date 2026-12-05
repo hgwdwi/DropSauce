@@ -175,17 +175,61 @@ internal object ComicImageFormat {
         if (uint32(bytes, 4) + 8L != bytes.size.toLong()) return false
         var offset = 12L
         var images = 0
+        var hasExtendedHeader = false
+        var hasAlphaChunk = false
         while (offset + 8 <= bytes.size) {
             val i = offset.toInt()
             val length = uint32(bytes, i + 4)
+            val data = i + 8
             val end = offset + 8 + length
-            if (end > bytes.size || end + (length and 1L) > bytes.size) return false
+            val paddedEnd = end + (length and 1L)
+            if (end > bytes.size || paddedEnd > bytes.size) return false
             if (tag(bytes, i, "ANIM") || tag(bytes, i, "ANMF")) return false
-            if (tag(bytes, i, "VP8X") && (length != 10L || (bytes[i + 8].toInt() and 2) != 0)) return false
-            if (tag(bytes, i, "VP8 ") || tag(bytes, i, "VP8L")) {
-                if (length == 0L || ++images > 1) return false
+
+            when {
+                tag(bytes, i, "VP8X") -> {
+                    // The extended header is optional, but when present it must be the first chunk.
+                    if (offset != 12L || hasExtendedHeader || length != 10L) return false
+                    val flags = bytes[data].toInt() and 0xff
+                    // Reserved bits and the animation feature bit must be clear.
+                    if ((flags and 0xc3) != 0) return false
+                    if (bytes[data + 1].toInt() != 0 ||
+                        bytes[data + 2].toInt() != 0 ||
+                        bytes[data + 3].toInt() != 0) return false
+                    hasExtendedHeader = true
+                }
+                tag(bytes, i, "ALPH") -> {
+                    if (!hasExtendedHeader || length == 0L || hasAlphaChunk) return false
+                    hasAlphaChunk = true
+                }
+                tag(bytes, i, "VP8 ") -> {
+                    // A lossy key frame needs the 10-byte frame header and the VP8 start code.
+                    if (length < 10L || ++images > 1) return false
+                    val frameTag = bytes[data].toInt() and 0xff
+                    if ((frameTag and 0x01) != 0 || ((frameTag shr 1) and 0x07) > 3 ||
+                        (frameTag and 0x10) == 0) return false
+                    if (bytes[data + 3] != 0x9d.toByte() ||
+                        bytes[data + 4] != 0x01.toByte() ||
+                        bytes[data + 5] != 0x2a.toByte()) return false
+                    val width = (bytes[data + 6].toInt() and 0xff) or
+                        ((bytes[data + 7].toInt() and 0x3f) shl 8)
+                    val height = (bytes[data + 8].toInt() and 0xff) or
+                        ((bytes[data + 9].toInt() and 0x3f) shl 8)
+                    if (width == 0 || height == 0) return false
+                }
+                tag(bytes, i, "VP8L") -> {
+                    // VP8L starts with 0x2f, then a 32-bit packed dimension/version header,
+                    // followed by at least one byte of lossless bitstream data.
+                    if (length < 6L || ++images > 1 || bytes[data] != 0x2f.toByte()) return false
+                    val header = uint32(bytes, data + 1)
+                    if ((header shr 29) != 0L) return false
+                    if (hasAlphaChunk) return false
+                }
+                tag(bytes, i, "ICCP") || tag(bytes, i, "EXIF") || tag(bytes, i, "XMP ") -> {
+                    if (!hasExtendedHeader || length == 0L) return false
+                }
             }
-            offset = end + (length and 1L)
+            offset = paddedEnd
         }
         return offset == bytes.size.toLong() && images == 1
     }
