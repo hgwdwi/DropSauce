@@ -11,7 +11,7 @@ class DumanwuSourceTest {
     private val searchUrl = DumanwuSource.searchUrl(base)
 
     @Test fun acceptsOnlyHttpsDumanwuMirrorRoots() {
-        assertEquals("https://www.dumanwu1.com/", DumanwuSource.parseBase("https://www.dumanwu1.com").toString())
+        assertEquals("https://xn--ogt125bh6u.luoyacheng.ip-ddns.com/", DumanwuSource.parseBase("https://www.dumanwu1.com").toString())
         assertEquals("https://dumanwu.com/", DumanwuSource.parseBase("https://dumanwu.com/").toString())
         assertTrue(runCatching { DumanwuSource.parseBase("http://www.dumanwu1.com/") }.isFailure)
         assertTrue(runCatching { DumanwuSource.parseBase("https://outside.example/") }.isFailure)
@@ -19,7 +19,17 @@ class DumanwuSourceTest {
         assertTrue(runCatching { DumanwuSource.parseBase("https://user@www.dumanwu1.com/") }.isFailure)
     }
 
-    @Test fun acceptsOnlyExactDumanwuDomainSuffixes() {
+    @Test fun acceptsExactImportedSourceHostAndDumanwuMirrorSuffixes() {
+        assertEquals(
+            "https://xn--ogt125bh6u.luoyacheng.ip-ddns.com/",
+            DumanwuSource.parseBase("https://读漫屋.luoyacheng.ip-ddns.com").toString(),
+        )
+        assertEquals(
+            "https://xn--ogt125bh6u.luoyacheng.ip-ddns.com/",
+            DumanwuSource.defaultBase.toString(),
+        )
+        assertTrue(DumanwuSource.isAllowedHost("xn--ogt125bh6u.luoyacheng.ip-ddns.com"))
+        assertFalse(DumanwuSource.isAllowedHost("sub.xn--ogt125bh6u.luoyacheng.ip-ddns.com"))
         assertTrue(DumanwuSource.isAllowedHost("www.dumanwu1.com"))
         assertTrue(DumanwuSource.isAllowedHost("dumanwu.com"))
         assertTrue(DumanwuSource.isAllowedHost("img.cdn.dumanwu2.com"))
