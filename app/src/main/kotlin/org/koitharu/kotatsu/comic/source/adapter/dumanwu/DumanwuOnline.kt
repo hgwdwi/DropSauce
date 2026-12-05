@@ -13,6 +13,7 @@ import okhttp3.Request
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.koitharu.kotatsu.comic.source.ComicImageFormat
+import org.koitharu.kotatsu.comic.source.ComicPublicDns
 import org.koitharu.kotatsu.legado.ComicPageAsset
 import org.koitharu.kotatsu.legado.LegadoRedirectPolicy
 import org.koitharu.kotatsu.legado.LegadoRequestPacingRegistry
@@ -37,6 +38,7 @@ internal class DumanwuOnline(
 ) : DumanwuTransport {
     private val client = OkHttpClient.Builder()
         .cookieJar(CookieJar.NO_COOKIES)
+        .dns(ComicPublicDns)
         .followRedirects(false)
         .followSslRedirects(false)
         .retryOnConnectionFailure(false)

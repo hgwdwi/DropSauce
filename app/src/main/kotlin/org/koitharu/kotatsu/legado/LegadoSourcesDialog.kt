@@ -78,6 +78,7 @@ import org.koitharu.kotatsu.comic.source.adapter.customcss.MangaWorkshopCssAdapt
 import org.koitharu.kotatsu.comic.source.adapter.customjson.MangaJsonConfig
 import org.koitharu.kotatsu.comic.source.adapter.customjson.MangaJsonRegistry
 import org.koitharu.kotatsu.comic.source.adapter.dumanwu.DUMANWU_SOURCE_ID
+import org.koitharu.kotatsu.comic.source.adapter.shenshi.SHENSHI_SOURCE_ID
 import org.koitharu.kotatsu.core.model.getTitle
 import org.koitharu.kotatsu.parsers.model.Manga
 import org.koitharu.kotatsu.search.domain.UnifiedSearchAggregation
@@ -1546,6 +1547,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
         var target by remember { mutableStateOf<MangaWorkshopBatch.Hit?>(null) }
         var jsonTarget by remember { mutableStateOf<ComicWork?>(null) }
         var dumanwuTarget by remember { mutableStateOf<ComicWork?>(null) }
+        var shenshiTarget by remember { mutableStateOf<ComicWork?>(null) }
         var jsonEntries by remember { mutableStateOf<List<MangaJsonRegistry.Entry>>(emptyList()) }
         var jsonShelf by remember { mutableStateOf<List<MangaJsonRegistry.ShelfRow>>(emptyList()) }
         var confirm by remember { mutableStateOf(false) }
@@ -1556,12 +1558,21 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
         var dumanwuEnableConfirm by remember { mutableStateOf(false) }
         var dumanwuConfigOpen by remember { mutableStateOf(false) }
         var dumanwuConfigError by remember { mutableStateOf(false) }
+        var shenshiEnabled by remember { mutableStateOf(comicSourceRegistry.isShenshiEnabled()) }
+        var shenshiBaseUrl by remember { mutableStateOf(comicSourceRegistry.getShenshiBaseUrl()) }
+        var shenshiEnableConfirm by remember { mutableStateOf(false) }
+        var shenshiConfigOpen by remember { mutableStateOf(false) }
+        var shenshiConfigError by remember { mutableStateOf(false) }
         val customSourcesAllowed = integratedMangaAllowed()
         val allowed = !settings.isIncognitoModeEnabled(false) && (searchMode || customSourcesAllowed)
         LaunchedEffect(reload, allowed, customSourcesAllowed, jsonMangaRevision) {
             jsonTarget = null
             dumanwuTarget = null
+            shenshiTarget = null
             dumanwuEnableConfirm = false
+            shenshiEnableConfirm = false
+            shenshiConfigOpen = false
+            shenshiConfigError = false
             dumanwuConfigOpen = false
             dumanwuConfigError = false
             jsonEntries = emptyList()
@@ -1588,6 +1599,8 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                 descriptors = loadedEngine.sources().sortedBy { it.name.lowercase() }
                 dumanwuEnabled = comicSourceRegistry.isDumanwuEnabled()
                 dumanwuBaseUrl = comicSourceRegistry.getDumanwuBaseUrl()
+                shenshiEnabled = comicSourceRegistry.isShenshiEnabled()
+                shenshiBaseUrl = comicSourceRegistry.getShenshiBaseUrl()
                 entries = data.first
                 shelf = data.second
                 error = false
@@ -1640,6 +1653,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                     val opened = target
                     val jsonWork = jsonTarget
                     val dumanwuWork = dumanwuTarget
+                    val shenshiWork = shenshiTarget
                     if (dumanwuWork != null && customSourcesAllowed) {
                         TextButton(enabled = !busy, onClick = { dumanwuTarget = null; reload++ }) {
                             Text(stringResource(R.string.tsubaki_legado_back))
@@ -1649,6 +1663,17 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                             descriptors.any { it.id == DUMANWU_SOURCE_ID && it.enabled }) {
                             androidx.compose.runtime.key(dumanwuWork.sourceId, dumanwuWork.url) {
                                 DumanwuWorkContent(dumanwuWork, activeEngine)
+                            }
+                        } else Text(stringResource(R.string.rc42e_stale_result))
+                    } else if (shenshiWork != null && customSourcesAllowed) {
+                        TextButton(enabled = !busy, onClick = { shenshiTarget = null; reload++ }) {
+                            Text(stringResource(R.string.tsubaki_legado_back))
+                        }
+                        val activeEngine = engine
+                        if (activeEngine != null && shenshiEnabled &&
+                            descriptors.any { it.id == SHENSHI_SOURCE_ID && it.enabled }) {
+                            androidx.compose.runtime.key(shenshiWork.sourceId, shenshiWork.url) {
+                                ShenshiWorkContent(shenshiWork, activeEngine)
                             }
                         } else Text(stringResource(R.string.rc42e_stale_result))
                     } else if (jsonWork != null && customSourcesAllowed) {
@@ -1694,7 +1719,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                                     },
                                 )
                                 val languageLabel = source.language?.takeIf { it.isNotBlank() }?.uppercase()
-                                val trustLabel = if (source.id == DUMANWU_SOURCE_ID &&
+                                val trustLabel = if ((source.id == DUMANWU_SOURCE_ID || source.id == SHENSHI_SOURCE_ID) &&
                                     source.trust == org.koitharu.kotatsu.comic.source.ComicSourceTrust.UNVERIFIED) {
                                     stringResource(R.string.rc56m_dumanwu_unverified)
                                 } else {
@@ -1739,6 +1764,26 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                                                 } else {
                                                     comicSourceRegistry.setDumanwuEnabled(false)
                                                     dumanwuEnabled = false
+                                                    selected = selected - source.id
+                                                    sections = emptyList()
+                                                    reload++
+                                                }
+                                            },
+                                        )
+                                    } else if (source.id == SHENSHI_SOURCE_ID) {
+                                        TextButton(
+                                            enabled = !busy && customSourcesAllowed,
+                                            onClick = { shenshiConfigOpen = true },
+                                        ) { Text(stringResource(R.string.rc57s_shenshi_address)) }
+                                        Switch(
+                                            checked = shenshiEnabled,
+                                            enabled = !busy && customSourcesAllowed,
+                                            onCheckedChange = { enabled ->
+                                                if (enabled) {
+                                                    shenshiEnableConfirm = true
+                                                } else {
+                                                    comicSourceRegistry.setShenshiEnabled(false)
+                                                    shenshiEnabled = false
                                                     selected = selected - source.id
                                                     sections = emptyList()
                                                     reload++
@@ -1805,6 +1850,68 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                                     },
                                     dismissButton = {
                                         TextButton(onClick = { dumanwuEnableConfirm = false }) {
+                                            Text(stringResource(android.R.string.cancel))
+                                        }
+                                    },
+                                )
+                            }
+                            if (shenshiConfigOpen) {
+                                AlertDialog(
+                                    onDismissRequest = { shenshiConfigOpen = false },
+                                    title = { Text(stringResource(R.string.rc57s_shenshi_address_title)) },
+                                    text = {
+                                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            Text(stringResource(R.string.rc57s_shenshi_address_notice))
+                                            OutlinedTextField(
+                                                value = shenshiBaseUrl,
+                                                onValueChange = { shenshiBaseUrl = it; shenshiConfigError = false },
+                                                singleLine = true,
+                                                label = { Text(stringResource(R.string.rc57s_shenshi_address)) },
+                                            )
+                                            if (shenshiConfigError) {
+                                                Text(
+                                                    stringResource(R.string.rc57s_shenshi_address_invalid),
+                                                    color = MaterialTheme.colorScheme.error,
+                                                )
+                                            }
+                                        }
+                                    },
+                                    confirmButton = {
+                                        TextButton(onClick = {
+                                            val saved = runCatching {
+                                                comicSourceRegistry.setShenshiBaseUrl(shenshiBaseUrl)
+                                            }.isSuccess
+                                            if (saved) {
+                                                shenshiBaseUrl = comicSourceRegistry.getShenshiBaseUrl()
+                                                shenshiConfigOpen = false
+                                                reload++
+                                            } else {
+                                                shenshiConfigError = true
+                                            }
+                                        }) { Text(stringResource(android.R.string.ok)) }
+                                    },
+                                    dismissButton = {
+                                        TextButton(onClick = { shenshiConfigOpen = false }) {
+                                            Text(stringResource(android.R.string.cancel))
+                                        }
+                                    },
+                                )
+                            }
+                            if (shenshiEnableConfirm) {
+                                AlertDialog(
+                                    onDismissRequest = { shenshiEnableConfirm = false },
+                                    title = { Text(stringResource(R.string.rc57s_shenshi_enable_title)) },
+                                    text = { Text(stringResource(R.string.rc57s_shenshi_enable_confirm, shenshiBaseUrl)) },
+                                    confirmButton = {
+                                        TextButton(onClick = {
+                                            shenshiEnableConfirm = false
+                                            comicSourceRegistry.setShenshiEnabled(true)
+                                            shenshiEnabled = true
+                                            reload++
+                                        }) { Text(stringResource(android.R.string.ok)) }
+                                    },
+                                    dismissButton = {
+                                        TextButton(onClick = { shenshiEnableConfirm = false }) {
                                             Text(stringResource(android.R.string.cancel))
                                         }
                                     },
@@ -1888,6 +1995,10 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                                             work.sourceId == DUMANWU_SOURCE_ID &&
                                             dumanwuEnabled && comicSourceRegistry.isDumanwuEnabled()) {
                                             dumanwuTarget = work
+                                        } else if (section.source.kind == ComicSourceKind.LEGADO_RULE &&
+                                            work.sourceId == SHENSHI_SOURCE_ID &&
+                                            shenshiEnabled && comicSourceRegistry.isShenshiEnabled()) {
+                                            shenshiTarget = work
                                         } else {
                                             val entry = entries.firstOrNull {
                                                 "custom-css:${it.id}" == work.sourceId && it.enabled
@@ -2255,6 +2366,182 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                     onCustomDecodedPage = { page ->
                         checkSource()
                         comicSourceRegistry.saveDumanwuProgress(work.url, chapter.url, page.index)
+                    },
+                    onChapterBoundary = { direction ->
+                        chapters.getOrNull(chapterPosition + direction)?.let { next ->
+                            readerOpen = false
+                            confirmChapter = next
+                        }
+                    },
+                    onClose = { page ->
+                        index = page
+                        readerOpen = false
+                    },
+                )
+            }
+        }
+    }
+
+    @Composable
+    private fun ShenshiWorkContent(work: ComicWork, engine: ComicSourceEngine) {
+        var chapters by remember { mutableStateOf<List<ComicChapter>>(emptyList()) }
+        var selectedChapter by remember { mutableStateOf<ComicChapter?>(null) }
+        var pages by remember { mutableStateOf<List<ComicPage>>(emptyList()) }
+        var confirmDirectory by remember { mutableStateOf(false) }
+        var confirmChapter by remember { mutableStateOf<ComicChapter?>(null) }
+        var confirmImages by remember { mutableStateOf(false) }
+        var readerOpen by remember { mutableStateOf(false) }
+        var index by remember { mutableIntStateOf(0) }
+        val configuredBaseUrl = remember(work.sourceId, work.url) {
+            comicSourceRegistry.getShenshiBaseUrl()
+        }
+
+        suspend fun checkSource() {
+            check(integratedMangaAllowed()) { "漫画来源当前受内容或隐身设置限制" }
+            check(comicSourceRegistry.isShenshiEnabled()) { "绅士漫画来源已关闭" }
+            check(comicSourceRegistry.getShenshiBaseUrl() == configuredBaseUrl) {
+                "绅士漫画站点地址已更改，请重新打开作品"
+            }
+        }
+
+        Text(work.title, style = MaterialTheme.typography.titleMedium)
+        Text(stringResource(R.string.rc57s_shenshi_unverified), style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+        TextButton(enabled = !busy, onClick = { confirmDirectory = true }) {
+            Text(stringResource(R.string.rc54l_json_directory))
+        }
+        if (confirmDirectory) {
+            AlertDialog(
+                onDismissRequest = { confirmDirectory = false },
+                title = { Text(stringResource(R.string.rc54l_json_directory)) },
+                text = { Text(work.url) },
+                confirmButton = {
+                    TextButton(enabled = !busy, onClick = {
+                        confirmDirectory = false
+                        task {
+                            checkSource()
+                            chapters = engine.chapters(work)
+                            checkSource()
+                            selectedChapter = null
+                            pages = emptyList()
+                            readerOpen = false
+                        }
+                    }) { Text(stringResource(android.R.string.ok)) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { confirmDirectory = false }) {
+                        Text(stringResource(android.R.string.cancel))
+                    }
+                },
+            )
+        }
+
+        val resumeChapter = chapters.firstOrNull {
+            comicSourceRegistry.getShenshiProgress(work.url, it.url) != null
+        }
+        resumeChapter?.let { chapter ->
+            TextButton(enabled = !busy, onClick = { confirmChapter = chapter }) {
+                Text(stringResource(R.string.rc54m_json_resume))
+            }
+        }
+        chapters.forEach { chapter ->
+            val hasProgress = comicSourceRegistry.getShenshiProgress(work.url, chapter.url) != null
+            TextButton(enabled = !busy, onClick = { confirmChapter = chapter }) {
+                Text(if (hasProgress) "↻ ${chapter.title}" else chapter.title)
+            }
+        }
+
+        confirmChapter?.let { chapter ->
+            AlertDialog(
+                onDismissRequest = { confirmChapter = null },
+                title = { Text(chapter.title) },
+                text = { Text(chapter.url) },
+                confirmButton = {
+                    TextButton(enabled = !busy, onClick = {
+                        confirmChapter = null
+                        task {
+                            checkSource()
+                            val result = engine.pages(chapter)
+                            checkSource()
+                            selectedChapter = chapter
+                            pages = result
+                            index = comicSourceRegistry.getShenshiProgress(work.url, chapter.url)
+                                ?.coerceIn(result.indices) ?: 0
+                            confirmImages = true
+                        }
+                    }) { Text(stringResource(android.R.string.ok)) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { confirmChapter = null }) {
+                        Text(stringResource(android.R.string.cancel))
+                    }
+                },
+            )
+        }
+
+        if (confirmImages) {
+            val hosts = pages.mapNotNull { page ->
+                runCatching { LegadoUrl.parse(page.url).host }.getOrNull()
+            }.distinct().joinToString(", ")
+            AlertDialog(
+                onDismissRequest = { confirmImages = false },
+                title = { Text(stringResource(R.string.rc54l_json_read)) },
+                text = { Text(stringResource(R.string.rc54l_json_images_confirm, pages.size, hosts)) },
+                confirmButton = {
+                    TextButton(enabled = !busy, onClick = {
+                        confirmImages = false
+                        task { checkSource(); readerOpen = true }
+                    }) { Text(stringResource(android.R.string.ok)) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { confirmImages = false }) {
+                        Text(stringResource(android.R.string.cancel))
+                    }
+                },
+            )
+        }
+
+        val chapter = selectedChapter
+        if (chapter != null && pages.isNotEmpty()) {
+            TextButton(enabled = !busy, onClick = { confirmImages = true }) {
+                Text(stringResource(R.string.rc54l_json_read))
+            }
+            if (readerOpen && integratedMangaAllowed()) {
+                val carrier = remember(chapter, pages) {
+                    MangaWorkshopOnline.Chapter(
+                        source = MangaWorkshopSource.parse(MangaWorkshopSource.template),
+                        url = chapter.url,
+                        cdn = null,
+                        pages = pages.map { it.url },
+                    )
+                }
+                val chapterPosition = chapters.indexOfFirst { it.url == chapter.url }
+                MangaWorkshopReader(
+                    chapter = carrier,
+                    comicPages = pages,
+                    pageContentLoader = ComicPageContentLoader(engine),
+                    diskCache = comicPageDiskCache,
+                    offlineStore = comicOfflineChapterStore,
+                    initialIndex = index,
+                    registry = null,
+                    entry = null,
+                    savedBook = null,
+                    rightToLeft = comicReaderRightToLeft,
+                    onRightToLeftChange = { comicReaderRightToLeft = it },
+                    autoSave = false,
+                    onAutoSaveChange = {},
+                    canOpenPreviousChapter = chapterPosition > 0,
+                    canOpenNextChapter = chapterPosition >= 0 && chapterPosition < chapters.lastIndex,
+                    offlineWorkUrl = work.url,
+                    offlineWorkTitle = work.title,
+                    offlineChapterTitle = chapter.title,
+                    offlineChapterOrdinal = chapter.ordinal,
+                    customSourceScope = "builtin:shenshi-v1\n${comicSourceRegistry.getShenshiBaseUrl()}",
+                    checkCustomSource = { checkSource() },
+                    onCustomDecodedPage = { page ->
+                        checkSource()
+                        comicSourceRegistry.saveShenshiProgress(work.url, chapter.url, page.index)
                     },
                     onChapterBoundary = { direction ->
                         chapters.getOrNull(chapterPosition + direction)?.let { next ->

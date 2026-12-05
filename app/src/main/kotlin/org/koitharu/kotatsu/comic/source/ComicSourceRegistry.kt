@@ -10,6 +10,8 @@ import org.koitharu.kotatsu.comic.source.adapter.customjson.MangaJsonRegistry
 import org.koitharu.kotatsu.comic.source.adapter.dumanwu.DumanwuAdapter
 import org.koitharu.kotatsu.comic.source.adapter.dumanwu.DumanwuSource
 import org.koitharu.kotatsu.comic.source.adapter.mihon.MihonComicSourceAdapterFactory
+import org.koitharu.kotatsu.comic.source.adapter.shenshi.ShenshiAdapter
+import org.koitharu.kotatsu.comic.source.adapter.shenshi.ShenshiSource
 import org.koitharu.kotatsu.legado.MangaWorkshopRegistry
 import java.io.File
 
@@ -54,6 +56,35 @@ internal class ComicSourceRegistry @Inject constructor(
     fun setDumanwuBaseUrl(raw: String) {
         val canonical = DumanwuSource.parseBase(raw).toString()
         sourceFlags.edit().putString(KEY_DUMANWU_BASE, canonical).apply()
+    }
+
+    /** The imported 绅士漫画 source is disabled until the user explicitly enables it. */
+    fun isShenshiEnabled(): Boolean = sourceFlags.getBoolean(KEY_SHENSHI_ENABLED, false)
+
+    fun setShenshiEnabled(enabled: Boolean) {
+        sourceFlags.edit().putBoolean(KEY_SHENSHI_ENABLED, enabled).apply()
+    }
+
+    fun getShenshiBaseUrl(): String = runCatching {
+        ShenshiSource.parseBase(
+            sourceFlags.getString(KEY_SHENSHI_BASE, null) ?: ShenshiSource.defaultBase.toString(),
+        ).toString()
+    }.getOrDefault(ShenshiSource.defaultBase.toString())
+
+    fun setShenshiBaseUrl(raw: String) {
+        val canonical = ShenshiSource.parseBase(raw).toString()
+        sourceFlags.edit().putString(KEY_SHENSHI_BASE, canonical).apply()
+    }
+
+    fun getShenshiProgress(workUrl: String, chapterUrl: String): Int? {
+        require(workUrl.length in 1..8192 && chapterUrl.length in 1..8192)
+        return readingProgress.getInt(progressKey("shenshi:$workUrl", chapterUrl), -1).takeIf { it >= 0 }
+    }
+
+    fun saveShenshiProgress(workUrl: String, chapterUrl: String, pageIndex: Int) {
+        require(workUrl.length in 1..8192 && chapterUrl.length in 1..8192)
+        require(pageIndex in 0..512)
+        readingProgress.edit().putInt(progressKey("shenshi:$workUrl", chapterUrl), pageIndex).apply()
     }
 
     fun getDumanwuProgress(workUrl: String, chapterUrl: String): Int? {
@@ -164,7 +195,17 @@ internal class ComicSourceRegistry @Inject constructor(
             },
             allowed = customSourceAllowed,
         )
-        return ComicSourceEngine(installed + configured + json + dumanwu)
+        val shenshiBase = ShenshiSource.parseBase(getShenshiBaseUrl())
+        val shenshi = ShenshiAdapter(
+            base = shenshiBase,
+            enabled = isShenshiEnabled() && customSourceAllowed(),
+            ensureSourceEnabled = {
+                check(isShenshiEnabled()) { "绅士漫画来源已关闭" }
+                check(getShenshiBaseUrl() == shenshiBase.toString()) { "绅士漫画地址已更改" }
+            },
+            allowed = customSourceAllowed,
+        )
+        return ComicSourceEngine(installed + configured + json + dumanwu + shenshi)
     }
 
     private fun createCustomCssAdapters(
@@ -188,5 +229,7 @@ internal class ComicSourceRegistry @Inject constructor(
         const val DUMANWU_PROGRESS = "dumanwu_reading_progress"
         const val KEY_DUMANWU_ENABLED = "dumanwu_enabled_v1"
         const val KEY_DUMANWU_BASE = "dumanwu_base_url_v1"
+        const val KEY_SHENSHI_ENABLED = "shenshi_enabled_v1"
+        const val KEY_SHENSHI_BASE = "shenshi_base_url_v1"
     }
 }

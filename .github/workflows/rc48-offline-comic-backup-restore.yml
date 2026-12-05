@@ -68,6 +68,7 @@ on:
       - feat/rc56i-cookie-flag-fix
       - feat/rc56m-dumanwu-native-adapter
       - feat/rc56t-clean-manga-source-manager
+      - feat/rc57-shenshi-native-adapter
   workflow_dispatch:
 
 permissions:
