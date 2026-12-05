@@ -7,10 +7,13 @@ import org.junit.Test
 class ComicImageFormatTest {
     private val webp = "RIFF".toByteArray() + byteArrayOf(14, 0, 0, 0) +
         "WEBPVP8L".toByteArray() + byteArrayOf(1, 0, 0, 0, 0x2f, 0)
-    private val jpeg = Base64.getDecoder().decode(
-        "$jpegBase64",
-    )
-    private val png = Base64.getDecoder().decode(
+    private val jpeg = byteArrayOf(
+        0xff.toByte(), 0xd8.toByte(),
+        0xff.toByte(), 0xc0.toByte(), 0x00, 0x0b, 0x08, 0x00, 0x01, 0x00, 0x01,
+        0x01, 0x01, 0x11, 0x00,
+        0xff.toByte(), 0xda.toByte(), 0x00, 0x08, 0x01, 0x01, 0x00, 0x00, 0x3f, 0x00,
+        0x11, 0xff.toByte(), 0xd9.toByte(),
+    )    private val png = Base64.getDecoder().decode(
         "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==",
     )
 
