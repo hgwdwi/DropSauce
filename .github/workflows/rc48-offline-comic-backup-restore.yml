@@ -67,6 +67,7 @@ on:
       - feat/rc56h-novel-metadata-authoring
       - feat/rc56i-cookie-flag-fix
       - feat/rc56m-dumanwu-native-adapter
+      - feat/rc56t-clean-manga-source-manager
   workflow_dispatch:
 
 permissions:
