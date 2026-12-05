@@ -396,6 +396,10 @@
     <string name="rc54k_json_check">检查配置</string>
     <string name="rc54k_json_valid">配置有效：%1$s。尚未验证在线阅读。</string>
     <string name="rc54k_json_save">保存为禁用</string>
+    <string name="rc60_json_edit">编辑规则</string>
+    <string name="rc60_json_editing">正在编辑 %1$s。保存修改后将停用此来源，重新启用前不会参与搜索。</string>
+    <string name="rc60_json_update">更新并停用</string>
+    <string name="rc60_json_cancel">取消编辑</string>
     <string name="rc54k_json_enable_confirm">启用 %1$s 供漫画搜索使用？现在不会发送网络请求。</string>
     <string name="rc54l_json_directory">获取章节目录</string>
     <string name="rc54l_json_read">阅读 JSON 漫画章节</string>
