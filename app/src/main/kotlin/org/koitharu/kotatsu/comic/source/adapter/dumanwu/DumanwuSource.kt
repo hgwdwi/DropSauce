@@ -21,7 +21,7 @@ internal object DumanwuSource {
     private val hostPattern = Regex("^(?:[a-z0-9-]+\\.)*dumanwu[0-9]*\\.com$", RegexOption.IGNORE_CASE)
     private val idPattern = Regex("[A-Za-z0-9_-]{1,128}")
 
-    val defaultBase: HttpUrl = parseBase("https://读漫屋.luoyacheng.ip-ddns.com/")
+    val defaultBase: HttpUrl = parseBase("https://www.dumanwu1.com/")
 
     data class SearchItem(
         val title: String,
