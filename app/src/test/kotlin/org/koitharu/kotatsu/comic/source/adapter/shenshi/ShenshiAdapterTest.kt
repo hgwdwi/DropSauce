@@ -23,11 +23,23 @@ class ShenshiAdapterTest {
         override suspend fun htmlGet(url: HttpUrl): String {
             requests += "GET $url"
             return when (url.encodedPath) {
-                "/q/" -> """
-                    <ul id="classify_container">
-                      <li class="cate-1"><a href="/albums/abc.html"><img alt="作品甲"></a></li>
-                    </ul>
-                """.trimIndent()
+                "/q/" -> if (url.queryParameter("p") == "2") {
+                    """
+                        <ul id="classify_container">
+                          <li class="cate-1"><a href="/albums/def.html"><img alt="作品乙"></a></li>
+                        </ul>
+                    """.trimIndent()
+                } else {
+                    """
+                        <ul id="classify_container">
+                          <li class="cate-1"><a href="/albums/abc.html"><img alt="作品甲"></a></li>
+                        </ul>
+                        <div class="block-pagination">
+                          <a href="/q/?q=测试&p=1">1</a>
+                          <a href="/q/?q=测试&p=2">2</a>
+                        </div>
+                    """.trimIndent()
+                }
                 "/albums/abc.html" -> """
                     <div class="album-content">
                       <img src="//cdn.wn03.ru/images/001.png">
@@ -78,6 +90,10 @@ class ShenshiAdapterTest {
         val result = engine.searchPage(SHENSHI_SOURCE_ID, "测试")
         val work = result.works.single()
         assertEquals("作品甲", work.title)
+        val next = requireNotNull(result.next)
+        val secondPage = engine.searchPage(SHENSHI_SOURCE_ID, "测试", next)
+        assertEquals("作品乙", secondPage.works.single().title)
+        assertEquals(null, secondPage.next)
 
         val chapter = engine.chapters(work).single()
         assertEquals("单章", chapter.title)
