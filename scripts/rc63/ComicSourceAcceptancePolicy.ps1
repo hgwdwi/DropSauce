@@ -75,13 +75,32 @@ function ConvertFrom-RC63HealthReportJson {
         $stageMap = @{}
         foreach ($stage in $rawStages) {
             $stageName = [string]$stage.name
+            $status = ([string]$stage.status).ToUpperInvariant()
+            if ($stageName -ceq "source") {
+                if ($status -cne "FAIL") {
+                    throw "A source-level stage is only valid for a disabled source."
+                }
+                if ($stageMap.ContainsKey("search")) {
+                    throw "Health report contains conflicting source and search stages."
+                }
+                $sourceCount = 0
+                if ($null -eq $stage.itemCount -or
+                    -not [int]::TryParse([string]$stage.itemCount, [ref]$sourceCount) -or
+                    $sourceCount -ne 0) {
+                    throw "A failed source-level stage must have a zero item count."
+                }
+                $stageMap["search"] = [pscustomobject]@{
+                    status = "FAIL"
+                    itemCount = 0
+                }
+                continue
+            }
             if ($stageName -cnotin $expectedStages) {
                 throw "Health report contains an unknown stage."
             }
             if ($stageMap.ContainsKey($stageName)) {
                 throw "Health report contains a duplicate stage."
             }
-            $status = ([string]$stage.status).ToUpperInvariant()
             if ($stageName -eq "image") {
                 $allowedStatuses = @("PASS", "EMPTY", "FAIL", "RESOLVED_ONLY")
             } else {
