@@ -66,6 +66,8 @@ import org.koitharu.kotatsu.comic.source.cache.countSelectedComicOfflineWorks
 import org.koitharu.kotatsu.comic.source.cache.buildComicOfflineStorageOverview
 import org.koitharu.kotatsu.comic.source.cache.ComicOfflineStorageWarning
 import org.koitharu.kotatsu.comic.source.cache.paginateComicOfflineLibrary
+import org.koitharu.kotatsu.comic.source.ComicHealthOverall
+import org.koitharu.kotatsu.comic.source.ComicHealthStatus
 import org.koitharu.kotatsu.comic.source.ComicSourceCapability
 import org.koitharu.kotatsu.comic.source.ComicSourceDescriptor
 import org.koitharu.kotatsu.comic.source.ComicSourceEngine
@@ -73,6 +75,7 @@ import org.koitharu.kotatsu.comic.source.ComicSourceFailure
 import org.koitharu.kotatsu.comic.source.ComicSourceKind
 import org.koitharu.kotatsu.comic.source.ComicSourceRegistry
 import org.koitharu.kotatsu.comic.source.ComicSourcePageResult
+import org.koitharu.kotatsu.comic.source.ComicSourceHealthReport
 import org.koitharu.kotatsu.comic.source.ComicWork
 import org.koitharu.kotatsu.comic.source.adapter.customcss.MangaWorkshopCssAdapter
 import org.koitharu.kotatsu.comic.source.adapter.customjson.MangaJsonConfig
@@ -1552,6 +1555,8 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
         var jsonEntries by remember { mutableStateOf<List<MangaJsonRegistry.Entry>>(emptyList()) }
         var jsonShelf by remember { mutableStateOf<List<MangaJsonRegistry.ShelfRow>>(emptyList()) }
         var confirm by remember { mutableStateOf(false) }
+        var healthConfirm by remember { mutableStateOf(false) }
+        var healthReports by remember { mutableStateOf<List<ComicSourceHealthReport>>(emptyList()) }
         var reload by remember { mutableIntStateOf(0) }
         var error by remember { mutableStateOf(false) }
         var dumanwuEnabled by remember { mutableStateOf(comicSourceRegistry.isDumanwuEnabled()) }
@@ -1593,6 +1598,8 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
             sections = emptyList()
             selected = emptySet()
             confirm = false
+            healthConfirm = false
+            healthReports = emptyList()
             message = null
             if (allowed) try {
                 // The unified registry combines active Mihon manga sources with registered CSS rules.
@@ -1727,7 +1734,11 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
-                            WorkshopField(query, R.string.rc41d3_query, 256) { query = it; sections = emptyList() }
+                            WorkshopField(query, R.string.rc41d3_query, 256) {
+                                query = it
+                                sections = emptyList()
+                                healthReports = emptyList()
+                            }
                             val eligible = descriptors.filter { ComicSourceCapability.SEARCH in it.capabilities }
                             if (eligible.none { it.enabled }) Text(stringResource(R.string.rc41e6_no_enabled))
                             eligible.forEach { source ->
@@ -1764,6 +1775,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                                         onCheckedChange = { isChecked ->
                                             selected = if (isChecked) selected + source.id else selected - source.id
                                             sections = emptyList()
+                                            healthReports = emptyList()
                                         },
                                     )
                                     Column(Modifier.weight(1f)) {
@@ -2041,6 +2053,98 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                                 enabled = !busy && engine != null && chosen.isNotEmpty() && query.isNotBlank(),
                                 onClick = { confirm = true },
                             ) { Text(stringResource(R.string.rc41e2_search)) }
+                            TextButton(
+                                enabled = !busy && engine != null && chosen.isNotEmpty() && query.isNotBlank(),
+                                onClick = { healthConfirm = true },
+                            ) { Text(stringResource(R.string.rc59_comic_health_check)) }
+                            Text(
+                                stringResource(R.string.rc59_comic_health_notice),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            healthReports.forEach { report ->
+                                Surface(
+                                    shape = MaterialTheme.shapes.medium,
+                                    color = MaterialTheme.colorScheme.surfaceVariant,
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Column(
+                                        Modifier.padding(10.dp),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
+                                        val overallLabel = when (report.overall) {
+                                            ComicHealthOverall.PASS -> stringResource(R.string.rc59_comic_health_complete)
+                                            ComicHealthOverall.PARTIAL -> stringResource(R.string.rc59_comic_health_partial)
+                                            ComicHealthOverall.FAIL -> stringResource(R.string.rc59_comic_health_failed)
+                                        }
+                                        Text(
+                                            stringResource(R.string.rc59_comic_health_report, report.sourceName, overallLabel),
+                                            style = MaterialTheme.typography.titleSmall,
+                                        )
+                                        report.stages.forEach { stage ->
+                                            val stageLabel = when (stage.name) {
+                                                "search" -> stringResource(R.string.rc59_comic_health_search)
+                                                "chapters" -> stringResource(R.string.rc59_comic_health_chapters)
+                                                "pages" -> stringResource(R.string.rc59_comic_health_pages)
+                                                "image" -> stringResource(R.string.rc59_comic_health_image)
+                                                else -> stage.name
+                                            }
+                                            val statusLabel = when (stage.status) {
+                                                ComicHealthStatus.PASS -> stringResource(R.string.rc59_comic_health_pass)
+                                                ComicHealthStatus.EMPTY -> stringResource(R.string.rc59_comic_health_empty)
+                                                ComicHealthStatus.FAIL -> stringResource(R.string.rc59_comic_health_stage_fail)
+                                                ComicHealthStatus.RESOLVED_ONLY -> stringResource(R.string.rc59_comic_health_resolved)
+                                            }
+                                            val stageText = if (stage.itemCount > 0) {
+                                                stringResource(
+                                                    R.string.rc59_comic_health_stage_count,
+                                                    stageLabel,
+                                                    statusLabel,
+                                                    stage.itemCount,
+                                                )
+                                            } else {
+                                                stringResource(R.string.rc59_comic_health_stage, stageLabel, statusLabel)
+                                            }
+                                            Text(stageText, style = MaterialTheme.typography.bodySmall)
+                                        }
+                                    }
+                                }
+                            }
+                            if (healthConfirm) {
+                                AlertDialog(
+                                    onDismissRequest = { healthConfirm = false },
+                                    title = { Text(stringResource(R.string.rc59_comic_health_confirm_title)) },
+                                    text = {
+                                        Text(
+                                            stringResource(
+                                                R.string.rc59_comic_health_confirm_body,
+                                                chosen.size,
+                                                query.trim(),
+                                                chosen.joinToString(", ") { it.name },
+                                            ),
+                                        )
+                                    },
+                                    confirmButton = {
+                                        TextButton(enabled = !busy && chosen.isNotEmpty(), onClick = {
+                                            healthConfirm = false
+                                            val sourceIds = chosen.map { it.id }
+                                            val sampleQuery = query.trim()
+                                            task {
+                                                healthReports = comicSourceRegistry.checkComicSources(
+                                                    sourceIds,
+                                                    sampleQuery,
+                                                    ::integratedMangaAllowed,
+                                                )
+                                            }
+                                        }) { Text(stringResource(R.string.rc59_comic_health_run)) }
+                                    },
+                                    dismissButton = {
+                                        TextButton(onClick = { healthConfirm = false }) {
+                                            Text(stringResource(android.R.string.cancel))
+                                        }
+                                    },
+                                )
+                            }
                             if (confirm) {
                                 AlertDialog(
                                     onDismissRequest = { confirm = false },
