@@ -2399,7 +2399,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
         }
 
         Text(work.title, style = MaterialTheme.typography.titleMedium)
-        Text(stringResource(R.string.rc56m_shenshi_unverified), style = MaterialTheme.typography.bodySmall,
+        Text(stringResource(R.string.rc57s_shenshi_unverified), style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
 
         TextButton(enabled = !busy, onClick = { confirmDirectory = true }) {
