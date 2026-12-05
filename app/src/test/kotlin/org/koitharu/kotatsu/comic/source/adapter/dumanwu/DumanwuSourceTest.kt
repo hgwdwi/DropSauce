@@ -19,6 +19,15 @@ class DumanwuSourceTest {
         assertTrue(runCatching { DumanwuSource.parseBase("https://user@www.dumanwu1.com/") }.isFailure)
     }
 
+    @Test fun acceptsOnlyExactDumanwuDomainSuffixes() {
+        assertTrue(DumanwuSource.isAllowedHost("www.dumanwu1.com"))
+        assertTrue(DumanwuSource.isAllowedHost("dumanwu.com"))
+        assertTrue(DumanwuSource.isAllowedHost("img.cdn.dumanwu2.com"))
+        assertFalse(DumanwuSource.isAllowedHost("www.dumanwu1.com.evil.example"))
+        assertFalse(DumanwuSource.isAllowedHost("evil-dumanwu1.com"))
+        assertFalse(DumanwuSource.isAllowedHost("dumanwu1.com.evil"))
+    }
+
     @Test fun parsesSearchCardsAndResolvesCoverAndDetailUrls() {
         val html = """
             <div class="item-data">
