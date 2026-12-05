@@ -42,6 +42,26 @@ class ShenshiSourceTest {
         assertTrue(runCatching { ShenshiSource.searchRequest(base, "#") }.isFailure)
     }
 
+    @Test fun extractsOnlyForwardSearchPaginationLinks() {
+        val responseUrl = base.resolve("/q/?q=作品&p=1")!!
+        val html = """
+            <div class="block-pagination">
+              <a href="/q/?q=作品&p=1">1</a>
+              <a href="/q/?q=作品&p=2">2</a>
+              <a href="/q/?q=作品&p=3">3</a>
+            </div>
+        """.trimIndent()
+        assertEquals(2, ShenshiSource.nextPage(html, responseUrl, base, 1))
+        assertEquals(3, ShenshiSource.nextPage(html, responseUrl, base, 2))
+        assertEquals(null, ShenshiSource.nextPage(html, responseUrl, base, 3))
+
+        val tagHtml = """<div class="block-pagination"><a href="/albums-index-page-2-tag-test.html">下一页</a></div>"""
+        assertEquals(
+            2,
+            ShenshiSource.nextPage(tagHtml, base.resolve("/albums-index-page-1-tag-test.html")!!, base, 1),
+        )
+    }
+
     @Test fun parsesAlbumSearchResultsAndMetadata() {
         val html = """
             <ul id="classify_container">
