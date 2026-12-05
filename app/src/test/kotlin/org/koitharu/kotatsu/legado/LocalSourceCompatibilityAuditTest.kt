@@ -100,8 +100,8 @@ class LocalSourceCompatibilityAuditTest {
             val ordinal = entries.indexOfFirst { it.original == row.source.original } + 1
             val adapterStatus = when (row.source.name) {
                 "🌈读漫屋" -> "NATIVE_ADAPTER_IMPLEMENTED_LIVE_UNVERIFIED"
-                "🌈绅士漫画" -> "DYNAMIC_JS_ADAPTER_REQUIRED"
-                "再漫画" -> "LICENSE_EXCLUDED"
+                "🌈绅士漫画" -> "NATIVE_ADAPTER_IMPLEMENTED_LIVE_UNVERIFIED"
+                "再漫画" -> "AUTHOR_PERMISSION_REQUIRED"
                 else -> "MANUAL_REVIEW_REQUIRED"
             }
             buildJsonObject {
