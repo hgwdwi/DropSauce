@@ -71,6 +71,7 @@ on:
       - feat/rc57-shenshi-native-adapter
       - feat/rc58-zaimanhua-v4-reader-integration
       - feat/rc59-comic-source-health-check-ui
+      - feat/rc60-json-manga-source-edit
   workflow_dispatch:
 
 permissions:
