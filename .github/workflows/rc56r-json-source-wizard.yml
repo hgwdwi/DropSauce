@@ -5,6 +5,7 @@ on:
   pull_request:
     branches:
       - feat/rc56l-zaimanhua-ui-integration
+      - feat/rc56m-zaimanhua-v4-contract
     types: [opened, synchronize, reopened]
   push:
     branches:
@@ -83,7 +84,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: rc56r-json-wizard-diagnostics-\${{ github.sha }}
+          name: rc56r-json-wizard-diagnostics-${{ github.sha }}
           path: |
             app/build/reports/
             app/build/test-results/
