@@ -1,9 +1,9 @@
 package org.koitharu.kotatsu.comic.source.adapter.zaimanhua
 
 /**
- * Thin V4 use-case layer. It composes the transport and strict response contract but is not yet
- * registered as a production ComicSourceAdapter; that integration is deliberately a separate
- * acceptance step.
+ * Thin V4 use-case layer. It composes the transport and strict response contract.
+ * The registered native adapter owns source enablement, image-session binding, reader routing,
+ * and the per-request permission gate.
  */
 internal class ZaiMangaV4Service(
     private val transport: ZaiMangaV4Transport,
