@@ -483,4 +483,12 @@
     <string name="rc57s_shenshi_address_invalid">URL が無効です。パス、クエリ、認証情報を含まない公開 HTTPS ルート URL を指定してください。</string>
     <string name="rc57s_shenshi_enable_title">绅士漫画を有効にする</string>
     <string name="rc57s_shenshi_enable_confirm">%1$s の未検証ソースを有効にしますか？検索と閲覧のリクエストはこのサイトに送信されます。今は通信しません。</string>
+
+    <string name="rc58v_zaimanhua_v4_kind">ネイティブ API アダプター</string>
+    <string name="rc58v_zaimanhua_v4_unverified">コミュニティソース・オンライン検証待ち</string>
+    <string name="rc58v_zaimanhua_v4_enable_title">再漫画 V4 を有効にする</string>
+    <string name="rc58v_zaimanhua_v4_enable_confirm">独立した再漫画 V4 API アダプターを有効にしますか？既定では無効で、サイト運営者による検証は未完了です。</string>
+    <string name="rc58v_zaimanhua_v4_token">認証トークン（任意）</string>
+    <string name="rc58v_zaimanhua_v4_token_notice">まずは空欄のまま公開 API を試せます。API が 401/403 を返した場合のみ、正規のアカウント認証フローで取得したトークンを入力してください。アカウントのパスワードは入力しないでください。空欄で保存すると保存済みトークンを削除します。</string>
+    <string name="rc58v_zaimanhua_v4_token_invalid">トークンを保存できませんでした。長さと形式を確認してください。</string>
 </resources>

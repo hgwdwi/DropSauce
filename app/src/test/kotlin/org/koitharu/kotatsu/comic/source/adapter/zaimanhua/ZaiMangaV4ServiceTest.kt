@@ -1,0 +1,39 @@
+package org.koitharu.kotatsu.comic.source.adapter.zaimanhua
+
+import kotlinx.coroutines.runBlocking
+import okhttp3.HttpUrl
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class ZaiMangaV4ServiceTest {
+
+    @Test fun serviceRoutesSearchDetailAndChapterThroughV4Transport() = runBlocking {
+        val requests = mutableListOf<HttpUrl>()
+        val transport = ZaiMangaV4Transport { url ->
+            requests += url
+            when {
+                url.encodedPath.endsWith("/search/index") ->
+                    """{"errno":0,"data":{"list":[{"comic_id":123,"title":"作品甲","cover":"https://img.example/c.jpg"}]}}"""
+                url.encodedPath.endsWith("/comic/detail/123") ->
+                    """{"errno":0,"data":{"data":{"comic_id":123,"title":"作品甲","chapters":[{"title":"第一卷","data":[{"chapter_id":11,"chapter_title":"第一话"}]}]}}}"""
+                url.encodedPath.endsWith("/comic/chapter/123/11") ->
+                    """{"errno":0,"data":{"data":{"page_url_hd":["https://img.example/p.jpg"]}}}"""
+                else -> error("Unexpected route: $url")
+            }
+        }
+        val service = ZaiMangaV4Service(transport)
+        val hosts = setOf("img.example")
+
+        assertEquals("作品甲", service.search("作品", 1, hosts).single().title)
+        assertEquals("第一话", service.work("123", hosts).chapters.single().title)
+        assertEquals(listOf("https://img.example/p.jpg"), service.pages("123", "11", hosts))
+        assertEquals(
+            listOf(
+                "/app/v1/search/index",
+                "/app/v1/comic/detail/123",
+                "/app/v1/comic/chapter/123/11",
+            ),
+            requests.map { it.encodedPath },
+        )
+    }
+}

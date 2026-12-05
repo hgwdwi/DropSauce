@@ -483,4 +483,12 @@
     <string name="rc57s_shenshi_address_invalid">地址无效。请输入不含路径、查询参数或凭据的公共 HTTPS 根地址。</string>
     <string name="rc57s_shenshi_enable_title">启用绅士漫画</string>
     <string name="rc57s_shenshi_enable_confirm">启用位于 %1$s 的未验证来源？搜索和阅读会向该站点发送请求，现在不会自动联网。</string>
+
+    <string name="rc58v_zaimanhua_v4_kind">原生 API 适配器</string>
+    <string name="rc58v_zaimanhua_v4_unverified">社区来源，尚未完成在线验收</string>
+    <string name="rc58v_zaimanhua_v4_enable_title">启用再漫画 V4</string>
+    <string name="rc58v_zaimanhua_v4_enable_confirm">启用独立的再漫画 V4 API 适配器？该来源默认关闭，尚未获得站点运营方验证。</string>
+    <string name="rc58v_zaimanhua_v4_token">授权令牌（可选）</string>
+    <string name="rc58v_zaimanhua_v4_token_notice">可以先留空测试公开 API。只有接口返回 401/403 时，才填写通过站点正规账户授权流程取得的令牌。不要填写账户密码。保存空值会清除已保存的令牌。</string>
+    <string name="rc58v_zaimanhua_v4_token_invalid">令牌保存失败，请检查长度和格式。</string>
 </resources>
