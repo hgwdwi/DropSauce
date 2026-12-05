@@ -2130,6 +2130,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                                             val sourceIds = chosen.map { it.id }
                                             val sampleQuery = query.trim()
                                             task {
+                                                healthReports = emptyList()
                                                 healthReports = comicSourceRegistry.checkComicSources(
                                                     sourceIds,
                                                     sampleQuery,
