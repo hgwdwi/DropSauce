@@ -158,10 +158,11 @@ internal object ShenshiSource {
     fun isAllowedImageUrl(url: HttpUrl, base: HttpUrl): Boolean {
         if (!url.isHttps || url.username.isNotEmpty() || url.password.isNotEmpty() ||
             url.fragment != null || url.port != 443) return false
-        if (url.host == base.host) return true
-        val labels = base.host.split('.')
-        val registrable = labels.takeLast(2).joinToString(".")
-        return url.host == registrable || url.host.endsWith(".$registrable")
+        val host = url.host.lowercase(Locale.ROOT)
+        if (host == base.host) return true
+        if (!host.contains('.') || host.matches(Regex("""\d{1,3}(?:\.\d{1,3}){3}"""))) return false
+        return !listOf("localhost", ".localhost", ".local", ".internal", ".test", ".invalid", ".example")
+            .any { host == it || host.endsWith(it) }
     }
 
     private fun resolveImage(responseUrl: HttpUrl, raw: String, base: HttpUrl): HttpUrl {
