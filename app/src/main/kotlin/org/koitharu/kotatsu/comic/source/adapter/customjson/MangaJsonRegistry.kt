@@ -57,9 +57,31 @@ internal class MangaJsonRegistry(private val directory: File) {
             it.config().endpoint() == config.endpoint() &&
             it.config().searchParameter == config.searchParameter }) { "Duplicate JSON comic endpoint" }
         val updated = expected.copy(raw = raw, enabled = false)
-        // Existing shelf URLs must remain valid under the edited origin/CDN configuration.
-        state.books.filter { it.sourceId == expected.sourceId }.forEach { validateBook(updated, it) }
-        write(state.copy(entries = state.entries.map { if (it.id == expected.id) updated else it }))
+        // A saved work must remain reachable under the edited base origin. A stale
+        // chapter/page checkpoint is optional: clear it when the edited rules or CDN
+        // no longer accept its URLs, rather than blocking an otherwise safe source edit.
+        val updatedBooks = state.books.map { book ->
+            if (book.sourceId != expected.sourceId) {
+                book
+            } else {
+                val withoutCheckpoint = book.copy(chapterUrl = null, pageUrl = null)
+                validateBook(updated, withoutCheckpoint)
+                if (book.chapterUrl == null && book.pageUrl == null) {
+                    book
+                } else {
+                    try {
+                        validateBook(updated, book)
+                        book
+                    } catch (_: IllegalArgumentException) {
+                        withoutCheckpoint
+                    }
+                }
+            }
+        }
+        write(state.copy(
+            entries = state.entries.map { if (it.id == expected.id) updated else it },
+            books = updatedBooks,
+        ))
         updated
     }
 
