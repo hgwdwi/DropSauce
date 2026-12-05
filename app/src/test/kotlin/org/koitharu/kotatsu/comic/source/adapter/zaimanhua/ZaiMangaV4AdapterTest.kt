@@ -36,6 +36,7 @@ class ZaiMangaV4AdapterTest {
         val chapter = adapter.chapters(work).single()
         assertEquals("第一话", chapter.title)
         assertEquals(work.url, chapter.workUrl)
+        assertEquals(ZaiMangaV4Contract.chapterUrl("123", "11").toString(), chapter.url)
 
         val pages = adapter.pages(chapter)
         assertEquals(1, pages.size)
