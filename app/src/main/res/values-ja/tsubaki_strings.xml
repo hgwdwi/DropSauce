@@ -396,6 +396,10 @@
     <string name="rc54k_json_check">設定を検証</string>
     <string name="rc54k_json_valid">設定有効：%1$s。オンライン閲覧は未検証です。</string>
     <string name="rc54k_json_save">無効で保存</string>
+    <string name="rc60_json_edit">ルールを編集</string>
+    <string name="rc60_json_editing">%1$s を編集中です。変更を保存すると、再有効化するまでこのソースは無効になります。</string>
+    <string name="rc60_json_update">更新して無効化</string>
+    <string name="rc60_json_cancel">編集をキャンセル</string>
     <string name="rc54k_json_enable_confirm">漫画検索で %1$s を有効にしますか？現在は通信しません。</string>
     <string name="rc54l_json_directory">章一覧を取得</string>
     <string name="rc54l_json_read">JSON 漫画の章を読む</string>

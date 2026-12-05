@@ -40,13 +40,20 @@ class MangaJsonRegistryTest {
     @Test fun updatePreservesIdentityAndDisablesSourceUntilRetest() {
         val registry = MangaJsonRegistry(folder.root)
         val initial = registry.setEnabled(registry.create(raw), true)
+        val work = ComicWork(initial.sourceId, "Fixture book", "https://library.example/book")
+        val savedBook = registry.saveBook(initial, work)
         val changedRaw = raw.replace("Fixture", "Edited")
         val updated = registry.update(initial, changedRaw)
         assertEquals(initial.id, updated.id)
+        assertEquals(initial.sourceId, updated.sourceId)
         assertEquals("Edited", updated.config().name)
         assertFalse(updated.enabled)
         assertEquals(updated, registry.list().single())
         assertTrue(runCatching { registry.requireEnabled(initial) }.isFailure)
+        val shelfRow = registry.shelf().single()
+        assertEquals(savedBook, shelfRow.book)
+        assertEquals(updated.sourceId, shelfRow.entry.sourceId)
+        assertFalse(shelfRow.entry.enabled)
         val reenabled = registry.setEnabled(updated, true)
         registry.requireEnabled(reenabled)
     }
@@ -59,6 +66,18 @@ class MangaJsonRegistryTest {
         assertTrue(runCatching { registry.update(second, raw.replace("Fixture", "Conflict")) }.isFailure)
         assertEquals(setOf(first.id, second.id), registry.list().map { it.id }.toSet())
         assertEquals(secondRaw, registry.list().single { it.id == second.id }.raw)
+    }
+
+    @Test fun updateRejectsOriginChangeThatWouldInvalidateSavedShelfEntries() {
+        val registry = MangaJsonRegistry(folder.root)
+        val initial = registry.setEnabled(registry.create(raw), true)
+        val work = ComicWork(initial.sourceId, "Fixture book", "https://library.example/book")
+        val saved = registry.saveBook(initial, work)
+        val changedOrigin = raw.replace("https://library.example/", "https://other.example/")
+        assertTrue(runCatching { registry.update(initial, changedOrigin) }.isFailure)
+        assertEquals(initial, registry.list().single())
+        assertEquals(saved, registry.shelf().single().book)
+        registry.requireEnabled(initial)
     }
 
     @Test fun duplicateEndpointDoesNotOverwriteExistingSource() {

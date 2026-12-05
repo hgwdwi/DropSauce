@@ -396,6 +396,10 @@
     <string name="rc54k_json_check">Validate configuration</string>
     <string name="rc54k_json_valid">Configuration valid: %1$s. Online reading not tested.</string>
     <string name="rc54k_json_save">Save disabled</string>
+    <string name="rc60_json_edit">Edit rules</string>
+    <string name="rc60_json_editing">Editing %1$s. Saving changes disables this source until it is re-enabled.</string>
+    <string name="rc60_json_update">Update and disable</string>
+    <string name="rc60_json_cancel">Cancel editing</string>
     <string name="rc54k_json_enable_confirm">Enable %1$s for manga search? No network requests start now.</string>
     <string name="rc54l_json_directory">Load chapter directory</string>
     <string name="rc54l_json_read">Read JSON manga chapter</string>

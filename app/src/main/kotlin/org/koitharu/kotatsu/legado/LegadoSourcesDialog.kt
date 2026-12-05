@@ -157,6 +157,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
     private var mangaBatchReview by mutableStateOf<List<MangaBatchConversionReview.Row>?>(null)
     private var showJsonMangaRegistry by mutableStateOf(false)
     private var jsonMangaDraft by mutableStateOf("")
+    private var jsonMangaEditingEntry by mutableStateOf<MangaJsonRegistry.Entry?>(null)
     private var jsonMangaRevision by mutableIntStateOf(0)
     private val jsonMangaRegistry by lazy {
         MangaJsonRegistry(File(requireContext().applicationContext.noBackupFilesDir, "manga-json"))
@@ -441,6 +442,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
             }
             if (integratedMangaAllowed()) {
                 jsonMangaDraft = raw
+                jsonMangaEditingEntry = null
                 showJsonMangaRegistry = true
             }
         }
@@ -3737,6 +3739,7 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
         }
         if (wizardOpen) JsonMangaWizardContent { raw ->
             jsonMangaDraft = raw
+            jsonMangaEditingEntry = null
             checked = null
             wizardOpen = false
         }
@@ -3749,6 +3752,10 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
             checked = null
             jsonMangaPicker.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
         }) { Text(stringResource(R.string.rc54k_json_import)) }
+        jsonMangaEditingEntry?.let { entry ->
+            Text(stringResource(R.string.rc60_json_editing, entry.config().name),
+                style = MaterialTheme.typography.bodySmall)
+        }
         OutlinedTextField(
             value = jsonMangaDraft,
             onValueChange = { jsonMangaDraft = it.take(MangaJsonConfig.MAX_BYTES); checked = null },
@@ -3771,14 +3778,29 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
         }) { Text(stringResource(R.string.rc54k_json_check)) }
         TextButton(enabled = !busy && checked == jsonMangaDraft && checked != null, onClick = {
             val raw = checked ?: return@TextButton
+            val expected = jsonMangaEditingEntry
             task {
                 check(integratedMangaAllowed())
-                withContext(Dispatchers.IO) { jsonMangaRegistry.create(raw) }
+                withContext(Dispatchers.IO) {
+                    if (expected == null) jsonMangaRegistry.create(raw)
+                    else jsonMangaRegistry.update(expected, raw)
+                }
                 jsonMangaDraft = ""
+                jsonMangaEditingEntry = null
                 checked = null
                 jsonMangaRevision++
             }
-        }) { Text(stringResource(R.string.rc54k_json_save)) }
+        }) {
+            Text(stringResource(if (jsonMangaEditingEntry == null) R.string.rc54k_json_save
+                else R.string.rc60_json_update))
+        }
+        if (jsonMangaEditingEntry != null) {
+            TextButton(enabled = !busy, onClick = {
+                jsonMangaEditingEntry = null
+                jsonMangaDraft = ""
+                checked = null
+            }) { Text(stringResource(R.string.rc60_json_cancel)) }
+        }
         if (!loadError && entries.isEmpty()) Text(stringResource(R.string.rc41e3_empty))
         entries.forEach { entry ->
             val config = remember(entry.raw) { entry.config() }
@@ -3788,10 +3810,16 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                 else R.string.tsubaki_online_source_disabled))
             Row {
                 TextButton(enabled = !busy, onClick = {
+                    jsonMangaEditingEntry = entry
+                    jsonMangaDraft = entry.raw
+                    checked = null
+                }) { Text(stringResource(R.string.rc60_json_edit)) }
+                TextButton(enabled = !busy, onClick = {
                     if (!entry.enabled) pendingEnable = entry
                     else task {
                         check(integratedMangaAllowed())
-                        withContext(Dispatchers.IO) { jsonMangaRegistry.setEnabled(entry, false) }
+                        val updated = withContext(Dispatchers.IO) { jsonMangaRegistry.setEnabled(entry, false) }
+                        if (jsonMangaEditingEntry?.id == updated.id) jsonMangaEditingEntry = updated
                         jsonMangaRevision++
                     }
                 }) { Text(stringResource(if (entry.enabled) R.string.rc41e3_disable else R.string.rc41e3_enable)) }
@@ -3808,7 +3836,8 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                     pendingEnable = null
                     task {
                         check(integratedMangaAllowed())
-                        withContext(Dispatchers.IO) { jsonMangaRegistry.setEnabled(entry, true) }
+                        val updated = withContext(Dispatchers.IO) { jsonMangaRegistry.setEnabled(entry, true) }
+                        if (jsonMangaEditingEntry?.id == updated.id) jsonMangaEditingEntry = updated
                         jsonMangaRevision++
                     }
                 }) { Text(stringResource(android.R.string.ok)) } },
@@ -3823,6 +3852,11 @@ class LegadoSourcesDialog : ComposeAlertDialogFragment() {
                     task {
                         check(integratedMangaAllowed())
                         withContext(Dispatchers.IO) { jsonMangaRegistry.remove(entry) }
+                        if (jsonMangaEditingEntry?.id == entry.id) {
+                            jsonMangaEditingEntry = null
+                            jsonMangaDraft = ""
+                            checked = null
+                        }
                         jsonMangaRevision++
                     }
                 }) { Text(stringResource(android.R.string.ok)) } },
