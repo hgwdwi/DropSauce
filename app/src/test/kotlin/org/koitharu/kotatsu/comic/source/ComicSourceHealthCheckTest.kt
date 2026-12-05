@@ -1,6 +1,8 @@
 package org.koitharu.kotatsu.comic.source
 
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import java.util.concurrent.atomic.AtomicInteger
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Protocol
 import okhttp3.Request
@@ -12,11 +14,28 @@ import org.junit.Test
 
 class ComicSourceHealthCheckTest {
 
+    private class ConcurrencyProbe {
+        val active = AtomicInteger(0)
+        val maximum = AtomicInteger(0)
+
+        suspend fun <T> measure(block: suspend () -> T): T {
+            val current = active.incrementAndGet()
+            maximum.updateAndGet { previous -> maxOf(previous, current) }
+            try {
+                delay(10)
+                return block()
+            } finally {
+                active.decrementAndGet()
+            }
+        }
+    }
+
     private class FixtureAdapter(
         private val withImageResponse: Boolean = true,
         private val failAt: String? = null,
         private val imageMime: String = "image/png",
         private val sourceId: String = "fixture:health",
+        private val probe: ConcurrencyProbe? = null,
     ) : ComicSourceAdapter, ComicPageContentProvider {
         override val descriptor = ComicSourceDescriptor(
             id = sourceId,
@@ -27,43 +46,49 @@ class ComicSourceHealthCheckTest {
             capabilities = setOf(ComicSourceCapability.SEARCH, ComicSourceCapability.CHAPTERS, ComicSourceCapability.PAGES),
         )
 
-        override suspend fun search(query: String): List<ComicWork> {
+        private suspend fun <T> measured(block: suspend () -> T): T =
+            probe?.measure(block) ?: block()
+
+        override suspend fun search(query: String): List<ComicWork> = measured {
             check(failAt != "search") { "search unavailable" }
-            return listOf(ComicWork(descriptor.id, "Fixture work", "https://fixture.example/work"))
+            listOf(ComicWork(descriptor.id, "Fixture work", "https://fixture.example/work"))
         }
 
-        override suspend fun chapters(work: ComicWork): List<ComicChapter> {
+        override suspend fun chapters(work: ComicWork): List<ComicChapter> = measured {
             check(failAt != "chapters") { "chapter endpoint unavailable" }
-            return listOf(ComicChapter(descriptor.id, work.url, "Chapter 1", "https://fixture.example/chapter", 0))
+            listOf(ComicChapter(descriptor.id, work.url, "Chapter 1", "https://fixture.example/chapter", 0))
         }
 
-        override suspend fun pages(chapter: ComicChapter): List<ComicPage> {
+        override suspend fun pages(chapter: ComicChapter): List<ComicPage> = measured {
             check(failAt != "pages") { "page endpoint unavailable" }
-            return listOf(ComicPage(descriptor.id, chapter.url, "https://fixture.example/page.webp", 0))
+            listOf(ComicPage(descriptor.id, chapter.url, "https://fixture.example/page.webp", 0))
         }
 
-        override suspend fun loadPageContent(page: ComicPage): ComicPageContent {
+        override suspend fun loadPageContent(page: ComicPage): ComicPageContent = measured {
             check(failAt != "image") { "image request failed" }
-            if (!withImageResponse) return ComicPageContent(page.url)
+            if (!withImageResponse) return@measured ComicPageContent(page.url)
             val response = Response.Builder()
                 .request(Request.Builder().url(page.url).build())
                 .protocol(Protocol.HTTP_1_1)
                 .code(200)
                 .message("OK")
-                 .body(byteArrayOf(0x89.toByte(), 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)
+                .body(byteArrayOf(0x89.toByte(), 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)
                     .toResponseBody("$imageMime".toMediaType()))
                 .build()
-            return ComicPageContent(page.url, response = response)
+            ComicPageContent(page.url, response = response)
         }
     }
 
     @Test fun selectedSourcesAreCheckedSequentiallyAndInRequestedOrder() = runBlocking {
-        val first = FixtureAdapter(sourceId = "fixture:first")
-        val second = FixtureAdapter(sourceId = "fixture:second")
+        val probe = ConcurrencyProbe()
+        val first = FixtureAdapter(sourceId = "fixture:first", probe = probe)
+        val second = FixtureAdapter(sourceId = "fixture:second", probe = probe)
         val checker = ComicSourceHealthCheck(ComicSourceEngine(listOf(first, second)))
         val reports = checker.runSelected(listOf("fixture:second", "fixture:first"), "fixture")
         assertEquals(listOf("fixture:second", "fixture:first"), reports.map { it.sourceId })
         assertTrue(reports.all { it.overall == ComicHealthOverall.PASS })
+        assertEquals("Only one source may be active at a time", 1, probe.maximum.get())
+        assertEquals(0, probe.active.get())
     }
 
     @Test fun selectedSourceBatchRejectsDuplicatesUnknownIdsAndOversizedLists() = runBlocking {
