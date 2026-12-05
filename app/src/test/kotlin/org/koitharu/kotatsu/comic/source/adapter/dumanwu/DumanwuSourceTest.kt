@@ -25,10 +25,10 @@ class DumanwuSourceTest {
             "https://xn--ogt125bh6u.luoyacheng.ip-ddns.com/",
             DumanwuSource.parseBase(imported).toString(),
         )
-        assertEquals(imported, DumanwuSource.defaultBase.toString().replace(
+        assertEquals(
             "https://xn--ogt125bh6u.luoyacheng.ip-ddns.com/",
-            imported,
-        ))
+            DumanwuSource.defaultBase.toString(),
+        )
         assertTrue(DumanwuSource.isAllowedHost("xn--ogt125bh6u.luoyacheng.ip-ddns.com"))
         assertFalse(DumanwuSource.isAllowedHost("sub.xn--ogt125bh6u.luoyacheng.ip-ddns.com"))
         assertTrue(DumanwuSource.isAllowedHost("www.dumanwu1.com"))
