@@ -7,6 +7,7 @@ on:
     branches:
       - feat/comic-novel-library-clean
       - build/rc2-preview
+      - feat/rc64-structured-comic-health-report
 
 permissions:
   contents: read
