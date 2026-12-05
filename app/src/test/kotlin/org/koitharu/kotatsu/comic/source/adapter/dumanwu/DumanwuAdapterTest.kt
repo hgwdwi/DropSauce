@@ -15,7 +15,7 @@ import org.koitharu.kotatsu.comic.source.ComicWork
 class DumanwuAdapterTest {
     private val base = DumanwuSource.defaultBase
 
-    private class FakeTransport : DumanwuTransport {
+    private class FakeTransport(private val pageCount: Int = 2) : DumanwuTransport {
         val requests = mutableListOf<String>()
         val forms = mutableListOf<Pair<String, Map<String, String>>>()
 
@@ -23,7 +23,7 @@ class DumanwuAdapterTest {
             requests += "GET $url"
             return when (url.encodedPath) {
                 "/OMssxtS/" -> """
-                    <meta property="og:url" content="https://www.dumanwu1.com/OMssxtS/">
+                    <meta property="og:url" content="https://xn--ogt125bh6u.luoyacheng.ip-ddns.com/OMssxtS/">
                     <div class="himg"><img title="作品甲" data-src="/cover.jpg"></div>
                     <span>作者：作者甲</span>
                     <div class="chapterlistload"><ul>
@@ -31,8 +31,14 @@ class DumanwuAdapterTest {
                     </ul></div>
                     <div class="chaplist-more"><button>更多章节</button></div>
                 """.trimIndent()
-                "/OMssxtS/12.html", "/OMssxtS/10.html" ->
-                    """<div class="main_img"><img data-src="/images/001.jpg"><img src="/images/002.jpg"></div>"""
+                "/OMssxtS/12.html", "/OMssxtS/10.html" -> buildString {
+                    append("""<div class="main_img">""")
+                    repeat(pageCount) { index ->
+                        val number = (index + 1).toString().padStart(3, '0')
+                        append("""<img src="/images/$number.jpg">""")
+                    }
+                    append("</div>")
+                }
                 else -> error("Unexpected GET URL: $url")
             }
         }
@@ -50,7 +56,7 @@ class DumanwuAdapterTest {
         override suspend fun jsonPostForm(url: okhttp3.HttpUrl, fields: Map<String, String>, referer: okhttp3.HttpUrl?): String {
             requests += "POST_JSON $url"
             forms.add(url.toString() to fields)
-            assertEquals("https://www.dumanwu1.com/OMssxtS/", referer?.toString())
+            assertEquals("https://xn--ogt125bh6u.luoyacheng.ip-ddns.com/OMssxtS/", referer?.toString())
             return """{"code":"200","data":[{"chapterid":"10","chaptername":"第十话"}]}"""
         }
 
@@ -86,18 +92,18 @@ class DumanwuAdapterTest {
         val engine = ComicSourceEngine(listOf(source))
         val work = engine.search("测试作品", listOf(DUMANWU_SOURCE_ID)).single().works.single()
         assertEquals("作品甲", work.title)
-        assertEquals("https://www.dumanwu1.com/s", transport.forms.first().first)
+        assertEquals("https://xn--ogt125bh6u.luoyacheng.ip-ddns.com/s", transport.forms.first().first)
         assertEquals(mapOf("k" to "测试作品"), transport.forms.first().second)
 
         val chapters = engine.chapters(work)
         assertEquals(listOf("第十二话", "第十话"), chapters.map { it.title })
-        assertEquals("https://www.dumanwu1.com/morechapter", transport.forms.last().first)
+        assertEquals("https://xn--ogt125bh6u.luoyacheng.ip-ddns.com/morechapter", transport.forms.last().first)
         assertEquals(mapOf("id" to "OMssxtS"), transport.forms.last().second)
 
         val pages = engine.pages(chapters.first())
         assertEquals(listOf(
-            "https://www.dumanwu1.com/images/001.jpg",
-            "https://www.dumanwu1.com/images/002.jpg",
+            "https://xn--ogt125bh6u.luoyacheng.ip-ddns.com/images/001.jpg",
+            "https://xn--ogt125bh6u.luoyacheng.ip-ddns.com/images/002.jpg",
         ), pages.map { it.url })
 
         val content = requireNotNull(engine.loadPageContent(pages.first()))
@@ -136,6 +142,14 @@ class DumanwuAdapterTest {
         assertTrue(runCatching {
             source.loadPageContent(pages.first().copy(url = "https://outside.example/fake.jpg"))
         }.isFailure)
+        assertTrue(transport.requests.none { it.startsWith("IMAGE ") })
+    }
+
+    @Test fun rejectsChapterPageListsAboveBoundedReferenceLimit() = runBlocking {
+        val (source, transport) = adapter(transport = FakeTransport(pageCount = 513))
+        val work = source.search("作品").single()
+        val chapter = source.chapters(work).first()
+        assertTrue(runCatching { source.pages(chapter) }.isFailure)
         assertTrue(transport.requests.none { it.startsWith("IMAGE ") })
     }
 
