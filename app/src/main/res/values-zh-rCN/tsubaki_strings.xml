@@ -514,4 +514,6 @@
     <string name="rc59_comic_health_resolved">仅解析出图片地址，未验证图片数据</string>
     <string name="rc59_comic_health_stage">%1$s：%2$s</string>
     <string name="rc59_comic_health_stage_count">%1$s：%2$s（%3$d 项）</string>
+    <string name="rc63_comic_health_copy_report">复制检测报告 JSON</string>
+    <string name="rc63_comic_health_copied">检测报告已复制</string>
 </resources>
