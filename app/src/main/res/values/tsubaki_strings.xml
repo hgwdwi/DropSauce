@@ -479,7 +479,7 @@
     <string name="rc57s_shenshi_unverified">Unverified source: live website compatibility has not been confirmed</string>
     <string name="rc57s_shenshi_address">Site URL</string>
     <string name="rc57s_shenshi_address_title">Configure 绅士漫画 site</string>
-    <string name="rc57s_shenshi_address_notice">Use a public HTTPS root URL. Page requests stay on the same origin, and image hosts must belong to the same base domain or its subdomains. Cookies, cross-origin redirects, and imported JavaScript are disabled. Saving does not send a request.</string>
+    <string name="rc57s_shenshi_address_notice">Use a public HTTPS root URL. Page requests stay on the same origin. Image URLs must use public HTTPS hosts and are shown for confirmation before download. Cookies, cross-origin redirects, and imported JavaScript are disabled. Saving does not send a request.</string>
     <string name="rc57s_shenshi_address_invalid">Invalid URL. Use a public HTTPS root URL without a path, query, or credentials.</string>
     <string name="rc57s_shenshi_enable_title">Enable 绅士漫画</string>
     <string name="rc57s_shenshi_enable_confirm">Enable this unverified source at %1$s? Search and reading requests will be sent to this site. No request starts now.</string>
