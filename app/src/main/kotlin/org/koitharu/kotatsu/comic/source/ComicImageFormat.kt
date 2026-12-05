@@ -38,13 +38,102 @@ internal object ComicImageFormat {
     fun isValidEncodedFormat(mime: String, bytes: ByteArray): Boolean {
         if (bytes.size !in 1..MAX_ENCODED_BYTES || !hasSignature(mime, bytes)) return false
         return when (mime) {
-            "image/jpeg" -> bytes.size >= 4 &&
-                bytes[bytes.size - 2] == 0xff.toByte() && bytes.last() == 0xd9.toByte()
+            "image/jpeg" -> isValidJpeg(bytes)
             "image/png" -> isValidPng(bytes)
             "image/webp" -> isValidWebp(bytes)
             else -> false
         }
     }
+
+    /**
+     * Validates JPEG marker and segment boundaries, including at least one frame and scan.
+     * Entropy bytes are checked for correct byte-stuffing and restart-marker placement.
+     */
+    private fun isValidJpeg(bytes: ByteArray): Boolean {
+        if (bytes.size < 4 || bytes[bytes.size - 2] != 0xff.toByte() || bytes.last() != 0xd9.toByte()) {
+            return false
+        }
+
+        var offset = 2
+        var hasFrame = false
+        var hasScan = false
+        while (offset < bytes.size) {
+            if (bytes[offset] != 0xff.toByte()) return false
+            while (offset < bytes.size && bytes[offset] == 0xff.toByte()) offset++
+            if (offset >= bytes.size) return false
+
+            val marker = bytes[offset].toInt() and 0xff
+            offset++
+            when {
+                marker == 0xd9 -> return hasFrame && hasScan && offset == bytes.size
+                marker == 0xd8 || marker == 0x00 || marker in 0xd0..0xd7 -> return false
+                marker == 0x01 -> continue
+            }
+
+            if (offset > bytes.size - 2) return false
+            val segmentLength = uint16BigEndian(bytes, offset)
+            if (segmentLength < 2 || segmentLength > bytes.size - offset) return false
+            val payloadOffset = offset + 2
+            val segmentEnd = offset + segmentLength
+
+            if (isSofMarker(marker)) {
+                if (hasFrame || segmentLength < 8) return false
+                val height = uint16BigEndian(bytes, payloadOffset + 1)
+                val width = uint16BigEndian(bytes, payloadOffset + 3)
+                val components = bytes[payloadOffset + 5].toInt() and 0xff
+                if (width == 0 || height == 0 || components == 0 ||
+                    segmentLength != 8 + 3 * components) return false
+                hasFrame = true
+            }
+
+            if (marker == 0xda) {
+                if (!hasFrame || segmentLength < 6) return false
+                val components = bytes[payloadOffset].toInt() and 0xff
+                if (components == 0 || segmentLength != 6 + 2 * components) return false
+                hasScan = true
+                offset = nextJpegMarkerOffset(bytes, segmentEnd)
+                if (offset < 0) return false
+            } else {
+                offset = segmentEnd
+            }
+        }
+        return false
+    }
+
+    private fun nextJpegMarkerOffset(bytes: ByteArray, start: Int): Int {
+        var offset = start
+        var hasEntropyData = false
+        while (offset < bytes.size) {
+            if (bytes[offset] != 0xff.toByte()) {
+                hasEntropyData = true
+                offset++
+                continue
+            }
+
+            val markerStart = offset
+            offset++
+            if (offset >= bytes.size) return -1
+            while (offset < bytes.size && bytes[offset] == 0xff.toByte()) offset++
+            if (offset >= bytes.size) return -1
+            val marker = bytes[offset].toInt() and 0xff
+            when {
+                marker == 0x00 -> {
+                    hasEntropyData = true
+                    offset++
+                }
+                marker in 0xd0..0xd7 -> offset++
+                else -> return if (hasEntropyData) markerStart else -1
+            }
+        }
+        return -1
+    }
+
+    private fun isSofMarker(marker: Int): Boolean =
+        marker in 0xc0..0xc3 || marker in 0xc5..0xc7 ||
+            marker in 0xc9..0xcb || marker in 0xcd..0xcf
+
+    private fun uint16BigEndian(bytes: ByteArray, offset: Int): Int =
+        ((bytes[offset].toInt() and 0xff) shl 8) or (bytes[offset + 1].toInt() and 0xff)
 
     private fun isValidPng(bytes: ByteArray): Boolean {
         var offset = png.size

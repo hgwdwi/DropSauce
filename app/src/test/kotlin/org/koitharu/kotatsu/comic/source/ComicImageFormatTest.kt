@@ -7,9 +7,25 @@ import org.junit.Test
 class ComicImageFormatTest {
     private val webp = "RIFF".toByteArray() + byteArrayOf(14, 0, 0, 0) +
         "WEBPVP8L".toByteArray() + byteArrayOf(1, 0, 0, 0, 0x2f, 0)
+    private val jpeg = Base64.getDecoder().decode(
+        "$jpegBase64",
+    )
     private val png = Base64.getDecoder().decode(
         "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==",
     )
+
+    @Test fun validatesJpegFrameAndScanSegmentsBeforeAcceptingImage() {
+        assertTrue(ComicImageFormat.isValidEncodedFormat("image/jpeg", jpeg))
+        assertFalse(ComicImageFormat.isValidEncodedFormat(
+            "image/jpeg", byteArrayOf(0xff.toByte(), 0xd8.toByte(), 0xff.toByte(), 0xd9.toByte()),
+        ))
+        assertFalse(ComicImageFormat.isValidEncodedFormat("image/jpeg", jpeg.copyOf(jpeg.size - 2)))
+        val corruptSegmentLength = jpeg.copyOf().also {
+            it[4] = 0x7f
+            it[5] = 0xff.toByte()
+        }
+        assertFalse(ComicImageFormat.isValidEncodedFormat("image/jpeg", corruptSegmentLength))
+    }
 
     @Test fun acceptsStaticWebpContainerAndPreservesExtension() {
         assertTrue(ComicImageFormat.isValidEncodedFormat("image/webp", webp))
