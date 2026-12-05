@@ -11,7 +11,7 @@ class ShenshiSourceTest {
 
     @Test fun acceptsOnlyPublicHttpsRootUrls() {
         assertEquals("https://www.wn03.ru/", ShenshiSource.parseBase("https://www.wn03.ru").toString())
-        assertEquals("https://xn--ogt125bh6u.luoyacheng.ip-ddns.com/",
+        assertEquals("https://xn--zqss13cbje92k.luoyacheng.ip-ddns.com/",
             ShenshiSource.parseBase("https://绅士漫画.luoyacheng.ip-ddns.com").toString())
         for (invalid in listOf(
             "http://www.wn03.ru/",
