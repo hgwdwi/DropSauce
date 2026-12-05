@@ -18,6 +18,7 @@ class DumanwuAdapterTest {
     private class FakeTransport(private val pageCount: Int = 2) : DumanwuTransport {
         val requests = mutableListOf<String>()
         val forms = mutableListOf<Pair<String, Map<String, String>>>()
+        val imageReferers = mutableListOf<okhttp3.HttpUrl?>()
 
         override suspend fun htmlGet(url: okhttp3.HttpUrl): String {
             requests += "GET $url"
@@ -60,8 +61,9 @@ class DumanwuAdapterTest {
             return """{"code":"200","data":[{"chapterid":"10","chaptername":"第十话"}]}"""
         }
 
-        override suspend fun image(url: okhttp3.HttpUrl): Response {
+        override suspend fun image(url: okhttp3.HttpUrl, referer: okhttp3.HttpUrl?): Response {
             requests += "IMAGE $url"
+            imageReferers += referer
             return Response.Builder()
                 .request(Request.Builder().url(url).get().build())
                 .protocol(Protocol.HTTP_1_1)
@@ -112,6 +114,10 @@ class DumanwuAdapterTest {
             assertEquals("fixture-image", response.body.string())
         }
         assertTrue(transport.requests.any { it.startsWith("IMAGE ") })
+        assertEquals(
+            "https://www.dumanwu1.com/OMssxtS/12.html",
+            transport.imageReferers.single()?.toString(),
+        )
     }
 
     @Test fun disabledOrRevokedSourceDoesNotIssueRequests() = runBlocking {
