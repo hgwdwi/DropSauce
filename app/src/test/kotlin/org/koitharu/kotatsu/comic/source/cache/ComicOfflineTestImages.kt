@@ -26,7 +26,7 @@ internal object ComicOfflineTestImages {
         "UklGRhwAAABXRUJQVlA4TA8AAAAvAAAAAAcQ/Y/+ByKi/wEA",
     )
 
-    /** Adds ignored COM segments before the image frame to create a large, decodable JPEG container. */
+    /** Adds ignored COM segments before the image frame to create a large, structurally valid JPEG container. */
     fun largeJpeg(size: Int, seed: Int): ByteArray {
         val base = jpeg(seed)
         require(size >= base.size)
