@@ -191,14 +191,14 @@ internal class ComicSourceHealthCheck(private val engine: ComicSourceEngine) {
     private fun safeMessage(error: Exception): String {
         val raw = error.message?.take(1024) ?: error.javaClass.simpleName
         val withoutUrls = raw.replace(
-            Regex("""(?i)\\bhttps?://[^\\s"'<>]+"""),
+            Regex("""(?i)\bhttps?://[^\s"'<>]+"""),
             "[URL redacted]",
         )
         val withoutSecrets = withoutUrls.replace(
             Regex(
-                """(?i)\\b(authorization|proxy-authorization|cookie|set-cookie|x-api-key|api[_-]?key|access[_-]?token|refresh[_-]?token|token|session|password|passwd|secret)\\b\\s*[:=]\\s*(?:bearer\\s+)?[^\\s,;]+""",
+                """(?i)\b(authorization|proxy-authorization|cookie|set-cookie|x-api-key|api[_-]?key|access[_-]?token|refresh[_-]?token|token|session|password|passwd|secret)\b\s*[:=]\s*(?:bearer\s+)?[^\s,;]+""",
             ),
-        ) { match -> "${match.groupValues[1]}=[redacted]" }
-        return withoutSecrets.replace(Regex("[\\\\r\\\\n\\\\t]+"), " ").take(240)
+        ) { match -> match.groupValues[1] + "=[redacted]" }
+        return withoutSecrets.replace(Regex("[\\r\\n\\t]+"), " ").take(240)
     }
 }
