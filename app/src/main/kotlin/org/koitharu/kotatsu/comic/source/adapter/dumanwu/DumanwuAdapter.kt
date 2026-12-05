@@ -113,9 +113,16 @@ internal class DumanwuAdapter(
         val pages = pageUrls.mapIndexed { index, pageUrl ->
             ComicPage(DUMANWU_SOURCE_ID, chapter.url, pageUrl, index)
         }
+        require(pages.size <= MAX_PAGE_REFERENCES) {
+            "读漫屋单章图片数量超过安全上限"
+        }
         synchronized(knownPages) {
-            if (knownPages.size + pages.size > MAX_PAGE_REFERENCES) knownPages.clear()
             knownPages.addAll(pages)
+            while (knownPages.size > MAX_PAGE_REFERENCES) {
+                val iterator = knownPages.iterator()
+                iterator.next()
+                iterator.remove()
+            }
         }
         return pages
     }
