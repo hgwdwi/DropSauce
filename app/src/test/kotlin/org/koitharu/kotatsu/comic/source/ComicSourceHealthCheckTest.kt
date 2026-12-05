@@ -1,0 +1,159 @@
+package org.koitharu.kotatsu.comic.source
+
+import kotlinx.coroutines.runBlocking
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.Protocol
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ComicSourceHealthCheckTest {
+
+    private class FixtureAdapter(
+        private val withImageResponse: Boolean = true,
+        private val failAt: String? = null,
+        private val imageMime: String = "image/png",
+        private val sourceId: String = "fixture:health",
+    ) : ComicSourceAdapter, ComicPageContentProvider {
+        override val descriptor = ComicSourceDescriptor(
+            id = sourceId,
+            name = "Health fixture",
+            kind = ComicSourceKind.CUSTOM_JSON,
+            enabled = true,
+            trust = ComicSourceTrust.USER_CONFIGURED,
+            capabilities = setOf(ComicSourceCapability.SEARCH, ComicSourceCapability.CHAPTERS, ComicSourceCapability.PAGES),
+        )
+
+        override suspend fun search(query: String): List<ComicWork> {
+            check(failAt != "search") { "search unavailable" }
+            return listOf(ComicWork(descriptor.id, "Fixture work", "https://fixture.example/work"))
+        }
+
+        override suspend fun chapters(work: ComicWork): List<ComicChapter> {
+            check(failAt != "chapters") { "chapter endpoint unavailable" }
+            return listOf(ComicChapter(descriptor.id, work.url, "Chapter 1", "https://fixture.example/chapter", 0))
+        }
+
+        override suspend fun pages(chapter: ComicChapter): List<ComicPage> {
+            check(failAt != "pages") { "page endpoint unavailable" }
+            return listOf(ComicPage(descriptor.id, chapter.url, "https://fixture.example/page.webp", 0))
+        }
+
+        override suspend fun loadPageContent(page: ComicPage): ComicPageContent {
+            check(failAt != "image") { "image request failed" }
+            if (!withImageResponse) return ComicPageContent(page.url)
+            val response = Response.Builder()
+                .request(Request.Builder().url(page.url).build())
+                .protocol(Protocol.HTTP_1_1)
+                .code(200)
+                .message("OK")
+                 .body(byteArrayOf(0x89.toByte(), 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)
+                    .toResponseBody("$imageMime".toMediaType()))
+                .build()
+            return ComicPageContent(page.url, response = response)
+        }
+    }
+
+    @Test fun selectedSourcesAreCheckedSequentiallyAndInRequestedOrder() = runBlocking {
+        val first = FixtureAdapter(sourceId = "fixture:first")
+        val second = FixtureAdapter(sourceId = "fixture:second")
+        val checker = ComicSourceHealthCheck(ComicSourceEngine(listOf(first, second)))
+        val reports = checker.runSelected(listOf("fixture:second", "fixture:first"), "fixture")
+        assertEquals(listOf("fixture:second", "fixture:first"), reports.map { it.sourceId })
+        assertTrue(reports.all { it.overall == ComicHealthOverall.PASS })
+    }
+
+    @Test fun selectedSourceBatchRejectsDuplicatesUnknownIdsAndOversizedLists() = runBlocking {
+        val first = FixtureAdapter(sourceId = "fixture:first")
+        val checker = ComicSourceHealthCheck(ComicSourceEngine(listOf(first)))
+        assertTrue(runCatching {
+            checker.runSelected(listOf("fixture:first", "fixture:first"), "fixture")
+        }.isFailure)
+        assertTrue(runCatching {
+            checker.runSelected(listOf("fixture:missing"), "fixture")
+        }.isFailure)
+        assertTrue(runCatching {
+            checker.runSelected((1..6).map { "fixture:$it" }, "fixture", maxSources = 5)
+        }.isFailure)
+    }
+
+    @Test fun healthCheckRejectsBlankOversizedAndControlCharacterQueries() = runBlocking {
+        val adapter = FixtureAdapter()
+        val checker = ComicSourceHealthCheck(ComicSourceEngine(listOf(adapter)))
+        listOf("", " ".repeat(3), "x".repeat(257), "fixture\nquery").forEach { query ->
+            assertTrue(runCatching { checker.run(adapter.descriptor.id, query) }.isFailure)
+        }
+    }
+
+    @Test fun reportsPassOnlyAfterImageResponseIsVerified() = runBlocking {
+        val adapter = FixtureAdapter()
+        val report = ComicSourceHealthCheck(ComicSourceEngine(listOf(adapter)))
+            .run(adapter.descriptor.id, "fixture")
+        assertEquals(ComicHealthOverall.PASS, report.overall)
+        assertEquals(listOf("search", "chapters", "pages", "image"), report.stages.map { it.name })
+        assertEquals(4, report.passedStages)
+    }
+
+    @Test fun sharedDownloaderPathIsPartialNotFalsePositivePass() = runBlocking {
+        val adapter = FixtureAdapter(withImageResponse = false)
+        val report = ComicSourceHealthCheck(ComicSourceEngine(listOf(adapter)))
+            .run(adapter.descriptor.id, "fixture")
+        assertEquals(ComicHealthOverall.PARTIAL, report.overall)
+        assertEquals(ComicHealthStatus.RESOLVED_ONLY, report.stages.last().status)
+    }
+
+    @Test fun imageFailureAndNonImageMimeAreNotHealthy() = runBlocking {
+        val failedAdapter = FixtureAdapter(failAt = "image")
+        val failed = ComicSourceHealthCheck(ComicSourceEngine(listOf(failedAdapter)))
+            .run(failedAdapter.descriptor.id, "fixture")
+        assertEquals(ComicHealthOverall.FAIL, failed.overall)
+        assertEquals(ComicHealthStatus.FAIL, failed.stages.last().status)
+
+        val htmlAdapter = FixtureAdapter(imageMime = "text/html")
+        val html = ComicSourceHealthCheck(ComicSourceEngine(listOf(htmlAdapter)))
+            .run(htmlAdapter.descriptor.id, "fixture")
+        assertEquals(ComicHealthStatus.FAIL, html.stages.last().status)
+    }
+
+    @Test fun mismatchedImageMimeAndFileSignatureFails() = runBlocking {
+        val source = FixtureAdapter(imageMime = "image/webp")
+        val report = ComicSourceHealthCheck(ComicSourceEngine(listOf(source)))
+            .run(source.descriptor.id, "fixture")
+        assertEquals(ComicHealthOverall.FAIL, report.overall)
+        assertEquals(ComicHealthStatus.FAIL, report.stages.last().status)
+        assertTrue(report.stages.last().detail.contains("detected-type=image/png"))
+    }
+
+    @Test fun imageMimeWithoutImageSignatureFails() = runBlocking {
+        val source = object : ComicSourceAdapter, ComicPageContentProvider {
+            private val delegate = FixtureAdapter()
+            override val descriptor get() = delegate.descriptor
+            override suspend fun search(query: String) = delegate.search(query)
+            override suspend fun chapters(work: ComicWork) = delegate.chapters(work)
+            override suspend fun pages(chapter: ComicChapter) = delegate.pages(chapter)
+            override suspend fun loadPageContent(page: ComicPage): ComicPageContent {
+                val response = Response.Builder()
+                    .request(Request.Builder().url(page.url).build())
+                    .protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                    .body("not-an-image".toResponseBody("image/png".toMediaType()))
+                    .build()
+                return ComicPageContent(page.url, response = response)
+            }
+        }
+        val report = ComicSourceHealthCheck(ComicSourceEngine(listOf(source)))
+            .run(source.descriptor.id, "fixture")
+        assertEquals(ComicHealthOverall.FAIL, report.overall)
+        assertEquals(ComicHealthStatus.FAIL, report.stages.last().status)
+    }
+
+    @Test fun stopsAtFirstBrokenReaderStage() = runBlocking {
+        val adapter = FixtureAdapter(failAt = "chapters")
+        val report = ComicSourceHealthCheck(ComicSourceEngine(listOf(adapter)))
+            .run(adapter.descriptor.id, "fixture")
+        assertEquals(ComicHealthOverall.FAIL, report.overall)
+        assertEquals(listOf("search", "chapters"), report.stages.map { it.name })
+    }
+}

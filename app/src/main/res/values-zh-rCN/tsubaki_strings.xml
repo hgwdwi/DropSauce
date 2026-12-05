@@ -468,4 +468,12 @@
     <string name="rc56h_value">%1$s：%2$s</string>
     <string name="rc56h_cover_found">已提取封面地址（未下载）</string>
     <string name="rc56h_cover_missing">未提取到封面地址</string>
+    <string name="rc56m_dumanwu_kind">内置社区适配器</string>
+    <string name="rc56m_dumanwu_unverified">未验证来源：尚未完成真实网站兼容性验收</string>
+    <string name="rc56m_dumanwu_address">镜像地址</string>
+    <string name="rc56m_dumanwu_address_title">配置读漫屋镜像</string>
+    <string name="rc56m_dumanwu_address_notice">仅支持 HTTPS 的原始读漫屋书源域名或 dumanwu.com 系列镜像根地址。保存时不会发送网络请求。</string>
+    <string name="rc56m_dumanwu_address_invalid">镜像地址无效，请使用 HTTPS 的原始读漫屋书源域名或 dumanwu.com 系列根域名。</string>
+    <string name="rc56m_dumanwu_enable_title">启用读漫屋</string>
+    <string name="rc56m_dumanwu_enable_confirm">启用位于 %1$s 的未验证来源？搜索和阅读会向该站点发送请求，现在不会自动联网。</string>
 </resources>
