@@ -110,7 +110,7 @@ class ShenshiAdapterTest {
         requireNotNull(content.response).use { response ->
             assertEquals(pages.first().url, content.url)
             assertTrue(response.isSuccessful)
-            assertEquals("image/png", response.body?.contentType()?.let { "${it.type}/${it.subtype}" })
+            assertEquals("image/png", response.body.contentType()?.let { "${it.type}/${it.subtype}" })
         }
         assertTrue(transport.requests.any { it.startsWith("IMAGE ") })
         assertEquals(base.toString(), transport.referers.single().toString())
