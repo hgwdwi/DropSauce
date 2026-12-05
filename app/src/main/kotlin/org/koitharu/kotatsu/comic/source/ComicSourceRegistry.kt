@@ -9,6 +9,12 @@ import org.koitharu.kotatsu.comic.source.adapter.customcss.MangaWorkshopCssAdapt
 import org.koitharu.kotatsu.comic.source.adapter.customjson.MangaJsonRegistry
 import org.koitharu.kotatsu.comic.source.adapter.mihon.MihonComicSourceAdapterFactory
 import org.koitharu.kotatsu.comic.source.adapter.zaimanhua.ZaiMangaAdapter
+import org.koitharu.kotatsu.comic.source.adapter.zaimanhua.ZaiMangaV4TokenStore
+import org.koitharu.kotatsu.comic.source.adapter.zaimanhua.ZaiMangaV4Online
+import org.koitharu.kotatsu.comic.source.adapter.zaimanhua.ZaiMangaV4Transport
+import org.koitharu.kotatsu.comic.source.adapter.zaimanhua.ZaiMangaV4Adapter
+import org.koitharu.kotatsu.comic.source.adapter.zaimanhua.ZaiMangaV4Service
+import org.koitharu.kotatsu.comic.source.adapter.zaimanhua.ZaiMangaV4ImageOnline
 import org.koitharu.kotatsu.legado.MangaWorkshopRegistry
 import java.io.File
 
@@ -33,6 +39,7 @@ internal class ComicSourceRegistry @Inject constructor(
     )
 
     private val jsonRegistry = MangaJsonRegistry(File(context.noBackupFilesDir, "manga-json"))
+    private val zaiMangaV4TokenStore = ZaiMangaV4TokenStore(context)
     private val sourceFlags: SharedPreferences = context.getSharedPreferences(SOURCE_FLAGS, Context.MODE_PRIVATE)
     private val readingProgress: SharedPreferences = context.getSharedPreferences(ZAIMANHUA_PROGRESS, Context.MODE_PRIVATE)
 
@@ -41,6 +48,55 @@ internal class ComicSourceRegistry @Inject constructor(
 
     fun setZaiMangaEnabled(enabled: Boolean) {
         sourceFlags.edit().putBoolean(KEY_ZAIMANHUA_ENABLED, enabled).apply()
+    }
+
+    /** Save a bearer token only after the user has obtained it through an authorized flow. */
+    fun saveZaiMangaV4Token(token: String) {
+        zaiMangaV4TokenStore.save(token)
+    }
+
+    /** Used by the V4 transport; invalid or unavailable credentials remain unauthenticated. */
+    fun readZaiMangaV4Token(): String? = zaiMangaV4TokenStore.read()
+
+    /** Explicit logout removes both the encrypted token and its Keystore key. */
+    fun clearZaiMangaV4Token() {
+        zaiMangaV4TokenStore.clear()
+    }
+
+    fun hasZaiMangaV4Token(): Boolean = readZaiMangaV4Token() != null
+
+    /** V4 is independently opt-in and remains disabled until live compatibility is accepted. */
+    fun isZaiMangaV4Enabled(): Boolean = sourceFlags.getBoolean(KEY_ZAIMANHUA_V4_ENABLED, false)
+
+    fun setZaiMangaV4Enabled(enabled: Boolean) {
+        sourceFlags.edit().putBoolean(KEY_ZAIMANHUA_V4_ENABLED, enabled).apply()
+    }
+
+    /** Creates a fresh V4 client whose bearer token is read only when each request is sent. */
+    fun createZaiMangaV4Transport(): ZaiMangaV4Transport =
+        ZaiMangaV4Online(tokenProvider = ::readZaiMangaV4Token)
+
+    /** Lists user-imported JSON comic sources. Disk access is always dispatched to IO. */
+    suspend fun listCustomJsonSources(): List<MangaJsonRegistry.Entry> =
+        withContext(Dispatchers.IO) { jsonRegistry.list() }
+
+    /** Imports and validates one JSON comic source; new entries are disabled until explicitly enabled. */
+    suspend fun importCustomJsonSource(raw: String): MangaJsonRegistry.Entry =
+        withContext(Dispatchers.IO) { jsonRegistry.create(raw) }
+
+    /** Toggle uses a fresh registry snapshot so stale UI rows cannot overwrite newer state. */
+    suspend fun setCustomJsonSourceEnabled(id: String, enabled: Boolean): MangaJsonRegistry.Entry =
+        withContext(Dispatchers.IO) {
+            require(id.length in 1..64)
+            val entry = jsonRegistry.list().single { it.id == id }
+            jsonRegistry.setEnabled(entry, enabled)
+        }
+
+    /** Removal also deletes shelf entries belonging to this source. */
+    suspend fun removeCustomJsonSource(id: String) = withContext(Dispatchers.IO) {
+        require(id.length in 1..64)
+        val entry = jsonRegistry.list().single { it.id == id }
+        jsonRegistry.remove(entry)
     }
 
     /** Last successfully decoded page, scoped to the exact work and chapter URLs. */
@@ -68,7 +124,7 @@ internal class ComicSourceRegistry @Inject constructor(
      */
     // Retain the original single-function overload: legacy callers use trailing lambdas.
     suspend fun createEngine(customSourceAllowed: () -> Boolean): ComicSourceEngine =
-        createEngine(customSourceAllowed, includeJson = false)
+        createEngine(customSourceAllowed, includeJson = true)
 
     suspend fun createEngine(customSourceAllowed: () -> Boolean, includeJson: Boolean): ComicSourceEngine {
         val installed = mihonFactory.createAll()
@@ -91,7 +147,15 @@ internal class ComicSourceRegistry @Inject constructor(
             },
             allowed = customSourceAllowed,
         )
-        return ComicSourceEngine(installed + configured + json + zaiManga)
+        val zaiMangaV4 = ZaiMangaV4Adapter(
+            service = ZaiMangaV4Service(createZaiMangaV4Transport()),
+            enabled = isZaiMangaV4Enabled() && customSourceAllowed(),
+            allowed = customSourceAllowed,
+            // Page URLs are accepted only from the validated V4 API response and pass HTTPS host checks.
+            allowedImageHosts = emptySet(),
+            imageTransport = ZaiMangaV4ImageOnline(tokenProvider = ::readZaiMangaV4Token),
+        )
+        return ComicSourceEngine(installed + configured + json + zaiManga + zaiMangaV4)
     }
 
     private fun createCustomCssAdapters(
@@ -114,5 +178,6 @@ internal class ComicSourceRegistry @Inject constructor(
         const val SOURCE_FLAGS = "comic_source_flags"
         const val ZAIMANHUA_PROGRESS = "zaimanhua_reading_progress"
         const val KEY_ZAIMANHUA_ENABLED = "zaimanhua_enabled_v1"
+        const val KEY_ZAIMANHUA_V4_ENABLED = "zaimanhua_v4_enabled_v1"
     }
 }
