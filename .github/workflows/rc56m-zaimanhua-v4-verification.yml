@@ -5,6 +5,7 @@ on:
   pull_request:
     branches:
       - feat/rc56l-zaimanhua-ui-integration
+      - feat/rc56m-zaimanhua-v4-contract
     types: [opened, synchronize, reopened]
   push:
     branches:
