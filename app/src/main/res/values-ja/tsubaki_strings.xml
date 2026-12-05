@@ -491,4 +491,23 @@
     <string name="rc58v_zaimanhua_v4_token">認証トークン（任意）</string>
     <string name="rc58v_zaimanhua_v4_token_notice">まずは空欄のまま公開 API を試せます。API が 401/403 を返した場合のみ、正規のアカウント認証フローで取得したトークンを入力してください。アカウントのパスワードは入力しないでください。空欄で保存すると保存済みトークンを削除します。</string>
     <string name="rc58v_zaimanhua_v4_token_invalid">トークンを保存できませんでした。長さと形式を確認してください。</string>
+    <string name="rc59_comic_health_check">選択したソースをテスト</string>
+    <string name="rc59_comic_health_notice">各ソースの検索、章一覧、画像ページ一覧を確認します。独自の画像通信機能を持つソースでは最初の画像を取得して検証し、共有ダウンローダーを使うソースは画像データを検証できないため「一部成功」と表示します。リクエストは順番に送信され、モバイル通信を使用する場合があります。</string>
+    <string name="rc59_comic_health_confirm_title">漫画ソースをテストしますか？</string>
+    <string name="rc59_comic_health_confirm_body">検索語「%2$s」で %1$d 件のソースを順番に確認します：%3$s。各ソースで検索、章一覧、画像ページ一覧を取得します。独自の画像通信機能を持つソースでは画像を1枚取得して検証し、共有ダウンローダーを使うソースは画像データを検証できないため「一部成功」と表示します。一般公開されている作品名を使用してください。</string>
+    <string name="rc59_comic_health_run">テスト開始</string>
+    <string name="rc59_comic_health_report">%1$s · %2$s</string>
+    <string name="rc59_comic_health_complete">完全成功</string>
+    <string name="rc59_comic_health_partial">一部成功</string>
+    <string name="rc59_comic_health_failed">失敗</string>
+    <string name="rc59_comic_health_search">検索</string>
+    <string name="rc59_comic_health_chapters">章一覧</string>
+    <string name="rc59_comic_health_pages">画像ページ一覧</string>
+    <string name="rc59_comic_health_image">画像データ</string>
+    <string name="rc59_comic_health_pass">成功</string>
+    <string name="rc59_comic_health_empty">結果なし</string>
+    <string name="rc59_comic_health_stage_fail">失敗</string>
+    <string name="rc59_comic_health_resolved">URL のみ解決・画像データ未検証</string>
+    <string name="rc59_comic_health_stage">%1$s：%2$s</string>
+    <string name="rc59_comic_health_stage_count">%1$s：%2$s（%3$d 件）</string>
 </resources>

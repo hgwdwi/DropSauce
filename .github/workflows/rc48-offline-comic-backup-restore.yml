@@ -70,6 +70,7 @@ on:
       - feat/rc56t-clean-manga-source-manager
       - feat/rc57-shenshi-native-adapter
       - feat/rc58-zaimanhua-v4-reader-integration
+      - feat/rc59-comic-source-health-check-ui
   workflow_dispatch:
 
 permissions:

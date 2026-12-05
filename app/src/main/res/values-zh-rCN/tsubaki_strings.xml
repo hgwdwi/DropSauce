@@ -491,4 +491,23 @@
     <string name="rc58v_zaimanhua_v4_token">授权令牌（可选）</string>
     <string name="rc58v_zaimanhua_v4_token_notice">可以先留空测试公开 API。只有接口返回 401/403 时，才填写通过站点正规账户授权流程取得的令牌。不要填写账户密码。保存空值会清除已保存的令牌。</string>
     <string name="rc58v_zaimanhua_v4_token_invalid">令牌保存失败，请检查长度和格式。</string>
+    <string name="rc59_comic_health_check">检测所选来源</string>
+    <string name="rc59_comic_health_notice">依次检查搜索、章节目录和图片页；若来源提供独立图片传输层，则下载并验证首张图片；使用共享下载器的来源只解析图片地址，会标记为部分通过。检测会向所选网站发送请求，可能消耗移动流量。</string>
+    <string name="rc59_comic_health_confirm_title">运行漫画来源检测？</string>
+    <string name="rc59_comic_health_confirm_body">将使用关键词“%2$s”依次检测 %1$d 个来源：%3$s。每个来源会请求搜索、目录和图片页；提供独立图片传输层的来源还会下载并验证一张图片，使用共享下载器的来源则标记为部分通过，因为本检测不会检查实际图片数据。请使用公开可阅读的作品关键词。</string>
+    <string name="rc59_comic_health_run">开始检测</string>
+    <string name="rc59_comic_health_report">%1$s · %2$s</string>
+    <string name="rc59_comic_health_complete">完整通过</string>
+    <string name="rc59_comic_health_partial">部分通过</string>
+    <string name="rc59_comic_health_failed">失败</string>
+    <string name="rc59_comic_health_search">搜索</string>
+    <string name="rc59_comic_health_chapters">章节目录</string>
+    <string name="rc59_comic_health_pages">图片页列表</string>
+    <string name="rc59_comic_health_image">图片数据</string>
+    <string name="rc59_comic_health_pass">通过</string>
+    <string name="rc59_comic_health_empty">无结果</string>
+    <string name="rc59_comic_health_stage_fail">失败</string>
+    <string name="rc59_comic_health_resolved">仅解析出图片地址，未验证图片数据</string>
+    <string name="rc59_comic_health_stage">%1$s：%2$s</string>
+    <string name="rc59_comic_health_stage_count">%1$s：%2$s（%3$d 项）</string>
 </resources>

@@ -491,4 +491,23 @@
     <string name="rc58v_zaimanhua_v4_token">Authorization token (optional)</string>
     <string name="rc58v_zaimanhua_v4_token_notice">You can leave this empty and try the public API first. Only enter a token obtained through the official account authorization flow if the API returns 401/403. Never enter your account password. Saving an empty value clears the stored token.</string>
     <string name="rc58v_zaimanhua_v4_token_invalid">Token could not be saved. Check its length and format.</string>
+    <string name="rc59_comic_health_check">Test selected sources</string>
+    <string name="rc59_comic_health_notice">Runs search, chapter-list and page-list checks. For sources with their own image transport, it downloads and validates the first image; sources using the shared downloader are marked partial because image bytes are not checked here. Requests run sequentially and may use mobile data.</string>
+    <string name="rc59_comic_health_confirm_title">Run comic source health check?</string>
+    <string name="rc59_comic_health_confirm_body">This will check %1$d sources in sequence with the query "%2$s": %3$s. It requests search results, a chapter list and a page list. Sources with their own image transport also have one image downloaded and validated; shared-downloader sources are marked partial because image bytes are not checked here. Use a publicly readable title.</string>
+    <string name="rc59_comic_health_run">Run test</string>
+    <string name="rc59_comic_health_report">%1$s · %2$s</string>
+    <string name="rc59_comic_health_complete">Complete</string>
+    <string name="rc59_comic_health_partial">Partial</string>
+    <string name="rc59_comic_health_failed">Failed</string>
+    <string name="rc59_comic_health_search">Search</string>
+    <string name="rc59_comic_health_chapters">Chapter list</string>
+    <string name="rc59_comic_health_pages">Page list</string>
+    <string name="rc59_comic_health_image">Image bytes</string>
+    <string name="rc59_comic_health_pass">Pass</string>
+    <string name="rc59_comic_health_empty">No results</string>
+    <string name="rc59_comic_health_stage_fail">Failed</string>
+    <string name="rc59_comic_health_resolved">URL resolved; image bytes not verified</string>
+    <string name="rc59_comic_health_stage">%1$s: %2$s</string>
+    <string name="rc59_comic_health_stage_count">%1$s: %2$s (%3$d items)</string>
 </resources>
