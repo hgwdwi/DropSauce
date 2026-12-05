@@ -22,6 +22,7 @@ internal object ZaiMangaV4Contract {
     private val idPattern = Regex("[A-Za-z0-9_-]{1,128}")
 
     val apiBase: HttpUrl = "https://v4api.zaimanhua.com/app/v1/".toHttpUrl()
+    val pcApiBase: HttpUrl = "https://manhua.zaimanhua.com/api/v1/comic2/".toHttpUrl()
 
     data class SearchItem(
         val id: String,
@@ -48,6 +49,8 @@ internal object ZaiMangaV4Contract {
         val status: List<String>,
         val tags: List<String>,
         val chapters: List<Chapter>,
+        val isHideChapter: Boolean,
+        val canRead: Boolean?,
     )
 
     fun searchUrl(keyword: String, page: Int): HttpUrl {
@@ -56,8 +59,8 @@ internal object ZaiMangaV4Contract {
         return apiBase.newBuilder()
             .addPathSegments("search/index")
             .addQueryParameter("keyword", keyword)
+            .addQueryParameter("source", "0")
             .addQueryParameter("page", page.toString())
-            .addQueryParameter("sort", "0")
             .addQueryParameter("size", "20")
             .build()
     }
@@ -67,7 +70,7 @@ internal object ZaiMangaV4Contract {
         return apiBase.newBuilder()
             .addPathSegments("comic/detail")
             .addPathSegment(comicId)
-            .addQueryParameter("channel", "android")
+            .addQueryParameter("_v", "2.2.5")
             .build()
     }
 
@@ -77,6 +80,15 @@ internal object ZaiMangaV4Contract {
             .addPathSegments("comic/chapter")
             .addPathSegment(comicId)
             .addPathSegment(chapterId)
+            .addQueryParameter("_v", "2.2.5")
+            .build()
+    }
+
+    fun pcDetailUrl(comicId: String): HttpUrl {
+        require(idPattern.matches(comicId))
+        return pcApiBase.newBuilder()
+            .addPathSegments("comic/detail")
+            .addQueryParameter("id", comicId)
             .build()
     }
 
@@ -86,7 +98,9 @@ internal object ZaiMangaV4Contract {
         require(list.size <= MAX_ITEMS)
         return list.map { element ->
             val item = element as? JsonObject ?: error("Invalid V4 search item")
-            val id = firstScalar(item, "comic_id", "id")
+            val comicId = firstOptionalScalar(item, "comic_id")?.takeIf { it != "0" }
+            val legacyId = firstOptionalScalar(item, "id")?.takeIf { it != "0" }
+            val id = comicId ?: legacyId ?: error("Missing V4 comic ID")
             require(idPattern.matches(id))
             SearchItem(
                 id = id,
@@ -104,26 +118,16 @@ internal object ZaiMangaV4Contract {
     fun parseWork(raw: String, comicId: String, allowedImageHosts: Set<String>): Work {
         require(idPattern.matches(comicId))
         val envelope = dataObject(raw)["data"] as? JsonObject ?: error("Missing V4 detail data")
-        val data = envelope["data"] as? JsonObject ?: envelope
+        val data = unwrapData(envelope)
         val returnedId = firstOptionalScalar(data, "comic_id", "id") ?: comicId
         require(returnedId == comicId) { "V4 detail response ID mismatch" }
-        val groups = data["chapters"] as? JsonArray ?: error("Missing V4 chapters")
-        require(groups.size <= MAX_CHAPTERS)
-        val chapters = ArrayList<Chapter>()
-        for (groupElement in groups) {
-            val group = groupElement as? JsonObject ?: error("Invalid V4 chapter group")
-            val volume = optionalScalar(group["title"], 300) ?: "默认"
-            val items = group["data"] as? JsonArray ?: JsonArray(emptyList())
-            require(items.size <= MAX_CHAPTERS - chapters.size)
-            for (chapterElement in items.asReversed()) {
-                val item = chapterElement as? JsonObject ?: error("Invalid V4 chapter")
-                val id = firstScalar(item, "chapter_id", "id")
-                require(idPattern.matches(id))
-                val title = firstScalar(item, "chapter_title", "title").clean(300)
-                chapters += Chapter(id, title, volume, chapters.size)
-            }
+        val isHideChapter = firstOptionalScalar(data, "isHideChapter", "is_hide_chapter") == "1"
+        val canRead = firstOptionalScalar(data, "canRead", "can_read")?.toBooleanStrictOrNull()
+        val groups = data["chapters"] as? JsonArray ?: JsonArray(emptyList())
+        val chapters = parseChapterGroups(groups)
+        require(chapters.isNotEmpty() || (isHideChapter && canRead == true)) {
+            "V4 chapter list is empty and no readable hidden-chapter fallback is available"
         }
-        require(chapters.isNotEmpty() && chapters.size <= MAX_CHAPTERS)
         return Work(
             id = comicId,
             title = firstScalar(data, "title", "name").clean(300),
@@ -133,8 +137,47 @@ internal object ZaiMangaV4Contract {
             status = tags(data["status"], 32),
             tags = tags(data["types"], 64),
             chapters = chapters,
+            isHideChapter = isHideChapter,
+            canRead = canRead,
         )
     }
+
+    fun parsePcChapters(raw: String, comicId: String): List<Chapter> {
+        require(idPattern.matches(comicId))
+        val envelope = dataObject(raw)["data"] as? JsonObject ?: error("Missing PC detail data")
+        val data = unwrapData(envelope)
+        val returnedId = firstOptionalScalar(data, "id", "comic_id") ?: comicId
+        require(returnedId == comicId) { "PC detail response ID mismatch" }
+        val groups = data["chapterList"] as? JsonArray ?: data["chapters"] as? JsonArray
+            ?: error("Missing PC chapterList")
+        val chapters = parseChapterGroups(groups)
+        require(chapters.isNotEmpty() && chapters.size <= MAX_CHAPTERS) { "PC chapter list is empty" }
+        return chapters
+    }
+
+    private fun parseChapterGroups(groups: JsonArray): List<Chapter> {
+        require(groups.size <= MAX_CHAPTERS)
+        val chapters = ArrayList<Chapter>()
+        for (groupElement in groups) {
+            val group = groupElement as? JsonObject ?: error("Invalid V4 chapter group")
+            val volume = optionalScalar(group["title"], 300) ?: "默认"
+            val items = group["data"] as? JsonArray ?: JsonArray(emptyList())
+            require(items.size <= MAX_CHAPTERS - chapters.size)
+            for (chapterElement in items) {
+                val item = chapterElement as? JsonObject ?: error("Invalid V4 chapter")
+                val id = firstScalar(item, "chapter_id", "id")
+                require(idPattern.matches(id))
+                val title = firstScalar(item, "chapter_title", "title").clean(300)
+                chapters += Chapter(id, title, volume, chapters.size)
+            }
+        }
+        return chapters
+    }
+
+    private fun unwrapData(envelope: JsonObject): JsonObject =
+        envelope["data"] as? JsonObject
+            ?: envelope["comicInfo"] as? JsonObject
+            ?: envelope
 
     fun parsePages(
         raw: String,
@@ -145,6 +188,8 @@ internal object ZaiMangaV4Contract {
         require(idPattern.matches(comicId) && idPattern.matches(chapterId))
         val data = dataObject(raw)["data"] as? JsonObject ?: error("Missing V4 chapter data.data")
         val nested = data["data"] as? JsonObject ?: data
+        val canRead = firstOptionalScalar(nested, "canRead", "can_read")?.toBooleanStrictOrNull()
+        require(canRead == true) { "再漫画章节无读取权限或缺少权限标记" }
         val pageElement = nested["page_url_hd"]?.takeUnless { it.toString() == "null" }
             ?: nested["page_url"] ?: error("Missing V4 page_url_hd/page_url")
         val array = when (pageElement) {

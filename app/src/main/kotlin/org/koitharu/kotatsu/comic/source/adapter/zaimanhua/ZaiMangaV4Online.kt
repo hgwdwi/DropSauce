@@ -38,7 +38,7 @@ internal class ZaiMangaV4Online(
         .build()
 
     override suspend fun json(url: HttpUrl): String {
-        requireV4ApiUrl(url)
+        requireZaiMangaV4RequestUrl(url)
         LegadoRequestPacingRegistry.awaitTurn(url)
         val request = buildZaiMangaV4Request(url, tokenProvider())
         return execute(request)
@@ -117,12 +117,19 @@ internal class ZaiMangaV4Online(
 
 /** Pure request builder, exposed internally so auth/header policy can be regression-tested. */
 internal fun buildZaiMangaV4Request(url: HttpUrl, suppliedToken: String?): Request {
-    requireV4ApiUrl(url)
+    requireZaiMangaV4RequestUrl(url)
     val request = Request.Builder()
         .url(url)
         .get()
         .header("Accept", "application/json")
         .header("User-Agent", "Mozilla/5.0 (Linux; Android) Mobile")
+        .apply {
+            when {
+                url.host == ZaiMangaV4Contract.pcApiBase.host -> header("Platform", "pc")
+                url.encodedPath.startsWith("/app/v1/comic/detail/") -> header("Platform", "pc")
+                url.encodedPath.startsWith("/app/v1/comic/chapter/") -> header("Platform", "h5")
+            }
+        }
     val token = suppliedToken?.trim()?.takeIf { it.isNotEmpty() }
     if (token != null) {
         require(isValidZaiMangaV4Token(token)) {
@@ -133,11 +140,15 @@ internal fun buildZaiMangaV4Request(url: HttpUrl, suppliedToken: String?): Reque
     return request.build()
 }
 
-private fun requireV4ApiUrl(url: HttpUrl) {
-    require(url.isHttps && url.host == ZaiMangaV4Contract.apiBase.host &&
-        url.port == ZaiMangaV4Contract.apiBase.port && url.username.isEmpty() &&
-        url.password.isEmpty() && url.fragment == null &&
-        url.encodedPath.startsWith("/app/v1/")) {
+private fun requireZaiMangaV4RequestUrl(url: HttpUrl) {
+    val common = url.isHttps && url.port == 443 && url.username.isEmpty() &&
+        url.password.isEmpty() && url.fragment == null
+    val v4Api = url.host == ZaiMangaV4Contract.apiBase.host &&
+        url.encodedPath.startsWith("/app/v1/")
+    val pcDetail = url.host == ZaiMangaV4Contract.pcApiBase.host &&
+        url.encodedPath == "/api/v1/comic2/comic/detail" &&
+        url.querySize == 1 && url.queryParameter("id")?.matches(Regex("[A-Za-z0-9_-]{1,128}")) == true
+    require(common && (v4Api || pcDetail)) {
         "拒绝非再漫画 V4 API 地址"
     }
 }
