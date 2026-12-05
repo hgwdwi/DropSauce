@@ -27,6 +27,24 @@ class LocalSourceCompatibilityAuditTest {
          "ruleContent":{"content":"@css:#content@html"}}
     """.trimIndent()
 
+    @Test fun mangaCandidatesAreProjectedThroughProductionConverterWithoutLeakingRules() {
+        val manga = """
+            {"bookSourceName":"Private Manga Fixture","bookSourceUrl":"https://manga.example",
+             "bookSourceType":2,"bookSourceGroup":"漫画","enabledCookieJar":false,
+             "searchUrl":"/search?q={{key}}",
+             "ruleSearch":{"bookList":"@css:.book","name":"@css:h2@text","bookUrl":"@css:a@href"},
+             "ruleToc":{"chapterList":"@css:.chapter","chapterName":"@css:a@text","chapterUrl":"@css:a@href"},
+             "ruleContent":{"content":"@css:.reader img@src"}}
+        """.trimIndent()
+        val result = report("[$manga]".toByteArray(Charsets.UTF_8))
+        assertEquals("1", result["mangaCandidateCount"]!!.jsonPrimitive.content)
+        assertEquals("1", result["mangaStaticConvertibleCount"]!!.jsonPrimitive.content)
+        assertEquals("0", result["mangaBlockedCount"]!!.jsonPrimitive.content)
+        assertFalse(result.toString().contains("Private Manga Fixture"))
+        assertFalse(result.toString().contains("https://manga.example"))
+        assertFalse(result.toString().contains("@css:"))
+    }
+
     @Test fun fixtureReportsCompatibleAndBlockedEntriesSeparately() {
         val other = fixture.replace("https://example.com", "https://other.example")
             .replace("\"bookSourceName\"", "\"loginUrl\":\"@js:neverExecute()\",\"bookSourceName\"")
@@ -77,7 +95,26 @@ class LocalSourceCompatibilityAuditTest {
             .onUnmappableCharacter(CodingErrorAction.REPORT)
             .decode(ByteBuffer.wrap(raw)).toString()
         val entries = LegadoSourcePreflight.inspect(text)
-        val codes = entries.map { entry -> entry.issues.map(::issueCode).distinct() }
+        val mangaRows = MangaBatchConversionReview.inspect(entries)
+        val mangaProjection = mangaRows.map { row ->
+            val ordinal = entries.indexOfFirst { it.original == row.source.original } + 1
+            val adapterStatus = when (row.source.name) {
+                "🌈读漫屋" -> "NATIVE_ADAPTER_IMPLEMENTED_LIVE_UNVERIFIED"
+                "🌈绅士漫画" -> "DYNAMIC_JS_ADAPTER_REQUIRED"
+                "再漫画" -> "LICENSE_EXCLUDED"
+                else -> "MANUAL_REVIEW_REQUIRED"
+            }
+            buildJsonObject {
+                put("index", ordinal)
+                put("kind", LegadoMediaClassification.classify(row.source.original).name)
+                put("enabled", row.source.enabled)
+                put("staticConvertible", row.raw != null)
+                put("adapterStatus", adapterStatus)
+                put("blockers", JsonArray(row.blockers.map {
+                    if (it.matches(Regex("[A-Za-z0-9_.]{1,128}"))) it else "OTHER"
+                }.distinct().map(::JsonPrimitive)))
+            }
+        }
         val issueCounts = codes.flatten().groupingBy { it }.eachCount()
         val stageCounts = codes.flatMap { row -> row.map(::issueStage).distinct() }.groupingBy { it }.eachCount()
         val inactiveCounts = entries.flatMap { it.inactiveFeatures.distinct() }.groupingBy { it }.eachCount()
@@ -100,6 +137,10 @@ class LocalSourceCompatibilityAuditTest {
             put("inactiveFeaturesPresent", entries.count { it.inactiveFeatures.isNotEmpty() })
             put("liveReadingVerified", false)
             put("networkRequests", 0)
+            put("mangaCandidateCount", mangaRows.size)
+            put("mangaStaticConvertibleCount", mangaRows.count { it.raw != null })
+            put("mangaBlockedCount", mangaRows.count { it.raw == null })
+            put("mangaCandidates", JsonArray(mangaProjection))
             put("issueCounts", buildJsonObject { issueCounts.toSortedMap().forEach { (k, v) -> put(k, v) } })
             put("blockedStageCounts", buildJsonObject { stageCounts.toSortedMap().forEach { (k, v) -> put(k, v) } })
             put("inactiveFeatureCounts", buildJsonObject { inactiveCounts.toSortedMap().forEach { (k, v) -> put(k, v) } })
