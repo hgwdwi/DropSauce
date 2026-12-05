@@ -1,5 +1,6 @@
 package org.koitharu.kotatsu.comic.source.cache
 
+import java.io.ByteArrayOutputStream
 import java.util.Base64
 
 /** Small deterministic encoded images for offline persistence tests; no Android decoder is involved. */
@@ -25,17 +26,34 @@ internal object ComicOfflineTestImages {
         "UklGRhwAAABXRUJQVlA4TA8AAAAvAAAAAAcQ/Y/+ByKi/wEA",
     )
 
-    /** Extends valid JPEG entropy data while keeping the SOI/SOF/SOS/EOI structure intact. */
+    /** Adds ignored COM segments before the image frame to create a large, decodable JPEG container. */
     fun largeJpeg(size: Int, seed: Int): ByteArray {
         val base = jpeg(seed)
         require(size >= base.size)
-        return ByteArray(size).also { result ->
-            base.copyInto(result, endIndex = base.size - 2)
-            for (index in base.size - 2 until size - 2) {
-                result[index] = ((index - (base.size - 2)) % 251).toByte()
-            }
-            result[size - 2] = 0xff.toByte()
-            result[size - 1] = 0xd9.toByte()
+        val extraBytes = size - base.size
+        if (extraBytes == 0) return base
+        require(extraBytes >= 4)
+
+        // JPEG marker segments have a 16-bit length, including their two-byte length field.
+        // Split the padding evenly so every COM segment stays within the format limit.
+        val maxSegmentBytes = 65_537
+        val segmentCount = (extraBytes + maxSegmentBytes - 1) / maxSegmentBytes
+        val output = ByteArrayOutputStream(size)
+        output.write(base, 0, 2) // SOI must remain the first marker.
+        var remaining = extraBytes
+        repeat(segmentCount) { index ->
+            val segmentBytes = (remaining + segmentCount - index - 1) / (segmentCount - index)
+            val payloadSize = segmentBytes - 4
+            require(payloadSize in 0..65_533)
+            output.write(0xff)
+            output.write(0xfe) // COM marker; decoders ignore its payload.
+            val segmentLength = payloadSize + 2
+            output.write((segmentLength ushr 8) and 0xff)
+            output.write(segmentLength and 0xff)
+            repeat(payloadSize) { byteIndex -> output.write((byteIndex + index) and 0xff) }
+            remaining -= segmentBytes
         }
+        output.write(base, 2, base.size - 2)
+        return output.toByteArray()
     }
 }
