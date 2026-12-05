@@ -30,8 +30,8 @@ class ComicOfflineChapterStoreTest {
     )
     private val secondPage = firstPage.copy(url = "https://cdn.example/2.jpg", index = 1)
     private val thirdPage = firstPage.copy(url = "https://cdn.example/3.jpg", index = 2)
-    private val jpegOne = byteArrayOf(0xff.toByte(), 0xd8.toByte(), 0xff.toByte(), 1, 2, 3)
-    private val jpegTwo = byteArrayOf(0xff.toByte(), 0xd8.toByte(), 0xff.toByte(), 4, 5, 6)
+    private val jpegOne = ComicOfflineTestImages.jpeg(1)
+    private val jpegTwo = ComicOfflineTestImages.jpeg(4)
 
     private fun store() = ComicOfflineChapterStore(directory.root)
 
@@ -215,7 +215,7 @@ class ComicOfflineChapterStoreTest {
                 when (page.index) {
                     0 -> jpegOne
                     1 -> jpegTwo
-                    else -> byteArrayOf(0xff.toByte(), 0xd8.toByte(), 0xff.toByte(), 7, 8, 9)
+                    else -> ComicOfflineTestImages.jpeg(7)
                 },
             )
         }
@@ -1230,11 +1230,7 @@ class ComicOfflineChapterStoreTest {
 
     @Test
     fun offlineCatalogStreamsLargePayloadAcrossMultipleBuffers() {
-        val largeJpeg = ByteArray(512 * 1024 + 37) { (it % 251).toByte() }.apply {
-            this[0] = 0xff.toByte()
-            this[1] = 0xd8.toByte()
-            this[2] = 0xff.toByte()
-        }
+        val largeJpeg = ComicOfflineTestImages.largeJpeg(512 * 1024 + 37, seed = 17)
         val offline = store()
         val chapterId = offline.registerChapter(
             pages = listOf(firstPage),
@@ -1279,8 +1275,8 @@ class ComicOfflineChapterStoreTest {
             chapterUrl = "https://library.example/chapter/incoming",
             url = "https://cdn.example/incoming.jpg",
         )
-        val unrelatedBytes = byteArrayOf(0xff.toByte(), 0xd8.toByte(), 0xff.toByte(), 7, 8, 9)
-        val pinnedBytes = byteArrayOf(0xff.toByte(), 0xd8.toByte(), 0xff.toByte(), 10, 11, 12)
+        val unrelatedBytes = ComicOfflineTestImages.jpeg(seed = 7)
+        val pinnedBytes = ComicOfflineTestImages.jpeg(seed = 10)
 
         fun register(
             target: ComicOfflineChapterStore,

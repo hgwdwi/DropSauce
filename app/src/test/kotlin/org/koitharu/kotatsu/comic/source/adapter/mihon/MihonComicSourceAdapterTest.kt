@@ -151,15 +151,16 @@ class MihonComicSourceAdapterTest {
     }
 
     @Test
-    fun extensionOwnedResponseDoesNotGenerateFallbackRequestHeaders() = kotlinx.coroutines.runBlocking {
+    fun extensionOwnedResponseUsesFinalRedirectUrlWithoutGeneratingFallbackHeaders() = kotlinx.coroutines.runBlocking {
         val source = source()
         val manga = manga(source)
         val chapter = chapter(source, "/chapter/1", "Chapter 1", 1f)
         val details = manga.copy(chapters = listOf(chapter))
         val nativePage = MangaPage(id = 9L, url = "https://cdn.example/image.jpg", preview = null, source = source)
+        val finalUrl = "https://images-cdn.example/signed/final-image.jpg"
         val body = TrackingResponseBody()
         val response = Response.Builder()
-            .request(Request.Builder().url("https://cdn.example/image.jpg").build())
+            .request(Request.Builder().url(finalUrl).build())
             .protocol(Protocol.HTTP_1_1)
             .code(200)
             .message("OK")
@@ -170,6 +171,7 @@ class MihonComicSourceAdapterTest {
             results = listOf(manga),
             details = details,
             pagesByChapter = mapOf(chapter.url to listOf(nativePage)),
+            resolvedUrl = "https://cdn.example/image.jpg",
             imageHeaders = Headers.headersOf("Referer", "https://catalogue.example/"),
             imageStreamResponse = response,
         )
@@ -179,6 +181,7 @@ class MihonComicSourceAdapterTest {
         val content = requireNotNull(ComicPageContentLoader(ComicSourceEngine(listOf(adapter))).load(page))
 
         try {
+            assertEquals(finalUrl, content.url)
             assertTrue(content.response === response)
             assertNull(content.headers)
             assertEquals(1, repository.resolveCalls)

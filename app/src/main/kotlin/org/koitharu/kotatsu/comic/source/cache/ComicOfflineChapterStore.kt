@@ -659,13 +659,12 @@ internal class ComicOfflineChapterStore(
                     require(isVerifiedPageFile(file, page)) {
                         "Comic backup contains a corrupt page payload"
                     }
-                    // A backup is untrusted: a matching hash and prefix do not prove static WebP.
-                    // Read only one already size-bounded WebP page at a time before committing.
-                    if (page.mime == "image/webp") {
-                        val bytes = requireNotNull(readBounded(file, page.bytes))
-                        require(ComicImageFormat.isValidEncodedFormat(page.mime, bytes)) {
-                            "Comic backup contains an invalid or animated WebP payload"
-                        }
+                    // Backups are untrusted. A matching digest and signature prefix do not prove
+                    // that the complete JPEG, PNG or static WebP container is valid. Read only one
+                    // already size-bounded page at a time before committing.
+                    val bytes = requireNotNull(readBounded(file, page.bytes))
+                    require(ComicImageFormat.isValidEncodedFormat(page.mime, bytes)) {
+                        "Comic backup contains an invalid image payload"
                     }
                 }
                 val chapterSize = directoryBytes(directory)

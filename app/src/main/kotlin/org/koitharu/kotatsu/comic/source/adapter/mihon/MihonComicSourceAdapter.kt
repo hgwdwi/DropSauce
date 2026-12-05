@@ -171,8 +171,14 @@ internal class MihonComicSourceAdapter(
                 null
             }
             currentCoroutineContext().ensureActive()
+            // A source-owned Response may have followed an HTTP redirect. The reader validates
+            // that ComicPageContent.url describes the actual final response request URL.
+            val contentUrl = response?.request?.url?.toString() ?: resolvedUrl
+            require(contentUrl.isNotBlank() && contentUrl.length <= MAX_URL_LENGTH) {
+                "Mihon returned an invalid final image response URL"
+            }
             return ComicPageContent(
-                url = resolvedUrl,
+                url = contentUrl,
                 headers = headers,
                 response = response,
             )

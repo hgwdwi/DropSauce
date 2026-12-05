@@ -267,7 +267,7 @@ class ComicOfflineBatchJobStoreTest {
             pageCount = 1,
             sourceScope = sourceScope,
             mime = "image/jpeg",
-            bytes = byteArrayOf(0xff.toByte(), 0xd8.toByte(), 0xff.toByte(), 1, 2, 3),
+            bytes = ComicOfflineTestImages.jpeg(1),
         )
         assertTrue(pageStore.snapshot(listOf(page), sourceScope).isComplete)
 

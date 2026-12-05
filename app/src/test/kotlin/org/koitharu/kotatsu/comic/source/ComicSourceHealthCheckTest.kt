@@ -2,6 +2,7 @@ package org.koitharu.kotatsu.comic.source
 
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import java.util.Base64
 import java.util.concurrent.atomic.AtomicInteger
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Protocol
@@ -11,6 +12,10 @@ import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+
+private val VALID_HEALTH_PNG = Base64.getDecoder().decode(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==",
+)
 
 class ComicSourceHealthCheckTest {
 
@@ -37,6 +42,10 @@ class ComicSourceHealthCheckTest {
         private val sourceId: String = "fixture:health",
         private val probe: ConcurrencyProbe? = null,
         private val failMessage: String? = null,
+        private val imageBytes: ByteArray = VALID_HEALTH_PNG,
+        private val responseUrl: String? = null,
+        private val responseCode: Int = 200,
+        private val contentLengthDelta: Long = 0L,
     ) : ComicSourceAdapter, ComicPageContentProvider {
         override val descriptor = ComicSourceDescriptor(
             id = sourceId,
@@ -68,13 +77,22 @@ class ComicSourceHealthCheckTest {
         override suspend fun loadPageContent(page: ComicPage): ComicPageContent = measured {
             check(failAt != "image") { "image request failed" }
             if (!withImageResponse) return@measured ComicPageContent(page.url)
+            val originalBody = imageBytes.toResponseBody(imageMime.toMediaType())
+            val responseBody = if (contentLengthDelta == 0L) {
+                originalBody
+            } else {
+                object : okhttp3.ResponseBody() {
+                    override fun contentType() = originalBody.contentType()
+                    override fun contentLength() = originalBody.contentLength() + contentLengthDelta
+                    override fun source() = originalBody.source()
+                }
+            }
             val response = Response.Builder()
-                .request(Request.Builder().url(page.url).build())
+                .request(Request.Builder().url(responseUrl ?: page.url).build())
                 .protocol(Protocol.HTTP_1_1)
-                .code(200)
-                .message("OK")
-                .body(byteArrayOf(0x89.toByte(), 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)
-                    .toResponseBody("$imageMime".toMediaType()))
+                .code(responseCode)
+                .message(if (responseCode == 200) "OK" else "Fixture error")
+                .body(responseBody)
                 .build()
             ComicPageContent(page.url, response = response)
         }
@@ -114,13 +132,14 @@ class ComicSourceHealthCheckTest {
         }
     }
 
-    @Test fun reportsPassOnlyAfterImageResponseIsVerified() = runBlocking {
+    @Test fun reportsPassOnlyAfterCompleteImageResponseIsVerified() = runBlocking {
         val adapter = FixtureAdapter()
         val report = ComicSourceHealthCheck(ComicSourceEngine(listOf(adapter)))
             .run(adapter.descriptor.id, "fixture")
         assertEquals(ComicHealthOverall.PASS, report.overall)
         assertEquals(listOf("search", "chapters", "pages", "image"), report.stages.map { it.name })
         assertEquals(4, report.passedStages)
+        assertTrue(report.stages.last().detail.contains("Full image response"))
     }
 
     @Test fun sharedDownloaderPathIsPartialNotFalsePositivePass() = runBlocking {
@@ -150,7 +169,54 @@ class ComicSourceHealthCheckTest {
             .run(source.descriptor.id, "fixture")
         assertEquals(ComicHealthOverall.FAIL, report.overall)
         assertEquals(ComicHealthStatus.FAIL, report.stages.last().status)
-        assertTrue(report.stages.last().detail.contains("detected-type=image/png"))
+        assertTrue(report.stages.last().detail.contains("encoded container"))
+    }
+
+    @Test fun truncatedPngAndCorruptChunkCrcAreRejected() = runBlocking {
+        val truncated = FixtureAdapter(imageBytes = VALID_HEALTH_PNG.copyOf(VALID_HEALTH_PNG.size - 8))
+        val truncatedReport = ComicSourceHealthCheck(ComicSourceEngine(listOf(truncated)))
+            .run(truncated.descriptor.id, "fixture")
+        assertEquals(ComicHealthStatus.FAIL, truncatedReport.stages.last().status)
+
+        val corruptBytes = VALID_HEALTH_PNG.copyOf().also {
+            it[it.lastIndex] = (it.last().toInt() xor 1).toByte()
+        }
+        val corrupt = FixtureAdapter(sourceId = "fixture:corrupt", imageBytes = corruptBytes)
+        val corruptReport = ComicSourceHealthCheck(ComicSourceEngine(listOf(corrupt)))
+            .run(corrupt.descriptor.id, "fixture")
+        assertEquals(ComicHealthStatus.FAIL, corruptReport.stages.last().status)
+    }
+
+    @Test fun nonSuccessfulImageHttpResponseIsRejected() = runBlocking {
+        val source = FixtureAdapter(responseCode = 403)
+        val report = ComicSourceHealthCheck(ComicSourceEngine(listOf(source)))
+            .run(source.descriptor.id, "fixture")
+        assertEquals(ComicHealthOverall.FAIL, report.overall)
+        assertEquals("Image HTTP status 403", report.stages.last().detail)
+    }
+
+    @Test fun declaredContentLengthMismatchIsRejected() = runBlocking {
+        val source = FixtureAdapter(contentLengthDelta = 1L)
+        val report = ComicSourceHealthCheck(ComicSourceEngine(listOf(source)))
+            .run(source.descriptor.id, "fixture")
+        assertEquals(ComicHealthOverall.FAIL, report.overall)
+        assertEquals("Image response length does not match Content-Length", report.stages.last().detail)
+    }
+
+    @Test fun responseForDifferentImageUrlIsRejected() = runBlocking {
+        val source = FixtureAdapter(responseUrl = "https://fixture.example/other.png")
+        val report = ComicSourceHealthCheck(ComicSourceEngine(listOf(source)))
+            .run(source.descriptor.id, "fixture")
+        assertEquals(ComicHealthStatus.FAIL, report.stages.last().status)
+        assertTrue(report.stages.last().detail.contains("URL does not match"))
+    }
+
+    @Test fun oversizedImageResponseIsRejected() = runBlocking {
+        val source = FixtureAdapter(imageBytes = ByteArray(ComicImageFormat.MAX_ENCODED_BYTES + 1))
+        val report = ComicSourceHealthCheck(ComicSourceEngine(listOf(source)))
+            .run(source.descriptor.id, "fixture")
+        assertEquals(ComicHealthStatus.FAIL, report.stages.last().status)
+        assertTrue(report.stages.last().detail.contains("encoded-byte limit"))
     }
 
     @Test fun imageMimeWithoutImageSignatureFails() = runBlocking {

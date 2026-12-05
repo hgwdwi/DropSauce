@@ -22,7 +22,7 @@ internal class ComicPageAsset(
     }
 
     companion object {
-        const val MAX_BYTES = 16 * 1024 * 1024
+        const val MAX_BYTES = ComicImageFormat.MAX_ENCODED_BYTES
         const val MAX_WIDTH = 8192
         const val MAX_HEIGHT = 65_536
         const val MAX_PIXELS = 128_000_000L

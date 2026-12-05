@@ -30,9 +30,8 @@ class ComicOfflineBatchDownloadCoordinatorTest {
         ComicPage(chapter.sourceId, chapter.url, "https://cdn.example/${chapter.ordinal}-2.jpg", 1),
     )
 
-    private fun bytes(chapterOrdinal: Int, pageIndex: Int) = byteArrayOf(
-        0xff.toByte(), 0xd8.toByte(), 0xff.toByte(), chapterOrdinal.toByte(), pageIndex.toByte(), 7,
-    )
+    private fun bytes(chapterOrdinal: Int, pageIndex: Int) =
+        ComicOfflineTestImages.jpeg(chapterOrdinal * 10 + pageIndex + 1)
 
     private fun coordinator(store: ComicOfflineChapterStore) =
         ComicOfflineBatchDownloadCoordinator(store)

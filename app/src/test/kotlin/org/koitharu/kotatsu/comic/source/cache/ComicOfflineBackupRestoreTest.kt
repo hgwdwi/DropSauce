@@ -34,10 +34,8 @@ class ComicOfflineBackupRestoreTest {
         url = "https://cdn.example/page/2.png",
         index = 1,
     )
-    private val jpeg = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 1, 2, 3)
-    private val png = byteArrayOf(
-        0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 4, 5, 6,
-    )
+    private val jpeg = ComicOfflineTestImages.jpeg(1)
+    private val png = ComicOfflineTestImages.png()
 
     private fun newStore(name: String) =
         ComicOfflineChapterStore(File(directory.root, name))
@@ -79,6 +77,39 @@ class ComicOfflineBackupRestoreTest {
             }
         }
         return entries
+    }
+
+    private fun rewritePagePayloadWithMatchingDigest(
+        archive: ByteArray,
+        chapterId: String,
+        extension: String,
+        invalid: ByteArray,
+    ): ByteArray {
+        val entries = readZip(archive)
+        val pagePath = entries.keys.single {
+            it.startsWith("chapters/$chapterId/") && it.endsWith(".$extension")
+        }
+        val original = entries.getValue(pagePath)
+        require(original.size == invalid.size)
+        fun digest(data: ByteArray): String = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(data).joinToString("") { "%02x".format(it.toInt() and 255) }
+        val oldHash = digest(original)
+        val newHash = digest(invalid)
+        val rewritten = ByteArrayOutputStream()
+        ZipOutputStream(rewritten).use { zip ->
+            entries.forEach { (name, payload) ->
+                zip.putNextEntry(ZipEntry(name.replace(oldHash, newHash)))
+                when {
+                    name == pagePath -> zip.write(invalid)
+                    name == "chapters/$chapterId/manifest.json" -> zip.write(
+                        payload.toString(Charsets.UTF_8).replace(oldHash, newHash).toByteArray(Charsets.UTF_8),
+                    )
+                    else -> zip.write(payload)
+                }
+                zip.closeEntry()
+            }
+        }
+        return rewritten.toByteArray()
     }
 
     @Test
@@ -125,9 +156,8 @@ class ComicOfflineBackupRestoreTest {
             chapterTitle = "Chapter 1",
             chapterOrdinal = 1,
         )
-        // Structural RIFF fixture; actual raster decoding is covered by instrumentation.
-        val bytes = "RIFF".toByteArray() + byteArrayOf(14, 0, 0, 0) +
-            "WEBPVP8L".toByteArray() + byteArrayOf(1, 0, 0, 0, 0x2f, 0)
+        // Real 1x1 lossless WebP fixture; actual raster decoding is covered by instrumentation.
+        val bytes = ComicOfflineTestImages.webp()
         source.putPage(firstPage, 1, sourceScope, "image/webp", bytes)
         val archive = ByteArrayOutputStream()
         assertEquals(1, source.exportBackup(outputFactory = { archive }).pages)
@@ -153,15 +183,19 @@ class ComicOfflineBackupRestoreTest {
             chapterTitle = "Chapter 1",
             chapterOrdinal = 1,
         )
-        val bytes = "RIFF".toByteArray() + byteArrayOf(22, 0, 0, 0) +
-            "WEBPVP8L".toByteArray() + byteArrayOf(1, 0, 0, 0, 0x2f, 0) +
-            "JUNK".toByteArray() + byteArrayOf(0, 0, 0, 0)
+        // Seed the archive with a valid static WebP, then tamper the exported payload into
+        // an animated RIFF container while keeping the manifest digest internally consistent.
+        val bytes = ComicOfflineTestImages.webp()
         source.putPage(firstPage, 1, sourceScope, "image/webp", bytes)
         val original = ByteArrayOutputStream()
         source.exportBackup(outputFactory = { original })
         val entries = readZip(original.toByteArray())
         val pagePath = entries.keys.single { it.endsWith(".webp") }
-        val invalid = bytes.copyOf().also { "ANIM".toByteArray().copyInto(it, 22) }
+        val invalid = bytes + "ANIM".toByteArray() + byteArrayOf(0, 0, 0, 0)
+        val riffSize = invalid.size - 8
+        for (index in 0..3) {
+            invalid[4 + index] = (riffSize ushr (index * 8)).toByte()
+        }
         fun digest(data: ByteArray): String = java.security.MessageDigest.getInstance("SHA-256")
             .digest(data).joinToString("") { "%02x".format(it.toInt() and 255) }
         val oldHash = digest(bytes)
@@ -186,6 +220,32 @@ class ComicOfflineBackupRestoreTest {
         }.exceptionOrNull()
         assertTrue(failure is IllegalArgumentException)
         assertEquals(0, target.chapterCount())
+    }
+
+    @Test
+    fun restoreRejectsJpegAndPngWithMatchingDigestButInvalidContainer() {
+        val source = newStore("raster-untrusted-source")
+        val id = createCompleteChapter(source)
+        val archive = backup(source)
+        val invalidJpeg = jpeg.copyOf().also { it[it.lastIndex] = 0 }
+        val invalidPng = png.copyOf().also {
+            it[it.lastIndex] = (it.last().toInt() xor 1).toByte()
+        }
+
+        listOf(
+            "jpg" to invalidJpeg,
+            "png" to invalidPng,
+        ).forEach { (extension, invalid) ->
+            val tampered = rewritePagePayloadWithMatchingDigest(archive, id, extension, invalid)
+            val target = newStore("raster-untrusted-target-$extension")
+            val failure = runCatching {
+                target.restoreBackup(ByteArrayInputStream(tampered))
+            }.exceptionOrNull()
+
+            assertTrue("$extension payload must fail full container validation",
+                failure is IllegalArgumentException)
+            assertEquals(0, target.chapterCount())
+        }
     }
 
     @Test
