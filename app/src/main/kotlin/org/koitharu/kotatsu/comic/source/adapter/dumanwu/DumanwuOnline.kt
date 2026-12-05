@@ -28,7 +28,7 @@ internal interface DumanwuTransport {
     suspend fun htmlGet(url: HttpUrl): String
     suspend fun htmlPostForm(url: HttpUrl, fields: Map<String, String>): String
     suspend fun jsonPostForm(url: HttpUrl, fields: Map<String, String>, referer: HttpUrl? = null): String
-    suspend fun image(url: HttpUrl): Response
+    suspend fun image(url: HttpUrl, referer: HttpUrl? = null): Response
 }
 
 /** No cookie persistence: the imported source explicitly disables its cookie jar. */
@@ -79,10 +79,11 @@ internal class DumanwuOnline(
             .toString()
     }
 
-    override suspend fun image(url: HttpUrl): Response {
+    override suspend fun image(url: HttpUrl, referer: HttpUrl?): Response {
         requireImageOrigin(url)
+        referer?.let(::requireSiteOrigin)
         LegadoRequestPacingRegistry.awaitTurn(url)
-        val payload = fetch(url, "GET", null, ComicImageFormat.ACCEPT.split(',').toSet(), ComicPageAsset.MAX_BYTES)
+        val payload = fetch(url, "GET", null, ComicImageFormat.ACCEPT.split(',').toSet(), ComicPageAsset.MAX_BYTES, referer = referer)
         val asset = ComicPageAsset.fromBytes(payload.mime, payload.bytes)
         val request = Request.Builder()
             .url(url)
