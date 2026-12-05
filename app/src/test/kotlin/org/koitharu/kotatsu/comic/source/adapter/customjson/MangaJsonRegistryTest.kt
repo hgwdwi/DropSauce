@@ -82,8 +82,8 @@ class MangaJsonRegistryTest {
 
     @Test fun updateChangingImageCdnPreservesShelfButClearsStaleReadingCheckpoint() {
         val rawWithCdn = raw.replace(
-            "\\"pages\\":{\\"rows\\":\\"pages\\"}",
-            "\\"pages\\":{\\"rows\\":\\"pages\\"},\\"cdn\\":\\"https://images.example/\\"",
+            "\"pages\":{\"rows\":\"pages\"}",
+            "\"pages\":{\"rows\":\"pages\"},\"cdn\":\"https://images.example/\""
         )
         val registry = MangaJsonRegistry(folder.root)
         val initial = registry.setEnabled(registry.create(rawWithCdn), true)
