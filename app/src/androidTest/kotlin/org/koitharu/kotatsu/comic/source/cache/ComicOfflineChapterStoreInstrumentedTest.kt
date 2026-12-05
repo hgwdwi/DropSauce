@@ -1,5 +1,6 @@
 package org.koitharu.kotatsu.comic.source.cache
 
+import android.graphics.BitmapFactory
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.After
@@ -29,13 +30,21 @@ class ComicOfflineChapterStoreInstrumentedTest {
         url = "https://cdn.example/page/one.jpg",
         index = 0,
     )
-    private fun jpeg(seed: Int) = byteArrayOf(
-        0xff.toByte(), 0xd8.toByte(),
-        0xff.toByte(), 0xc0.toByte(), 0x00, 0x0b, 0x08, 0x00, 0x01, 0x00, 0x01,
-        0x01, 0x01, 0x11, 0x00,
-        0xff.toByte(), 0xda.toByte(), 0x00, 0x08, 0x01, 0x01, 0x00, 0x00, 0x3f, 0x00,
-        seed.toByte(), 0xff.toByte(), 0xd9.toByte(),
+    private val jpegTemplate = java.util.Base64.getDecoder().decode(
+        "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAAAP/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AP//Z",
     )
+    private fun jpeg(seed: Int): ByteArray {
+        require(seed in 0..254)
+        return ByteArray(jpegTemplate.size + 5).also { result ->
+            jpegTemplate.copyInto(result, endIndex = 20)
+            result[20] = 0xff.toByte()
+            result[21] = 0xfe.toByte()
+            result[22] = 0
+            result[23] = 3
+            result[24] = seed.toByte()
+            jpegTemplate.copyInto(result, destinationOffset = 25, startIndex = 20)
+        }
+    }
     private val validJpeg = jpeg(1)
     private val sameLengthTamperedJpeg = jpeg(4)
     private val secondPage = page.copy(url = "https://cdn.example/page/two.jpg", index = 1)
@@ -54,6 +63,18 @@ class ComicOfflineChapterStoreInstrumentedTest {
     @After
     fun tearDown() {
         root.deleteRecursively()
+    }
+
+    @Test
+    fun jpegFixtureDecodesWithAndroidBitmapFactory() {
+        val bitmap = BitmapFactory.decodeByteArray(validJpeg, 0, validJpeg.size)
+            ?: throw AssertionError("JPEG fixture could not be decoded by Android")
+        try {
+            assertEquals(1, bitmap.width)
+            assertEquals(1, bitmap.height)
+        } finally {
+            bitmap.recycle()
+        }
     }
 
     @Test

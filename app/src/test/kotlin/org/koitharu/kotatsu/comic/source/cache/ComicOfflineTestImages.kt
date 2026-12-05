@@ -9,15 +9,23 @@ internal object ComicOfflineTestImages {
         "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==",
     )
 
+    private val jpegTemplate = Base64.getDecoder().decode(
+        "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAAAP/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AP//Z",
+    )
+
     fun jpeg(seed: Int): ByteArray {
         require(seed in 0..254)
-        return byteArrayOf(
-            0xff.toByte(), 0xd8.toByte(),
-            0xff.toByte(), 0xc0.toByte(), 0x00, 0x0b, 0x08, 0x00, 0x01, 0x00, 0x01,
-            0x01, 0x01, 0x11, 0x00,
-            0xff.toByte(), 0xda.toByte(), 0x00, 0x08, 0x01, 0x01, 0x00, 0x00, 0x3f, 0x00,
-            seed.toByte(), 0xff.toByte(), 0xd9.toByte(),
-        )
+        // Preserve the JFIF APP0 segment immediately after SOI, then add a one-byte COM
+        // segment so deterministic variants remain valid and have identical encoded lengths.
+        return ByteArray(jpegTemplate.size + 5).also { result ->
+            jpegTemplate.copyInto(result, endIndex = 20)
+            result[20] = 0xff.toByte()
+            result[21] = 0xfe.toByte()
+            result[22] = 0
+            result[23] = 3
+            result[24] = seed.toByte()
+            jpegTemplate.copyInto(result, destinationOffset = 25, startIndex = 20)
+        }
     }
 
     fun png(): ByteArray = pngBytes.copyOf()
@@ -39,7 +47,8 @@ internal object ComicOfflineTestImages {
         val maxSegmentBytes = 65_537
         val segmentCount = (extraBytes + maxSegmentBytes - 1) / maxSegmentBytes
         val output = ByteArrayOutputStream(size)
-        output.write(base, 0, 2) // SOI must remain the first marker.
+        // Keep the JFIF APP0 segment immediately after SOI; insert padding comments after it.
+        output.write(base, 0, 20)
         var remaining = extraBytes
         repeat(segmentCount) { index ->
             val segmentBytes = (remaining + segmentCount - index - 1) / (segmentCount - index)
@@ -53,7 +62,7 @@ internal object ComicOfflineTestImages {
             repeat(payloadSize) { byteIndex -> output.write((byteIndex + index) and 0xff) }
             remaining -= segmentBytes
         }
-        output.write(base, 2, base.size - 2)
+        output.write(base, 20, base.size - 20)
         return output.toByteArray()
     }
 }
