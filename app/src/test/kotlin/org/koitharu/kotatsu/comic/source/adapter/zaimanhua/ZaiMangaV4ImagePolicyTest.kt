@@ -37,7 +37,10 @@ class ZaiMangaV4ImagePolicyTest {
         assertEquals("Bearer user.token_123+/abc==", apiImageRequest.header("Authorization"))
         assertEquals("GET", request.method)
         assertTrue(runCatching {
-            buildZaiMangaV4ImageRequest(url, "bad\\r\\nHeader: injection")
+            buildZaiMangaV4ImageRequest(
+                "https://v4api.zaimanhua.com/page.jpg".toHttpUrl(),
+                "bad\\r\\nHeader: injection",
+            )
         }.isFailure)
     }
 
