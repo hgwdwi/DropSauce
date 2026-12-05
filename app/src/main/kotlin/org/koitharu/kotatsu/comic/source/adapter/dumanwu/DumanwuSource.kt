@@ -17,10 +17,11 @@ internal object DumanwuSource {
     private const val MAX_SEARCH_RESULTS = 200
     private const val MAX_CHAPTERS = 10000
     private const val MAX_PAGES = 10000
+    private const val ORIGINAL_SOURCE_HOST = "xn--ogt125bh6u.luoyacheng.ip-ddns.com"
     private val hostPattern = Regex("^(?:[a-z0-9-]+\\.)*dumanwu[0-9]*\\.com$", RegexOption.IGNORE_CASE)
     private val idPattern = Regex("[A-Za-z0-9_-]{1,128}")
 
-    val defaultBase: HttpUrl = parseBase("https://www.dumanwu1.com/")
+    val defaultBase: HttpUrl = parseBase("https://读漫屋.luoyacheng.ip-ddns.com/")
 
     data class SearchItem(
         val title: String,
@@ -49,11 +50,12 @@ internal object DumanwuSource {
         val url = LegadoUrl.parse(raw.trim())
         require(url.isHttps && url.username.isEmpty() && url.password.isEmpty())
         require(url.encodedPath == "/" && url.encodedQuery == null && url.fragment == null)
-        require(isAllowedHost(url.host)) { "Only dumanwu.com mirror domains are supported" }
+        require(isAllowedHost(url.host)) { "Only the imported 读漫屋 host or dumanwu.com mirror domains are supported" }
         return url
     }
 
-    fun isAllowedHost(host: String): Boolean = hostPattern.matches(host)
+    fun isAllowedHost(host: String): Boolean =
+        host.equals(ORIGINAL_SOURCE_HOST, ignoreCase = true) || hostPattern.matches(host)
 
     fun searchUrl(base: HttpUrl): HttpUrl = base.newBuilder().addPathSegment("s").build()
 
