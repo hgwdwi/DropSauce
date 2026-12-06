@@ -436,11 +436,13 @@ class MihonMangaRepository(
 				// Ownership is recorded before returning across the dispatcher boundary.
 				acquired = response
 				if (!source.isNovel && response.isSuccessful) {
-					val mime = response.body.contentType()?.let { "${it.type}/${it.subtype}" }
-					MihonPageRequestPolicy.rejection(mime)?.let { reason ->
-						// Do not cache a resolved URL that produced a known non-raster response.
+					try {
+						val checked = MihonImageResponseInspector.inspect(response)
+						acquired = checked
+						return@withContext checked
+					} catch (failure: Exception) {
 						resolvedImageUrls.remove(page.url)
-						throw java.io.IOException(reason)
+						throw failure
 					}
 				}
 				response
