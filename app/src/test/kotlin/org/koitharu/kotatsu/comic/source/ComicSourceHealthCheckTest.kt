@@ -163,6 +163,15 @@ class ComicSourceHealthCheckTest {
         assertEquals(ComicHealthStatus.FAIL, html.stages.last().status)
     }
 
+    @Test fun svgResponseIsDiagnosedButNeverAcceptedAsComicPage() = runBlocking {
+        val source = FixtureAdapter(imageMime = "image/svg+xml", imageBytes = "<svg xmlns=\"http://www.w3.org/2000/svg\"/>".toByteArray())
+        val report = ComicSourceHealthCheck(ComicSourceEngine(listOf(source))).run(source.descriptor.id, "fixture")
+        assertEquals(ComicHealthOverall.FAIL, report.overall)
+        assertEquals(ComicHealthStatus.FAIL, report.stages.last().status)
+        assertTrue(report.stages.last().detail.contains("possible placeholder"))
+        assertTrue(report.stages.last().detail.contains("image/svg+xml"))
+    }
+
     @Test fun mismatchedImageMimeAndFileSignatureFails() = runBlocking {
         val source = FixtureAdapter(imageMime = "image/webp")
         val report = ComicSourceHealthCheck(ComicSourceEngine(listOf(source)))

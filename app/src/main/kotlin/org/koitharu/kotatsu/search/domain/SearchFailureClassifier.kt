@@ -12,8 +12,7 @@ import org.koitharu.kotatsu.parsers.exception.TooManyRequestExceptions
 import kotlinx.serialization.SerializationException
 import org.koitharu.kotatsu.legado.LegadoSourceFailure
 import java.io.IOException
-import java.net.ConnectException
-import java.net.NoRouteToHostException
+import java.net.SocketException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import java.security.cert.CertificateException
@@ -48,7 +47,7 @@ internal enum class SearchFailure {
                     is CancellationException -> return CANCELLED
                     is SocketTimeoutException -> return TIMEOUT
                     is UnknownHostException -> return DNS
-                    is ConnectException, is NoRouteToHostException -> return CONNECTION
+                    is SocketException -> return CONNECTION
                     is SSLException, is CertificateException -> return TLS
                     is ProxyConfigException -> return PROXY
                     is AuthRequiredException -> return AUTHENTICATION

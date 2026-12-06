@@ -163,6 +163,7 @@ class MihonMangaRepository(
 		order: SortOrder?,
 		filter: MangaListFilter?,
 	): MangaRepositoryPage {
+		check(MihonServerReadiness.isReady(source)) { "Komga server URL is missing or invalid. Configure the source first." }
 		val query = filter?.query?.trim().orEmpty()
 		val hasFilters = filter?.let {
 			it.query?.isNotBlank() == true || it.tags.isNotEmpty() || it.tagsExclude.isNotEmpty()

@@ -30,6 +30,7 @@ import org.koitharu.kotatsu.core.model.UnknownMangaSource
 import org.koitharu.kotatsu.core.model.isNovelSource
 import org.koitharu.kotatsu.core.model.isNsfw
 import org.koitharu.kotatsu.core.model.unwrap
+import org.koitharu.kotatsu.mihon.MihonServerReadiness
 import org.koitharu.kotatsu.core.nav.AppRouter
 import org.koitharu.kotatsu.core.prefs.AppSettings
 import org.koitharu.kotatsu.core.prefs.ListMode
@@ -348,6 +349,8 @@ class SearchViewModel @Inject constructor(
 	// impl
 
 	private suspend fun searchSource(source: MangaSource): SearchResultsListModel? {
+		// Skip unconfigured self-hosted slots; recheck live preferences each search.
+		if (!MihonServerReadiness.isReady(source)) return null
 		val identity = SearchSourceIdentity.from(source.unwrap())
 		val started = SystemClock.elapsedRealtime()
 		val privateAtStart = settings.isIncognitoModeEnabled(source.isNsfw())
