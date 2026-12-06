@@ -80,6 +80,7 @@ on:
       - fix/rc67-mihon-page-request-parity
       - fix/rc68-native-page-cache-isolation
       - fix/rc69-mihon-image-response-sniff
+      - fix/rc70-mihon-image-response-evidence
   workflow_dispatch:
 
 permissions:
