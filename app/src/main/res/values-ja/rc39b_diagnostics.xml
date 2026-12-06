@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc39b_cancelled">キャンセルされました</string>
+    <string name="rc39b_timeout">リクエストがタイムアウトしました。接続を確認するか、後で再試行してください。</string>
+    <string name="rc39b_dns">DNS の名前解決に失敗しました。ネットワークと DNS 設定を確認してください。</string>
+    <string name="rc39b_connection">接続に失敗しました。ネットワークまたはサーバーの状態を確認してください。</string>
+    <string name="rc39b_tls">TLS または証明書エラーです。システム時刻と信頼済み証明書を確認してください。</string>
+    <string name="rc39b_proxy">プロキシ設定エラーです。設定を確認してください。</string>
+    <string name="rc39b_auth">認証が必要です。正規の手順でログインしてください。</string>
+    <string name="rc39b_interactive">対話的な認証が必要です。通常の方法でソースを開いてください。</string>
+    <string name="rc39b_forbidden">アクセスが拒否されました。アクセス権限を確認してください。</string>
+    <string name="rc39b_rate">リクエスト数が制限されています。時間をおいて再試行してください。</string>
+    <string name="rc39b_not_found">リソースが見つかりませんでした。</string>
+    <string name="rc39b_server">サーバーエラーです。後で再試行してください。</string>
+    <string name="rc39b_parse">応答の解析に失敗しました。ソースの更新を確認してください。</string>
+    <string name="rc39b_unsupported">この操作はサポートされていません。拡張機能の互換性を確認してください。</string>
+    <string name="rc39b_io">入出力エラーです。ネットワークまたはストレージを確認してください。</string>
+    <string name="rc39b_unknown">分類できないエラーです。ソース設定を確認してください。</string>
+    <string name="rc39b_note">一度の失敗でソースが恒久的に利用できないとは判断できません。代替候補は今回の検索で結果を返したソースであり、同一版であることを確認したものではありません。</string>
+    <string name="rc39b_alternatives">検索に成功した他のソース</string>
+    <string name="rc39b_candidate">%1$s · %2$d 件</string>
+    <string name="rc39b_last_failure">直近の観測：%1$s</string>
+</resources>
