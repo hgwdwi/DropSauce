@@ -59,8 +59,12 @@ class MihonImageResponseInspectorTest {
             .header("Referer", "https://ref.example/secret-ref")
             .header("Cookie", "session=secret-cookie").build()).build().use {
             val error = runCatching { MihonImageResponseInspector.inspect(it) }.exceptionOrNull()
-            assertTrue(error is IOException)
-            val message = error!!.message!!
+            assertTrue(error is MihonImageResponseInspector.Rejected)
+            val diagnostic = (error as MihonImageResponseInspector.Rejected).diagnostic
+            assertTrue(diagnostic.startsWith("IMAGE_EVIDENCE["))
+            assertFalse(diagnostic.contains("secret-"))
+            val message = error.message!!
+            assertTrue(message.endsWith(diagnostic))
             assertTrue(message.contains("status=200"))
             assertTrue(message.contains("host=fixture.example"))
             assertTrue(message.contains("kind=SVG_PREFIX"))
