@@ -79,6 +79,7 @@ on:
       - feat/rc66-local-preview-signing-search-diagnostics
       - fix/rc67-mihon-page-request-parity
       - fix/rc68-native-page-cache-isolation
+      - fix/rc69-mihon-image-response-sniff
   workflow_dispatch:
 
 permissions:
