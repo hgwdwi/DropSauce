@@ -3,6 +3,7 @@ package org.koitharu.kotatsu.search.domain
 import java.io.IOException
 import java.net.ConnectException
 import java.net.SocketTimeoutException
+import java.net.SocketException
 import java.net.UnknownHostException
 import javax.net.ssl.SSLException
 import kotlin.coroutines.cancellation.CancellationException
@@ -19,6 +20,14 @@ class SearchFailureClassifierTest {
         assertEquals(SearchFailure.TLS, SearchFailure.classify(SSLException("certificate")))
         assertEquals(SearchFailure.IO, SearchFailure.classify(IOException()))
         assertEquals(SearchFailure.CANCELLED, SearchFailure.classify(CancellationException()))
+    }
+
+    @Test fun classifiesSocketAbortAndResetWithoutTreatingArbitraryIoAsConnectionFailure() {
+        for (message in listOf("Software caused connection abort", "Connection reset", "Broken pipe")) {
+            assertEquals(SearchFailure.CONNECTION, SearchFailure.classify(SocketException(message)))
+            assertEquals(SearchFailure.CONNECTION, SearchFailure.classify(IOException("wrapper", SocketException(message))))
+        }
+        assertEquals(SearchFailure.IO, SearchFailure.classify(IOException("Connection reset")))
     }
 
     @Test fun classifiesHttpStatusWithoutGuessingFromMessage() {

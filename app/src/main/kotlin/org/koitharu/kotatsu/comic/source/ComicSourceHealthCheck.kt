@@ -167,6 +167,7 @@ internal class ComicSourceHealthCheck(private val engine: ComicSourceEngine) {
         if (!response.isSuccessful) return "Image HTTP status " + response.code
         val body = response.body ?: return "Image response body is missing"
         val mime = body.contentType()?.let { it.type + "/" + it.subtype }?.lowercase().orEmpty()
+        if (mime == "image/svg+xml") return "SVG response (image/svg+xml): possible placeholder or non-raster page; inspect source image URL"
         if (mime !in SUPPORTED_IMAGE_MIMES) return "Unsupported image MIME: " + mime.ifBlank { "missing" }
 
         val declaredLength = body.contentLength()

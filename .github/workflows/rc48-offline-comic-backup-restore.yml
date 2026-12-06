@@ -75,6 +75,7 @@ on:
       - feat/rc61-comic-health-check-full-image-verification
       - feat/rc62-zaimanhua-v4-request-parity
       - fix/rc64-webtoon-chapter-dedup
+      - fix/rc65-source-readiness-image-diagnostics
   workflow_dispatch:
 
 permissions:
