@@ -81,6 +81,7 @@ import org.koitharu.kotatsu.local.data.LocalMangaRepository
 import org.koitharu.kotatsu.local.data.LocalStorageCache
 import org.koitharu.kotatsu.local.data.LocalStorageChanges
 import org.koitharu.kotatsu.local.data.PageCache
+import org.koitharu.kotatsu.local.data.NativePageCacheKey
 import org.koitharu.kotatsu.local.data.input.LocalMangaParser
 import org.koitharu.kotatsu.local.data.output.LocalMangaOutput
 import org.koitharu.kotatsu.local.domain.MangaLock
@@ -325,7 +326,7 @@ class DownloadWorker @AssistedInject constructor(
 					semaphore.withPermit {
 						runFailsafe {
 							val url = repo.getPageUrl(page)
-							val file = cache[url]
+							val file = cache[NativePageCacheKey.create(page)]
 								?: downloadFile(url, destination, repo, page)
 							output.addPage(
 								chapter = chapter,

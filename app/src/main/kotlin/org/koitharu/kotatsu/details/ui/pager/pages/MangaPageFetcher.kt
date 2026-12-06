@@ -27,6 +27,7 @@ import org.koitharu.kotatsu.core.util.ext.isNetworkUri
 import org.koitharu.kotatsu.core.util.ext.toMimeTypeOrNull
 import org.koitharu.kotatsu.local.data.LocalStorageCache
 import org.koitharu.kotatsu.local.data.PageCache
+import org.koitharu.kotatsu.local.data.NativePageCacheKey
 import org.koitharu.kotatsu.parsers.model.MangaPage
 import org.koitharu.kotatsu.parsers.util.mimeType
 import org.koitharu.kotatsu.parsers.util.runCatchingCancellable
@@ -54,7 +55,7 @@ class MangaPageFetcher(
 		}
 		val pageUrl = repo.getPageUrl(page)
 		if (options.diskCachePolicy.readEnabled) {
-			pagesCache[pageUrl]?.let { file ->
+			pagesCache[NativePageCacheKey.create(page)]?.let { file ->
 				return SourceFetchResult(
 					source = ImageSource(file.toOkioPath(), options.fileSystem),
 					mimeType = MimeTypes.getMimeTypeFromExtension(file.name)?.toString(),
@@ -98,7 +99,7 @@ class MangaPageFetcher(
 			}
 			val mimeType = r.mimeType?.toMimeTypeOrNull()
 			val file = r.body.use {
-				pagesCache.set(pageUrl, it.source(), mimeType)
+				pagesCache.set(NativePageCacheKey.create(page), it.source(), mimeType, fileNameHint = pageUrl)
 			}
 			SourceFetchResult(
 				source = ImageSource(file.toOkioPath(), FileSystem.SYSTEM),

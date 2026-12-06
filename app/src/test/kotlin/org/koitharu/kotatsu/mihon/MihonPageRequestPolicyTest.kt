@@ -22,6 +22,12 @@ class MihonPageRequestPolicyTest {
         assertNull(MihonPageRequestPolicy.reference(0, "", null))
     }
 
+    @Test fun explicitHtmlAndJsonResponsesAreNotComicPages() {
+        listOf("text/html", "application/xhtml+xml", "application/json").forEach {
+            assertTrue(MihonPageRequestPolicy.rejection(it)!!.contains("Non-image response"))
+        }
+    }
+
     @Test fun svgIsRejectedWithoutAssumingItsContentOrRejectingRasterFormats() {
         assertTrue(MihonPageRequestPolicy.rejection("IMAGE/SVG+XML")!!.contains("possible placeholder"))
         listOf(null, "image/jpeg", "image/png", "image/webp", "image/avif",

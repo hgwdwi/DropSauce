@@ -70,6 +70,7 @@ import org.koitharu.kotatsu.core.util.progress.ProgressDeferred
 import org.koitharu.kotatsu.download.ui.worker.DownloadSourceThrottler
 import org.koitharu.kotatsu.local.data.LocalStorageCache
 import org.koitharu.kotatsu.local.data.PageCache
+import org.koitharu.kotatsu.local.data.NativePageCacheKey
 import org.koitharu.kotatsu.local.data.input.PdfPages
 import org.koitharu.kotatsu.parsers.model.MangaPage
 import org.koitharu.kotatsu.parsers.model.MangaSource
@@ -512,10 +513,11 @@ class PageLoader @Inject constructor(
 		val pageUrl = getPageUrl(page)
 		check(pageUrl.isNotBlank()) { "Cannot obtain full image url for $page" }
 		val uri = pageUrl.toUri()
+		val cacheKey = NativePageCacheKey.create(page)
 		// a PDF page is drawn straight from the file at the zoom shown, see PdfRegionDecoder
 		if (uri.isPdfUri()) return uri
 		if (!skipCache) {
-			val cached = cache.get(pageUrl)
+			val cached = cache.get(cacheKey)
 			preloadStats.onCacheLookup(hit = cached != null)
 			cached?.let { return it.toUri() }
 		}
@@ -545,7 +547,7 @@ class PageLoader @Inject constructor(
 					}
 				response.ensureSuccess().use { r ->
 					r.body.withProgress(progress).use {
-						cache.set(pageUrl, it.source(), it.contentType()?.toMimeType())
+						cache.set(cacheKey, it.source(), it.contentType()?.toMimeType(), fileNameHint = pageUrl)
 					}
 				}.toUri()
 			}

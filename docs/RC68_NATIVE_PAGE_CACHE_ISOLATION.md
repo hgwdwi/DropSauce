@@ -1,0 +1,7 @@
+# RC68 — native page cache identity and error response isolation
+
+Native PageLoader, MangaPageFetcher, MangaPageKeyer and DownloadWorker now share a versioned SHA-256 identity based on source name, stable page id and original page reference. This prevents different sources using the same relative or absolute image URL from sharing a decoded cache entry, and separates pages with distinct request metadata. Old URL-only cache entries are not read by these consumers; they are left to the existing bounded cache eviction policy. No explicit clearing of cache, downloads, CBZ, progress, or library occurs. File-name hint handling preserves extension inference when a response has no MIME type.
+
+Mihon successful HTML/XHTML/JSON responses are rejected alongside SVG before page-cache/download handoff; novels and cover paths are unchanged. No raw response bodies or credentials are logged. No new network retry, authorization bypass, vector rendering or claim of GoDa availability. Existing native cache hits are not fully byte-validated; a source configuration/account change under the same source identity is not covered. Independent custom ComicPageDiskCache and its source-scope key are unchanged. Tests cover deterministic identity, source separation, page separation, privacy and MIME rejection policy; Android build/CI and live device remain gates.
+
+RC68 is based on RC67, which preserves original extension page fields. Do not merge before validation.
