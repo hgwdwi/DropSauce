@@ -76,6 +76,7 @@ on:
       - feat/rc62-zaimanhua-v4-request-parity
       - fix/rc64-webtoon-chapter-dedup
       - fix/rc65-source-readiness-image-diagnostics
+      - feat/rc66-local-preview-signing-search-diagnostics
   workflow_dispatch:
 
 permissions:
@@ -111,6 +112,9 @@ jobs:
         run: |
           python3 -m unittest discover -s scripts/rc54 -p 'test_*.py' -v
           test ! -e app/src/main/assets/legado/novel-source-pack.json
+
+      - name: Verify local Preview signing policy fixtures
+        run: python3 scripts/sign_rc66_local_preview.py --self-test
 
       - name: Fetch libjxl source
         run: |
@@ -245,9 +249,12 @@ jobs:
           dest="DropSauce-RC48-preview-${CANDIDATE_SHA:0:12}.apk"
           cp "${apks[0]}" "build/rc48-preview/$dest"
           printf '%s\n' "$CANDIDATE_SHA" > build/rc48-preview/COMMIT.txt
+          signer=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)
+          test -n "$signer" && test -x "$signer"
+          "$signer" verify --print-certs "build/rc48-preview/$dest" > build/rc48-preview/SIGNING_CERTIFICATES.txt
           (
             cd build/rc48-preview
-            sha256sum *.apk COMMIT.txt > SHA256SUMS.txt
+            sha256sum *.apk COMMIT.txt SIGNING_CERTIFICATES.txt > SHA256SUMS.txt
             sha256sum -c SHA256SUMS.txt
           )
 

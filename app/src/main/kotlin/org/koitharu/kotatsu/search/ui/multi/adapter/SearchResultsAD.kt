@@ -20,6 +20,8 @@ import org.koitharu.kotatsu.list.ui.model.ListModel
 import org.koitharu.kotatsu.list.ui.model.MangaListModel
 import org.koitharu.kotatsu.list.ui.size.ItemSizeResolver
 import org.koitharu.kotatsu.search.ui.multi.SearchResultsListModel
+import org.koitharu.kotatsu.search.ui.multi.labelRes
+import org.koitharu.kotatsu.search.domain.SearchFailure
 
 @SuppressLint("NotifyDataSetChanged")
 fun searchResultsAD(
@@ -48,6 +50,14 @@ fun searchResultsAD(
 		adapter.items = item.list
 		adapter.notifyDataSetChanged()
 		binding.recyclerView.isGone = item.list.isEmpty()
-		binding.textViewError.textAndVisible = item.error?.getDisplayMessage(context.resources)
+		binding.textViewError.textAndVisible = item.error?.let { error ->
+			// Remote extension exceptions may contain raw URLs or private request details.
+			// Use the same localized classification as the diagnostic dialog.
+			if (item.titleResId == 0 && item.source !== UnknownMangaSource) {
+				context.getString(SearchFailure.classify(error).labelRes())
+			} else {
+				error.getDisplayMessage(context.resources)
+			}
+		}
 	}
 }
