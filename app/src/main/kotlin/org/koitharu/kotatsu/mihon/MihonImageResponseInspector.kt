@@ -11,11 +11,14 @@ import java.util.Locale
 internal object MihonImageResponseInspector {
     private const val PREFIX_LIMIT = 512L
 
+    /** Only inspector-generated, bounded metadata may be sent to diagnostic logging. */
+    internal class Rejected(reason: String, val diagnostic: String) : IOException("$reason $diagnostic")
+
     fun inspect(response: Response): Response {
         val original = response.body
         val declared = original.contentType()?.let { "${it.type}/${it.subtype}" }
         val prefix = response.peekBody(PREFIX_LIMIT).bytes()
-        if (prefix.isEmpty()) throw IOException("Empty comic image response. " + evidence(response, prefix, declared))
+        if (prefix.isEmpty()) throw Rejected("Empty comic image response.", evidence(response, prefix, declared))
         val detected = rasterMime(prefix)
         if (detected != null) {
             if (declared.equals(detected, ignoreCase = true)) return response
@@ -31,8 +34,8 @@ internal object MihonImageResponseInspector {
                 .build()
         }
         val rejection = MihonPageRequestPolicy.rejection(declared)
-        if (rejection != null) throw IOException(rejection + " " + evidence(response, prefix, declared))
-        if (isTextError(prefix)) throw IOException("Non-image body in comic image response. Check source. " + evidence(response, prefix, declared))
+        if (rejection != null) throw Rejected(rejection, evidence(response, prefix, declared))
+        if (isTextError(prefix)) throw Rejected("Non-image body in comic image response. Check source.", evidence(response, prefix, declared))
         // Unknown binary formats remain with existing decoders. A prefix is not full validation.
         return response
     }
