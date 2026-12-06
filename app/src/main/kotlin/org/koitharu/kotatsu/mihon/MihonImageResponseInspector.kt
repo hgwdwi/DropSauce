@@ -15,7 +15,7 @@ internal object MihonImageResponseInspector {
         val original = response.body
         val declared = original.contentType()?.let { "${it.type}/${it.subtype}" }
         val prefix = response.peekBody(PREFIX_LIMIT).bytes()
-        if (prefix.isEmpty()) throw IOException("Empty comic image response")
+        if (prefix.isEmpty()) throw IOException("Empty comic image response. " + evidence(response, prefix, declared))
         val detected = rasterMime(prefix)
         if (detected != null) {
             if (declared.equals(detected, ignoreCase = true)) return response
@@ -31,11 +31,38 @@ internal object MihonImageResponseInspector {
                 .build()
         }
         val rejection = MihonPageRequestPolicy.rejection(declared)
-        if (rejection != null) throw IOException(rejection)
-        if (isTextError(prefix)) throw IOException("Non-image body in comic image response. Check source.")
+        if (rejection != null) throw IOException(rejection + " " + evidence(response, prefix, declared))
+        if (isTextError(prefix)) throw IOException("Non-image body in comic image response. Check source. " + evidence(response, prefix, declared))
         // Unknown binary formats remain with existing decoders. A prefix is not full validation.
         return response
     }
+
+    /**
+     * Only bounded metadata, never a raw URL, request header value or response text.
+     * A recognized SVG prefix does not establish that it is a genuine manga page.
+     */
+    internal fun evidence(response: Response, prefix: ByteArray, declared: String?): String {
+        val head = prefix.toString(Charsets.UTF_8).trimStart { it.isWhitespace() || it == '\uFEFF' }
+            .lowercase(Locale.ROOT)
+        val kind = when {
+            prefix.isEmpty() -> "EMPTY"
+            head.startsWith("<svg") || (head.startsWith("<?xml") && SVG_ROOT.containsMatchIn(head)) -> "SVG_PREFIX"
+            head.startsWith("<!doctype html") || head.startsWith("<html") -> "HTML_PREFIX"
+            head.startsWith("<?xml") -> "XML_PREFIX"
+            head.startsWith("{") || head.startsWith("[") -> "JSON_PREFIX"
+            else -> rasterMime(prefix) ?: "UNKNOWN_PREFIX"
+        }
+        // DNS hostname only: paths and queries can contain access tokens.
+        val host = response.request.url.host
+        val initialHost = generateSequence(response) { it.priorResponse }.take(16).last().request.url.host
+        val request = response.request
+        return "IMAGE_EVIDENCE[status=${response.code}; host=$host; initialHost=$initialHost; " +
+            "mime=${declared?.take(100) ?: "unknown"}; length=${response.body.contentLength()}; " +
+            "prefixBytes=${prefix.size}; kind=$kind; refererPresent=${request.header("Referer") != null}; " +
+            "originPresent=${request.header("Origin") != null}]"
+    }
+
+    private val SVG_ROOT = Regex("<svg(?:\\s|>|/)")
 
     internal fun rasterMime(bytes: ByteArray): String? {
         fun match(offset: Int, vararg values: Int): Boolean =

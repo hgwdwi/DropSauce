@@ -52,6 +52,39 @@ class MihonImageResponseInspectorTest {
         }
     }
 
+    @Test fun svgEvidenceDoesNotExposeBodyUrlOrHeaderValues() {
+        val original = response("<svg>secret-body-marker</svg>".toByteArray(), "image/svg+xml")
+        original.newBuilder().request(Request.Builder()
+            .url("https://fixture.example/secret-path?token=secret-token")
+            .header("Referer", "https://ref.example/secret-ref")
+            .header("Cookie", "session=secret-cookie").build()).build().use {
+            val error = runCatching { MihonImageResponseInspector.inspect(it) }.exceptionOrNull()
+            assertTrue(error is IOException)
+            val message = error!!.message!!
+            assertTrue(message.contains("status=200"))
+            assertTrue(message.contains("host=fixture.example"))
+            assertTrue(message.contains("kind=SVG_PREFIX"))
+            assertTrue(message.contains("refererPresent=true"))
+            assertTrue(message.contains("originPresent=false"))
+            assertFalse(message.contains("secret-"))
+        }
+    }
+
+    @Test fun declaredSvgWithUnknownBodyIsNotClaimedToBeSvg() {
+        response(byteArrayOf(12, 42, 99, 88), "image/svg+xml").use {
+            val message = runCatching { MihonImageResponseInspector.inspect(it) }.exceptionOrNull()!!.message!!
+            assertTrue(message.contains("kind=UNKNOWN_PREFIX"))
+        }
+    }
+
+    @Test fun recognizesXmlPrefixedSvgWithoutRenderingIt() {
+        response("<?xml version='1.0'?><svg xmlns='http://www.w3.org/2000/svg'/>".toByteArray(),
+            "image/svg+xml").use {
+            val message = runCatching { MihonImageResponseInspector.inspect(it) }.exceptionOrNull()!!.message!!
+            assertTrue(message.contains("kind=SVG_PREFIX"))
+        }
+    }
+
     @Test fun detectsKnownContainerPrefixesWithoutClaimingCompleteDecode() {
         assertEquals("image/jpeg", MihonImageResponseInspector.rasterMime(byteArrayOf(-1, -40, -1)))
         assertEquals("image/gif", MihonImageResponseInspector.rasterMime("GIF89a".toByteArray()))
