@@ -442,6 +442,11 @@ class MihonMangaRepository(
 						return@withContext checked
 					} catch (failure: Exception) {
 						resolvedImageUrls.remove(page.url)
+						if (failure is MihonImageResponseInspector.Rejected) {
+							// Explicit bounded log even when the reader handles the exception silently.
+							// Do not log arbitrary exceptions, stack traces, URL paths or request headers.
+							Log.w(TAG, failure.diagnostic)
+						}
 						throw failure
 					}
 				}
