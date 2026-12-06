@@ -81,6 +81,7 @@ on:
       - fix/rc68-native-page-cache-isolation
       - fix/rc69-mihon-image-response-sniff
       - fix/rc70-mihon-image-response-evidence
+      - fix/rc71-mihon-image-evidence-delivery
   workflow_dispatch:
 
 permissions:
