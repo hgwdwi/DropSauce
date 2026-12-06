@@ -61,8 +61,12 @@ class LocalStorageCache(
 		}
 	}
 
-	suspend operator fun set(url: String, source: Source, mimeType: MimeType?): File = withContext(Dispatchers.IO) {
-		val file = createBufferFile(url, mimeType)
+	suspend operator fun set(url: String, source: Source, mimeType: MimeType?): File =
+		set(url, source, mimeType, fileNameHint = url)
+
+	/** Cache identity can be hashed independently of the original URL's extension hint. */
+	suspend fun set(url: String, source: Source, mimeType: MimeType?, fileNameHint: String): File = withContext(Dispatchers.IO) {
+		val file = createBufferFile(fileNameHint, mimeType)
 		try {
 			val bytes = file.sink(append = false).buffer().use {
 				it.writeAllCancellable(source)
