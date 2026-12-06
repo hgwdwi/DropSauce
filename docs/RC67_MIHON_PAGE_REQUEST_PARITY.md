@@ -1,0 +1,3 @@
+# RC67 — Mihon page request parity
+
+Preserve the extension-supplied index and URL (including empty URL) when wrapping HTTP-source pages. Direct image URLs and equal page/image URLs now carry the original fields to getImage(). Do not normalize opaque URLs or bypass extension requests. Explicit successful SVG responses fail before reader/cache handoff; acquired responses close via the existing ownership guard and resolved URL cache entries are invalidated. This does not prove the SVG is a placeholder, add SVG rendering, remove previously cached files, or establish GoDa service availability. New tests cover pure request-field preservation and MIME policy; full CI and real-device acceptance remain required. No signing change beyond inherited RC66, no main merge.

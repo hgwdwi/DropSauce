@@ -353,29 +353,19 @@ class MihonMangaRepository(
 		// prevents the "Attempt to invoke virtual method on a null object reference" NPE.
 		@Suppress("UNCHECKED_CAST")
 		val pages = (rawPages as List<Page?>).filterNotNull()
-		pages.mapIndexed { index, page ->
+		pages.map { page ->
 			val mapped = page.toMangaPage(source, chapter.url)
-			when {
-				page.imageUrl.isNullOrBlank() && page.url.isNotBlank() -> mapped.copy(
-					url = buildMihonPageUrl(
-						host = MIHON_RESOLVE_HOST,
-						pageUrl = page.url,
-						imageUrl = null,
-						index = index,
-					),
-				)
-
-				!page.imageUrl.isNullOrBlank() && page.url.isNotBlank() && page.url != page.imageUrl -> mapped.copy(
-					url = buildMihonPageUrl(
-						host = MIHON_IMAGE_HOST,
-						pageUrl = page.url,
-						imageUrl = page.imageUrl,
-						index = index,
-					),
-				)
-
-				else -> mapped
-			}
+			// Preserve the extension's original Page.index and Page.url, including an empty
+			// URL for direct images. Stateful imageRequest overrides may depend on either.
+			val ref = MihonPageRequestPolicy.reference(page.index, page.url, page.imageUrl)
+			if (ref == null || mihonSource !is HttpSource) mapped else mapped.copy(
+				url = buildMihonPageUrl(
+					host = if (ref.imageUrl == null) MIHON_RESOLVE_HOST else MIHON_IMAGE_HOST,
+					pageUrl = ref.pageUrl,
+					imageUrl = ref.imageUrl,
+					index = ref.index,
+				),
+			)
 		}
 	}
 
@@ -445,6 +435,14 @@ class MihonMangaRepository(
 				}
 				// Ownership is recorded before returning across the dispatcher boundary.
 				acquired = response
+				if (!source.isNovel && response.isSuccessful) {
+					val mime = response.body.contentType()?.let { "${it.type}/${it.subtype}" }
+					MihonPageRequestPolicy.rejection(mime)?.let { reason ->
+						// Do not cache a resolved URL that produced a known non-raster response.
+						resolvedImageUrls.remove(page.url)
+						throw java.io.IOException(reason)
+					}
+				}
 				response
 			}
 		} catch (failure: Throwable) {
