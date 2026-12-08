@@ -1,0 +1,165 @@
+package io.github.hgwdwi.tsubakireader.next.source
+
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class LegadoNovelSourceEngineTest {
+
+    private val sourceJson = """
+        {
+          "bookSourceName": "Fixture Novel",
+          "bookSourceUrl": "https://example.test/",
+          "searchUrl": "https://example.test/search?q={{key}}&page={{page}}",
+          "header": {"X-Test": "reader-next"},
+          "ruleSearch": {
+            "bookList": "div.book",
+            "name": "h2 a@text",
+            "author": ".author@text",
+            "bookUrl": "h2 a@href",
+            "coverUrl": "img.cover@src",
+            "lastChapter": ".latest@text"
+          },
+          "ruleBookInfo": {
+            "name": "h1@text",
+            "author": ".detail-author@text",
+            "intro": ".intro@text",
+            "coverUrl": "img.detail-cover@src",
+            "tocUrl": "a.toc@href"
+          },
+          "ruleToc": {
+            "chapterList": "ul.chapters li",
+            "chapterName": "a@text",
+            "chapterUrl": "a@href"
+          },
+          "ruleContent": {
+            "content": "#content@text",
+            "nextContentUrl": "a.next@href",
+            "preContentUrl": "a.prev@href"
+          }
+        }
+    """.trimIndent()
+
+    @Test
+    fun supportsSearchDetailChapterListAndContentFlow() = runBlocking {
+        val pages = mapOf(
+            "https://example.test/search?q=Moon+Light&page=1" to """
+                <div class="book">
+                  <h2><a href="/book/1">Moon Light</a></h2>
+                  <span class="author">A. Writer</span>
+                  <img class="cover" src="/covers/1.jpg">
+                  <span class="latest">Chapter 12</span>
+                </div>
+            """.trimIndent(),
+            "https://example.test/book/1" to """
+                <h1>Moon Light</h1>
+                <span class="detail-author">A. Writer</span>
+                <div class="intro">A short description.</div>
+                <img class="detail-cover" src="/covers/1.jpg">
+                <a class="toc" href="/toc/1">TOC</a>
+            """.trimIndent(),
+            "https://example.test/toc/1" to """
+                <ul class="chapters">
+                  <li><a href="/chapter/1">Chapter 1</a></li>
+                  <li><a href="/chapter/2">Chapter 2</a></li>
+                </ul>
+            """.trimIndent(),
+            "https://example.test/chapter/1" to """
+                <div id="content">
+                  <p>First paragraph.</p>
+                  <p>Second paragraph.</p>
+                </div>
+                <a class="next" href="/chapter/2">Next</a>
+            """.trimIndent()
+        )
+        val transport = FakeTransport(pages)
+        val engine = LegadoNovelSourceEngine(transport)
+        val source = SourceDescriptor(
+            id = "fixture",
+            name = "Fixture Novel",
+            baseUrl = "https://example.test/",
+            rawConfiguration = sourceJson,
+            enabled = true
+        )
+
+        val results = engine.search(source, NovelSearchRequest("Moon Light"))
+        assertEquals(1, results.size)
+        assertEquals("Moon Light", results.single().title)
+        assertEquals("A. Writer", results.single().author)
+        assertEquals("https://example.test/book/1", results.single().detailUrl)
+        assertEquals("https://example.test/covers/1.jpg", results.single().coverUrl)
+
+        val detail = engine.loadDetail(source, results.single().detailUrl)
+        assertEquals("Moon Light", detail.title)
+        assertEquals("A. Writer", detail.author)
+        assertEquals("A short description.", detail.description)
+        assertEquals("https://example.test/toc/1", detail.chapterIndexUrl)
+
+        val chapters = engine.loadChapters(source, detail)
+        assertEquals(2, chapters.size)
+        assertEquals("Chapter 1", chapters.first().title)
+        assertEquals("https://example.test/chapter/1", chapters.first().url)
+
+        val content = engine.loadContent(source, chapters.first())
+        assertTrue(content.text.contains("First paragraph."))
+        assertTrue(content.text.contains("Second paragraph."))
+        assertEquals("https://example.test/chapter/2", content.nextChapterUrl)
+    }
+
+    @Test
+    fun rejectsJavascriptRulesInsteadOfExecutingImportedCode() = runBlocking {
+        val source = SourceDescriptor(
+            id = "unsafe",
+            name = "Unsafe fixture",
+            baseUrl = "https://example.test/",
+            rawConfiguration = """
+                {
+                  "bookSourceName":"Unsafe fixture",
+                  "bookSourceUrl":"https://example.test/",
+                  "searchUrl":"https://example.test/search?q={{key}}",
+                  "ruleSearch":{"bookList":"@js:throw new Error('no')","name":"h1@text","bookUrl":"a@href"}
+                }
+            """.trimIndent(),
+            enabled = false
+        )
+        val engine = LegadoNovelSourceEngine(FakeTransport(emptyMap()))
+        val failure = runCatching {
+            engine.search(source, NovelSearchRequest("test"))
+        }.exceptionOrNull()
+
+        assertTrue(failure is LegadoSourceException)
+        assertTrue(failure?.message.orEmpty().contains("JavaScript"))
+    }
+
+    @Test
+    fun rejectsPostSearchRuleWithExplicitMessage() = runBlocking {
+        val source = SourceDescriptor(
+            id = "post",
+            name = "POST fixture",
+            baseUrl = "https://example.test/",
+            rawConfiguration = """
+                {"bookSourceName":"POST fixture","bookSourceUrl":"https://example.test/","searchUrl":"@post:https://example.test/search"}
+            """.trimIndent(),
+            enabled = false
+        )
+        val engine = LegadoNovelSourceEngine(FakeTransport(emptyMap()))
+        val failure = runCatching {
+            engine.search(source, NovelSearchRequest("test"))
+        }.exceptionOrNull()
+
+        assertTrue(failure is LegadoSourceException)
+        assertTrue(failure?.message.orEmpty().contains("POST"))
+    }
+
+    private class FakeTransport(
+        private val pages: Map<String, String>
+    ) : LegadoHtmlTransport {
+        val requestedUrls = mutableListOf<String>()
+
+        override suspend fun get(url: String, headers: Map<String, String>): String {
+            requestedUrls += url
+            return pages[url] ?: error("No fixture for $url")
+        }
+    }
+}
