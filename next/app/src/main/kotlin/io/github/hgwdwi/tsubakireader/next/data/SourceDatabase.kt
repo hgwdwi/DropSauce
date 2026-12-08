@@ -38,6 +38,15 @@ interface SourceDao {
     @Query("SELECT * FROM source_records ORDER BY name COLLATE NOCASE, sourceIndex")
     fun observeAll(): Flow<List<SourceRecordEntity>>
 
+    @Query("SELECT * FROM source_records WHERE classification = 'NOVEL_LEGADO' ORDER BY name COLLATE NOCASE, sourceIndex")
+    fun observeNovelSources(): Flow<List<SourceRecordEntity>>
+
+    @Query("UPDATE source_records SET verificationState = :state WHERE id = :id")
+    suspend fun updateVerificationState(id: String, state: String)
+
+    @Query("UPDATE source_records SET enabled = :enabled WHERE id = :id AND (:enabled = 0 OR verificationState = 'CONTENT_PASSED')")
+    suspend fun setEnabled(id: String, enabled: Boolean): Int
+
     @Query("SELECT COUNT(*) FROM source_records")
     suspend fun count(): Int
 
