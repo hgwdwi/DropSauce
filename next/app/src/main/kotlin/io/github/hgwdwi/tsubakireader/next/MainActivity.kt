@@ -80,13 +80,14 @@ class MainActivity : ComponentActivity() {
                             }
                         }.onSuccess { report ->
                             importStatus.value =
-                                "导入 " + report.imported + " 条；原始启用 " +
+                                "新导入 " + report.imported + " 条；已有 " +
+                                report.alreadyPresentCount + " 条保留原状态；备份中原始启用 " +
                                 report.originalEnabledCount + " 条；基础 CSS/GET 规则候选 " +
                                 report.basicRulesCandidateCount + " 条；需要高级规则适配 " +
                                 report.advancedRulesRequiredCount + " 条；核心规则缺失 " +
                                 report.missingCoreRulesCount + " 条；无效地址 " +
                                 report.invalidBaseUrlCount + " 条；非文本源 " +
-                                report.nonTextSourceCount + " 条。全部保持停用，候选不代表已联网验证。"
+                                report.nonTextSourceCount + " 条。新导入来源默认停用，已有来源不覆盖；候选不代表已联网验证。"
                         }.onFailure { error ->
                             importError.value = true
                             importStatus.value = error.message ?: "导入失败"
