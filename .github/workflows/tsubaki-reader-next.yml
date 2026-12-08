@@ -17,6 +17,10 @@ on:
       - ".github/workflows/tsubaki-reader-next.yml"
   workflow_dispatch:
 
+concurrency:
+  group: tsubaki-reader-next-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
