@@ -177,14 +177,20 @@ class LegadoNovelSourceEngine(
         )
     }
 
-    private fun normalizeContent(value: String): String =
-        value.replace('\u00a0', ' ')
+    private fun normalizeContent(value: String): String {
+        val plain = if (Regex("</?[A-Za-z][^>]*>").containsMatchIn(value)) {
+            Jsoup.parse(value).text()
+        } else {
+            value
+        }
+        return plain.replace('\u00a0', ' ')
             .replace("\r\n", "\n")
             .replace('\r', '\n')
             .lineSequence()
             .map { it.trim() }
             .filter { it.isNotEmpty() }
             .joinToString("\n")
+    }
 
     private fun LegadoSourceConfig.ruleObject(name: String): JsonObject =
         root[name] as? JsonObject ?: JsonObject(emptyMap())
@@ -255,10 +261,21 @@ private data class LegadoSourceConfig(
 ) {
     fun searchUrl(keyword: String, page: Int): String {
         require(rawSearchUrl.isNotBlank()) { "CONFIG: 缺少 searchUrl" }
-        if (rawSearchUrl.startsWith("@post:", ignoreCase = true)) {
+        if (rawSearchUrl.startsWith("@post:", ignoreCase = true) ||
+            (rawSearchUrl.contains("\"method\"", ignoreCase = true) &&
+                rawSearchUrl.contains("POST", ignoreCase = true))
+        ) {
             throw LegadoSourceException(
                 "UNSUPPORTED_RULE",
                 "当前版本暂不执行 POST 搜索规则；来源配置已保留，可在后续适配"
+            )
+        }
+        if (rawSearchUrl.startsWith("@js:", ignoreCase = true) ||
+            rawSearchUrl.contains("<js>", ignoreCase = true)
+        ) {
+            throw LegadoSourceException(
+                "UNSUPPORTED_RULE",
+                "搜索地址依赖 JavaScript；当前首版不会执行导入脚本"
             )
         }
         val template = rawSearchUrl.removePrefixIgnoreCase("@get:")
@@ -450,7 +467,9 @@ internal object LegadoCssRuleEvaluator {
         if (cleaned.startsWith("@xpath:", true) || cleaned.startsWith("//") ||
             cleaned.startsWith("@json:", true) || cleaned.startsWith("$.", true) ||
             cleaned.startsWith("$..", true) || cleaned.startsWith("@js:", true) ||
-            cleaned.startsWith("<js>", true)
+            cleaned.startsWith("<js>", true) || cleaned.contains("@js:", true) ||
+            cleaned.contains("<js>", true) || cleaned.contains("@xpath:", true) ||
+            cleaned.contains("@json:", true)
         ) {
             val family = when {
                 cleaned.startsWith("@xpath:", true) || cleaned.startsWith("//") -> "XPath"
