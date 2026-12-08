@@ -21,7 +21,12 @@ data class SourceImportReport(
     val invalidUrlCount: Int,
     val originalEnabledCount: Int,
     val allDisabled: Boolean,
-    val sourcePackHash: String
+    val sourcePackHash: String,
+    val basicRulesCandidateCount: Int,
+    val advancedRulesRequiredCount: Int,
+    val missingCoreRulesCount: Int,
+    val invalidBaseUrlCount: Int,
+    val nonTextSourceCount: Int
 )
 
 object LegadoSourcePackImporter {
@@ -37,12 +42,18 @@ object LegadoSourcePackImporter {
         val bytes = readBounded(input)
         val records = parse(bytes)
         dao.upsertAll(records.first)
+        val compatibilityCounts = records.first.groupingBy { it.ruleCompatibility }.eachCount()
         return SourceImportReport(
             imported = records.first.size,
             invalidUrlCount = records.second,
             originalEnabledCount = records.third,
             allDisabled = records.first.none { it.enabled },
-            sourcePackHash = sha256(bytes)
+            sourcePackHash = sha256(bytes),
+            basicRulesCandidateCount = compatibilityCounts[LegadoRuleCompatibility.BASIC_CSS_GET.name] ?: 0,
+            advancedRulesRequiredCount = compatibilityCounts[LegadoRuleCompatibility.ADVANCED_RULES_REQUIRED.name] ?: 0,
+            missingCoreRulesCount = compatibilityCounts[LegadoRuleCompatibility.MISSING_CORE_RULES.name] ?: 0,
+            invalidBaseUrlCount = compatibilityCounts[LegadoRuleCompatibility.INVALID_BASE_URL.name] ?: 0,
+            nonTextSourceCount = compatibilityCounts[LegadoRuleCompatibility.NON_TEXT_SOURCE.name] ?: 0
         )
     }
 
@@ -70,6 +81,7 @@ object LegadoSourcePackImporter {
             val validUrl = isHttpUrl(url)
             if (!validUrl) invalidUrls++
 
+            val compatibility = LegadoRuleCompatibilityAnalyzer.analyze(obj)
             val raw = json.encodeToString(JsonElement.serializer(), element)
             val sourceKey = sha256("$declaredType|$name|$url|$raw".toByteArray())
             val id = sourceKey
@@ -83,6 +95,7 @@ object LegadoSourcePackImporter {
                 originalEnabled = originalEnabled,
                 enabled = false,
                 classification = if (declaredType == 0) "NOVEL_LEGADO" else "PENDING_REVIEW",
+                ruleCompatibility = compatibility.level.name,
                 verificationState = if (validUrl) "IMPORTED_UNVERIFIED" else "INVALID_URL",
                 rawJson = raw,
                 sourcePackHash = packHash,
