@@ -2,6 +2,9 @@ package io.github.hgwdwi.tsubakireader.next.data
 
 import android.content.Context
 import androidx.room.Dao
+import androidx.room.ColumnInfo
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.room.Database
 import androidx.room.Entity
 import androidx.room.Index
@@ -26,6 +29,8 @@ data class SourceRecordEntity(
     val originalEnabled: Boolean,
     val enabled: Boolean = false,
     val classification: String = "PENDING_REVIEW",
+    @ColumnInfo(defaultValue = "'UNKNOWN'")
+    val ruleCompatibility: String = "UNKNOWN",
     val verificationState: String = "IMPORTED_UNVERIFIED",
     val rawJson: String,
     val sourcePackHash: String,
@@ -62,13 +67,21 @@ interface SourceDao {
 
 @Database(
     entities = [SourceRecordEntity::class],
-    version = 1,
+    version = 2,
     exportSchema = true
 )
 abstract class ReaderDatabase : RoomDatabase() {
     abstract fun sourceDao(): SourceDao
 
     companion object {
+        private val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE source_records ADD COLUMN ruleCompatibility TEXT NOT NULL DEFAULT 'UNKNOWN'"
+                )
+            }
+        }
+
         @Volatile
         private var instance: ReaderDatabase? = null
 
@@ -78,7 +91,10 @@ abstract class ReaderDatabase : RoomDatabase() {
                     context.applicationContext,
                     ReaderDatabase::class.java,
                     "tsubaki-reader-next.db"
-                ).build().also { instance = it }
+                )
+                    .addMigrations(MIGRATION_1_2)
+                    .build()
+                    .also { instance = it }
             }
     }
 }
