@@ -156,6 +156,93 @@ class LegadoNovelSourceEngineTest {
     }
 
     @Test
+    fun followsBoundedTocPaginationAndStopsAtLastPage() = runBlocking {
+        val source = SourceDescriptor(
+            id = "toc-pages",
+            name = "TOC pages fixture",
+            baseUrl = "https://example.test/",
+            rawConfiguration = """
+                {
+                  "bookSourceName": "TOC pages fixture",
+                  "bookSourceUrl": "https://example.test/",
+                  "ruleToc": {
+                    "chapterList": "ul.chapters@tag.li",
+                    "chapterName": "a@text",
+                    "chapterUrl": "a@href",
+                    "nextTocUrl": "a.next-page@href"
+                  }
+                }
+            """.trimIndent(),
+            enabled = false
+        )
+        val detail = NovelDetail(
+            sourceId = source.id,
+            title = "Paged novel",
+            author = null,
+            description = null,
+            coverUrl = null,
+            chapterIndexUrl = "https://example.test/toc"
+        )
+        val transport = FakeTransport(
+            mapOf(
+                "https://example.test/toc" to """
+                    <ul class="chapters">
+                      <li><a href="/chapter/1">Chapter 1</a></li>
+                      <li><a href="/chapter/2">Chapter 2</a></li>
+                    </ul>
+                    <a class="next-page" href="/toc?page=2">Next</a>
+                """.trimIndent(),
+                "https://example.test/toc?page=2" to """
+                    <ul class="chapters">
+                      <li><a href="/chapter/3">Chapter 3</a></li>
+                    </ul>
+                """.trimIndent()
+            )
+        )
+
+        val chapters = LegadoNovelSourceEngine(transport).loadChapters(source, detail)
+
+        assertEquals(3, chapters.size)
+        assertEquals("Chapter 3", chapters.last().title)
+        assertEquals("https://example.test/chapter/3", chapters.last().url)
+    }
+
+    @Test
+    fun supportsCssPrefixedCurrentNodeAttributeRules() = runBlocking {
+        val source = SourceDescriptor(
+            id = "css-current-node",
+            name = "CSS current node fixture",
+            baseUrl = "https://example.test/",
+            rawConfiguration = """
+                {
+                  "bookSourceName": "CSS current node fixture",
+                  "bookSourceUrl": "https://example.test/",
+                  "searchUrl": "/search?q={{key}}",
+                  "ruleSearch": {
+                    "bookList": "@css:a.result",
+                    "name": "@css:@text",
+                    "bookUrl": "@css:@href"
+                  }
+                }
+            """.trimIndent(),
+            enabled = false
+        )
+        val transport = FakeTransport(
+            mapOf(
+                "https://example.test/search?q=Book" to
+                    """<a class="result" href="/book/4">Book Four</a>"""
+            )
+        )
+
+        val result = LegadoNovelSourceEngine(transport)
+            .search(source, NovelSearchRequest("Book"))
+            .single()
+
+        assertEquals("Book Four", result.title)
+        assertEquals("https://example.test/book/4", result.detailUrl)
+    }
+
+    @Test
     fun rejectsJavascriptRulesInsteadOfExecutingImportedCode() = runBlocking {
         val source = SourceDescriptor(
             id = "unsafe",
