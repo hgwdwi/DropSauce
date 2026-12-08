@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
 import io.github.hgwdwi.tsubakireader.next.data.ReaderDatabase
 import io.github.hgwdwi.tsubakireader.next.source.LegadoSourcePackImporter
+import io.github.hgwdwi.tsubakireader.next.source.LegadoSourcePackExporter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -80,12 +81,39 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
+            val exporter = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.CreateDocument("application/json")
+            ) { uri ->
+                if (uri != null) {
+                    lifecycleScope.launch {
+                        runCatching {
+                            val bytes = withContext(Dispatchers.IO) {
+                                LegadoSourcePackExporter.encode(database.sourceDao().getAll())
+                            }
+                            contentResolver.openOutputStream(uri)?.use { output ->
+                                output.write(bytes)
+                            } ?: error("无法创建书源备份文件")
+                            bytes.size
+                        }.onSuccess { byteCount ->
+                            importError.value = false
+                            importStatus.value = "已导出书源备份（$byteCount 字节）"
+                        }.onFailure { error ->
+                            importError.value = true
+                            importStatus.value = error.message ?: "导出失败"
+                        }
+                    }
+                }
+            }
+
             TsubakiNextApp(
                 sourceCount = sourceCount.intValue,
                 importStatus = importStatus.value,
                 importError = importError.value,
                 onImportNovelSources = {
                     picker.launch(arrayOf("application/json", "text/plain", "*/*"))
+                },
+                onExportNovelSources = {
+                    exporter.launch("tsubaki-next-legado-sources.json")
                 }
             )
         }
@@ -104,7 +132,8 @@ private fun TsubakiNextApp(
     sourceCount: Int,
     importStatus: String,
     importError: Boolean,
-    onImportNovelSources: () -> Unit
+    onImportNovelSources: () -> Unit,
+    onExportNovelSources: () -> Unit
 ) {
     var selectedTab by remember { mutableStateOf(AppTab.Library) }
 
@@ -185,6 +214,14 @@ private fun TsubakiNextApp(
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Text("导入 Legado JSON 书源")
+                                }
+                            }
+                            item {
+                                Button(
+                                    onClick = onExportNovelSources,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text("导出当前书源备份")
                                 }
                             }
                             item {
