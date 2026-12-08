@@ -69,8 +69,11 @@ data class NovelChapter(
 data class NovelContent(
     val title: String,
     val text: String,
-    val nextChapterUrl: String?,
-    val previousChapterUrl: String?
+    /** Next page within the same chapter, not the next chapter in the table of contents. */
+    val nextPageUrl: String?,
+    val previousPageUrl: String?,
+    val pagesLoaded: Int = 1,
+    val isTruncated: Boolean = false
 )
 
 interface NovelSourceEngine {
