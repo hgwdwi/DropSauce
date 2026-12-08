@@ -1,0 +1,72 @@
+package io.github.hgwdwi.tsubakireader.next.data
+
+import android.content.Context
+import androidx.room.Dao
+import androidx.room.Database
+import androidx.room.Entity
+import androidx.room.Index
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.PrimaryKey
+import androidx.room.Query
+import androidx.room.Room
+import androidx.room.RoomDatabase
+import kotlinx.coroutines.flow.Flow
+
+@Entity(
+    tableName = "source_records",
+    indices = [Index(value = ["sourceKey"])]
+)
+data class SourceRecordEntity(
+    @PrimaryKey val id: String,
+    val sourceKey: String,
+    val name: String,
+    val sourceUrl: String,
+    val declaredType: Int,
+    val originalEnabled: Boolean,
+    val enabled: Boolean = false,
+    val classification: String = "PENDING_REVIEW",
+    val verificationState: String = "IMPORTED_UNVERIFIED",
+    val rawJson: String,
+    val sourcePackHash: String,
+    val sourceIndex: Int,
+    val importedAtEpochMs: Long
+)
+
+@Dao
+interface SourceDao {
+    @Query("SELECT * FROM source_records ORDER BY name COLLATE NOCASE, sourceIndex")
+    fun observeAll(): Flow<List<SourceRecordEntity>>
+
+    @Query("SELECT COUNT(*) FROM source_records")
+    suspend fun count(): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAll(records: List<SourceRecordEntity>)
+
+    @Query("DELETE FROM source_records WHERE id = :id")
+    suspend fun deleteById(id: String)
+}
+
+@Database(
+    entities = [SourceRecordEntity::class],
+    version = 1,
+    exportSchema = true
+)
+abstract class ReaderDatabase : RoomDatabase() {
+    abstract fun sourceDao(): SourceDao
+
+    companion object {
+        @Volatile
+        private var instance: ReaderDatabase? = null
+
+        fun get(context: Context): ReaderDatabase =
+            instance ?: synchronized(this) {
+                instance ?: Room.databaseBuilder(
+                    context.applicationContext,
+                    ReaderDatabase::class.java,
+                    "tsubaki-reader-next.db"
+                ).build().also { instance = it }
+            }
+    }
+}
