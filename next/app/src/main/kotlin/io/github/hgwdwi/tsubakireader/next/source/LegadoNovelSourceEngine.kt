@@ -332,97 +332,287 @@ private data class LegadoSourceConfig(
     }
 }
 
-private object LegadoCssRuleEvaluator {
+internal object LegadoCssRuleEvaluator {
 
     fun selectElements(context: Element, rule: String): List<Element> {
         require(rule.isNotBlank()) { "CSS 规则不能为空" }
-        val errors = mutableListOf<String>()
-        for (candidate in rule.split("||").map(String::trim).filter(String::isNotEmpty)) {
-            try {
-                if (candidate.startsWith("@xpath:", true) ||
-                    candidate.startsWith("@json:", true) ||
-                    candidate.startsWith("@js:", true)
-                ) {
-                    throw LegadoSourceException(
-                        "UNSUPPORTED_RULE",
-                        "当前首版只执行 CSS 规则；XPath / JSONPath / JavaScript 不会被执行"
-                    )
-                }
-                val selector = candidate.removePrefixIgnoreCase("@css:").substringBeforeLastRuleProperty()
-                val selected = selectChain(context, selector)
-                if (selected.isNotEmpty()) return selected
-            } catch (error: Exception) {
-                errors += (error.message ?: "selector error")
-            }
+        val (operator, parts) = splitJoinedRule(rule)
+        val groups = parts.map { part ->
+            val (expression, _) = splitRegex(part)
+            selectChain(context, expression)
         }
-        if (errors.isNotEmpty() && errors.size == rule.split("||").size) {
-            throw LegadoSourceException("RULE", "CSS 规则解析失败：" + errors.first())
+        return when (operator) {
+            "||" -> groups.firstOrNull { it.isNotEmpty() }.orEmpty()
+            "&&" -> groups.flatten()
+            "%%" -> interleave(groups)
+            else -> groups.firstOrNull().orEmpty()
         }
-        return emptyList()
     }
 
     fun values(context: Element, rule: String): List<String> {
-        val output = mutableListOf<String>()
-        for (candidate in rule.split("||").map(String::trim).filter(String::isNotEmpty)) {
-            if (candidate.startsWith("@xpath:", true) ||
-                candidate.startsWith("@json:", true) ||
-                candidate.startsWith("@js:", true)
-            ) {
-                throw LegadoSourceException(
-                    "UNSUPPORTED_RULE",
-                    "当前首版只执行 CSS 规则；XPath / JSONPath / JavaScript 不会被执行"
-                )
-            }
-            val (selector, property) = splitSelectorAndProperty(candidate)
-            val nodes = selectChain(context, selector.removePrefixIgnoreCase("@css:"))
-            val values = nodes.map { extract(it, property) }.filter(String::isNotBlank)
-            if (values.isNotEmpty()) {
-                output += values
-                break
-            }
+        if (rule.isBlank()) return emptyList()
+        val (operator, parts) = splitJoinedRule(rule)
+        val groups = parts.map { part ->
+            val (expression, regex) = splitRegex(part)
+            val property = splitProperty(expression)
+            val nodes = selectChain(context, property.first)
+            val extracted = nodes.map { extract(it, property.second) }
+                .filter(String::isNotBlank)
+                .map { applyRegex(it, regex) }
+                .filter(String::isNotBlank)
+            extracted
         }
-        return output
+        return when (operator) {
+            "||" -> groups.firstOrNull { it.isNotEmpty() }.orEmpty()
+            "&&" -> groups.flatten()
+            "%%" -> interleave(groups)
+            else -> groups.firstOrNull().orEmpty()
+        }
     }
 
     fun value(context: Element, rule: String): String =
         values(context, rule).firstOrNull().orEmpty()
 
-    private fun selectChain(context: Element, selector: String): List<Element> {
-        if (selector.isBlank()) return listOf(context)
-        var current: List<Element> = listOf(context)
-        selector.split("&&").map(String::trim).filter(String::isNotEmpty).forEach { rawPart ->
-            val css = normalizeSelector(rawPart)
-            current = current.flatMap { parent -> parent.select(css).toList() }
+    private fun splitJoinedRule(rule: String): Pair<String?, List<String>> {
+        val operator = when {
+            rule.contains("&&") -> "&&"
+            rule.contains("||") -> "||"
+            rule.contains("%%") -> "%%"
+            else -> null
+        }
+        if (operator == null) return null to listOf(rule.trim())
+        return operator to rule.split(operator).map(String::trim).filter(String::isNotEmpty)
+    }
+
+    private fun splitRegex(rule: String): Pair<String, Pair<Regex, String>?> {
+        val index = rule.indexOf("##")
+        if (index < 0) return rule.trim() to null
+        val expression = rule.substring(0, index).trim()
+        val tail = rule.substring(index + 2)
+        val parts = tail.split("##", limit = 2)
+        val pattern = parts.firstOrNull().orEmpty()
+        val replacement = parts.getOrNull(1).orEmpty()
+            .removeSuffix("###")
+            .removeSuffix("##")
+        val regex = runCatching { Regex(pattern) }.getOrElse {
+            throw LegadoSourceException("REGEX", "正则规则无法编译：" + it.message.orEmpty())
+        }
+        return expression to (regex to replacement)
+    }
+
+    private fun applyRegex(value: String, regex: Pair<Regex, String>?): String {
+        if (regex == null) return value
+        return runCatching { regex.first.replace(value, regex.second) }
+            .getOrElse { throw LegadoSourceException("REGEX", "正则替换失败：" + it.message.orEmpty()) }
+    }
+
+    private fun splitProperty(expression: String): Pair<String, String> {
+        val cleaned = expression.trim()
+        if (cleaned.startsWith("@css:", ignoreCase = true)) {
+            val cssExpression = cleaned.substring(5)
+            val at = cssExpression.lastIndexOf('@')
+            return if (at < 0) cssExpression.trim() to "text"
+            else cssExpression.substring(0, at).trim() to cssExpression.substring(at + 1).trim()
+        }
+
+        val segments = cleaned.split("@").map(String::trim).filter(String::isNotEmpty)
+        if (segments.isEmpty()) return "" to "text"
+        val last = segments.last()
+        val property = normalizeProperty(last)
+        return if (property != null) {
+            segments.dropLast(1).joinToString("@") to property
+        } else {
+            cleaned to "text"
+        }
+    }
+
+    private fun selectChain(context: Element, expression: String): List<Element> {
+        val cleaned = expression.trim()
+        if (cleaned.isBlank()) return listOf(context)
+
+        if (cleaned.startsWith("@xpath:", true) || cleaned.startsWith("//") ||
+            cleaned.startsWith("@json:", true) || cleaned.startsWith("$.", true) ||
+            cleaned.startsWith("$..", true) || cleaned.startsWith("@js:", true) ||
+            cleaned.startsWith("<js>", true)
+        ) {
+            val family = when {
+                cleaned.startsWith("@xpath:", true) || cleaned.startsWith("//") -> "XPath"
+                cleaned.startsWith("@json:", true) || cleaned.startsWith("$.") ||
+                    cleaned.startsWith("$..") -> "JSONPath"
+                else -> "JavaScript"
+            }
+            throw LegadoSourceException(
+                "UNSUPPORTED_RULE",
+                "当前首版不执行 " + family + " 规则；原始配置已保留"
+            )
+        }
+
+        if (cleaned.startsWith("@css:", true)) {
+            val (selector, _) = splitProperty(cleaned)
+            if (selector.isBlank()) return listOf(context)
+            return selectCss(context, selector)
+        }
+
+        val segments = cleaned.split("@").map(String::trim).filter(String::isNotEmpty)
+        var current = listOf(context)
+        for (segment in segments) {
+            if (normalizeProperty(segment) != null) break
+            if (segment.equals("children", true)) {
+                current = current.flatMap { it.children().toList() }
+                continue
+            }
+            if (segment.startsWith("@xpath:", true) || segment.startsWith("@json:", true) ||
+                segment.startsWith("@js:", true)
+            ) {
+                throw LegadoSourceException("UNSUPPORTED_RULE", "来源规则包含未支持的执行类型")
+            }
+            current = current.flatMap { parent ->
+                selectSingle(parent, segment)
+            }
         }
         return current
     }
 
+    private fun selectSingle(parent: Element, rawSelector: String): List<Element> {
+        val selector = rawSelector.trim()
+        if (selector.isBlank()) return listOf(parent)
+        val (css, indexSpec, exclude) = normalizeSelector(selector)
+        val selected = runCatching { parent.select(css).toList() }.getOrElse {
+            throw LegadoSourceException("CSS", "CSS 选择器无效：" + css + "；" + it.message.orEmpty())
+        }
+        return applyIndex(selected, indexSpec, exclude)
+    }
+
+    private fun selectCss(context: Element, selector: String): List<Element> =
+        runCatching { context.select(selector).toList() }.getOrElse {
+            throw LegadoSourceException("CSS", "CSS 选择器无效：" + selector + "；" + it.message.orEmpty())
+        }
+
+    private fun normalizeSelector(raw: String): Triple<String, String?, Boolean> {
+        var value = raw.trim()
+        var exclude = false
+        var indexSpec: String? = null
+
+        val exclusion = Regex("^(.*)!(-?\\d+)$").matchEntire(value)
+        if (exclusion != null) {
+            value = exclusion.groupValues[1].trim()
+            indexSpec = exclusion.groupValues[2]
+            exclude = true
+        }
+
+        if (value.startsWith("class.", true)) {
+            var classes = value.substringAfter('.').trim()
+            val index = Regex("^(.*)\\.(-?\\d+(?::-?\\d+(?::-?\\d+)?)?)$").matchEntire(classes)
+            if (index != null) {
+                classes = index.groupValues[1].trim()
+                if (indexSpec == null) indexSpec = index.groupValues[2]
+            }
+            val css = classes.split(Regex("\\s+"))
+                .filter(String::isNotBlank)
+                .joinToString("") { "." + it }
+            return Triple(css.ifBlank { "*" }, indexSpec, exclude)
+        }
+
+        if (value.startsWith("tag.", true)) {
+            var tag = value.substringAfter('.').trim()
+            val index = Regex("^([A-Za-z][A-Za-z0-9:_-]*)(?:\\.(-?\\d+(?::-?\\d+(?::-?\\d+)?)?))?$")
+                .matchEntire(tag)
+            if (index != null) {
+                tag = index.groupValues[1]
+                if (index.groupValues[2].isNotBlank() && indexSpec == null) {
+                    indexSpec = index.groupValues[2]
+                }
+            }
+            return Triple(tag.ifBlank { "*" }, indexSpec, exclude)
+        }
+
+        if (value.startsWith("id.", true)) {
+            var id = value.substringAfter('.').trim()
+            val index = Regex("^(.*)\\.(-?\\d+(?::-?\\d+(?::-?\\d+)?)?)$").matchEntire(id)
+            if (index != null) {
+                id = index.groupValues[1].trim()
+                if (indexSpec == null) indexSpec = index.groupValues[2]
+            }
+            return Triple("#" + id, indexSpec, exclude)
+        }
+
+        val genericIndex = Regex("^(.*)!(-?\\d+(?::-?\\d+(?::-?\\d+)?)?)$").matchEntire(value)
+        if (genericIndex != null) {
+            value = genericIndex.groupValues[1].trim()
+            indexSpec = genericIndex.groupValues[2]
+            exclude = true
+        }
+        return Triple(value, indexSpec, exclude)
+    }
+
+    private fun applyIndex(
+        items: List<Element>,
+        indexSpec: String?,
+        exclude: Boolean
+    ): List<Element> {
+        if (indexSpec.isNullOrBlank()) return items
+        val indices = parseIndices(items.size, indexSpec)
+        return if (exclude) items.filterIndexed { index, _ -> index !in indices }
+        else indices.mapNotNull(items::getOrNull)
+    }
+
+    private fun parseIndices(size: Int, spec: String): List<Int> {
+        if (!spec.contains(':')) {
+            val index = spec.toIntOrNull() ?: return emptyList()
+            val normalized = if (index < 0) size + index else index
+            return listOf(normalized).filter { it in 0 until size }
+        }
+        val parts = spec.split(':')
+        val startRaw = parts.getOrNull(0)?.toIntOrNull() ?: 0
+        val endRaw = parts.getOrNull(1)?.toIntOrNull() ?: (size - 1)
+        val step = parts.getOrNull(2)?.toIntOrNull()?.takeIf { it != 0 } ?: 1
+        val start = if (startRaw < 0) size + startRaw else startRaw
+        val end = if (endRaw < 0) size + endRaw else endRaw
+        val range = if (step > 0) start..end else start downTo end
+        return range.filter { it in 0 until size }
+    }
+
+    private fun normalizeProperty(value: String): String? {
+        val property = value.lowercase()
+        return when (property) {
+            "text", "textnodes", "owntext", "html", "all",
+            "href", "src", "title", "alt", "value" -> property
+            else -> null
+        }
+    }
+
     private fun extract(element: Element, property: String): String =
         when (property.lowercase()) {
-            "", "text", "all" -> element.wholeText().ifBlank { element.text() }
-            "html" -> Jsoup.parse(element.html()).text()
+            "", "text", "all" -> if (property.equals("all", true)) {
+                element.outerHtml()
+            } else {
+                element.text()
+            }
+            "textnodes" -> element.textNodes()
+                .map { it.text().trim() }
+                .filter(String::isNotBlank)
+                .joinToString("\n")
+            "owntext" -> element.ownText()
+            "html" -> {
+                val clone = element.clone()
+                clone.select("script, style").remove()
+                Jsoup.parse(clone.html()).text()
+            }
             "href" -> element.absUrl("href").ifBlank { element.attr("href") }
             "src" -> element.absUrl("src").ifBlank { element.attr("src") }
             "title", "alt", "value" -> element.attr(property)
             else -> element.attr(property)
         }.trim()
 
-    private fun splitSelectorAndProperty(rule: String): Pair<String, String> {
-        val cleaned = rule.removePrefixIgnoreCase("@css:").trim()
-        val at = cleaned.lastIndexOf('@')
-        if (at < 0) return cleaned to "text"
-        return cleaned.substring(0, at).trim() to cleaned.substring(at + 1).trim().ifBlank { "text" }
+    private fun <T> interleave(groups: List<List<T>>): List<T> {
+        if (groups.isEmpty()) return emptyList()
+        val output = mutableListOf<T>()
+        val maxSize = groups.maxOfOrNull { it.size } ?: 0
+        for (index in 0 until maxSize) {
+            groups.forEach { group ->
+                group.getOrNull(index)?.let(output::add)
+            }
+        }
+        return output
     }
-
-    private fun String.substringBeforeLastRuleProperty(): String =
-        splitSelectorAndProperty(this).first
-
-    private fun normalizeSelector(selector: String): String = when {
-        selector.startsWith("class.", ignoreCase = true) -> "." + selector.substringAfter('.')
-        selector.startsWith("id.", ignoreCase = true) -> "#" + selector.substringAfter('.')
-        else -> selector
-    }
-
-    private fun String.removePrefixIgnoreCase(prefix: String): String =
-        if (startsWith(prefix, ignoreCase = true)) substring(prefix.length) else this
 }
