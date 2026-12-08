@@ -7,51 +7,62 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
 import io.github.hgwdwi.tsubakireader.next.data.ReaderDatabase
-import io.github.hgwdwi.tsubakireader.next.source.LegadoSourcePackImporter
+import io.github.hgwdwi.tsubakireader.next.data.SourceRecordEntity
+import io.github.hgwdwi.tsubakireader.next.source.LegadoNovelSourceEngine
 import io.github.hgwdwi.tsubakireader.next.source.LegadoSourcePackExporter
+import io.github.hgwdwi.tsubakireader.next.source.LegadoSourcePackImporter
+import io.github.hgwdwi.tsubakireader.next.source.NovelChapter
+import io.github.hgwdwi.tsubakireader.next.source.NovelDetail
+import io.github.hgwdwi.tsubakireader.next.source.NovelSearchHit
+import io.github.hgwdwi.tsubakireader.next.source.NovelSearchRequest
+import io.github.hgwdwi.tsubakireader.next.source.NovelContent
+import io.github.hgwdwi.tsubakireader.next.source.SourceDescriptor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
-    private val sourceCount = mutableIntStateOf(0)
     private val importStatus = mutableStateOf("尚未导入来源")
     private val importError = mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val database = ReaderDatabase.get(applicationContext)
-
-        lifecycleScope.launch {
-            sourceCount.intValue = withContext(Dispatchers.IO) {
-                database.sourceDao().count()
-            }
-        }
+        val novelEngine = LegadoNovelSourceEngine()
 
         setContent {
             val picker = rememberLauncherForActivityResult(
@@ -68,11 +79,10 @@ class MainActivity : ComponentActivity() {
                                 } ?: error("无法打开所选文件")
                             }
                         }.onSuccess { report ->
-                            sourceCount.intValue = withContext(Dispatchers.IO) {
-                                database.sourceDao().count()
-                            }
                             importStatus.value =
-                                "本次导入 ${report.imported} 条；原始启用 ${report.originalEnabledCount} 条；异常网址 ${report.invalidUrlCount} 条。全部保持停用，需逐项验证。"
+                                "导入 " + report.imported + " 条；原始启用 " +
+                                report.originalEnabledCount + " 条；异常网址 " +
+                                report.invalidUrlCount + " 条。新来源均保持停用。"
                         }.onFailure { error ->
                             importError.value = true
                             importStatus.value = error.message ?: "导入失败"
@@ -96,7 +106,7 @@ class MainActivity : ComponentActivity() {
                             bytes.size
                         }.onSuccess { byteCount ->
                             importError.value = false
-                            importStatus.value = "已导出书源备份（$byteCount 字节）"
+                            importStatus.value = "已导出书源备份（" + byteCount + " 字节）"
                         }.onFailure { error ->
                             importError.value = true
                             importStatus.value = error.message ?: "导出失败"
@@ -106,7 +116,8 @@ class MainActivity : ComponentActivity() {
             }
 
             TsubakiNextApp(
-                sourceCount = sourceCount.intValue,
+                database = database,
+                novelEngine = novelEngine,
                 importStatus = importStatus.value,
                 importError = importError.value,
                 onImportNovelSources = {
@@ -129,13 +140,136 @@ private enum class AppTab(val title: String, val glyph: String) {
 
 @Composable
 private fun TsubakiNextApp(
-    sourceCount: Int,
+    database: ReaderDatabase,
+    novelEngine: LegadoNovelSourceEngine,
     importStatus: String,
     importError: Boolean,
     onImportNovelSources: () -> Unit,
     onExportNovelSources: () -> Unit
 ) {
     var selectedTab by remember { mutableStateOf(AppTab.Library) }
+    val sources by database.sourceDao().observeAll().collectAsState(initial = emptyList())
+    val novelSources = remember(sources) { sources.filter { it.classification == "NOVEL_LEGADO" } }
+    val pendingSources = remember(sources) { sources.filter { it.classification != "NOVEL_LEGADO" } }
+
+    var selectedSourceId by remember { mutableStateOf("") }
+    val selectedSource = novelSources.firstOrNull { it.id == selectedSourceId }
+        ?: novelSources.firstOrNull()
+    var sourceMenuExpanded by remember { mutableStateOf(false) }
+    var keyword by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var statusMessage by remember { mutableStateOf("") }
+    var searchResults by remember { mutableStateOf(emptyList<NovelSearchHit>()) }
+    var selectedDetail by remember { mutableStateOf<NovelDetail?>(null) }
+    var chapters by remember { mutableStateOf(emptyList<NovelChapter>()) }
+    var readingContent by remember { mutableStateOf<NovelContent?>(null) }
+    val scope = rememberCoroutineScope()
+
+    LaunchedEffect(novelSources) {
+        if (selectedSourceId.isBlank() && novelSources.isNotEmpty()) {
+            selectedSourceId = novelSources.first().id
+        }
+    }
+
+    fun descriptor(source: SourceRecordEntity) = SourceDescriptor(
+        id = source.id,
+        name = source.name,
+        baseUrl = source.sourceUrl,
+        rawConfiguration = source.rawJson,
+        enabled = source.enabled
+    )
+
+    fun runSourceTest(source: SourceRecordEntity) {
+        scope.launch {
+            busy = true
+            statusMessage = "正在测试 " + source.name + " ……"
+            val report = withContext(Dispatchers.IO) {
+                novelEngine.test(descriptor(source))
+            }
+            withContext(Dispatchers.IO) {
+                database.sourceDao().updateVerificationState(
+                    source.id,
+                    report.verification.name
+                )
+            }
+            statusMessage = source.name + "：" + report.safeMessage
+            busy = false
+        }
+    }
+
+    fun runSearch(source: SourceRecordEntity) {
+        scope.launch {
+            busy = true
+            statusMessage = "正在搜索……"
+            searchResults = emptyList()
+            selectedDetail = null
+            chapters = emptyList()
+            readingContent = null
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    novelEngine.search(
+                        descriptor(source),
+                        NovelSearchRequest(keyword = keyword.trim())
+                    )
+                }
+            }.onSuccess { results ->
+                searchResults = results
+                statusMessage = "搜索完成，找到 " + results.size + " 条结果"
+            }.onFailure { error ->
+                statusMessage = error.message ?: "搜索失败"
+            }
+            busy = false
+        }
+    }
+
+    fun openBook(source: SourceRecordEntity, hit: NovelSearchHit) {
+        scope.launch {
+            busy = true
+            statusMessage = "正在读取详情和目录……"
+            selectedDetail = null
+            chapters = emptyList()
+            readingContent = null
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    val detail = novelEngine.loadDetail(descriptor(source), hit.detailUrl)
+                    val toc = novelEngine.loadChapters(descriptor(source), detail)
+                    detail to toc
+                }
+            }.onSuccess { result ->
+                selectedDetail = result.first
+                chapters = result.second
+                statusMessage = "目录加载完成，共 " + result.second.size + " 章"
+            }.onFailure { error ->
+                statusMessage = error.message ?: "详情或目录加载失败"
+            }
+            busy = false
+        }
+    }
+
+    fun openChapter(source: SourceRecordEntity, chapter: NovelChapter) {
+        scope.launch {
+            busy = true
+            statusMessage = "正在加载正文……"
+            readingContent = null
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    novelEngine.loadContent(descriptor(source), chapter)
+                }
+            }.onSuccess { content ->
+                readingContent = content
+                withContext(Dispatchers.IO) {
+                    database.sourceDao().updateVerificationState(
+                        source.id,
+                        "CONTENT_PASSED"
+                    )
+                }
+                statusMessage = "正文读取成功；该来源已通过当前完整链路，可手动启用"
+            }.onFailure { error ->
+                statusMessage = error.message ?: "正文加载失败"
+            }
+            busy = false
+        }
+    }
 
     MaterialTheme(colorScheme = lightColorScheme()) {
         Scaffold(
@@ -159,11 +293,11 @@ private fun TsubakiNextApp(
                 color = MaterialTheme.colorScheme.background
             ) {
                 LazyColumn(
-                    modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                    modifier = Modifier.fillMaxSize().padding(horizontal = 18.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     item {
-                        Column(modifier = Modifier.padding(top = 22.dp, bottom = 8.dp)) {
+                        Column(modifier = Modifier.padding(top = 20.dp, bottom = 6.dp)) {
                             Text("椿阅 Next", style = MaterialTheme.typography.headlineMedium)
                             Text(
                                 "小说与漫画，双引擎独立管理",
@@ -172,40 +306,162 @@ private fun TsubakiNextApp(
                             )
                         }
                     }
+
                     when (selectedTab) {
                         AppTab.Library -> {
                             item {
                                 SectionCard(
                                     title = "小说书架",
-                                    detail = "本地 TXT / EPUB 与在线小说阅读。"
+                                    detail = "在线小说搜索与阅读链路已接入首版 Legado CSS 引擎。"
                                 )
                             }
                             item {
                                 SectionCard(
                                     title = "漫画书架",
-                                    detail = "独立漫画来源、分页与长条阅读。"
+                                    detail = "漫画引擎独立开发中；不会把漫画规则交给小说解析器。"
                                 )
                             }
                             item {
                                 SectionCard(
-                                    title = "迁移保护",
+                                    title = "数据保护",
                                     detail = "旧版 DropSauce 保持原样；新版使用独立应用数据目录。"
                                 )
                             }
                         }
+
                         AppTab.Discover -> {
                             item {
-                                SectionCard(
-                                    title = "发现",
-                                    detail = "小说搜索与漫画搜索分开执行。只有完成正文或图片验证的来源才会标记为可用。"
+                                Text("小说搜索", style = MaterialTheme.typography.titleLarge)
+                                TextButton(onClick = { sourceMenuExpanded = true }) {
+                                    Text(selectedSource?.name ?: "选择小说书源")
+                                }
+                                DropdownMenu(
+                                    expanded = sourceMenuExpanded,
+                                    onDismissRequest = { sourceMenuExpanded = false }
+                                ) {
+                                    novelSources.forEach { source ->
+                                        DropdownMenuItem(
+                                            text = { Text(source.name) },
+                                            onClick = {
+                                                selectedSourceId = source.id
+                                                sourceMenuExpanded = false
+                                                searchResults = emptyList()
+                                                selectedDetail = null
+                                                chapters = emptyList()
+                                                readingContent = null
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                            item {
+                                TextField(
+                                    value = keyword,
+                                    onValueChange = { keyword = it },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    label = { Text("小说名称 / 关键词") },
+                                    singleLine = true
                                 )
                             }
+                            item {
+                                Button(
+                                    onClick = { selectedSource?.let(::runSearch) },
+                                    enabled = !busy && selectedSource != null && keyword.isNotBlank(),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(if (busy) "处理中……" else "搜索小说")
+                                }
+                            }
+                            items(searchResults) { hit ->
+                                Card(modifier = Modifier.fillMaxWidth()) {
+                                    Column(
+                                        modifier = Modifier.padding(14.dp),
+                                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        Text(hit.title, style = MaterialTheme.typography.titleMedium)
+                                        Text(
+                                            hit.author ?: "作者未知",
+                                            style = MaterialTheme.typography.bodySmall
+                                        )
+                                        if (!hit.latestChapter.isNullOrBlank()) {
+                                            Text(
+                                                "最新：" + hit.latestChapter,
+                                                style = MaterialTheme.typography.bodySmall
+                                            )
+                                        }
+                                        TextButton(
+                                            onClick = { selectedSource?.let { openBook(it, hit) } },
+                                            enabled = !busy
+                                        ) {
+                                            Text("查看详情与目录")
+                                        }
+                                    }
+                                }
+                            }
+                            selectedDetail?.let { detail ->
+                                item {
+                                    SectionCard(
+                                        title = detail.title,
+                                        detail = listOfNotNull(detail.author, detail.description)
+                                            .joinToString("\n")
+                                    )
+                                }
+                            }
+                            if (chapters.isNotEmpty()) {
+                                item {
+                                    Text("章节目录", style = MaterialTheme.typography.titleLarge)
+                                }
+                                items(chapters) { chapter ->
+                                    Card(modifier = Modifier.fillMaxWidth()) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 14.dp, vertical = 8.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Text(
+                                                chapter.title,
+                                                modifier = Modifier.weight(1f),
+                                                style = MaterialTheme.typography.bodyMedium
+                                            )
+                                            TextButton(
+                                                onClick = { selectedSource?.let { openChapter(it, chapter) } },
+                                                enabled = !busy
+                                            ) {
+                                                Text("阅读")
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            readingContent?.let { content ->
+                                item {
+                                    Text(content.title, style = MaterialTheme.typography.titleLarge)
+                                    Text(
+                                        content.text,
+                                        style = MaterialTheme.typography.bodyLarge
+                                    )
+                                }
+                            }
+                            if (novelSources.isEmpty()) {
+                                item {
+                                    SectionCard(
+                                        title = "还没有小说书源",
+                                        detail = "先到「来源」页导入 Legado JSON 书源。"
+                                    )
+                                }
+                            }
+                            if (statusMessage.isNotBlank()) {
+                                item { Text(statusMessage, color = MaterialTheme.colorScheme.primary) }
+                            }
                         }
+
                         AppTab.Sources -> {
                             item {
                                 SectionCard(
                                     title = "小说来源 · Legado",
-                                    detail = "已保存 $sourceCount 条来源记录。导入会保留原始 JSON，所有来源默认停用。"
+                                    detail = "已识别 " + novelSources.size + " 条小说源；另有 " +
+                                        pendingSources.size + " 条待分类来源。导入后默认停用。"
                                 )
                             }
                             item {
@@ -221,14 +477,73 @@ private fun TsubakiNextApp(
                                     onClick = onExportNovelSources,
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    Text("导出当前书源备份")
+                                    Text("导出当前全部来源")
                                 }
                             }
-                            item {
-                                SectionCard(
-                                    title = "漫画来源 · Mihon / 原生适配器",
-                                    detail = "漫画扩展仓库、原生站点适配器、自定义 JSON/CSS 分开管理。此模块将在后续里程碑接入。"
-                                )
+                            items(sources) { source ->
+                                Card(modifier = Modifier.fillMaxWidth()) {
+                                    Column(
+                                        modifier = Modifier.padding(14.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Text(source.name, style = MaterialTheme.typography.titleMedium)
+                                        Text(
+                                            source.sourceUrl,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Text(
+                                            "分类：" + source.classification +
+                                                " · 状态：" + source.verificationState,
+                                            style = MaterialTheme.typography.bodySmall
+                                        )
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            if (source.classification == "NOVEL_LEGADO") {
+                                                TextButton(
+                                                    onClick = { runSourceTest(source) },
+                                                    enabled = !busy
+                                                ) {
+                                                    Text("测试连接")
+                                                }
+                                                TextButton(
+                                                    onClick = {
+                                                        selectedSourceId = source.id
+                                                        selectedTab = AppTab.Discover
+                                                    }
+                                                ) {
+                                                    Text("用于搜索")
+                                                }
+                                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                    Text("启用")
+                                                    Switch(
+                                                        checked = source.enabled,
+                                                        onCheckedChange = { checked ->
+                                                            scope.launch {
+                                                                val changed = withContext(Dispatchers.IO) {
+                                                                    database.sourceDao().setEnabled(source.id, checked)
+                                                                }
+                                                                statusMessage = if (checked && changed == 0) {
+                                                                    "需要先完成搜索、目录和正文验证，才能启用来源"
+                                                                } else {
+                                                                    if (checked) "来源已启用" else "来源已停用"
+                                                                }
+                                                            }
+                                                        },
+                                                        enabled = !busy
+                                                    )
+                                                }
+                                            } else {
+                                                Text(
+                                                    "暂不自动识别此类型；原始配置已保留",
+                                                    style = MaterialTheme.typography.bodySmall
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
                             }
                             item {
                                 Text(
@@ -238,23 +553,40 @@ private fun TsubakiNextApp(
                                     style = MaterialTheme.typography.bodySmall
                                 )
                             }
+                            if (statusMessage.isNotBlank()) {
+                                item { Text(statusMessage, color = MaterialTheme.colorScheme.primary) }
+                            }
+                            item {
+                                SectionCard(
+                                    title = "漫画来源 · Mihon / 原生适配器",
+                                    detail = "漫画扩展仓库、原生站点适配器、自定义 JSON/CSS 独立管理，下一阶段接入。"
+                                )
+                            }
                         }
+
                         AppTab.Settings -> {
                             item {
                                 SectionCard(
                                     title = "备份与恢复",
-                                    detail = "版本化备份、哈希校验、恢复预检和冲突处理。"
+                                    detail = "已支持小说来源 JSON 导出；完整版本化备份和冲突恢复仍在开发。"
                                 )
                             }
                             item {
                                 SectionCard(
-                                    title = "隐私与安全",
-                                    detail = "个人书源和登录资料不上传到公开仓库；导入规则不在预检阶段执行。"
+                                    title = "规则安全",
+                                    detail = "首版仅执行 HTTP GET 与 CSS 选择器；不会执行导入书源中的 JavaScript。"
+                                )
+                            }
+                            item {
+                                SectionCard(
+                                    title = "兼容性边界",
+                                    detail = "POST、XPath、JSONPath、JavaScript、反爬验证和复杂分页暂未支持；不兼容时会明确报错，不会假装成功。"
                                 )
                             }
                         }
                     }
-                    item { Spacer(modifier = Modifier.height(18.dp)) }
+
+                    item { Spacer(modifier = Modifier.height(16.dp)) }
                 }
             }
         }
@@ -265,8 +597,8 @@ private fun TsubakiNextApp(
 private fun SectionCard(title: String, detail: String) {
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(
-            modifier = Modifier.padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp)
         ) {
             Text(title, style = MaterialTheme.typography.titleLarge)
             Text(
