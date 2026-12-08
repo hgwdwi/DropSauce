@@ -41,6 +41,9 @@ interface SourceDao {
     @Query("SELECT COUNT(*) FROM source_records")
     suspend fun count(): Int
 
+    @Query("SELECT * FROM source_records ORDER BY sourceIndex")
+    suspend fun getAll(): List<SourceRecordEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertAll(records: List<SourceRecordEntity>)
 
