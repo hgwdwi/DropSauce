@@ -123,7 +123,9 @@ class LegadoNovelSourceEngineTest {
             """.trimIndent(),
             enabled = false
         )
-        val engine = LegadoNovelSourceEngine(FakeTransport(emptyMap()))
+        val engine = LegadoNovelSourceEngine(
+            FakeTransport(mapOf("https://example.test/search?q=test" to "<html></html>"))
+        )
         val failure = runCatching {
             engine.search(source, NovelSearchRequest("test"))
         }.exceptionOrNull()
