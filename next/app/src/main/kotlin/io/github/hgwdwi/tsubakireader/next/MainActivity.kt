@@ -81,8 +81,12 @@ class MainActivity : ComponentActivity() {
                         }.onSuccess { report ->
                             importStatus.value =
                                 "导入 " + report.imported + " 条；原始启用 " +
-                                report.originalEnabledCount + " 条；异常网址 " +
-                                report.invalidUrlCount + " 条。新来源均保持停用。"
+                                report.originalEnabledCount + " 条；基础 CSS/GET 规则候选 " +
+                                report.basicRulesCandidateCount + " 条；需要高级规则适配 " +
+                                report.advancedRulesRequiredCount + " 条；核心规则缺失 " +
+                                report.missingCoreRulesCount + " 条；无效地址 " +
+                                report.invalidBaseUrlCount + " 条；非文本源 " +
+                                report.nonTextSourceCount + " 条。全部保持停用，候选不代表已联网验证。"
                         }.onFailure { error ->
                             importError.value = true
                             importStatus.value = error.message ?: "导入失败"
@@ -494,6 +498,7 @@ private fun TsubakiNextApp(
                                         )
                                         Text(
                                             "分类：" + source.classification +
+                                                " · 规则兼容：" + source.ruleCompatibility +
                                                 " · 状态：" + source.verificationState,
                                             style = MaterialTheme.typography.bodySmall
                                         )
