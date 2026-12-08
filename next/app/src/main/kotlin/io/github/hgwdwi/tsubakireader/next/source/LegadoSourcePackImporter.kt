@@ -82,7 +82,7 @@ object LegadoSourcePackImporter {
                 declaredType = declaredType,
                 originalEnabled = originalEnabled,
                 enabled = false,
-                classification = "PENDING_REVIEW",
+                classification = if (declaredType == 0) "NOVEL_LEGADO" else "PENDING_REVIEW",
                 verificationState = if (validUrl) "IMPORTED_UNVERIFIED" else "INVALID_URL",
                 rawJson = raw,
                 sourcePackHash = packHash,
