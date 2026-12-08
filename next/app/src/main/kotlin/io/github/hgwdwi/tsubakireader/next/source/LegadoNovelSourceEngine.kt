@@ -25,6 +25,10 @@ class LegadoNovelSourceEngine(
 
     override val engineId: String = "legado-css"
 
+    private companion object {
+        const val MAX_TOC_PAGES = 20
+    }
+
     override suspend fun test(source: SourceDescriptor): SourceTestReport {
         val now = System.currentTimeMillis()
         return runCatching {
@@ -128,26 +132,46 @@ class LegadoNovelSourceEngine(
         detail: NovelDetail
     ): List<NovelChapter> {
         val config = LegadoSourceConfig.parse(source)
-        val tocUrl = config.resolve(detail.chapterIndexUrl)
-        val document = Jsoup.parse(transport.get(tocUrl, config.headers), tocUrl)
         val rules = config.ruleObject("ruleToc")
         val listRule = rules.requiredString("chapterList", "ruleToc.chapterList")
-        val rows = LegadoCssRuleEvaluator.selectElements(document, listRule)
+        val chapterNameRule = rules.string("chapterName")
+        val chapterUrlRule = rules.string("chapterUrl")
+        val nextTocRule = rules.string("nextTocUrl")
+        var pageUrl = config.resolve(detail.chapterIndexUrl)
+        val visitedPages = linkedSetOf<String>()
+        val chapters = mutableListOf<NovelChapter>()
 
-        val chapters = rows.mapIndexedNotNull { index, row ->
-            val title = LegadoCssRuleEvaluator.value(row, rules.string("chapterName"))
-            val url = LegadoCssRuleEvaluator.value(row, rules.string("chapterUrl"))
-            if (title.isBlank() || url.isBlank()) null
-            else NovelChapter(title = title, url = config.resolve(url), order = index)
-        }
+        repeat(MAX_TOC_PAGES) {
+            if (!visitedPages.add(pageUrl)) return@repeat
+            val document = Jsoup.parse(transport.get(pageUrl, config.headers), pageUrl)
+            val rows = LegadoCssRuleEvaluator.selectElements(document, listRule)
+            val pageChapters = rows.mapNotNull { row ->
+                val title = LegadoCssRuleEvaluator.value(row, chapterNameRule)
+                val url = LegadoCssRuleEvaluator.value(row, chapterUrlRule)
+                if (title.isBlank() || url.isBlank()) null
+                else NovelChapter(
+                    title = title,
+                    url = config.resolve(url),
+                    order = chapters.size
+                )
+            }
 
-        if (rows.isNotEmpty() && chapters.isEmpty()) {
-            throw LegadoSourceException(
-                "TOC_PARSE",
-                "目录候选节点有 " + rows.size + " 个，但未提取到章节标题和链接"
-            )
+            if (rows.isNotEmpty() && pageChapters.isEmpty()) {
+                throw LegadoSourceException(
+                    "TOC_PARSE",
+                    "目录候选节点有 " + rows.size + " 个，但未提取到章节标题和链接"
+                )
+            }
+            chapters += pageChapters
+
+            if (nextTocRule.isBlank()) return chapters.distinctBy { it.url }
+            val next = LegadoCssRuleEvaluator.value(document, nextTocRule)
+            if (next.isBlank()) return chapters.distinctBy { it.url }
+            val nextUrl = config.resolve(next)
+            if (nextUrl in visitedPages) return chapters.distinctBy { it.url }
+            pageUrl = nextUrl
         }
-        return chapters
+        return chapters.distinctBy { it.url }
     }
 
     override suspend fun loadContent(
@@ -291,9 +315,14 @@ private data class LegadoSourceConfig(
         val input = value.trim()
         require(input.isNotBlank()) { "URL 不能为空" }
         return runCatching {
-            URI(baseUrl).resolve(input).toString()
+            val resolved = URI(baseUrl).resolve(input)
+            require(
+                (resolved.scheme.equals("http", true) || resolved.scheme.equals("https", true)) &&
+                    !resolved.host.isNullOrBlank()
+            ) { "仅允许 HTTP(S) 来源链接" }
+            resolved.toString()
         }.getOrElse {
-            throw LegadoSourceException("URL", "无法解析来源链接")
+            throw LegadoSourceException("URL", "无法解析或不允许的来源链接")
         }
     }
 
