@@ -108,6 +108,54 @@ class LegadoNovelSourceEngineTest {
     }
 
     @Test
+    fun supportsLegadoClassTagIndexRegexAndJoinRules() = runBlocking {
+        val source = SourceDescriptor(
+            id = "grammar",
+            name = "Grammar fixture",
+            baseUrl = "https://example.test/",
+            rawConfiguration = """
+                {
+                  "bookSourceName": "Grammar fixture",
+                  "bookSourceUrl": "https://example.test/",
+                  "searchUrl": "/search?q={{key}}",
+                  "ruleSearch": {
+                    "bookList": "class.results@tag.li",
+                    "name": "class.title@text##\\s+\\(.*?\\)",
+                    "author": "class.author@text&&class.translator@text",
+                    "bookUrl": "class.link@href||tag.a.0@href",
+                    "coverUrl": "tag.img.0@src"
+                  }
+                }
+            """.trimIndent(),
+            enabled = false
+        )
+        val transport = FakeTransport(
+            mapOf(
+                "https://example.test/search?q=Novel" to """
+                    <ul class="results">
+                      <li>
+                        <span class="title">A Novel (web edition)</span>
+                        <span class="author">Writer</span>
+                        <span class="translator">Translator</span>
+                        <a class="link" href="/book/9">Open</a>
+                        <img src="/cover/9.jpg">
+                      </li>
+                    </ul>
+                """.trimIndent()
+            )
+        )
+
+        val results = LegadoNovelSourceEngine(transport)
+            .search(source, NovelSearchRequest("Novel"))
+
+        assertEquals(1, results.size)
+        assertEquals("A Novel", results.single().title)
+        assertEquals("Writer\nTranslator", results.single().author)
+        assertEquals("https://example.test/book/9", results.single().detailUrl)
+        assertEquals("https://example.test/cover/9.jpg", results.single().coverUrl)
+    }
+
+    @Test
     fun rejectsJavascriptRulesInsteadOfExecutingImportedCode() = runBlocking {
         val source = SourceDescriptor(
             id = "unsafe",
