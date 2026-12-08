@@ -158,6 +158,7 @@ private fun TsubakiNextApp(
 
     var selectedSourceId by remember { mutableStateOf("") }
     val selectedSource = novelSources.firstOrNull { it.id == selectedSourceId }
+        ?: novelSources.firstOrNull { it.ruleCompatibility == "BASIC_CSS_GET" }
         ?: novelSources.firstOrNull()
     var sourceMenuExpanded by remember { mutableStateOf(false) }
     var keyword by remember { mutableStateOf("") }
@@ -171,7 +172,10 @@ private fun TsubakiNextApp(
 
     LaunchedEffect(novelSources) {
         if (selectedSourceId.isBlank() && novelSources.isNotEmpty()) {
-            selectedSourceId = novelSources.first().id
+            selectedSourceId = (
+                novelSources.firstOrNull { it.ruleCompatibility == "BASIC_CSS_GET" }
+                    ?: novelSources.first()
+                ).id
         }
     }
 
