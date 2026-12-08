@@ -336,52 +336,69 @@ internal object LegadoCssRuleEvaluator {
 
     fun selectElements(context: Element, rule: String): List<Element> {
         require(rule.isNotBlank()) { "CSS 规则不能为空" }
-        val (operator, parts) = splitJoinedRule(rule)
-        val groups = parts.map { part ->
-            val (expression, _) = splitRegex(part)
-            selectChain(context, expression)
-        }
-        return when (operator) {
-            "||" -> groups.firstOrNull { it.isNotEmpty() }.orEmpty()
-            "&&" -> groups.flatten()
-            "%%" -> interleave(groups)
-            else -> groups.firstOrNull().orEmpty()
-        }
+        return evaluateElements(context, rule)
     }
 
     fun values(context: Element, rule: String): List<String> {
         if (rule.isBlank()) return emptyList()
-        val (operator, parts) = splitJoinedRule(rule)
-        val groups = parts.map { part ->
-            val (expression, regex) = splitRegex(part)
-            val property = splitProperty(expression)
-            val nodes = selectChain(context, property.first)
-            val extracted = nodes.map { extract(it, property.second) }
-                .filter(String::isNotBlank)
-                .map { applyRegex(it, regex) }
-                .filter(String::isNotBlank)
-            extracted
-        }
-        return when (operator) {
-            "||" -> groups.firstOrNull { it.isNotEmpty() }.orEmpty()
-            "&&" -> groups.flatten()
-            "%%" -> interleave(groups)
-            else -> groups.firstOrNull().orEmpty()
-        }
+        return evaluateValues(context, rule)
     }
 
     fun value(context: Element, rule: String): String =
-        values(context, rule).firstOrNull().orEmpty()
+        values(context, rule).joinToString("\n")
 
-    private fun splitJoinedRule(rule: String): Pair<String?, List<String>> {
-        val operator = when {
-            rule.contains("&&") -> "&&"
-            rule.contains("||") -> "||"
-            rule.contains("%%") -> "%%"
-            else -> null
+    private fun evaluateElements(context: Element, rule: String): List<Element> {
+        val (operator, parts) = splitFirstJoin(rule)
+        if (operator == null) {
+            val expression = splitRegex(rule).first
+            return selectChain(context, expression)
         }
-        if (operator == null) return null to listOf(rule.trim())
-        return operator to rule.split(operator).map(String::trim).filter(String::isNotEmpty)
+        val left = evaluateElements(context, parts[0])
+        val right = evaluateElements(context, parts[1])
+        return when (operator) {
+            "||" -> if (left.isNotEmpty()) left else right
+            "&&" -> left + right
+            "%%" -> interleave(listOf(left, right))
+            else -> left
+        }
+    }
+
+    private fun evaluateValues(context: Element, rule: String): List<String> {
+        val (operator, parts) = splitFirstJoin(rule)
+        if (operator == null) {
+            val (expression, regex) = splitRegex(rule)
+            val property = splitProperty(expression)
+            return selectChain(context, property.first)
+                .map { extract(it, property.second) }
+                .filter(String::isNotBlank)
+                .map { applyRegex(it, regex) }
+                .filter(String::isNotBlank)
+        }
+        val left = evaluateValues(context, parts[0])
+        val right = evaluateValues(context, parts[1])
+        return when (operator) {
+            "||" -> if (left.isNotEmpty()) left else right
+            "&&" -> left + right
+            "%%" -> interleave(listOf(left, right))
+            else -> left
+        }
+    }
+
+    private fun splitFirstJoin(rule: String): Pair<String?, List<String>> {
+        val regexStart = rule.indexOf("##").let { if (it < 0) rule.length else it }
+        val candidates = listOf("&&", "||", "%%")
+            .mapNotNull { operator ->
+                val index = rule.indexOf(operator)
+                if (index >= 0 && index < regexStart) index to operator else null
+            }
+            .sortedBy { it.first }
+        val first = candidates.firstOrNull() ?: return null to listOf(rule.trim())
+        val index = first.first
+        val operator = first.second
+        val left = rule.substring(0, index).trim()
+        val right = rule.substring(index + operator.length).trim()
+        if (left.isEmpty() || right.isEmpty()) return null to listOf(rule.trim())
+        return operator to listOf(left, right)
     }
 
     private fun splitRegex(rule: String): Pair<String, Pair<Regex, String>?> {
