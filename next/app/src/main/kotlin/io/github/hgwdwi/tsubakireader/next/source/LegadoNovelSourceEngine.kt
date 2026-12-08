@@ -7,6 +7,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Element
+import org.jsoup.nodes.TextNode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -27,6 +28,7 @@ class LegadoNovelSourceEngine(
 
     private companion object {
         const val MAX_TOC_PAGES = 20
+        const val MAX_CONTENT_PAGES = 20
     }
 
     override suspend fun test(source: SourceDescriptor): SourceTestReport {
@@ -179,25 +181,61 @@ class LegadoNovelSourceEngine(
         chapter: NovelChapter
     ): NovelContent {
         val config = LegadoSourceConfig.parse(source)
-        val chapterUrl = config.resolve(chapter.url)
-        val document = Jsoup.parse(transport.get(chapterUrl, config.headers), chapterUrl)
         val rules = config.ruleObject("ruleContent")
         val contentRule = rules.requiredString("content", "ruleContent.content")
-        val text = LegadoCssRuleEvaluator.values(document, contentRule)
-            .joinToString("\n")
-            .let(::normalizeContent)
+        val visitedPages = linkedSetOf<String>()
+        val contentPages = mutableListOf<String>()
+        var pageUrl = config.resolve(chapter.url)
+        var previousPageUrl: String? = null
+        var remainingPageUrl: String? = null
 
-        require(text.isNotBlank()) {
-            "CONTENT_PARSE: 正文规则没有提取到文本；请检查 ruleContent.content"
+        while (contentPages.size < MAX_CONTENT_PAGES) {
+            if (!visitedPages.add(pageUrl)) {
+                remainingPageUrl = null
+                break
+            }
+            val document = Jsoup.parse(transport.get(pageUrl, config.headers), pageUrl)
+            val pageText = LegadoCssRuleEvaluator.values(document, contentRule)
+                .joinToString("\n")
+                .let(::normalizeContent)
+            require(pageText.isNotBlank()) {
+                "CONTENT_PARSE: 正文分页没有提取到文本；请检查 ruleContent.content"
+            }
+            contentPages += pageText
+
+            if (contentPages.size == 1) {
+                val previous = LegadoCssRuleEvaluator.value(
+                    document,
+                    rules.string("preContentUrl")
+                ).lineSequence().first()
+                previousPageUrl = config.resolveOrNull(previous)
+            }
+
+            val next = LegadoCssRuleEvaluator.value(
+                document,
+                rules.string("nextContentUrl")
+            ).lineSequence().first()
+            if (next.isBlank()) {
+                remainingPageUrl = null
+                break
+            }
+            val resolvedNext = config.resolve(next)
+            if (resolvedNext in visitedPages) {
+                remainingPageUrl = null
+                break
+            }
+            remainingPageUrl = resolvedNext
+            pageUrl = resolvedNext
         }
 
-        val next = LegadoCssRuleEvaluator.value(document, rules.string("nextContentUrl")).lineSequence().first()
-        val previous = LegadoCssRuleEvaluator.value(document, rules.string("preContentUrl")).lineSequence().first()
+        val truncated = contentPages.size == MAX_CONTENT_PAGES && remainingPageUrl != null
         return NovelContent(
             title = chapter.title,
-            text = text,
-            nextChapterUrl = config.resolveOrNull(next),
-            previousChapterUrl = config.resolveOrNull(previous)
+            text = contentPages.joinToString("\n\n"),
+            nextPageUrl = remainingPageUrl,
+            previousPageUrl = previousPageUrl,
+            pagesLoaded = contentPages.size,
+            isTruncated = truncated
         )
     }
 
@@ -659,26 +697,28 @@ internal object LegadoCssRuleEvaluator {
 
     private fun extract(element: Element, property: String): String =
         when (property.lowercase()) {
-            "", "text", "all" -> if (property.equals("all", true)) {
-                element.outerHtml()
-            } else {
-                element.text()
-            }
+            "", "text" -> formattedText(element)
+            "all" -> element.outerHtml()
             "textnodes" -> element.textNodes()
                 .map { it.text().trim() }
                 .filter(String::isNotBlank)
                 .joinToString("\n")
             "owntext" -> element.ownText()
-            "html" -> {
-                val clone = element.clone()
-                clone.select("script, style").remove()
-                Jsoup.parse(clone.html()).text()
-            }
+            "html" -> formattedText(element)
             "href" -> element.absUrl("href").ifBlank { element.attr("href") }
             "src" -> element.absUrl("src").ifBlank { element.attr("src") }
             "title", "alt", "value" -> element.attr(property)
             else -> element.attr(property)
         }.trim()
+
+    private fun formattedText(element: Element): String {
+        val clone = element.clone()
+        clone.select("script, style, noscript").remove()
+        clone.select("br").forEach { it.before(TextNode("\n")) }
+        clone.select("p, div, li, section, article, h1, h2, h3, h4, h5, h6, blockquote, pre, tr")
+            .forEach { it.appendText("\n") }
+        return clone.wholeText()
+    }
 
     private fun <T> interleave(groups: List<List<T>>): List<T> {
         if (groups.isEmpty()) return emptyList()
