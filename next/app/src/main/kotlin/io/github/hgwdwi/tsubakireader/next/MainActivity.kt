@@ -168,6 +168,7 @@ private fun TsubakiNextApp(
     var searchResults by remember { mutableStateOf(emptyList<NovelSearchHit>()) }
     var selectedDetail by remember { mutableStateOf<NovelDetail?>(null) }
     var chapters by remember { mutableStateOf(emptyList<NovelChapter>()) }
+    var currentChapter by remember { mutableStateOf<NovelChapter?>(null) }
     var readingContent by remember { mutableStateOf<NovelContent?>(null) }
     val scope = rememberCoroutineScope()
 
@@ -213,6 +214,7 @@ private fun TsubakiNextApp(
             searchResults = emptyList()
             selectedDetail = null
             chapters = emptyList()
+            currentChapter = null
             readingContent = null
             runCatching {
                 withContext(Dispatchers.IO) {
@@ -237,6 +239,7 @@ private fun TsubakiNextApp(
             statusMessage = "正在读取详情和目录……"
             selectedDetail = null
             chapters = emptyList()
+            currentChapter = null
             readingContent = null
             runCatching {
                 withContext(Dispatchers.IO) {
@@ -259,6 +262,7 @@ private fun TsubakiNextApp(
         scope.launch {
             busy = true
             statusMessage = "正在加载正文……"
+            currentChapter = chapter
             readingContent = null
             runCatching {
                 withContext(Dispatchers.IO) {
@@ -279,6 +283,10 @@ private fun TsubakiNextApp(
             busy = false
         }
     }
+
+    val currentChapterIndex = currentChapter?.let { current ->
+        chapters.indexOfFirst { it.url == current.url }
+    } ?: -1
 
     MaterialTheme(colorScheme = lightColorScheme()) {
         Scaffold(
@@ -357,6 +365,7 @@ private fun TsubakiNextApp(
                                                 searchResults = emptyList()
                                                 selectedDetail = null
                                                 chapters = emptyList()
+                                                currentChapter = null
                                                 readingContent = null
                                             }
                                         )
@@ -445,11 +454,55 @@ private fun TsubakiNextApp(
                             }
                             readingContent?.let { content ->
                                 item {
-                                    Text(content.title, style = MaterialTheme.typography.titleLarge)
-                                    Text(
-                                        content.text,
-                                        style = MaterialTheme.typography.bodyLarge
-                                    )
+                                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        Text(content.title, style = MaterialTheme.typography.titleLarge)
+                                        Text(
+                                            "本章已合并加载 " + content.pagesLoaded + " 页",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        if (content.isTruncated) {
+                                            Text(
+                                                "本章超过 20 页，已暂停自动翻页；剩余内容地址：" +
+                                                    (content.nextPageUrl ?: ""),
+                                                color = MaterialTheme.colorScheme.error,
+                                                style = MaterialTheme.typography.bodySmall
+                                            )
+                                        }
+                                        Text(
+                                            content.text,
+                                            style = MaterialTheme.typography.bodyLarge
+                                        )
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            TextButton(
+                                                onClick = {
+                                                    selectedSource?.let { source ->
+                                                        chapters.getOrNull(currentChapterIndex - 1)
+                                                            ?.let { openChapter(source, it) }
+                                                    }
+                                                },
+                                                enabled = !busy && currentChapterIndex > 0
+                                            ) {
+                                                Text("上一章")
+                                            }
+                                            TextButton(
+                                                onClick = {
+                                                    selectedSource?.let { source ->
+                                                        chapters.getOrNull(currentChapterIndex + 1)
+                                                            ?.let { openChapter(source, it) }
+                                                    }
+                                                },
+                                                enabled = !busy &&
+                                                    currentChapterIndex >= 0 &&
+                                                    currentChapterIndex < chapters.lastIndex
+                                            ) {
+                                                Text("下一章")
+                                            }
+                                        }
+                                    }
                                 }
                             }
                             if (novelSources.isEmpty()) {
