@@ -59,6 +59,27 @@ class LegadoSourcePackImporterTest {
     }
 
     @Test
+    fun sourceIdsRemainStableAcrossRepeatedImports() {
+        val json = """
+            [
+              {
+                "bookSourceName": "Stable source",
+                "bookSourceUrl": "https://example.org",
+                "bookSourceType": 0,
+                "enabled": true
+              }
+            ]
+        """.trimIndent().toByteArray(StandardCharsets.UTF_8)
+
+        val first = LegadoSourcePackImporter.parse(json).first.single()
+        val second = LegadoSourcePackImporter.parse(json).first.single()
+
+        assertEquals(first.id, second.id)
+        assertEquals(first.sourceKey, second.sourceKey)
+        assertEquals("MISSING_CORE_RULES", first.ruleCompatibility)
+    }
+
+    @Test
     fun rejectsOversizedPacks() {
         val oversized = ByteArray(LegadoSourcePackImporter.MAX_BYTES + 1) { 0x20 }
         val failure = runCatching { LegadoSourcePackImporter.parse(oversized) }
