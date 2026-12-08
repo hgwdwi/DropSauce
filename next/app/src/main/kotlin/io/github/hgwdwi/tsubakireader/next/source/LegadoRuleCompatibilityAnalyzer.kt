@@ -27,7 +27,7 @@ object LegadoRuleCompatibilityAnalyzer {
     private val usedFields = mapOf(
         "ruleSearch" to setOf("bookList", "name", "bookUrl", "author", "coverUrl", "lastChapter"),
         "ruleBookInfo" to setOf("name", "author", "intro", "coverUrl", "tocUrl"),
-        "ruleToc" to setOf("chapterList", "chapterName", "chapterUrl"),
+        "ruleToc" to setOf("chapterList", "chapterName", "chapterUrl", "nextTocUrl"),
         "ruleContent" to setOf("content", "nextContentUrl", "preContentUrl")
     )
 
