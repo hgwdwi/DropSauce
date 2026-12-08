@@ -122,7 +122,7 @@ class LegadoNovelSourceEngineTest {
                     "bookList": "class.results@tag.li",
                     "name": "class.title@text##\\s+\\(.*?\\)",
                     "author": "class.author@text&&class.translator@text",
-                    "bookUrl": "class.link@href||tag.a.0@href",
+                    "bookUrl": "class.link@href||@js:throw new Error('fallback')",
                     "coverUrl": "tag.img.0@src"
                   }
                 }
