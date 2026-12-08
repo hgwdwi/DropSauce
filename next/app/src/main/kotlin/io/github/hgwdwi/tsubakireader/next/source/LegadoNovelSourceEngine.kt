@@ -80,9 +80,9 @@ class LegadoNovelSourceEngine(
                     sourceId = source.id,
                     title = title,
                     author = LegadoCssRuleEvaluator.value(row, rules.string("author")).ifBlank { null },
-                    detailUrl = config.resolve(bookUrl),
+                    detailUrl = config.resolve(bookUrl.lineSequence().first()),
                     coverUrl = config.resolveOrNull(
-                        LegadoCssRuleEvaluator.value(row, rules.string("coverUrl"))
+                        LegadoCssRuleEvaluator.value(row, rules.string("coverUrl")).lineSequence().first()
                     ),
                     latestChapter = LegadoCssRuleEvaluator.value(row, rules.string("lastChapter"))
                         .ifBlank { null }
@@ -114,7 +114,7 @@ class LegadoNovelSourceEngine(
             "DETAIL_PARSE: 无法提取书名；请检查 ruleBookInfo.name"
         }
 
-        val toc = LegadoCssRuleEvaluator.value(document, rules.string("tocUrl"))
+        val toc = LegadoCssRuleEvaluator.value(document, rules.string("tocUrl")).lineSequence().first()
         return NovelDetail(
             sourceId = source.id,
             title = title,
@@ -142,12 +142,12 @@ class LegadoNovelSourceEngine(
         val chapters = mutableListOf<NovelChapter>()
 
         repeat(MAX_TOC_PAGES) {
-            if (!visitedPages.add(pageUrl)) return@repeat
+            if (!visitedPages.add(pageUrl)) return chapters.distinctBy { it.url }
             val document = Jsoup.parse(transport.get(pageUrl, config.headers), pageUrl)
             val rows = LegadoCssRuleEvaluator.selectElements(document, listRule)
             val pageChapters = rows.mapNotNull { row ->
                 val title = LegadoCssRuleEvaluator.value(row, chapterNameRule)
-                val url = LegadoCssRuleEvaluator.value(row, chapterUrlRule)
+                val url = LegadoCssRuleEvaluator.value(row, chapterUrlRule).lineSequence().first()
                 if (title.isBlank() || url.isBlank()) null
                 else NovelChapter(
                     title = title,
@@ -165,7 +165,7 @@ class LegadoNovelSourceEngine(
             chapters += pageChapters
 
             if (nextTocRule.isBlank()) return chapters.distinctBy { it.url }
-            val next = LegadoCssRuleEvaluator.value(document, nextTocRule)
+            val next = LegadoCssRuleEvaluator.value(document, nextTocRule).lineSequence().first()
             if (next.isBlank()) return chapters.distinctBy { it.url }
             val nextUrl = config.resolve(next)
             if (nextUrl in visitedPages) return chapters.distinctBy { it.url }
@@ -191,8 +191,8 @@ class LegadoNovelSourceEngine(
             "CONTENT_PARSE: 正文规则没有提取到文本；请检查 ruleContent.content"
         }
 
-        val next = LegadoCssRuleEvaluator.value(document, rules.string("nextContentUrl"))
-        val previous = LegadoCssRuleEvaluator.value(document, rules.string("preContentUrl"))
+        val next = LegadoCssRuleEvaluator.value(document, rules.string("nextContentUrl")).lineSequence().first()
+        val previous = LegadoCssRuleEvaluator.value(document, rules.string("preContentUrl")).lineSequence().first()
         return NovelContent(
             title = chapter.title,
             text = text,
@@ -501,9 +501,10 @@ internal object LegadoCssRuleEvaluator {
             cleaned.contains("@json:", true)
         ) {
             val family = when {
-                cleaned.startsWith("@xpath:", true) || cleaned.startsWith("//") -> "XPath"
+                cleaned.startsWith("@xpath:", true) || cleaned.startsWith("//") ||
+                    cleaned.contains("@xpath:", true) -> "XPath"
                 cleaned.startsWith("@json:", true) || cleaned.startsWith("$.") ||
-                    cleaned.startsWith("$..") -> "JSONPath"
+                    cleaned.startsWith("$..") || cleaned.contains("@json:", true) -> "JSONPath"
                 else -> "JavaScript"
             }
             throw LegadoSourceException(
