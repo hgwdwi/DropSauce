@@ -302,6 +302,14 @@ private data class LegadoSourceConfig(
                 "搜索地址依赖 JavaScript；当前首版不会执行导入脚本"
             )
         }
+        if (rawSearchUrl.contains("webView", ignoreCase = true) ||
+            rawSearchUrl.contains("webJs", ignoreCase = true)
+        ) {
+            throw LegadoSourceException(
+                "UNSUPPORTED_RULE",
+                "搜索地址依赖 WebView / WebJS；当前首版不执行网页脚本"
+            )
+        }
         val template = rawSearchUrl.removePrefixIgnoreCase("@get:")
         val encodedKeyword = URLEncoder.encode(keyword, StandardCharsets.UTF_8.name())
         val expanded = template
