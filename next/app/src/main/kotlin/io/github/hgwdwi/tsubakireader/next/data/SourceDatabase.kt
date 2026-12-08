@@ -58,8 +58,8 @@ interface SourceDao {
     @Query("SELECT * FROM source_records ORDER BY sourceIndex")
     suspend fun getAll(): List<SourceRecordEntity>
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun upsertAll(records: List<SourceRecordEntity>)
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertIfAbsent(records: List<SourceRecordEntity>): List<Long>
 
     @Query("DELETE FROM source_records WHERE id = :id")
     suspend fun deleteById(id: String)
