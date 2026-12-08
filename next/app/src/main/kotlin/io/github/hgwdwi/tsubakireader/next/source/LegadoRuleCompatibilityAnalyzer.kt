@@ -118,6 +118,11 @@ object LegadoRuleCompatibilityAnalyzer {
         ) {
             reasons += path + "：依赖 POST 请求"
         }
+        if (Regex("\"webView\"\\s*:\\s*true", RegexOption.IGNORE_CASE).containsMatchIn(value) ||
+            value.contains("webJs", true)
+        ) {
+            reasons += path + "：依赖 WebView / WebJS"
+        }
 
         val placeholders = Regex("\\{\\{(.*?)}}").findAll(value).map { it.groupValues[1].trim() }
         val unsupported = placeholders.firstOrNull {
