@@ -11,6 +11,7 @@ enum class SourceFamily {
 
 enum class SourceVerification {
     NOT_TESTED,
+    CONNECTIVITY_PASSED,
     IMPORTED_UNVERIFIED,
     NEEDS_CONFIGURATION,
     SEARCH_PASSED,
