@@ -4,7 +4,6 @@ import io.github.hgwdwi.tsubakireader.next.data.SourceRecordEntity
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonElement
 
 /**
  * Exports the original source definitions without re-serializing them into a lossy DTO.
