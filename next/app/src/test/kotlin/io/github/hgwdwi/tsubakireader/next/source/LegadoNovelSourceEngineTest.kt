@@ -326,7 +326,7 @@ class LegadoNovelSourceEngineTest {
         )
         val chapter = NovelChapter(
             title = "Long chapter",
-            url = "https://example.test/chapter/1",
+            url = "https://example.test/chapter/1?page=1",
             order = 0
         )
 
@@ -335,8 +335,8 @@ class LegadoNovelSourceEngineTest {
         assertEquals(20, content.pagesLoaded)
         assertTrue(content.isTruncated)
         assertEquals("https://example.test/chapter/1?page=21", content.nextPageUrl)
-        assertTrue(content.text.contains("Page 19."))
-        assertTrue(!content.text.contains("Page 20."))
+        assertTrue(content.text.contains("Page 20."))
+        assertTrue(!content.text.contains("Page 21."))
     }
 
     @Test
