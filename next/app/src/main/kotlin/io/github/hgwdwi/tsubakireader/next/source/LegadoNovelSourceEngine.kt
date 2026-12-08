@@ -408,9 +408,10 @@ internal object LegadoCssRuleEvaluator {
             return selectChain(context, expression)
         }
         val left = evaluateElements(context, parts[0])
+        if (operator == "||" && left.isNotEmpty()) return left
         val right = evaluateElements(context, parts[1])
         return when (operator) {
-            "||" -> if (left.isNotEmpty()) left else right
+            "||" -> right
             "&&" -> left + right
             "%%" -> interleave(listOf(left, right))
             else -> left
@@ -429,9 +430,10 @@ internal object LegadoCssRuleEvaluator {
                 .filter(String::isNotBlank)
         }
         val left = evaluateValues(context, parts[0])
+        if (operator == "||" && left.isNotEmpty()) return left
         val right = evaluateValues(context, parts[1])
         return when (operator) {
-            "||" -> if (left.isNotEmpty()) left else right
+            "||" -> right
             "&&" -> left + right
             "%%" -> interleave(listOf(left, right))
             else -> left
