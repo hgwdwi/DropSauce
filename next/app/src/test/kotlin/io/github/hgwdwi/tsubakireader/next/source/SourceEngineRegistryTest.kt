@@ -1,6 +1,5 @@
 package io.github.hgwdwi.tsubakireader.next.source
 
-import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
