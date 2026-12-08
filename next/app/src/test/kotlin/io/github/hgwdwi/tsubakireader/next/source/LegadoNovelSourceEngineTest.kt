@@ -35,7 +35,6 @@ class LegadoNovelSourceEngineTest {
           },
           "ruleContent": {
             "content": "#content@text",
-            "nextContentUrl": "a.next@href",
             "preContentUrl": "a.prev@href"
           }
         }
@@ -70,7 +69,6 @@ class LegadoNovelSourceEngineTest {
                   <p>First paragraph.</p>
                   <p>Second paragraph.</p>
                 </div>
-                <a class="next" href="/chapter/2">Next</a>
             """.trimIndent()
         )
         val transport = FakeTransport(pages)
