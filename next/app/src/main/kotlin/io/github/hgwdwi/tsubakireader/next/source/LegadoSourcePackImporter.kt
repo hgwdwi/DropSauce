@@ -71,8 +71,8 @@ object LegadoSourcePackImporter {
             if (!validUrl) invalidUrls++
 
             val raw = json.encodeToString(JsonElement.serializer(), element)
-            val sourceKey = sha256("$declaredType|$name|$url".toByteArray())
-            val id = sha256("$packHash:$index".toByteArray())
+            val sourceKey = sha256("$declaredType|$name|$url|$raw".toByteArray())
+            val id = sourceKey
 
             SourceRecordEntity(
                 id = id,
