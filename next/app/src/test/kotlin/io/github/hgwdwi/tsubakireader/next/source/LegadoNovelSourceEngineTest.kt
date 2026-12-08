@@ -102,9 +102,9 @@ class LegadoNovelSourceEngineTest {
         assertEquals("https://example.test/chapter/1", chapters.first().url)
 
         val content = engine.loadContent(source, chapters.first())
-        assertTrue(content.text.contains("First paragraph."))
-        assertTrue(content.text.contains("Second paragraph."))
-        assertEquals("https://example.test/chapter/2", content.nextChapterUrl)
+        assertEquals("First paragraph.\\nSecond paragraph.", content.text)
+        assertEquals(1, content.pagesLoaded)
+        assertEquals(null, content.nextPageUrl)
     }
 
     @Test
@@ -240,6 +240,103 @@ class LegadoNovelSourceEngineTest {
 
         assertEquals("Book Four", result.title)
         assertEquals("https://example.test/book/4", result.detailUrl)
+    }
+
+    @Test
+    fun loadsMultiPageChapterContentAndStopsWhenPaginationCycles() = runBlocking {
+        val source = SourceDescriptor(
+            id = "content-pages",
+            name = "Content pages fixture",
+            baseUrl = "https://example.test/",
+            rawConfiguration = """
+                {
+                  "bookSourceName": "Content pages fixture",
+                  "bookSourceUrl": "https://example.test/",
+                  "ruleContent": {
+                    "content": "#content@text",
+                    "nextContentUrl": "a.next@href",
+                    "preContentUrl": "a.prev@href"
+                  }
+                }
+            """.trimIndent(),
+            enabled = false
+        )
+        val chapter = NovelChapter(
+            title = "Paged chapter",
+            url = "https://example.test/chapter/1",
+            order = 0
+        )
+        val transport = FakeTransport(
+            mapOf(
+                "https://example.test/chapter/1" to """
+                    <div id="content">
+                      <p>Part one.</p>
+                      <p>Part two.</p>
+                    </div>
+                    <a class="prev" href="/chapter/0?page=2">Previous page</a>
+                    <a class="next" href="/chapter/1?page=2">Next page</a>
+                """.trimIndent(),
+                "https://example.test/chapter/1?page=2" to """
+                    <div id="content">
+                      <p>Part three.</p>
+                    </div>
+                    <a class="next" href="/chapter/1">Loop back</a>
+                """.trimIndent()
+            )
+        )
+
+        val content = LegadoNovelSourceEngine(transport).loadContent(source, chapter)
+
+        assertEquals("Part one.\nPart two.\n\nPart three.", content.text)
+        assertEquals(2, content.pagesLoaded)
+        assertEquals("https://example.test/chapter/0?page=2", content.previousPageUrl)
+        assertEquals(null, content.nextPageUrl)
+        assertTrue(!content.isTruncated)
+    }
+
+    @Test
+    fun capsContentPaginationAtTwentyPagesAndReportsTruncation() = runBlocking {
+        val source = SourceDescriptor(
+            id = "content-limit",
+            name = "Content limit fixture",
+            baseUrl = "https://example.test/",
+            rawConfiguration = """
+                {
+                  "bookSourceName": "Content limit fixture",
+                  "bookSourceUrl": "https://example.test/",
+                  "ruleContent": {
+                    "content": "#content@text",
+                    "nextContentUrl": "a.next@href"
+                  }
+                }
+            """.trimIndent(),
+            enabled = false
+        )
+        val pages = (1..21).associate { index ->
+            val next = if (index < 21) {
+                "<a class=\"next\" href=\"/chapter/1?page=" + (index + 1) + "\">Next</a>"
+            } else {
+                ""
+            }
+            "https://example.test/chapter/1?page=" + index to
+                "<div id=\"content\"><p>Page " + index + ".</p></div>" + next
+        } + (
+            "https://example.test/chapter/1" to
+                "<div id=\"content\"><p>Page 0.</p></div><a class=\"next\" href=\"/chapter/1?page=2\">Next</a>"
+        )
+        val chapter = NovelChapter(
+            title = "Long chapter",
+            url = "https://example.test/chapter/1",
+            order = 0
+        )
+
+        val content = LegadoNovelSourceEngine(FakeTransport(pages)).loadContent(source, chapter)
+
+        assertEquals(20, content.pagesLoaded)
+        assertTrue(content.isTruncated)
+        assertEquals("https://example.test/chapter/1?page=21", content.nextPageUrl)
+        assertTrue(content.text.contains("Page 19."))
+        assertTrue(!content.text.contains("Page 20."))
     }
 
     @Test
