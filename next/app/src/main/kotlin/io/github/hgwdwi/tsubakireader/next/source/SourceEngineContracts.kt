@@ -1,0 +1,156 @@
+package io.github.hgwdwi.tsubakireader.next.source
+
+/**
+ * The two online source families deliberately have separate contracts.
+ * A Legado book source must never be dispatched to a manga engine, or vice versa.
+ */
+enum class SourceFamily {
+    NOVEL,
+    MANGA
+}
+
+enum class SourceVerification {
+    NOT_TESTED,
+    IMPORTED_UNVERIFIED,
+    NEEDS_CONFIGURATION,
+    SEARCH_PASSED,
+    CONTENT_PASSED,
+    IMAGE_PIPELINE_PASSED,
+    FAILED
+}
+
+data class SourceDescriptor(
+    val id: String,
+    val name: String,
+    val baseUrl: String,
+    val rawConfiguration: String,
+    val enabled: Boolean
+)
+
+data class SourceTestReport(
+    val sourceId: String,
+    val family: SourceFamily,
+    val verification: SourceVerification,
+    val stage: String,
+    val checkedAtEpochMs: Long,
+    val safeMessage: String
+)
+
+data class NovelSearchRequest(
+    val keyword: String,
+    val page: Int = 1
+)
+
+data class NovelSearchHit(
+    val sourceId: String,
+    val title: String,
+    val author: String?,
+    val detailUrl: String,
+    val coverUrl: String?,
+    val latestChapter: String?
+)
+
+data class NovelDetail(
+    val sourceId: String,
+    val title: String,
+    val author: String?,
+    val description: String?,
+    val coverUrl: String?,
+    val chapterIndexUrl: String
+)
+
+data class NovelChapter(
+    val title: String,
+    val url: String,
+    val order: Int
+)
+
+data class NovelContent(
+    val title: String,
+    val text: String,
+    val nextChapterUrl: String?,
+    val previousChapterUrl: String?
+)
+
+interface NovelSourceEngine {
+    val engineId: String
+
+    suspend fun test(source: SourceDescriptor): SourceTestReport
+    suspend fun search(source: SourceDescriptor, request: NovelSearchRequest): List<NovelSearchHit>
+    suspend fun loadDetail(source: SourceDescriptor, detailUrl: String): NovelDetail
+    suspend fun loadChapters(source: SourceDescriptor, detail: NovelDetail): List<NovelChapter>
+    suspend fun loadContent(source: SourceDescriptor, chapter: NovelChapter): NovelContent
+}
+
+data class MangaSearchRequest(
+    val keyword: String,
+    val page: Int = 1
+)
+
+data class MangaSearchHit(
+    val sourceId: String,
+    val title: String,
+    val author: String?,
+    val detailUrl: String,
+    val coverUrl: String?,
+    val latestChapter: String?
+)
+
+data class MangaDetail(
+    val sourceId: String,
+    val title: String,
+    val description: String?,
+    val coverUrl: String?,
+    val chapterIndexUrl: String
+)
+
+data class MangaChapter(
+    val title: String,
+    val url: String,
+    val order: Int
+)
+
+data class MangaPageRef(
+    val pageNumber: Int,
+    val imageUrl: String,
+    val referer: String? = null
+)
+
+interface MangaSourceEngine {
+    val engineId: String
+
+    suspend fun test(source: SourceDescriptor): SourceTestReport
+    suspend fun search(source: SourceDescriptor, request: MangaSearchRequest): List<MangaSearchHit>
+    suspend fun loadDetail(source: SourceDescriptor, detailUrl: String): MangaDetail
+    suspend fun loadChapters(source: SourceDescriptor, detail: MangaDetail): List<MangaChapter>
+    suspend fun loadPages(source: SourceDescriptor, chapter: MangaChapter): List<MangaPageRef>
+}
+
+/**
+ * A registry that keeps novel and manga engine namespaces separate.
+ * Duplicate IDs are rejected within each family instead of silently replacing an engine.
+ */
+class SourceEngineRegistry {
+    private val novelEngines = linkedMapOf<String, NovelSourceEngine>()
+    private val mangaEngines = linkedMapOf<String, MangaSourceEngine>()
+
+    fun registerNovel(engine: NovelSourceEngine) {
+        require(engine.engineId.isNotBlank()) { "Novel engine ID must not be blank" }
+        require(novelEngines.putIfAbsent(engine.engineId, engine) == null) {
+            "Novel engine already registered: ${engine.engineId}"
+        }
+    }
+
+    fun registerManga(engine: MangaSourceEngine) {
+        require(engine.engineId.isNotBlank()) { "Manga engine ID must not be blank" }
+        require(mangaEngines.putIfAbsent(engine.engineId, engine) == null) {
+            "Manga engine already registered: ${engine.engineId}"
+        }
+    }
+
+    fun novel(engineId: String): NovelSourceEngine? = novelEngines[engineId]
+    fun manga(engineId: String): MangaSourceEngine? = mangaEngines[engineId]
+
+    fun novelEngineIds(): Set<String> = novelEngines.keys.toSet()
+    fun mangaEngineIds(): Set<String> = mangaEngines.keys.toSet()
+}
