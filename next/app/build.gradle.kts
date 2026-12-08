@@ -9,7 +9,7 @@ plugins {
 
 android {
     namespace = "io.github.hgwdwi.tsubakireader.next"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "io.github.hgwdwi.tsubakireader.next"
