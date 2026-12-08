@@ -5,6 +5,7 @@ A clean, independent Android reading app for novels and manga. This workspace is
 ## Non-destructive rollout
 
 - Android application ID: `io.github.hgwdwi.tsubakireader.next`
+- Current preview: `0.2.0` (versionCode `2`)
 - Legacy Preview package remains untouched: `io.github.hgwdwi.tsubakireader.preview`
 - No uninstall, clear-data, or in-place replacement of the legacy app is part of development or acceptance.
 - Personal source packs, credentials, cookies, and user databases are never committed to this repository.
@@ -30,4 +31,4 @@ APK output:
 - Local EPUB/TXT novels and CBZ/CBR/PDF/image comics are part of the product roadmap.
 - No TTS feature is included in this reader project.
 
-See [PRODUCT_SPEC.md](docs/PRODUCT_SPEC.md) and [ARCHITECTURE.md](docs/ARCHITECTURE.md).
+See [PRODUCT_SPEC.md](docs/PRODUCT_SPEC.md), [ARCHITECTURE.md](docs/ARCHITECTURE.md), and [COMPATIBILITY.md](docs/COMPATIBILITY.md).
