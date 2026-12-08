@@ -18,6 +18,7 @@ import kotlinx.serialization.json.jsonPrimitive
 
 data class SourceImportReport(
     val imported: Int,
+    val alreadyPresentCount: Int,
     val invalidUrlCount: Int,
     val originalEnabledCount: Int,
     val allDisabled: Boolean,
@@ -41,10 +42,12 @@ object LegadoSourcePackImporter {
     suspend fun import(input: InputStream, dao: SourceDao): SourceImportReport {
         val bytes = readBounded(input)
         val records = parse(bytes)
-        dao.upsertAll(records.first)
+        val insertedRows = dao.insertIfAbsent(records.first)
+        val insertedCount = insertedRows.count { it != -1L }
         val compatibilityCounts = records.first.groupingBy { it.ruleCompatibility }.eachCount()
         return SourceImportReport(
-            imported = records.first.size,
+            imported = insertedCount,
+            alreadyPresentCount = records.first.size - insertedCount,
             invalidUrlCount = records.second,
             originalEnabledCount = records.third,
             allDisabled = records.first.none { it.enabled },
