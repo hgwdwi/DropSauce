@@ -10,6 +10,9 @@
 - \`&&\` concatenation, \`||\` fallback, and \`%%\` interleaving.
 - \`##regex##replacement\` post-processing.
 - Bounded TOC pagination (maximum 20 pages).
+- Bounded in-chapter content pagination (maximum 20 pages), with cycle detection and explicit truncation status.
+- Paragraph and line-break preservation for `@text` / `@html` extraction.
+- Previous/next chapter navigation in the reader UI.
 - Source import/export retains the complete original JSON, including unknown fields.
 - Repeat imports use stable source IDs to avoid duplicating identical source definitions.
 
