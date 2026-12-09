@@ -273,7 +273,7 @@ private fun TsubakiNextApp(
     var mangaPages by remember { mutableStateOf(emptyList<MangaPageRef>()) }
     var mangaPreviewBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
 
-    var extensionRepoUrl by remember { mutableStateOf(DEFAULT_MIHOΝ_EXTENSION_INDEX) }
+    var extensionRepoUrl by remember { mutableStateOf(DEFAULT_MIHON_EXTENSION_INDEX) }
     var extensionCatalog by remember { mutableStateOf<MihonExtensionCatalogSnapshot?>(null) }
     var extensionCatalogQuery by remember { mutableStateOf("") }
     var extensionCatalogBusy by remember { mutableStateOf(false) }
