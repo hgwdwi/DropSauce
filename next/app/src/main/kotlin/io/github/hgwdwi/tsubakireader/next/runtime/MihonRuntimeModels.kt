@@ -19,7 +19,8 @@ sealed class MihonLoadResult {
         val lang: String,
         val contentWarning: MihonContentWarning,
         val sources: List<Source>,
-        val isShared: Boolean = true
+        val isShared: Boolean = true,
+        val apkSha256: String? = null
     ) : MihonLoadResult() {
         val catalogueSources: List<CatalogueSource>
             get() = sources.filterIsInstance<CatalogueSource>()

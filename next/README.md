@@ -5,7 +5,7 @@ A clean, independent Android reading app for novels and manga. This workspace is
 ## Non-destructive rollout
 
 - Android application ID: `io.github.hgwdwi.tsubakireader.next`
-- Current preview: `0.2.3` (versionCode `5`)
+- Current preview: `0.2.4` (versionCode `6`)
 - Legacy Preview package remains untouched: `io.github.hgwdwi.tsubakireader.preview`
 - No uninstall, clear-data, or in-place replacement of the legacy app is part of development or acceptance.
 - Personal source packs, credentials, cookies, and user databases are never committed to this repository.
@@ -35,3 +35,9 @@ APK output:
 - No TTS feature is included in this reader project.
 
 See [PRODUCT_SPEC.md](docs/PRODUCT_SPEC.md), [ARCHITECTURE.md](docs/ARCHITECTURE.md), and [COMPATIBILITY.md](docs/COMPATIBILITY.md).
+
+## Mihon source persistence
+
+- Existing source records are reconciled transactionally without deleting historical rows or changing the Room schema. Unchanged verified APKs retain their state; changed bytes, new versions and unavailable sources cannot inherit verification.
+- The previous private APK is retained until its replacement loads successfully. Failed upgrades restore it; interrupted upgrades with a retained backup are restored before the next startup scan.
+- CI covers reconciliation fixtures. Actual extension loading and Android device lifecycle still require separate acceptance.

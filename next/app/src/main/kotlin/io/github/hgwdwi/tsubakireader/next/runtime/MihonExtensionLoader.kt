@@ -19,6 +19,9 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import eu.kanade.tachiyomi.util.lang.Hash
 import java.io.File
+import java.security.MessageDigest
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.util.concurrent.ConcurrentHashMap
 
 class MihonExtensionLoader(
@@ -119,6 +122,7 @@ class MihonExtensionLoader(
 			file: File,
 			replaceExistingProvider: Boolean = false,
 			expectedPackageName: String? = null,
+			retainBackupUntilLoaded: Boolean = false,
 		): Boolean {
 			val pkgManager = context.packageManager
 			@Suppress("DEPRECATION")
@@ -182,7 +186,7 @@ class MihonExtensionLoader(
 					throw IllegalStateException("Failed to activate staged extension")
 				}
 				target.setReadOnly()
-				backup.delete()
+				if (!retainBackupUntilLoaded) backup.delete()
 				Log.i(TAG, "Private extension installed: ${pkgInfo.packageName}")
 				true
 			} catch (e: Exception) {
@@ -196,6 +200,44 @@ class MihonExtensionLoader(
 			} finally {
 				staged.delete()
 			}
+		}
+
+		internal fun recoverPrivateExtensionBackups(context: Context) {
+			val dir = getPrivateExtensionDir(context)
+			dir.listFiles()?.filter { it.isFile && it.extension == "bak" }?.forEach { backup ->
+				val target = File(dir, "${backup.nameWithoutExtension}.$PRIVATE_EXTENSION_EXT")
+				Files.move(backup.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+			}
+		}
+
+		internal fun finishPrivateExtensionUpgrade(context: Context, pkgName: String) {
+			val backup = File(getPrivateExtensionDir(context), "$pkgName.bak")
+			check(!backup.exists() || backup.delete()) { "Failed to finalize extension upgrade" }
+		}
+
+		internal fun rollbackPrivateExtension(context: Context, pkgName: String, hadPrevious: Boolean) {
+			val dir = getPrivateExtensionDir(context)
+			val target = File(dir, "$pkgName.$PRIVATE_EXTENSION_EXT")
+			val backup = File(dir, "$pkgName.bak")
+			if (hadPrevious) {
+				check(backup.isFile) { "Previous extension backup is missing" }
+				Files.move(backup.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+			} else {
+				check(!target.exists() || target.delete()) { "Failed to remove unsuccessful new extension" }
+			}
+		}
+
+		internal fun privateApkDigest(file: File): String {
+			val digest = MessageDigest.getInstance("SHA-256")
+			file.inputStream().use { input ->
+				val buffer = ByteArray(16 * 1024)
+				while (true) {
+					val count = input.read(buffer)
+					if (count < 0) break
+					digest.update(buffer, 0, count)
+				}
+			}
+			return digest.digest().joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
 		}
 
 		fun uninstallPrivateExtension(context: Context, pkgName: String) {
@@ -358,7 +400,10 @@ class MihonExtensionLoader(
 					return@async buildLoggedError(file.nameWithoutExtension, "Failed to read private extension APK")
 				}
 				pkgInfo.applicationInfo?.fixBasePaths(file.absolutePath)
-				loadExtension(context, pkgInfo, isShared = false)
+				val digest = runCatching { privateApkDigest(file) }.getOrElse {
+					return@async buildLoggedError(file.nameWithoutExtension, "Failed to hash private APK", it)
+				}
+				loadExtension(context, pkgInfo, isShared = false, apkSha256 = digest)
 			}
 		}.awaitAll()
 	}
@@ -438,14 +483,14 @@ class MihonExtensionLoader(
 		)
 	}
 
-	private fun loadExtension(context: Context, pkgInfo: PackageInfo, isShared: Boolean = true): MihonLoadResult {
+	private fun loadExtension(context: Context, pkgInfo: PackageInfo, isShared: Boolean = true, apkSha256: String? = null): MihonLoadResult {
 		val appInfo = pkgInfo.applicationInfo
 			?: return buildLoggedError(pkgInfo.packageName, "No ApplicationInfo")
 		val versionCode = PackageInfoCompat.getLongVersionCode(pkgInfo)
 		loadedExtensions[pkgInfo.packageName]?.let { loaded ->
 			// sourceDir changes on every (re)install, which also catches a same-version reinstall.
 			if (loaded.apkPath == appInfo.sourceDir && loaded.result.versionCode == versionCode &&
-				loaded.result.isShared == isShared
+				loaded.result.isShared == isShared && loaded.result.apkSha256 == apkSha256
 			) {
 				return loaded.result
 			}
@@ -518,6 +563,7 @@ class MihonExtensionLoader(
 			contentWarning = readMihonContentWarning(metaData),
 			sources = sources,
 			isShared = isShared,
+			apkSha256 = apkSha256,
 		).also { loadedExtensions[pkgInfo.packageName] = LoadedExtension(appInfo.sourceDir, it) }
 	}
 

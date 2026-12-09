@@ -308,6 +308,7 @@ private fun TsubakiNextApp(
     var preparedMihonApks by remember { mutableStateOf<Map<String, PreparedMihonExtensionApk>>(emptyMap()) }
     var extensionInstallBusyPackage by remember { mutableStateOf<String?>(null) }
     var extensionRuntimeStatus by remember { mutableStateOf("正在检查应用私有目录中的 Mihon 扩展") }
+    var extensionStartupBusy by remember { mutableStateOf(true) }
     val visibleExtensions = remember(extensionCatalog, extensionCatalogQuery) {
         val query = extensionCatalogQuery.trim()
         val entries = extensionCatalog?.entries.orEmpty()
@@ -321,28 +322,32 @@ private fun TsubakiNextApp(
 
     val scope = rememberCoroutineScope()
 
+    suspend fun syncMihonSources(results: List<MihonLoadResult>): Int {
+        val descriptors = withContext(Dispatchers.IO) {
+            val loaded = mihonMangaEngine.replaceLoadedExtensions(results)
+            database.reconcileMihonSources(mihonMangaEngine.sourceRecords())
+            loaded
+        }
+        loadedMihonSourceIds = descriptors.mapTo(linkedSetOf()) { it.id }
+        return descriptors.size
+    }
+
     LaunchedEffect(Unit) {
-        runCatching {
-            withContext(Dispatchers.IO) {
-                mihonExtensionRuntime.reloadPrivateExtensions()
-            }
-        }.onSuccess { results ->
-            val descriptors = mihonMangaEngine.replaceLoadedExtensions(results)
-            val records = mihonMangaEngine.sourceRecords()
-            if (records.isNotEmpty()) {
-                withContext(Dispatchers.IO) {
-                    database.sourceDao().insertIfAbsent(records)
-                }
-            }
-            loadedMihonSourceIds = descriptors.mapTo(linkedSetOf()) { it.id }
+        try {
+            val results = mihonExtensionRuntime.reloadPrivateExtensions()
+            val count = syncMihonSources(results)
             val failures = results.count { it is MihonLoadResult.Error }
             extensionRuntimeStatus = when {
-                descriptors.isEmpty() && failures == 0 -> "未发现已安装的 Mihon 漫画扩展"
-                else -> "已恢复 ${descriptors.size} 个漫画来源；扩展加载失败 ${failures} 个"
+                count == 0 && failures == 0 -> "未发现已安装的 Mihon 漫画扩展；历史记录仍保留"
+                else -> "已恢复 $count 个漫画来源；扩展加载失败 $failures 个"
             }
-        }.onFailure { error ->
+        } catch (error: kotlinx.coroutines.CancellationException) {
+            throw error
+        } catch (error: Throwable) {
             loadedMihonSourceIds = emptySet()
             extensionRuntimeStatus = error.message ?: "恢复 Mihon 扩展失败"
+        } finally {
+            extensionStartupBusy = false
         }
     }
 
@@ -356,8 +361,13 @@ private fun TsubakiNextApp(
     }
 
     LaunchedEffect(mangaSources) {
-        if (selectedMangaSourceId.isBlank() && mangaSources.isNotEmpty()) {
-            selectedMangaSourceId = mangaSources.first().id
+        if (mangaSources.none { it.id == selectedMangaSourceId }) {
+            selectedMangaSourceId = mangaSources.firstOrNull()?.id.orEmpty()
+            mangaSearchResults = emptyList()
+            selectedMangaDetail = null
+            mangaChapters = emptyList()
+            mangaPages = emptyList()
+            mangaPreviewBitmap = null
         }
     }
 
@@ -476,6 +486,7 @@ private fun TsubakiNextApp(
                     extensionCatalogClient.load(extensionRepoUrl.trim())
                 }
             }.onSuccess { catalog ->
+                preparedMihonApks = emptyMap()
                 extensionCatalog = catalog
                 extensionCatalogStatus =
                     catalog.storeName + "：读取 " + catalog.entries.size +
@@ -513,6 +524,9 @@ private fun TsubakiNextApp(
 
     fun installMihonExtensionApk(extension: io.github.hgwdwi.tsubakireader.next.source.MihonExtensionCatalogEntry) {
         val prepared = preparedMihonApks[extension.packageName] ?: return
+        if (extensionStartupBusy || extensionCatalogBusy || prepared.versionCode != extension.versionCode ||
+            !prepared.signingFingerprint.equals(extensionCatalog?.signingFingerprint, ignoreCase = true)
+        ) return
         scope.launch {
             extensionInstallBusyPackage = extension.packageName
             extensionRuntimeStatus = "正在安装并加载 ${extension.name}；扩展代码将在本应用进程内运行"
@@ -520,41 +534,35 @@ private fun TsubakiNextApp(
                 val results = withContext(Dispatchers.IO) {
                     mihonExtensionRuntime.installPreparedApk(prepared)
                 }
-                val target = results.firstOrNull {
-                    (it as? MihonLoadResult.Success)?.pkgName == extension.packageName ||
-                        (it as? MihonLoadResult.Error)?.pkgName == extension.packageName
-                }
-                val success = target as? MihonLoadResult.Success
-                if (success == null || success.catalogueSources.none { !it.isNovelSource }) {
-                    withContext(Dispatchers.IO) {
-                        mihonExtensionRuntime.uninstallPrivateExtension(extension.packageName)
-                    }
-                    val reason = (target as? MihonLoadResult.Error)?.message
-                        ?: "扩展没有提供可用的 Mihon 漫画目录来源"
-                    throw IllegalStateException(reason)
-                }
-                val descriptors = mihonMangaEngine.replaceLoadedExtensions(results)
-                val records = mihonMangaEngine.sourceRecords()
-                if (records.isNotEmpty()) {
-                    withContext(Dispatchers.IO) {
-                        database.sourceDao().insertIfAbsent(records)
-                    }
-                }
-                descriptors
-            }.onSuccess { descriptors ->
-                loadedMihonSourceIds = descriptors.mapTo(linkedSetOf()) { it.id }
+                syncMihonSources(results)
+            }.onSuccess { count ->
                 mangaSearchResults = emptyList()
                 selectedMangaDetail = null
                 mangaChapters = emptyList()
                 mangaPages = emptyList()
                 mangaPreviewBitmap = null
                 extensionRuntimeStatus =
-                    "安装并加载成功：当前可用 Mihon 漫画来源 ${descriptors.size} 个；所有来源仍默认停用"
+                    "安装并加载成功：当前已加载 Mihon 漫画来源 $count 个；新来源或变更版本须重新验收"
                 extensionApkStatus = "已安装到椿阅私有目录；未调用 Android 系统安装器"
                 prepared.file.delete()
                 preparedMihonApks = preparedMihonApks - extension.packageName
             }.onFailure { error ->
-                extensionRuntimeStatus = error.message ?: "Mihon 扩展安装或加载失败"
+                if (error is kotlinx.coroutines.CancellationException) throw error
+                val reason = error.message ?: "Mihon 扩展安装或加载失败"
+                val restored = runCatching {
+                    syncMihonSources(mihonExtensionRuntime.reloadPrivateExtensions())
+                }
+                if (restored.isFailure) loadedMihonSourceIds = emptySet()
+                extensionRuntimeStatus = reason + if (restored.isSuccess) {
+                    "；已重新扫描保留的来源"
+                } else {
+                    "；来源恢复失败，历史记录仍保留"
+                }
+                mangaSearchResults = emptyList()
+                selectedMangaDetail = null
+                mangaChapters = emptyList()
+                mangaPages = emptyList()
+                mangaPreviewBitmap = null
             }
             extensionInstallBusyPackage = null
         }
@@ -931,7 +939,8 @@ private fun TsubakiNextApp(
                                 Button(
                                     onClick = { loadMihonExtensionCatalog() },
                                     modifier = Modifier.fillMaxWidth(),
-                                    enabled = !extensionCatalogBusy && extensionRepoUrl.isNotBlank()
+                                    enabled = !extensionCatalogBusy && extensionApkBusyPackage == null &&
+                                        extensionInstallBusyPackage == null && extensionRepoUrl.isNotBlank()
                                 ) {
                                     Text(if (extensionCatalogBusy) "正在读取……" else "读取扩展目录")
                                 }
@@ -1013,8 +1022,8 @@ private fun TsubakiNextApp(
                                         } else {
                                             Button(
                                                 onClick = { prepareMihonExtensionApk(extension) },
-                                                enabled = extensionApkBusyPackage == null &&
-                                                    extensionInstallBusyPackage == null &&
+                                                enabled = !extensionStartupBusy && !extensionCatalogBusy &&
+                                                    extensionApkBusyPackage == null && extensionInstallBusyPackage == null &&
                                                     !mangaBusy &&
                                                     !extensionCatalog?.signingFingerprint.isNullOrBlank()
                                             ) {
@@ -1040,8 +1049,8 @@ private fun TsubakiNextApp(
                                                 )
                                                 Button(
                                                     onClick = { installMihonExtensionApk(extension) },
-                                                    enabled = extensionInstallBusyPackage == null &&
-                                                        extensionApkBusyPackage == null &&
+                                                    enabled = !extensionStartupBusy && !extensionCatalogBusy &&
+                                                        extensionInstallBusyPackage == null && extensionApkBusyPackage == null &&
                                                         !mangaBusy
                                                 ) {
                                                     Text(
@@ -1363,7 +1372,14 @@ private fun TsubakiNextApp(
                                                         enabled = !busy
                                                     )
                                                 }
-                                            } else if (source.classification == "MANGA_NATIVE_JSON") {
+                                            } else if (source.classification == "MANGA_MIHO_APK" &&
+                                                source.id !in loadedMihonSourceIds) {
+                                                Text(
+                                                    "扩展未加载或版本已变更；保留历史记录，不能启用",
+                                                    style = MaterialTheme.typography.bodySmall
+                                                )
+                                            } else if (source.classification == "MANGA_NATIVE_JSON" ||
+                                                source.classification == "MANGA_MIHO_APK") {
                                                 TextButton(
                                                     onClick = {
                                                         selectedMangaSourceId = source.id
@@ -1388,7 +1404,7 @@ private fun TsubakiNextApp(
                                                                 }
                                                             }
                                                         },
-                                                        enabled = !busy && !mangaBusy
+                                                        enabled = !busy && !mangaBusy && extensionInstallBusyPackage == null
                                                     )
                                                 }
                                             } else {
@@ -1415,7 +1431,7 @@ private fun TsubakiNextApp(
                             item {
                                 SectionCard(
                                     title = "漫画来源管理",
-                                    detail = "已导入 " + mangaSources.size + " 条原生漫画来源。漫画搜索和图片验收在独立「漫画」页完成。"
+                                    detail = "当前加载 " + mangaSources.size + " 条漫画来源；未加载的 Mihon 历史记录仍保留。漫画搜索和图片验收在独立「漫画」页完成。"
                                 )
                                 TextButton(onClick = { selectedTab = AppTab.Manga }) {
                                     Text("打开漫画页")

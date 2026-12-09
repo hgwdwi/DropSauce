@@ -14,6 +14,8 @@ import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.Update
+import androidx.room.withTransaction
 import kotlinx.coroutines.flow.Flow
 
 @Entity(
@@ -61,6 +63,9 @@ interface SourceDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertIfAbsent(records: List<SourceRecordEntity>): List<Long>
 
+    @Update
+    suspend fun updateRecords(records: List<SourceRecordEntity>)
+
     @Query("DELETE FROM source_records WHERE id = :id")
     suspend fun deleteById(id: String)
 }
@@ -72,6 +77,14 @@ interface SourceDao {
 )
 abstract class ReaderDatabase : RoomDatabase() {
     abstract fun sourceDao(): SourceDao
+
+    suspend fun reconcileMihonSources(discovered: List<SourceRecordEntity>) = withTransaction {
+        val dao = sourceDao()
+        val plan = MihonSourceReconciliation.plan(dao.getAll(), discovered)
+        if (plan.updates.isNotEmpty()) dao.updateRecords(plan.updates)
+        if (plan.inserts.isNotEmpty()) dao.insertIfAbsent(plan.inserts)
+        Unit
+    }
 
     companion object {
         private val MIGRATION_1_2 = object : Migration(1, 2) {

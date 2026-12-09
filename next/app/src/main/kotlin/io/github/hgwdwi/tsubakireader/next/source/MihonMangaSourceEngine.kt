@@ -34,6 +34,7 @@ class MihonMangaSourceEngine : MangaSourceEngine {
         val packageName: String,
         val versionCode: Long,
         val versionName: String,
+        val apkSha256: String?,
         val source: CatalogueSource
     ) {
         val descriptor: SourceDescriptor
@@ -95,6 +96,7 @@ class MihonMangaSourceEngine : MangaSourceEngine {
                         packageName = extension.pkgName,
                         versionCode = extension.versionCode,
                         versionName = extension.versionName,
+                        apkSha256 = extension.apkSha256,
                         source = source
                     )
                     next[handle.descriptor.id] = handle
@@ -123,7 +125,7 @@ class MihonMangaSourceEngine : MangaSourceEngine {
                 val descriptor = handle.descriptor
                 val stableKey = sha256(descriptor.id.encodeToByteArray())
                 val packHash = sha256(
-                    (handle.packageName + ":" + handle.versionCode + ":" + handle.versionName)
+                    (handle.packageName + ":" + handle.versionCode + ":" + handle.versionName + ":" + handle.apkSha256.orEmpty())
                         .encodeToByteArray()
                 )
                 SourceRecordEntity(
