@@ -20,11 +20,12 @@ internal object MihonSourcePersistenceAcceptance {
             "Discovered Mihon source record is missing"
         }
 
-        var previous: SourceRecordEntity? = null
+        var previousMihonRows: List<SourceRecordEntity> = emptyList()
         var previousCaptured = false
         try {
             val first = ReaderDatabase.get(context)
-            previous = first.sourceDao().getAll().firstOrNull { it.id == expectedSourceId }
+            previousMihonRows = first.sourceDao().getAll()
+                .filter { it.classification == "MANGA_MIHO_APK" }
             previousCaptured = true
 
             first.reconcileMihonSources(discovered)
@@ -45,11 +46,13 @@ internal object MihonSourcePersistenceAcceptance {
             if (previousCaptured) {
                 val cleanup = ReaderDatabase.get(context)
                 try {
-                    val prior = previous
-                    if (prior == null) {
-                        cleanup.sourceDao().deleteById(expectedSourceId)
-                    } else {
-                        cleanup.sourceDao().updateRecords(listOf(prior))
+                    val dao = cleanup.sourceDao()
+                    val priorIds = previousMihonRows.mapTo(mutableSetOf()) { it.id }
+                    dao.getAll()
+                        .filter { it.classification == "MANGA_MIHO_APK" && it.id !in priorIds }
+                        .forEach { dao.deleteById(it.id) }
+                    if (previousMihonRows.isNotEmpty()) {
+                        dao.updateRecords(previousMihonRows)
                     }
                 } finally {
                     ReaderDatabase.closeForInstrumentationTest()
