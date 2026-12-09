@@ -228,7 +228,7 @@ class MihonExtensionCatalogClient(
             sourceNames = sourceNames,
             apkUrl = resolveApkUrl(base, apkName),
             iconUrl = iconUrl.takeIf(String::isNotBlank)?.let { resolveUrl(base, it) }
-                ?: resolveUrl(base, "/icon/$packageName.png")
+                ?: resolveUrl(base, "icon/$packageName.png")
         )
     }
 
@@ -304,7 +304,12 @@ class MihonExtensionCatalogClient(
     }
 
     private fun resolveUrl(base: String, value: String): String {
-        val uri = URI(base).resolve(value.trim())
+        val trimmed = value.trim()
+        val uri = if (trimmed.startsWith("https://", true)) {
+            URI(trimmed)
+        } else {
+            URI(base.trimEnd('/') + "/" + trimmed.trimStart('/'))
+        }
         require(uri.scheme.equals("https", true) && !uri.host.isNullOrBlank()) {
             "扩展仓库资源链接必须使用 HTTPS"
         }
