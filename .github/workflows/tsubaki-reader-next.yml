@@ -120,11 +120,7 @@ jobs:
           arch: x86_64
           target: google_apis
           disable-animations: true
-          script: |
-            mkdir -p next/acceptance
-            set -o pipefail
-            ./gradlew -p next --no-daemon :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=io.github.hgwdwi.tsubakireader.next.MangaDeviceFixtureTest,io.github.hgwdwi.tsubakireader.next.MangaLiveNetworkTest -Pandroid.testInstrumentationRunnerArguments.liveNetwork=true 2>&1 | tee next/acceptance/gradle.log
-            adb logcat -d -s MangaAcceptance:I '*:S' > next/acceptance/live-evidence.log
+          script: bash next/tools/run-android-acceptance.sh
       - name: Upload Android acceptance evidence
         if: always()
         uses: actions/upload-artifact@v4
