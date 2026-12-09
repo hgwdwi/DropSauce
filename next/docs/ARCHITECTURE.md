@@ -23,7 +23,7 @@ engine
   └── local-import
 ```
 
-The first commit keeps a small single-module Android shell so the new app can compile early. The boundaries above are the target extraction plan. The first-pass Legado novel engine and a separate native JSON/CSS manga engine now run inside the shell; Mihon APK extension loading and repository catalogs remain future work.
+The first commit keeps a small single-module Android shell so the new app can compile early. The boundaries above are the target extraction plan. The first-pass Legado novel engine, native JSON/CSS manga engine, and a separate Mihon extension runtime now run inside the shell. Mihon extensions are downloaded to staging, verified against repository metadata and signing fingerprint, then loaded from the app-private extension directory only after a second explicit user action.
 
 ## Source contracts
 
