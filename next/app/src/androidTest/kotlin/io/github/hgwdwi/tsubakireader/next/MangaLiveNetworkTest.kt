@@ -22,6 +22,7 @@ class MangaLiveNetworkTest {
             !it.isNovel && (it.extensionLib.toDoubleOrNull() ?: -1.0) in 1.4..1.6
         }
         Log.i(TAG, "LIVE_INDEX entries=${catalog.entries.size} compatible_manga_1_4_to_1_6=$compatible")
+        Unit
     }
 
     @Test fun realOpenLicensedComicThreeConsecutivePages(): Unit = runBlocking {
