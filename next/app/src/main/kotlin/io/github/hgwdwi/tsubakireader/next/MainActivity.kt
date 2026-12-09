@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -48,6 +49,8 @@ import io.github.hgwdwi.tsubakireader.next.data.ReaderDatabase
 import io.github.hgwdwi.tsubakireader.next.data.SourceRecordEntity
 import io.github.hgwdwi.tsubakireader.next.runtime.MihonExtensionRuntime
 import io.github.hgwdwi.tsubakireader.next.runtime.MihonLoadResult
+import io.github.hgwdwi.tsubakireader.next.runtime.MihonExtensionInfo
+import io.github.hgwdwi.tsubakireader.next.source.MangaCatalogManagement
 import io.github.hgwdwi.tsubakireader.next.source.LegadoNovelSourceEngine
 import io.github.hgwdwi.tsubakireader.next.source.LegadoSourcePackExporter
 import io.github.hgwdwi.tsubakireader.next.source.LegadoSourcePackImporter
@@ -298,7 +301,7 @@ private fun TsubakiNextApp(
     var mangaPages by remember { mutableStateOf(emptyList<MangaPageRef>()) }
     var mangaPreviewBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
 
-    var extensionRepoUrl by remember { mutableStateOf<String>("https://raw.githubusercontent.com/keiyoushi/extensions/repo/index.pb") }
+    var extensionRepoUrl by remember { mutableStateOf(MangaCatalogManagement.DEFAULT_INDEX) }
     var extensionCatalog by remember { mutableStateOf<MihonExtensionCatalogSnapshot?>(null) }
     var extensionCatalogQuery by remember { mutableStateOf<String>("") }
     var extensionCatalogBusy by remember { mutableStateOf(false) }
@@ -309,15 +312,20 @@ private fun TsubakiNextApp(
     var extensionInstallBusyPackage by remember { mutableStateOf<String?>(null) }
     var extensionRuntimeStatus by remember { mutableStateOf("正在检查应用私有目录中的 Mihon 扩展") }
     var extensionStartupBusy by remember { mutableStateOf(true) }
-    val visibleExtensions = remember(extensionCatalog, extensionCatalogQuery) {
-        val query = extensionCatalogQuery.trim()
-        val entries = extensionCatalog?.entries.orEmpty()
-        if (query.isBlank()) entries else entries.filter { entry ->
-            entry.name.contains(query, ignoreCase = true) ||
-                entry.packageName.contains(query, ignoreCase = true) ||
-                entry.language.contains(query, ignoreCase = true) ||
-                entry.sourceNames.any { it.contains(query, ignoreCase = true) }
-        }
+    var installedExtensions by remember { mutableStateOf<List<MihonExtensionInfo>>(emptyList()) }
+    var catalogLanguage by remember { mutableStateOf(MangaCatalogManagement.Language.ALL) }
+    var catalogInstallFilter by remember { mutableStateOf(MangaCatalogManagement.InstallFilter.ALL) }
+    var languageMenu by remember { mutableStateOf(false) }
+    var installFilterMenu by remember { mutableStateOf(false) }
+    var uninstallCandidate by remember { mutableStateOf<MihonExtensionInfo?>(null) }
+    var editorOpen by remember { mutableStateOf(false) }
+    var editorOriginal by remember { mutableStateOf<SourceRecordEntity?>(null) }
+    var editorText by remember { mutableStateOf("") }
+    var editorBusy by remember { mutableStateOf(false) }
+    var editorError by remember { mutableStateOf("") }
+    val visibleExtensions = remember(extensionCatalog, extensionCatalogQuery, catalogLanguage, catalogInstallFilter, installedExtensions) {
+        MangaCatalogManagement.filter(extensionCatalog?.entries.orEmpty(), extensionCatalogQuery,
+            catalogLanguage, catalogInstallFilter, installedExtensions)
     }
 
     val scope = rememberCoroutineScope()
@@ -329,6 +337,7 @@ private fun TsubakiNextApp(
             loaded
         }
         loadedMihonSourceIds = descriptors.mapTo(linkedSetOf()) { it.id }
+        installedExtensions = withContext(Dispatchers.IO) { mihonExtensionRuntime.getInstalledPrivateExtensions() }
         return descriptors.size
     }
 
@@ -483,9 +492,17 @@ private fun TsubakiNextApp(
             extensionCatalogStatus = "正在读取 Mihon / Keiyoushi 扩展索引……"
             runCatching {
                 withContext(Dispatchers.IO) {
-                    extensionCatalogClient.load(extensionRepoUrl.trim())
+                    val requested = extensionRepoUrl.trim()
+                    extensionCatalogClient.load(requested).also { catalog ->
+                        if (requested == MangaCatalogManagement.DEFAULT_INDEX) {
+                            require(catalog.signingFingerprint.equals(MangaCatalogManagement.DEFAULT_SIGNER, ignoreCase = true)) {
+                                "内置仓库签名已变更；拒绝加载，请核实官方公告"
+                            }
+                        }
+                    }
                 }
             }.onSuccess { catalog ->
+                preparedMihonApks.values.forEach { it.file.delete() }
                 preparedMihonApks = emptyMap()
                 extensionCatalog = catalog
                 extensionCatalogStatus =
@@ -502,6 +519,15 @@ private fun TsubakiNextApp(
 
     fun prepareMihonExtensionApk(extension: io.github.hgwdwi.tsubakireader.next.source.MihonExtensionCatalogEntry) {
         val repositoryFingerprint = extensionCatalog?.signingFingerprint
+        val installed = installedExtensions.firstOrNull { it.pkgName == extension.packageName }
+        if (installed != null && extension.versionCode < installed.versionCode) {
+            extensionApkStatus = "拒绝降级安装，请先明确卸载旧版本"
+            return
+        }
+        if (installed != null && installed.signatures.none { it.equals(repositoryFingerprint, ignoreCase = true) }) {
+            extensionApkStatus = "拒绝跨签名覆盖已安装扩展"
+            return
+        }
         scope.launch {
             extensionApkBusyPackage = extension.packageName
             extensionApkStatus = "正在下载并校验 " + extension.name + "……"
@@ -566,6 +592,46 @@ private fun TsubakiNextApp(
             }
             extensionInstallBusyPackage = null
         }
+    }
+
+    fun clearMangaReadingState() {
+        mangaSearchResults = emptyList()
+        selectedMangaDetail = null
+        mangaChapters = emptyList()
+        mangaPages = emptyList()
+        mangaPreviewBitmap = null
+    }
+
+    fun removeExtension(extension: MihonExtensionInfo) {
+        if (extensionStartupBusy || extensionInstallBusyPackage != null ||
+            extensionApkBusyPackage != null || extensionCatalogBusy || mangaBusy) return
+        uninstallCandidate = null
+        scope.launch {
+            extensionInstallBusyPackage = extension.pkgName
+            try {
+                val results = mihonExtensionRuntime.uninstallPrivateExtension(extension.pkgName)
+                syncMihonSources(results)
+                clearMangaReadingState()
+                extensionRuntimeStatus = "已卸载 ${extension.appName}；历史来源记录保留，相关来源已停用"
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                extensionRuntimeStatus = "卸载或刷新失败：" + (e.message ?: "未知错误")
+                if (runCatching { syncMihonSources(mihonExtensionRuntime.reloadPrivateExtensions()) }.isFailure) {
+                    loadedMihonSourceIds = emptySet()
+                }
+                clearMangaReadingState()
+            } finally {
+                extensionInstallBusyPackage = null
+            }
+        }
+    }
+
+    fun openNativeEditor(source: SourceRecordEntity?) {
+        editorOriginal = source
+        editorText = source?.rawJson ?: MangaCatalogManagement.nativeTemplate
+        editorError = ""
+        editorOpen = true
     }
 
     fun runMangaSearch(source: SourceRecordEntity) {
@@ -672,6 +738,47 @@ private fun TsubakiNextApp(
     } ?: -1
 
     MaterialTheme(colorScheme = lightColorScheme()) {
+        uninstallCandidate?.let { extension ->
+            AlertDialog(
+                onDismissRequest = { uninstallCandidate = null },
+                title = { Text("卸载漫画扩展？") },
+                text = { Text(extension.appName + " · " + extension.versionName + "；只删除椿阅私有 APK，保留停用的历史记录。") },
+                confirmButton = { TextButton(onClick = { removeExtension(extension) }) { Text("确认卸载") } },
+                dismissButton = { TextButton(onClick = { uninstallCandidate = null }) { Text("取消") } }
+            )
+        }
+        if (editorOpen) {
+            AlertDialog(
+                onDismissRequest = { if (!editorBusy) editorOpen = false },
+                title = { Text(if (editorOriginal == null) "新建原生漫画来源" else "编辑原生漫画来源") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("仅支持独立 JSON/CSS/GET 规则；保存变更后默认停用，需重新验收。")
+                        TextField(value = editorText, onValueChange = { editorText = it },
+                            enabled = !editorBusy, modifier = Modifier.fillMaxWidth(), minLines = 5, maxLines = 12)
+                        if (editorError.isNotBlank()) Text(editorError, color = MaterialTheme.colorScheme.error)
+                    }
+                },
+                confirmButton = {
+                    TextButton(enabled = !editorBusy && !mangaBusy, onClick = {
+                        editorBusy = true
+                        scope.launch {
+                            try {
+                                val changed = withContext(Dispatchers.IO) {
+                                    database.saveNativeMangaSource(editorText, editorOriginal)
+                                }
+                                if (changed) clearMangaReadingState()
+                                mangaStatusMessage = if (changed) "来源保存成功，等待真实验收" else "规则未修改，保留原验证状态"
+                                editorOpen = false
+                            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                            catch (e: Throwable) { editorError = e.message ?: "保存失败" }
+                            finally { editorBusy = false }
+                        }
+                    }) { Text("保存") }
+                },
+                dismissButton = { TextButton(enabled = !editorBusy, onClick = { editorOpen = false }) { Text("取消") } }
+            )
+        }
         Scaffold(
             bottomBar = {
                 NavigationBar {
@@ -909,6 +1016,7 @@ private fun TsubakiNextApp(
                                 )
                             }
                             item {
+                                TextButton(onClick = { extensionRepoUrl = MangaCatalogManagement.DEFAULT_INDEX }, enabled = !extensionCatalogBusy && extensionInstallBusyPackage == null) { Text("使用内置 Keiyoushi 仓库") }
                                 Text("扩展仓库 index.pb / index.min.json / repo URL")
                                 TextField(
                                     value = extensionRepoUrl,
@@ -942,9 +1050,45 @@ private fun TsubakiNextApp(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
+                            item {
+                                SectionCard("已安装扩展", "本机私有 APK 共 ${installedExtensions.size} 个；卸载不依赖网络目录。")
+                            }
+                            items(installedExtensions, key = { "installed:" + it.pkgName }) { installed ->
+                                Card(modifier = Modifier.fillMaxWidth()) {
+                                    Column(modifier = Modifier.padding(12.dp)) {
+                                        Text(installed.appName + " · " + installed.versionName)
+                                        Text(installed.pkgName, style = MaterialTheme.typography.bodySmall)
+                                        TextButton(onClick = { uninstallCandidate = installed },
+                                            enabled = !extensionStartupBusy && !extensionCatalogBusy && !mangaBusy &&
+                                                extensionInstallBusyPackage == null && extensionApkBusyPackage == null) { Text("卸载") }
+                                    }
+                                }
+                            }
                             if (extensionCatalog != null) {
                                 item {
-                                    Text("筛选扩展名称、站点、语言或包名")
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Column {
+                                            TextButton(onClick = { languageMenu = true }) { Text(catalogLanguage.label) }
+                                            DropdownMenu(expanded = languageMenu, onDismissRequest = { languageMenu = false }) {
+                                                MangaCatalogManagement.Language.entries.forEach { lang ->
+                                                    DropdownMenuItem(text = { Text(lang.label) }, onClick = {
+                                                        catalogLanguage = lang; languageMenu = false
+                                                    })
+                                                }
+                                            }
+                                        }
+                                        Column {
+                                            TextButton(onClick = { installFilterMenu = true }) { Text(catalogInstallFilter.label) }
+                                            DropdownMenu(expanded = installFilterMenu, onDismissRequest = { installFilterMenu = false }) {
+                                                MangaCatalogManagement.InstallFilter.entries.forEach { filter ->
+                                                    DropdownMenuItem(text = { Text(filter.label) }, onClick = {
+                                                        catalogInstallFilter = filter; installFilterMenu = false
+                                                    })
+                                                }
+                                            }
+                                        }
+                                    }
+                                    Text("筛选漫画扩展名称、站点、语言或包名")
                                     TextField(
                                         value = extensionCatalogQuery,
                                         onValueChange = { value: String -> extensionCatalogQuery = value },
@@ -953,18 +1097,20 @@ private fun TsubakiNextApp(
                                     )
                                     Text(
                                         "显示 " + visibleExtensions.size + " / " +
-                                            extensionCatalog!!.entries.size + " 个扩展",
+                                            extensionCatalog!!.entries.count { !it.isNovel } + " 个漫画扩展",
                                         style = MaterialTheme.typography.bodySmall
                                     )
                                 }
                             }
-                            items(visibleExtensions) { extension ->
+                            items(visibleExtensions, key = { "catalog:" + it.packageName }) { extension ->
                                 Card(modifier = Modifier.fillMaxWidth()) {
                                     Column(
                                         modifier = Modifier.padding(14.dp),
                                         verticalArrangement = Arrangement.spacedBy(5.dp)
                                     ) {
                                         Text(extension.name, style = MaterialTheme.typography.titleMedium)
+                                        val installedVersion = installedExtensions.firstOrNull { it.pkgName == extension.packageName }?.versionCode
+                                        if (installedVersion != null) Text(if (extension.versionCode > installedVersion) "有更新" else if (extension.versionCode < installedVersion) "目录版本较旧" else "已安装当前版本", style = MaterialTheme.typography.labelSmall)
                                         Text(
                                             (if (extension.isNovel) "小说扩展" else "漫画扩展") +
                                                 " · " + extension.language +
@@ -1007,7 +1153,8 @@ private fun TsubakiNextApp(
                                                 enabled = !extensionStartupBusy && !extensionCatalogBusy &&
                                                     extensionApkBusyPackage == null && extensionInstallBusyPackage == null &&
                                                     !mangaBusy &&
-                                                    !extensionCatalog?.signingFingerprint.isNullOrBlank()
+                                                    !extensionCatalog?.signingFingerprint.isNullOrBlank() &&
+                                                    (installedVersion == null || extension.versionCode >= installedVersion)
                                             ) {
                                                 Text(
                                                     if (extensionApkBusyPackage == extension.packageName) {
@@ -1298,13 +1445,24 @@ private fun TsubakiNextApp(
                                     Text("导出小说来源")
                                 }
                             }
-                            items(sources) { source ->
+                            item {
+                                SectionCard("原生漫画源", "创建或编辑独立 JSON/CSS 规则，也可以导入导出 JSON 文件。")
+                                Button(onClick = { openNativeEditor(null) }, enabled = !mangaBusy && !editorBusy) { Text("新建漫画源") }
+                                Row {
+                                    TextButton(onClick = onImportMangaSources) { Text("导入漫画 JSON") }
+                                    TextButton(onClick = onExportMangaSources, enabled = sources.any { it.classification == "MANGA_NATIVE_JSON" }) { Text("导出原生漫画源") }
+                                }
+                            }
+                            items(sources, key = { it.id }) { source ->
                                 Card(modifier = Modifier.fillMaxWidth()) {
                                     Column(
                                         modifier = Modifier.padding(14.dp),
                                         verticalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
                                         Text(source.name, style = MaterialTheme.typography.titleMedium)
+                                        if (source.classification == "MANGA_NATIVE_JSON") {
+                                            TextButton(onClick = { openNativeEditor(source) }, enabled = !mangaBusy && !editorBusy) { Text("编辑 JSON 规则") }
+                                        }
                                         Text(
                                             source.sourceUrl,
                                             style = MaterialTheme.typography.bodySmall,

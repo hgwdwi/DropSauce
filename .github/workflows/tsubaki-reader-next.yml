@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - rebuild/tsubaki-reader-next-v1
+      - rebuild/tsubaki-reader-next-v026
     paths:
       - "next/**"
       - "gradle/**"
@@ -63,7 +64,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: tsubaki-reader-next-v0.2.5-test-report
+          name: tsubaki-reader-next-v0.2.6-test-report
           path: next/app/build/reports/tests/testDebugUnitTest
           if-no-files-found: ignore
           retention-days: 14
@@ -71,21 +72,21 @@ jobs:
       - name: Prepare debug APK and checksums
         run: |
           mkdir -p next/artifacts
-          cp next/app/build/outputs/apk/debug/app-debug.apk next/artifacts/TsubakiReaderNext-v0.2.5-debug.apk
+          cp next/app/build/outputs/apk/debug/app-debug.apk next/artifacts/TsubakiReaderNext-v0.2.6-debug.apk
           {
             echo "APPLICATION_ID=io.github.hgwdwi.tsubakireader.next"
-            echo "VERSION_NAME=0.2.5"
-            echo "VERSION_CODE=7"
+            echo "VERSION_NAME=0.2.6"
+            echo "VERSION_CODE=8"
             echo "GIT_SHA=$GITHUB_SHA"
             echo "CI_RUN_ID=$GITHUB_RUN_ID"
             echo "CI_RUN_NUMBER=$GITHUB_RUN_NUMBER"
           } > next/artifacts/BUILD-MANIFEST.txt
-          (cd next/artifacts && sha256sum TsubakiReaderNext-v0.2.5-debug.apk > SHA256SUMS.txt)
+          (cd next/artifacts && sha256sum TsubakiReaderNext-v0.2.6-debug.apk > SHA256SUMS.txt)
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: tsubaki-reader-next-v0.2.5-debug
+          name: tsubaki-reader-next-v0.2.6-debug
           path: next/artifacts/*
           if-no-files-found: error
           retention-days: 14
@@ -125,7 +126,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: tsubaki-next-v0.2.5-android-acceptance
+          name: tsubaki-next-v0.2.6-android-acceptance
           path: |
             next/acceptance/
             next/app/build/outputs/androidTest-results/

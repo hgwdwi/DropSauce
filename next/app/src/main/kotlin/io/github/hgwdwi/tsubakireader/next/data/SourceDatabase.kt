@@ -86,6 +86,23 @@ abstract class ReaderDatabase : RoomDatabase() {
         Unit
     }
 
+    suspend fun saveNativeMangaSource(jsonText: String, original: SourceRecordEntity?) = withTransaction {
+        val bytes = io.github.hgwdwi.tsubakireader.next.source.MangaCatalogManagement.singleNativeSource(jsonText)
+        val candidate = io.github.hgwdwi.tsubakireader.next.source.MangaSourcePackImporter.parse(bytes).first.single()
+        val dao = sourceDao()
+        val existing = dao.getAll()
+        if (original != null) {
+            require(original.classification == "MANGA_NATIVE_JSON") { "只能编辑原生漫画来源" }
+            val current = existing.firstOrNull { it.id == original.id }
+            require(current == original) { "来源已变更，请关闭编辑器并重新打开" }
+            if (candidate.id == original.id) return@withTransaction false
+        }
+        require(existing.none { it.id == candidate.id }) { "相同漫画来源已存在" }
+        check(dao.insertIfAbsent(listOf(candidate)).single() != -1L) { "保存漫画来源失败" }
+        if (original != null) dao.deleteById(original.id)
+        true
+    }
+
     companion object {
         private val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
