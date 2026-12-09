@@ -939,8 +939,9 @@ private fun TsubakiNextApp(
                             item {
                                 SectionCard(
                                     title = "小说来源 · Legado",
-                                    detail = "已识别 " + novelSources.size + " 条小说源；另有 " +
-                                        pendingSources.size + " 条待分类来源。导入后默认停用。"
+                                    detail = "小说源 " + novelSources.size + " 条；原生漫画源 " +
+                                        mangaSources.size + " 条；另有 " + pendingSources.size +
+                                        " 条待分类来源。两类来源独立导入、独立验收，导入后默认停用。"
                                 )
                             }
                             item {
@@ -956,7 +957,7 @@ private fun TsubakiNextApp(
                                     onClick = onExportNovelSources,
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    Text("导出当前全部来源")
+                                    Text("导出小说来源")
                                 }
                             }
                             items(sources) { source ->
@@ -1015,6 +1016,34 @@ private fun TsubakiNextApp(
                                                         enabled = !busy
                                                     )
                                                 }
+                                            } else if (source.classification == "MANGA_NATIVE_JSON") {
+                                                TextButton(
+                                                    onClick = {
+                                                        selectedMangaSourceId = source.id
+                                                        selectedTab = AppTab.Manga
+                                                    }
+                                                ) {
+                                                    Text("用于漫画搜索")
+                                                }
+                                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                    Text("启用")
+                                                    Switch(
+                                                        checked = source.enabled,
+                                                        onCheckedChange = { checked ->
+                                                            scope.launch {
+                                                                val changed = withContext(Dispatchers.IO) {
+                                                                    database.sourceDao().setEnabled(source.id, checked)
+                                                                }
+                                                                statusMessage = if (checked && changed == 0) {
+                                                                    "需要先通过漫画图片下载与解码验收，才能启用来源"
+                                                                } else {
+                                                                    if (checked) "漫画来源已启用" else "漫画来源已停用"
+                                                                }
+                                                            }
+                                                        },
+                                                        enabled = !busy && !mangaBusy
+                                                    )
+                                                }
                                             } else {
                                                 Text(
                                                     "暂不自动识别此类型；原始配置已保留",
@@ -1038,9 +1067,12 @@ private fun TsubakiNextApp(
                             }
                             item {
                                 SectionCard(
-                                    title = "漫画来源 · Mihon / 原生适配器",
-                                    detail = "漫画扩展仓库、原生站点适配器、自定义 JSON/CSS 独立管理，下一阶段接入。"
+                                    title = "漫画来源管理",
+                                    detail = "已导入 " + mangaSources.size + " 条原生漫画来源。漫画搜索和图片验收在独立「漫画」页完成。"
                                 )
+                                TextButton(onClick = { selectedTab = AppTab.Manga }) {
+                                    Text("打开漫画页")
+                                }
                             }
                         }
 
