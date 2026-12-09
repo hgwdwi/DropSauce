@@ -1,0 +1,184 @@
+name: GoDa Mihon isolated live acceptance
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_third_party_execution:
+        description: "明确同意在一次性 Android 模拟器中执行已核验的 GoDa 第三方扩展"
+        required: true
+        type: boolean
+        default: false
+      approved_sha256:
+        description: "必须与本次实时官方目录下载并核验出的 APK SHA256 完全一致"
+        required: true
+        type: string
+        default: "cbb6dfb6cdd82907a425f6e4ec0c54c4bcd2927b22d3adde46b81da283eae240"
+      keyword:
+        description: "漫画搜索关键词"
+        required: true
+        type: string
+        default: "脑洞学生会"
+      expected_title:
+        description: "必须精确匹配的漫画标题"
+        required: true
+        type: string
+        default: "脑洞学生会"
+      chapter_title:
+        description: "必须精确匹配的章节标题"
+        required: true
+        type: string
+        default: "第179话"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: goda-live-acceptance-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  isolated-live-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Checkout pinned Tsubaki Reader Next source
+        uses: actions/checkout@v4
+        with:
+          ref: 9fa46ba1cae06bdeddcfaf14e63e3d67025a6b0c
+          fetch-depth: 1
+
+      - name: Set up Android SDK tools
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools platforms;android-37.0 build-tools;37.0.0
+
+      - name: Download current official catalog and verify GoDa APK without executing it
+        id: preflight
+        shell: bash
+        env:
+          APPROVED_SHA256: ${{ inputs.approved_sha256 }}
+        run: |
+          set -Eeuo pipefail
+          mkdir -p next/acceptance/goda-preflight next/acceptance/goda-live
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+            https://raw.githubusercontent.com/keiyoushi/extensions/repo/repo.json \
+            -o next/acceptance/goda-preflight/repo.json
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+            https://raw.githubusercontent.com/keiyoushi/extensions/repo/index.json \
+            -o next/acceptance/goda-preflight/index.json
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)"
+          test -x "$APKSIGNER"
+          test -x "$AAPT"
+          python3 next/tools/verify-keiyoushi-extension-apk.py \
+            --repo-json next/acceptance/goda-preflight/repo.json \
+            --index-json next/acceptance/goda-preflight/index.json \
+            --output-dir next/acceptance/goda-preflight \
+            --apksigner "$APKSIGNER" \
+            --aapt "$AAPT"
+          ACTUAL_SHA="$(python3 -c 'import json; print(json.load(open("next/acceptance/goda-preflight/GODA_APK_STATIC_PREFLIGHT.json", encoding="utf-8"))["apk_sha256"])')"
+          [[ "$APPROVED_SHA256" =~ ^[0-9a-fA-F]{64}$ ]]
+          [[ "$ACTUAL_SHA" == "${APPROVED_SHA256,,}" ]] || {
+            echo "APPROVED_SHA256_MISMATCH: refusing any third-party execution"
+            exit 1
+          }
+          echo "apk_sha256=$ACTUAL_SHA" >> "$GITHUB_OUTPUT"
+          echo "APK_SHA256_LOCKED=$ACTUAL_SHA"
+
+      - name: Set up JDK 17
+        if: inputs.confirm_third_party_execution
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Add Android 37 SDK path alias for AGP
+        if: inputs.confirm_third_party_execution
+        shell: bash
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT}}"
+          test -d "$SDK_ROOT/platforms/android-37.0"
+          if [ ! -e "$SDK_ROOT/platforms/android-37" ]; then
+            ln -s "$SDK_ROOT/platforms/android-37.0" "$SDK_ROOT/platforms/android-37"
+          fi
+          test -d "$SDK_ROOT/platforms/android-37"
+
+      - name: Set up Gradle
+        if: inputs.confirm_third_party_execution
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build app and instrumentation APKs
+        if: inputs.confirm_third_party_execution
+        run: ./gradlew -p next --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
+
+      - name: Enable KVM
+        if: inputs.confirm_third_party_execution
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Execute the explicitly approved extension on a disposable emulator
+        if: inputs.confirm_third_party_execution
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          APPROVED_SHA256: ${{ steps.preflight.outputs.apk_sha256 }}
+          SEARCH_KEYWORD: ${{ inputs.keyword }}
+          EXPECTED_TITLE: ${{ inputs.expected_title }}
+          CHAPTER_TITLE: ${{ inputs.chapter_title }}
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          script: |
+            set -Eeuo pipefail
+            mkdir -p next/acceptance/goda-live
+            trap 'adb logcat -d -s MangaAcceptance:I "*:S" > next/acceptance/goda-live/live-evidence.log 2>&1 || true' EXIT
+            adb logcat -c
+            ./gradlew -p next --no-daemon :app:connectedDebugAndroidTest \
+              -Pandroid.testInstrumentationRunnerArguments.class=io.github.hgwdwi.tsubakireader.next.MihonLiveExtensionTest \
+              -Pandroid.testInstrumentationRunnerArguments.liveExtension=true \
+              -Pandroid.testInstrumentationRunnerArguments.extensionPackage=eu.kanade.tachiyomi.extension.zh.baozimhorg \
+              -Pandroid.testInstrumentationRunnerArguments.extensionSha256="$APPROVED_SHA256" \
+              -Pandroid.testInstrumentationRunnerArguments.sourceName='GoDa漫画' \
+              -Pandroid.testInstrumentationRunnerArguments.keyword="$SEARCH_KEYWORD" \
+              -Pandroid.testInstrumentationRunnerArguments.expectedTitle="$EXPECTED_TITLE" \
+              -Pandroid.testInstrumentationRunnerArguments.chapterTitle="$CHAPTER_TITLE" \
+              2>&1 | tee next/acceptance/goda-live/gradle.log
+            python3 - <<'PY'
+            import pathlib, xml.etree.ElementTree as ET
+            root = pathlib.Path("next/app/build/outputs/androidTest-results/connected/debug")
+            cases = []
+            for path in root.rglob("TEST-*.xml"):
+                for case in ET.parse(path).iter("testcase"):
+                    if case.attrib.get("classname", "").endswith(".MihonLiveExtensionTest"):
+                        cases.append(case)
+            assert len(cases) == 1, f"Expected exactly one live Mihon test, found {len(cases)}"
+            assert not any(case.find(tag) is not None for case in cases for tag in ("failure", "error", "skipped")), "Live Mihon test did not pass"
+            print("MihonLiveExtensionTest: 1/1 passed")
+            PY
+            grep -q 'LIVE_MIHON_PIPELINE_PASS pages=3 reload=PASS' next/acceptance/goda-live/live-evidence.log
+
+      - name: Record that no third-party code was executed
+        if: ${{ !inputs.confirm_third_party_execution }}
+        run: |
+          mkdir -p next/acceptance/goda-live
+          printf '%s\n' \
+            'RESULT=STATIC_PREFLIGHT_ONLY' \
+            'THIRD_PARTY_CODE_EXECUTED=NO' \
+            'REASON=confirm_third_party_execution was false' \
+            > next/acceptance/goda-live/RESULT.txt
+
+      - name: Upload GoDa acceptance evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: goda-mihon-isolated-acceptance
+          path: |
+            next/acceptance/goda-preflight/
+            next/acceptance/goda-live/
+            next/app/build/outputs/androidTest-results/
+            next/app/build/reports/androidTests/
+          if-no-files-found: warn
+          retention-days: 14
