@@ -73,6 +73,7 @@ class MihonExtensionRuntime(context: Context) {
             ) {
                 "扩展未能安全写入应用私有目录"
             }
+            loader.invalidateExtension(prepared.packageName)
             loader.loadExtensions(appContext, privateMode = true)
         }
 
@@ -83,6 +84,7 @@ class MihonExtensionRuntime(context: Context) {
         loader.getInstalledExtensions(appContext, privateMode = true)
 
     fun uninstallPrivateExtension(packageName: String) {
+        loader.invalidateExtension(packageName)
         MihonExtensionLoader.uninstallPrivateExtension(appContext, packageName)
     }
 
