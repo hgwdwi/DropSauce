@@ -35,6 +35,7 @@ class RemoteNovelSourceCatalogTest {
         assertTrue(entries.any { it.id == "lk-lightnovel" })
         assertTrue(entries.any { it.id == "esjzone" })
         assertTrue(entries.any { it.id == "bilinovel" })
+        assertTrue(entries.any { it.id == "masiro" })
     }
 
     @Test fun importsOnlyTheNamedSourceAndKeepsItDisabled() = runBlocking {

@@ -51,7 +51,13 @@ object RemoteNovelSourceCatalog {
             "bilinovel", "哔哩轻小说", "bilinovel.net", "suwa-ko/legado-sources",
             "https://raw.githubusercontent.com/suwa-ko/legado-sources/main/bilinovel.json",
             "哔哩轻小说", "搜索存在站点 guard 与频率限制。",
-            "搜索握手和正文分页依赖 JavaScript；需高级引擎适配。"
+            "搜索握手依赖站点 Cookie；当前引擎尚无专用 guard 适配。"
+        ),
+        RemoteNovelSourcePreset(
+            "masiro", "真白萌 Masiro", "masiro.me", "jiwangyihao/source-j-legado",
+            "https://raw.githubusercontent.com/jiwangyihao/source-j-legado/main/masiro.json",
+            "真白萌", "上游规则包含章节权限判断。",
+            "目录展开和正文权限处理依赖 JavaScript；当前引擎不能直接运行。"
         )
     )
 }
