@@ -30,12 +30,15 @@ import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MangaReaderScreen(initialSession: MangaReaderSession, onClose: () -> Unit) {
+fun MangaReaderScreen(initialSession: MangaReaderSession, onClose: () -> Unit,
+    initialPage: Int? = null, onProgress: (MangaReaderSession, Int) -> Unit = { _, _ -> }) {
     val context = LocalContext.current
     val store = remember(context.applicationContext) { MangaReaderStore(context) }
     var session by remember(initialSession) { mutableStateOf(initialSession) }
     var mode by remember { mutableStateOf(store.mode()) }
-    var position by remember(session.chapterKey) { mutableStateOf(store.restore(session)) }
+    var position by remember(session.chapterKey) { mutableStateOf(
+        if (session.chapterKey == initialSession.chapterKey && initialPage != null) restorePage(initialPage, session.pages.size)
+        else store.restore(session)) }
     var jump by remember(session.chapterKey) { mutableStateOf<Int?>(null) }
     var jumpDialog by remember { mutableStateOf(false) }
     var jumpText by remember { mutableStateOf("") }
@@ -49,6 +52,7 @@ fun MangaReaderScreen(initialSession: MangaReaderSession, onClose: () -> Unit) {
         val next = restorePage(index, session.pages.size)
         if (position != next) { position = next; zoom = 1f }
         store.save(session, next)
+        onProgress(session, next)
     }
 
     fun switchChapter(index: Int) {

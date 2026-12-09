@@ -72,12 +72,13 @@ interface SourceDao {
 }
 
 @Database(
-    entities = [SourceRecordEntity::class],
-    version = 3,
+    entities = [SourceRecordEntity::class, LibraryWork::class],
+    version = 4,
     exportSchema = true
 )
 abstract class ReaderDatabase : RoomDatabase() {
     abstract fun sourceDao(): SourceDao
+    abstract fun libraryDao(): LibraryDao
 
     suspend fun reconcileMihonSources(discovered: List<SourceRecordEntity>) = withTransaction {
         val dao = sourceDao()
@@ -122,6 +123,12 @@ abstract class ReaderDatabase : RoomDatabase() {
     }
 
     companion object {
+        internal val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS library_works (id TEXT NOT NULL PRIMARY KEY, family TEXT NOT NULL, sourceId TEXT NOT NULL, sourceName TEXT NOT NULL, detailUrl TEXT NOT NULL, title TEXT NOT NULL, coverUrl TEXT, favorite INTEGER NOT NULL, category TEXT NOT NULL, lastChapterUrl TEXT NOT NULL, lastChapterTitle TEXT NOT NULL, page INTEGER NOT NULL, pageCount INTEGER NOT NULL, chapterCount INTEGER NOT NULL, lastReadAt INTEGER NOT NULL, lastCheckedAt INTEGER NOT NULL, hasUpdate INTEGER NOT NULL, chapterFingerprint TEXT NOT NULL, addedAt INTEGER NOT NULL)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_library_works_sourceId ON library_works(sourceId)")
+            }
+        }
         private val MIGRATION_2_3 = object : Migration(2, 3) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE source_records ADD COLUMN mangaAcceptanceJson TEXT NOT NULL DEFAULT ''")
@@ -146,7 +153,7 @@ abstract class ReaderDatabase : RoomDatabase() {
                     ReaderDatabase::class.java,
                     "tsubaki-reader-next.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                     .build()
                     .also { instance = it }
             }

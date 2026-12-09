@@ -1,0 +1,107 @@
+package io.github.hgwdwi.tsubakireader.next.data
+
+import androidx.room.*
+import io.github.hgwdwi.tsubakireader.next.reader.readerKey
+import kotlinx.coroutines.flow.Flow
+
+/** Identity is scoped to the exact source and original work URL, never just a title. */
+@Entity(tableName = "library_works", indices = [Index("sourceId")])
+data class LibraryWork(
+    @PrimaryKey val id: String,
+    val family: String,
+    val sourceId: String,
+    val sourceName: String,
+    val detailUrl: String,
+    val title: String,
+    val coverUrl: String?,
+    val favorite: Boolean = false,
+    val category: String = "",
+    val lastChapterUrl: String = "",
+    val lastChapterTitle: String = "",
+    val page: Int = 0,
+    val pageCount: Int = 0,
+    val chapterCount: Int = 0,
+    val lastReadAt: Long = 0,
+    val lastCheckedAt: Long = 0,
+    val hasUpdate: Boolean = false,
+    val chapterFingerprint: String = "",
+    val addedAt: Long = System.currentTimeMillis()
+) {
+    companion object {
+        fun create(family: String, sourceId: String, sourceName: String, detailUrl: String,
+                   title: String, coverUrl: String?): LibraryWork {
+            require(family == "NOVEL" || family == "MANGA")
+            require(sourceId.isNotBlank() && detailUrl.isNotBlank() && title.isNotBlank())
+            return LibraryWork(readerKey(family, sourceId, detailUrl), family, sourceId,
+                sourceName, detailUrl, title, coverUrl)
+        }
+    }
+}
+
+@Dao
+abstract class LibraryDao {
+    @Query("SELECT * FROM library_works ORDER BY lastReadAt DESC, addedAt DESC")
+    abstract fun observeAll(): Flow<List<LibraryWork>>
+    @Query("SELECT * FROM library_works WHERE id = :id")
+    abstract suspend fun get(id: String): LibraryWork?
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    abstract suspend fun insert(work: LibraryWork): Long
+    @Query("UPDATE library_works SET title = :title, coverUrl = :cover, sourceName = :source WHERE id = :id")
+    abstract suspend fun updateMetadata(id: String, title: String, cover: String?, source: String)
+    @Query("UPDATE library_works SET favorite = :favorite WHERE id = :id")
+    abstract suspend fun favorite(id: String, favorite: Boolean)
+    @Query("UPDATE library_works SET category = :category WHERE id = :id")
+    abstract suspend fun categorize(id: String, category: String)
+    @Query("UPDATE library_works SET lastChapterUrl = :chapterUrl, lastChapterTitle = :chapterTitle, page = :page, pageCount = :pages, lastReadAt = :at WHERE id = :id AND lastReadAt <= :at")
+    abstract suspend fun updateProgress(id: String, chapterUrl: String, chapterTitle: String, page: Int, pages: Int, at: Long)
+    @Query("UPDATE library_works SET chapterCount = :count, chapterFingerprint = :fingerprint, lastCheckedAt = :at, hasUpdate = CASE WHEN chapterFingerprint != '' AND chapterFingerprint != :fingerprint THEN 1 ELSE hasUpdate END WHERE id = :id AND lastCheckedAt <= :at")
+    abstract suspend fun updateDirectory(id: String, count: Int, fingerprint: String, at: Long)
+    @Query("UPDATE library_works SET hasUpdate = 0 WHERE id = :id")
+    abstract suspend fun acknowledgeUpdate(id: String)
+    @Query("DELETE FROM library_works WHERE id = :id")
+    abstract suspend fun delete(id: String)
+
+    @Transaction
+    open suspend fun remember(work: LibraryWork) {
+        insert(work)
+        updateMetadata(work.id, work.title, work.coverUrl, work.sourceName)
+    }
+    @Transaction
+    open suspend fun recordRead(work: LibraryWork, chapterUrl: String, chapterTitle: String,
+                                page: Int, pages: Int, at: Long) {
+        require(chapterUrl.isNotBlank() && page >= 0 && pages >= 0)
+        remember(work)
+        updateProgress(work.id, chapterUrl, chapterTitle,
+            if (pages > 0) page.coerceAtMost(pages - 1) else 0, pages, at)
+    }
+}
+
+internal fun chapterFingerprint(urls: List<String>): String =
+    readerKey(*urls.distinct().sorted().toTypedArray())
+
+enum class LibraryFilter(val label: String) {
+    ALL("全部"), FAVORITES("收藏"), HISTORY("历史"), NOVELS("小说"), MANGA("漫画"), UPDATES("目录变化")
+}
+enum class LibrarySort(val label: String) { RECENT("最近阅读"), TITLE("书名"), ADDED("添加时间") }
+
+fun filterLibrary(works: List<LibraryWork>, filter: LibraryFilter, sort: LibrarySort,
+                  query: String, category: String?): List<LibraryWork> {
+    val q = query.trim()
+    val rows = works.filter {
+        (category == null || it.category == category) &&
+        (q.isBlank() || it.title.contains(q, true) || it.sourceName.contains(q, true) || it.category.contains(q, true)) &&
+        when (filter) {
+            LibraryFilter.ALL -> true
+            LibraryFilter.FAVORITES -> it.favorite
+            LibraryFilter.HISTORY -> it.lastReadAt > 0
+            LibraryFilter.NOVELS -> it.family == "NOVEL"
+            LibraryFilter.MANGA -> it.family == "MANGA"
+            LibraryFilter.UPDATES -> it.hasUpdate
+        }
+    }
+    return when (sort) {
+        LibrarySort.RECENT -> rows.sortedWith(compareByDescending<LibraryWork> { it.lastReadAt }.thenByDescending { it.addedAt }.thenBy { it.id })
+        LibrarySort.TITLE -> rows.sortedWith(compareBy<LibraryWork> { it.title.lowercase() }.thenBy { it.id })
+        LibrarySort.ADDED -> rows.sortedWith(compareByDescending<LibraryWork> { it.addedAt }.thenBy { it.id })
+    }
+}

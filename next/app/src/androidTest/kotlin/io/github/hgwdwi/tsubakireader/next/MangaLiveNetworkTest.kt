@@ -13,7 +13,7 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class MangaLiveNetworkTest {
-    @Test fun realKeiyoushiIndex() = runBlocking {
+    @Test fun realKeiyoushiIndex(): Unit = runBlocking {
         assumeTrue("Live network explicitly enabled", liveEnabled())
         val catalog = MihonExtensionCatalogClient().load(INDEX)
         assertTrue("Catalog has no manga extensions", catalog.entries.any { !it.isNovel })
@@ -22,15 +22,16 @@ class MangaLiveNetworkTest {
             !it.isNovel && (it.extensionLib.toDoubleOrNull() ?: -1.0) in 1.4..1.6
         }
         Log.i(TAG, "LIVE_INDEX entries=${catalog.entries.size} compatible_manga_1_4_to_1_6=$compatible")
+        Unit
     }
 
-    @Test fun realOpenLicensedComicThreeConsecutivePages() = runBlocking {
+    @Test fun realOpenLicensedComicThreeConsecutivePages(): Unit = runBlocking {
         assumeTrue("Live network explicitly enabled", liveEnabled())
         val base = "https://www.peppercarrot.com/"
         val source = SourceDescriptor("live-peppercarrot", "Pepper&Carrot (CC BY 4.0)", base,
             """{"schema":"tsubaki-manga-source","schemaVersion":"1",
             "baseUrl":"https://www.peppercarrot.com/","search":{},"detail":{},"chapters":{},
-            "pages":{"itemSelector":"img[alt^=Page]","imageUrl":"@src"}}""", false)
+            "pages":{"itemSelector":"img[src*=ep01_Potion-of-Flight]","imageUrl":"@src"}}""", false)
         // This is a real known chapter, NOT a live keyword-search or chapter discovery test.
         val chapter = MangaChapter("Episode 1", base + "en/webcomic/ep01_Potion-of-Flight.html", 0)
         val engine = MangaCssSourceEngine()
