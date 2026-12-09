@@ -39,6 +39,7 @@ PY
 }
 : > next/acceptance/RESULT.txt
 run_class MangaDeviceFixtureTest 2
+run_class LegadoRuleAndroidCompatibilityTest 1
 run_class MangaReaderStoreTest 1
 run_class LibraryDatabaseTest 1
 run_class MangaLiveNetworkTest 2

@@ -12,6 +12,10 @@ import kotlinx.serialization.json.contentOrNull
  * Supports property paths, wildcards, numeric indexes, property unions and recursive descent.
  * It never evaluates JavaScript or JSONPath filter expressions.
  */
+internal object LegadoTemplatePattern {
+    val placeholders = Regex("""\\{\\{(.*?)\\}\\}""", RegexOption.DOT_MATCHES_ALL)
+}
+
 internal object LegadoJsonRuleEvaluator {
     private const val MAX_RESULTS = 10_000
     private sealed interface Step {
@@ -22,7 +26,7 @@ internal object LegadoJsonRuleEvaluator {
         data object Wildcard : Step
     }
 
-    private val template = Regex("\\{\\{(.*?)}}", RegexOption.DOT_MATCHES_ALL)
+    private val template = LegadoTemplatePattern.placeholders
 
     fun isJsonRule(rule: String): Boolean {
         val value = rule.trim()

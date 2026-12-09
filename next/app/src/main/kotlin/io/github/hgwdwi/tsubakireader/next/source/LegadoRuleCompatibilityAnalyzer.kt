@@ -137,7 +137,7 @@ object LegadoRuleCompatibilityAnalyzer {
             }
         }
 
-        val placeholders = Regex("\\{\\{(.*?)}}").findAll(value).map { it.groupValues[1].trim() }
+        val placeholders = LegadoTemplatePattern.placeholders.findAll(value).map { it.groupValues[1].trim() }
         val unsupportedPlaceholder = placeholders.firstOrNull {
             it !in setOf("key", "page", "baseUrl") &&
                 !Regex("^\\$\\.\\.?[A-Za-z0-9_-]+$").matches(it)
