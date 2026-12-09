@@ -22,7 +22,10 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -55,7 +58,9 @@ fun MangaReaderScreen(initialSession: MangaReaderSession, onClose: () -> Unit) {
         val previous = session
         scope.launch {
             try {
-                val refs = previous.engine.loadPages(previous.source, previous.chapters[index])
+                val refs = withContext(Dispatchers.IO) {
+                    previous.engine.loadPages(previous.source, previous.chapters[index])
+                }
                 session = previous.withChapter(index, refs)
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) { error = "章节加载失败，保留当前章节；可以重试" }
@@ -76,7 +81,7 @@ fun MangaReaderScreen(initialSession: MangaReaderSession, onClose: () -> Unit) {
             text = { TextField(value = jumpText, onValueChange = { jumpText = it.take(5).filter(Char::isDigit) },
                 singleLine = true, label = { Text("页码") }) },
             confirmButton = {
-                TextButton(enabled = jumpText.toIntOrNull() in 1..session.pages.size, onClick = {
+                TextButton(enabled = (jumpText.toIntOrNull()?.let { it in 1..session.pages.size } == true), onClick = {
                     jump = (jumpText.toIntOrNull() ?: 1) - 1
                     zoom = 1f
                     jumpDialog = false
@@ -170,7 +175,7 @@ private fun ReaderImage(store: MangaReaderStore, session: MangaReaderSession, in
                 modifier = Modifier.fillMaxWidth().aspectRatio(bitmap.width.toFloat() / bitmap.height),
                 contentScale = ContentScale.FillWidth)
         } else {
-            BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Image(bitmap, contentDescription = "第 ${index + 1} 页",
                     modifier = Modifier.fillMaxSize().graphicsLayer {
                         scaleX = zoom; scaleY = zoom
