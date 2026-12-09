@@ -298,7 +298,7 @@ class MihonExtensionCatalogClient(
             name = name,
             packageName = packageName,
             language = languages.singleOrNull() ?: "all",
-            versionCode = versionCode.toLongOrNull() ?: 0L,
+            versionCode = versionCode.contentOrNull?.toLongOrNull() ?: 0L,
             versionName = versionName,
             extensionLib = extensionLib,
             isNovel = packageName.startsWith(NOVEL_PACKAGE_PREFIX),
@@ -454,9 +454,9 @@ private data class JsonExtension(
     val packageName: String = "",
     val resources: JsonExtensionResources = JsonExtensionResources(),
     val extensionLib: String = "",
-    val versionCode: String = "0",
+    val versionCode: JsonPrimitive = JsonPrimitive("0"),
     val versionName: String = "",
-    val contentWarning: ExtensionContentWarning = ExtensionContentWarning.UNSPECIFIED,
+    val contentWarning: NetworkExtensionStore.ContentWarning = NetworkExtensionStore.ContentWarning.UNSPECIFIED,
     val sources: List<JsonExtensionSource> = emptyList()
 )
 
@@ -469,7 +469,7 @@ private data class JsonExtensionResources(
 
 @Serializable
 private data class JsonExtensionSource(
-    val id: String = "0",
+    val id: JsonPrimitive = JsonPrimitive("0"),
     val name: String = "",
     val language: String = "",
     val homeUrl: String = "",
@@ -504,7 +504,7 @@ internal data class NetworkExtensionStore(
         @ProtoNumber(4) val extensionLib: String = "",
         @ProtoNumber(5) val versionCode: Long = 0,
         @ProtoNumber(6) val versionName: String = "",
-        @ProtoNumber(7) val contentWarning: ExtensionContentWarning = ExtensionContentWarning.UNSPECIFIED,
+        @ProtoNumber(7) val contentWarning: NetworkExtensionStore.ContentWarning = NetworkExtensionStore.ContentWarning.UNSPECIFIED,
         @ProtoNumber(8) val sources: List<Source> = emptyList()
     )
 
@@ -523,15 +523,15 @@ internal data class NetworkExtensionStore(
         @ProtoNumber(5) val mirrorUrls: List<String> = emptyList(),
         @ProtoNumber(7) val message: String? = null
     )
-}
 
-@OptIn(ExperimentalSerializationApi::class)
-@Serializable
-private enum class ExtensionContentWarning(val number: Int) {
-    @ProtoNumber(0) @JsonNames("CONTENT_WARNING_UNSPECIFIED") UNSPECIFIED(0),
-    @ProtoNumber(1) @JsonNames("CONTENT_WARNING_SAFE") SAFE(1),
-    @ProtoNumber(2) @JsonNames("CONTENT_WARNING_MIXED") MIXED(2),
-    @ProtoNumber(3) @JsonNames("CONTENT_WARNING_NSFW") NSFW(3)
+    @OptIn(ExperimentalSerializationApi::class)
+    @Serializable
+    enum class ContentWarning(val number: Int) {
+        @ProtoNumber(0) @JsonNames("CONTENT_WARNING_UNSPECIFIED") UNSPECIFIED(0),
+        @ProtoNumber(1) @JsonNames("CONTENT_WARNING_SAFE") SAFE(1),
+        @ProtoNumber(2) @JsonNames("CONTENT_WARNING_MIXED") MIXED(2),
+        @ProtoNumber(3) @JsonNames("CONTENT_WARNING_NSFW") NSFW(3)
+    }
 }
 
 @Serializable
