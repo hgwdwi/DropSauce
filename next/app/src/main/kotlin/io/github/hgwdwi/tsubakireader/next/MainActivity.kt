@@ -466,7 +466,24 @@ private fun TsubakiNextApp(
             runCatching {
                 withContext(Dispatchers.IO) {
                     val bytes = mangaEngine.fetchImage(descriptor(source), page)
-                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+                    require(bounds.outWidth > 0 && bounds.outHeight > 0) {
+                        "图片数据已下载，但无法读取图片尺寸"
+                    }
+                    require(bounds.outWidth.toLong() * bounds.outHeight.toLong() <= 150_000_000L) {
+                        "图片像素总量超过 1.5 亿，已阻止解码以避免内存耗尽"
+                    }
+                    var sampleSize = 1
+                    while (bounds.outWidth / sampleSize > 2048 ||
+                        bounds.outHeight / sampleSize > 2048
+                    ) {
+                        sampleSize *= 2
+                    }
+                    val options = BitmapFactory.Options().apply {
+                        inSampleSize = sampleSize
+                    }
+                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
                         ?: error("图片数据已下载，但 Android 解码失败")
                 }
             }.onSuccess { bitmap ->
