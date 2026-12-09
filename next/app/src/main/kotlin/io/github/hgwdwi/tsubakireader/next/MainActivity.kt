@@ -858,7 +858,6 @@ private fun TsubakiNextApp(
                             item {
                                 SectionCard(
                                     title = "漫画来源 · 原生 CSS 引擎",
-                                    title = "漫画来源 · 原生 CSS 引擎",
                                     detail = "独立于 Legado。导入椿阅原生漫画 JSON，按搜索、详情、章节、图片地址、图片下载与解码逐级验收。"
                                 )
                             }
