@@ -85,7 +85,7 @@ abstract class ReaderDatabase : RoomDatabase() {
     suspend fun mergeBackup(sources: List<SourceRecordEntity>, works: List<LibraryWork>): BackupMergeReport = withTransaction {
         require(sources.all { !it.enabled && it.mangaAcceptanceJson.isBlank() &&
             it.classification in setOf("NOVEL_LEGADO", "MANGA_NATIVE_JSON", "PENDING_REVIEW") }) {
-            "备份恢复只接受停用且未携带验收信任的小说/原生漫画来源"
+            "备份恢复只接受停用且未携带验收信任的小说、待审核或原生漫画来源"
         }
         val sourceRows = sourceDao().insertIfAbsent(sources)
         val workRows = libraryDao().insertIfAbsent(works)
