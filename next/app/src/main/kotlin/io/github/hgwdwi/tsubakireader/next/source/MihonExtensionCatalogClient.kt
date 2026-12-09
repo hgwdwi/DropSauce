@@ -10,12 +10,9 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromByteArray
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.protobuf.ProtoBuf
 import kotlinx.serialization.protobuf.ProtoNumber
 import okhttp3.OkHttpClient
@@ -153,7 +150,7 @@ class MihonExtensionCatalogClient(
             }.getOrElse {
                 throw IllegalArgumentException("无法识别扩展仓库 JSON 格式", it)
             }
-            return snapshotFromStore(url, store, depth)
+            return snapshotFromStore(url, store)
         }
 
         val store = runCatching {
@@ -173,8 +170,7 @@ class MihonExtensionCatalogClient(
 
     private suspend fun snapshotFromStore(
         url: String,
-        store: NetworkExtensionStore,
-        depth: Int
+        store: NetworkExtensionStore
     ): MihonExtensionCatalogSnapshot {
         val extensionList = store.extensionList ?: store.extensionListUrl
             ?.takeIf(String::isNotBlank)
