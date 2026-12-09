@@ -60,6 +60,8 @@ import io.github.hgwdwi.tsubakireader.next.source.MangaSearchHit
 import io.github.hgwdwi.tsubakireader.next.source.MangaSearchRequest
 import io.github.hgwdwi.tsubakireader.next.source.MihonExtensionCatalogClient
 import io.github.hgwdwi.tsubakireader.next.source.MihonExtensionCatalogSnapshot
+import io.github.hgwdwi.tsubakireader.next.source.MihonExtensionApkPreparer
+import io.github.hgwdwi.tsubakireader.next.source.AndroidPackageManagerMihonApkInspector
 import io.github.hgwdwi.tsubakireader.next.source.NovelChapter
 import io.github.hgwdwi.tsubakireader.next.source.NovelDetail
 import io.github.hgwdwi.tsubakireader.next.source.NovelSearchHit
@@ -80,6 +82,10 @@ class MainActivity : ComponentActivity() {
         val novelEngine = LegadoNovelSourceEngine()
         val mangaEngine = MangaCssSourceEngine()
         val extensionCatalogClient = MihonExtensionCatalogClient()
+        val extensionApkPreparer = MihonExtensionApkPreparer(
+            cacheDir = cacheDir,
+            inspector = AndroidPackageManagerMihonApkInspector(packageManager)
+        )
 
         setContent {
             val picker = rememberLauncherForActivityResult(
@@ -194,6 +200,7 @@ class MainActivity : ComponentActivity() {
                 novelEngine = novelEngine,
                 mangaEngine = mangaEngine,
                 extensionCatalogClient = extensionCatalogClient,
+                extensionApkPreparer = extensionApkPreparer,
                 importStatus = importStatus.value,
                 importError = importError.value,
                 onImportNovelSources = {
@@ -213,8 +220,6 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private const val DEFAULT_MIHON_EXTENSION_INDEX = "https://raw.githubusercontent.com/keiyoushi/extensions/repo/index.pb"
-
 private enum class AppTab(val title: String, val glyph: String) {
     Library("书架", "书"),
     Discover("发现", "搜"),
@@ -229,6 +234,7 @@ private fun TsubakiNextApp(
     novelEngine: LegadoNovelSourceEngine,
     mangaEngine: MangaCssSourceEngine,
     extensionCatalogClient: MihonExtensionCatalogClient,
+    extensionApkPreparer: MihonExtensionApkPreparer,
     importStatus: String,
     importError: Boolean,
     onImportNovelSources: () -> Unit,
@@ -278,6 +284,8 @@ private fun TsubakiNextApp(
     var extensionCatalogQuery by remember { mutableStateOf<String>("") }
     var extensionCatalogBusy by remember { mutableStateOf(false) }
     var extensionCatalogStatus by remember { mutableStateOf("尚未加载 Mihon 扩展仓库") }
+    var extensionApkBusyPackage by remember { mutableStateOf<String?>(null) }
+    var extensionApkStatus by remember { mutableStateOf("尚未下载或验证扩展 APK") }
     val visibleExtensions = remember(extensionCatalog, extensionCatalogQuery) {
         val query = extensionCatalogQuery.trim()
         val entries = extensionCatalog?.entries.orEmpty()
@@ -428,6 +436,27 @@ private fun TsubakiNextApp(
                 extensionCatalogStatus = error.message ?: "扩展仓库读取失败"
             }
             extensionCatalogBusy = false
+        }
+    }
+
+    fun prepareMihonExtensionApk(extension: io.github.hgwdwi.tsubakireader.next.source.MihonExtensionCatalogEntry) {
+        val repositoryFingerprint = extensionCatalog?.signingFingerprint
+        scope.launch {
+            extensionApkBusyPackage = extension.packageName
+            extensionApkStatus = "正在下载并校验 " + extension.name + "……"
+            runCatching {
+                extensionApkPreparer.prepare(extension, repositoryFingerprint)
+            }.onSuccess { prepared ->
+                extensionApkStatus =
+                    "校验通过（尚未安装）： " + prepared.packageName +
+                    " v" + prepared.versionName +
+                    " · API " + prepared.extensionLib +
+                    " · " + prepared.sizeBytes + " 字节" +
+                    " · SHA-256 " + prepared.sha256
+            }.onFailure { error ->
+                extensionApkStatus = error.message ?: "APK 下载或校验失败"
+            }
+            extensionApkBusyPackage = null
         }
     }
 
@@ -785,7 +814,7 @@ private fun TsubakiNextApp(
                             item {
                                 SectionCard(
                                     title = "Mihon / Keiyoushi 扩展目录",
-                                    detail = "先读取官方扩展索引，发现可用漫画源。此阶段只浏览目录，不会自动下载、安装或执行第三方 APK。"
+                                    detail = "读取官方扩展索引后，可下载并验证 APK 的包名、版本、扩展 API 和签名指纹。验证阶段不会安装或执行第三方 APK。"
                                 )
                             }
                             item {
@@ -807,6 +836,11 @@ private fun TsubakiNextApp(
                                 }
                                 Text(
                                     extensionCatalogStatus,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    extensionApkStatus,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -854,10 +888,36 @@ private fun TsubakiNextApp(
                                             )
                                         }
                                         Text(
-                                            "目录已发现 · 运行时尚未接入",
+                                            "扩展 API " + extension.extensionLib +
+                                                " · " + when (extension.contentWarning) {
+                                                    3 -> "18+"
+                                                    2 -> "混合内容"
+                                                    1 -> "安全内容"
+                                                    else -> "内容等级未知"
+                                                },
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.tertiary
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
+                                        Button(
+                                            onClick = { prepareMihonExtensionApk(extension) },
+                                            enabled = extensionApkBusyPackage == null &&
+                                                !extensionCatalog?.signingFingerprint.isNullOrBlank()
+                                        ) {
+                                            Text(
+                                                if (extensionApkBusyPackage == extension.packageName) {
+                                                    "正在下载并校验……"
+                                                } else {
+                                                    "下载并校验 APK"
+                                                }
+                                            )
+                                        }
+                                        if (extensionCatalog?.signingFingerprint.isNullOrBlank()) {
+                                            Text(
+                                                "仓库未提供签名指纹，已禁用 APK 下载校验",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.error
+                                            )
+                                        }
                                     }
                                 }
                             }
