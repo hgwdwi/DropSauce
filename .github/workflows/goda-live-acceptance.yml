@@ -44,7 +44,7 @@ jobs:
       - name: Checkout pinned Tsubaki Reader Next source
         uses: actions/checkout@v4
         with:
-          ref: 9fa46ba1cae06bdeddcfaf14e63e3d67025a6b0c
+          ref: d30b40285b85ef08ee244f03d4033abcd3ba1f6e
           fetch-depth: 1
 
       - name: Set up Android SDK tools
@@ -159,6 +159,7 @@ jobs:
             print("MihonLiveExtensionTest: 1/1 passed")
             PY
             grep -q 'LIVE_MIHON_PIPELINE_PASS pages=3 reload=PASS' next/acceptance/goda-live/live-evidence.log
+            grep -q 'LIVE_MIHON_SOURCE_PERSISTENCE_PASS reopen=PASS disabled=PASS' next/acceptance/goda-live/live-evidence.log
 
       - name: Record that no third-party code was executed
         if: ${{ !inputs.confirm_third_party_execution }}
