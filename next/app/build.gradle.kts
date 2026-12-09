@@ -34,6 +34,13 @@ android {
         unitTests.isReturnDefaultValues = true
     }
 
+    sourceSets {
+        getByName("main") {
+            java.srcDir("../../app/src/main/kotlin/eu/kanade/tachiyomi/source")
+            java.srcDir("../../app/src/main/kotlin/eu/kanade/tachiyomi/util/lang")
+            java.srcDir("../../app/src/main/kotlin/tachiyomi/core/common/preference")
+        }
+    }
 }
 
 ksp {
@@ -41,15 +48,6 @@ ksp {
 }
 
 kotlin {
-    sourceSets {
-        getByName("main") {
-            kotlin.srcDir("../../app/src/main/kotlin/eu/kanade/tachiyomi/source")
-            kotlin.srcDir("../../app/src/main/kotlin/eu/kanade/tachiyomi/util/lang")
-            kotlin.srcDir("../../app/src/main/kotlin/tachiyomi/core/common/preference")
-            kotlin.srcDir("../../app/src/main/kotlin/tachiyomi/core/common/util/lang")
-        }
-    }
-
     compilerOptions {
         jvmTarget.set(JvmTarget.JVM_17)
         freeCompilerArgs.add("-opt-in=kotlinx.serialization.ExperimentalSerializationApi")
