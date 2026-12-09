@@ -211,11 +211,13 @@ class MangaCssSourceEngine(
     private fun extract(root: Element, rawRule: String): String {
         val rule = rawRule.trim()
         require(rule.isNotBlank()) { "漫画 CSS 规则不能为空" }
-        require(
-            !rule.contains("@js:", ignoreCase = true) &&
-                !rule.contains("<js>", ignoreCase = true) &&
-                !rule.contains("javascript:", ignoreCase = true)
-        ) { "UNSUPPORTED_RULE: 漫画来源不执行 JavaScript 规则" }
+        if (
+            rule.contains("@js:", ignoreCase = true) ||
+            rule.contains("<js>", ignoreCase = true) ||
+            rule.contains("javascript:", ignoreCase = true)
+        ) {
+            throw MangaSourceException("UNSUPPORTED_RULE", "漫画来源不执行 JavaScript 规则")
+        }
 
         val split = rule.lastIndexOf('@')
         val selector = if (split >= 0) rule.substring(0, split).trim() else rule
