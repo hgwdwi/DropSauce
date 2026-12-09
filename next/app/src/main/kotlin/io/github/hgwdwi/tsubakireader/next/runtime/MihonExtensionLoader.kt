@@ -319,6 +319,11 @@ class MihonExtensionLoader(
 		}
 	}
 
+	/** Drop the cached source instances when a private APK is replaced or removed. */
+	fun invalidateExtension(packageName: String) {
+		loadedExtensions.remove(packageName)
+	}
+
 	suspend fun loadExtensions(context: Context, privateMode: Boolean = false): List<MihonLoadResult> = withContext(Dispatchers.IO) {
 		injektBridge.initialize()
 		val previous = loadedExtensions.mapValues { it.value.result }
