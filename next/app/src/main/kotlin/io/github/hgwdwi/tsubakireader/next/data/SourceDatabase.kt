@@ -71,13 +71,13 @@ interface SourceDao {
     suspend fun deleteById(id: String)
 }
 
+data class BackupMergeReport(val sourcesAdded: Int, val worksAdded: Int)
+
 @Database(
     entities = [SourceRecordEntity::class, LibraryWork::class],
     version = 4,
     exportSchema = true
 )
-data class BackupMergeReport(val sourcesAdded: Int, val worksAdded: Int)
-
 abstract class ReaderDatabase : RoomDatabase() {
     abstract fun sourceDao(): SourceDao
     abstract fun libraryDao(): LibraryDao
