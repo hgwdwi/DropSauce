@@ -8,6 +8,7 @@ on:
       - rebuild/tsubaki-reader-next-v027
       - rebuild/tsubaki-reader-next-v030
       - rebuild/tsubaki-reader-next-v040
+      - rebuild/tsubaki-reader-next-v050
     paths:
       - "next/**"
       - "gradle/**"
@@ -67,7 +68,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: tsubaki-reader-next-v0.4.0-test-report
+          name: tsubaki-reader-next-v0.5.0-test-report
           path: next/app/build/reports/tests/testDebugUnitTest
           if-no-files-found: ignore
           retention-days: 14
@@ -75,21 +76,21 @@ jobs:
       - name: Prepare debug APK and checksums
         run: |
           mkdir -p next/artifacts
-          cp next/app/build/outputs/apk/debug/app-debug.apk next/artifacts/TsubakiReaderNext-v0.4.0-debug.apk
+          cp next/app/build/outputs/apk/debug/app-debug.apk next/artifacts/TsubakiReaderNext-v0.5.0-debug.apk
           {
             echo "APPLICATION_ID=io.github.hgwdwi.tsubakireader.next"
-            echo "VERSION_NAME=0.4.0"
-            echo "VERSION_CODE=11"
+            echo "VERSION_NAME=0.5.0"
+            echo "VERSION_CODE=12"
             echo "GIT_SHA=$GITHUB_SHA"
             echo "CI_RUN_ID=$GITHUB_RUN_ID"
             echo "CI_RUN_NUMBER=$GITHUB_RUN_NUMBER"
           } > next/artifacts/BUILD-MANIFEST.txt
-          (cd next/artifacts && sha256sum TsubakiReaderNext-v0.4.0-debug.apk > SHA256SUMS.txt)
+          (cd next/artifacts && sha256sum TsubakiReaderNext-v0.5.0-debug.apk > SHA256SUMS.txt)
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: tsubaki-reader-next-v0.4.0-debug
+          name: tsubaki-reader-next-v0.5.0-debug
           path: next/artifacts/*
           if-no-files-found: error
           retention-days: 14
@@ -129,7 +130,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: tsubaki-next-v0.4.0-android-acceptance
+          name: tsubaki-next-v0.5.0-android-acceptance
           path: |
             next/acceptance/
             next/app/build/outputs/androidTest-results/

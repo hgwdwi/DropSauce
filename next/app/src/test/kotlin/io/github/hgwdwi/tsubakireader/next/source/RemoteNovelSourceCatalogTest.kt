@@ -38,9 +38,10 @@ class RemoteNovelSourceCatalogTest {
     }
 
     @Test fun importsOnlyTheNamedSourceAndKeepsItDisabled() = runBlocking {
+        val preset = RemoteNovelSourceCatalog.entries.first()
         val source = """
             [{
-              "bookSourceName":"Test CSS",
+              "bookSourceName":"轻小说文库",
               "bookSourceType":0,
               "bookSourceUrl":"https://example.org/",
               "searchUrl":"/search?q={{key}}",
@@ -49,8 +50,6 @@ class RemoteNovelSourceCatalogTest {
               "ruleContent":{"content":"#content@html"}
             }]
         """.trimIndent().encodeToByteArray()
-        val preset = RemoteNovelSourcePreset("fixture","Fixture","example.org","fixture/repo",
-            "https://example.org/source.json","Test CSS","test","test")
         val importer = RemoteNovelSourceImporter(RemoteSourcePackTransport { source })
         val dao = FakeDao()
         val report = importer.import(preset, dao)
