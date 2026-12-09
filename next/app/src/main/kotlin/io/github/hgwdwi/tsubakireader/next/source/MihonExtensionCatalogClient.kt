@@ -148,7 +148,7 @@ class MihonExtensionCatalogClient(
                 return loadInternal(baseUrl(url) + "/index.min.json", depth + 1)
             }
             val store = runCatching {
-                json.decodeFromJsonElement<NetworkExtensionStore>(root)
+                json.decodeFromJsonElement(NetworkExtensionStore.serializer(), root)
             }.getOrElse {
                 throw IllegalArgumentException("无法识别扩展仓库 JSON 格式", it)
             }
