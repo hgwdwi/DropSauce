@@ -100,7 +100,7 @@ class LegadoNovelSourceEngineTest {
         assertEquals("https://example.test/chapter/1", chapters.first().url)
 
         val content = engine.loadContent(source, chapters.first())
-        assertEquals("First paragraph.\\nSecond paragraph.", content.text)
+        assertEquals("First paragraph.\nSecond paragraph.", content.text)
         assertEquals(1, content.pagesLoaded)
         assertEquals(null, content.nextPageUrl)
     }
