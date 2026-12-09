@@ -5,6 +5,9 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.content.pm.PackageInfoCompat
 import io.github.hgwdwi.tsubakireader.next.source.PreparedMihonExtensionApk
+import java.io.File
+import java.security.MessageDigest
+import kotlin.math.abs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -19,6 +22,12 @@ class MihonExtensionRuntime(context: Context) {
     suspend fun installPreparedApk(prepared: PreparedMihonExtensionApk): List<MihonLoadResult> =
         withContext(Dispatchers.IO) {
             require(prepared.file.isFile) { "已校验的 APK 文件不存在" }
+            require(prepared.file.length() == prepared.sizeBytes) {
+                "APK 文件大小在校验后发生变化"
+            }
+            require(sha256(prepared.file).equals(prepared.sha256, ignoreCase = true)) {
+                "APK SHA-256 在校验后发生变化，拒绝执行"
+            }
             val packageInfo = appContext.packageManager.getPackageArchiveInfo(
                 prepared.file.absolutePath,
                 packageFlags
@@ -26,8 +35,22 @@ class MihonExtensionRuntime(context: Context) {
             require(packageInfo.packageName == prepared.packageName) {
                 "APK 包名在安装前发生变化"
             }
+            require(packageInfo.versionName == prepared.versionName) {
+                "APK 版本名称在校验后发生变化"
+            }
             require(MihonExtensionLoader.isPackageAnExtensionStatic(packageInfo)) {
                 "APK 不符合 Mihon 扩展清单"
+            }
+            val actualExtensionLib = MihonExtensionLoader.parseLibVersion(
+                packageInfo.applicationInfo?.metaData?.get("tachiyomix.extensionLib"),
+                packageInfo.versionName.orEmpty()
+            )
+            require(
+                actualExtensionLib != null &&
+                    abs(actualExtensionLib - prepared.extensionLib) < 0.0001 &&
+                    MihonExtensionLoader.isSupportedLibVersion(actualExtensionLib)
+            ) {
+                "扩展 API 在校验后发生变化或不受支持"
             }
             require(
                 MihonExtensionLoader.getSignatures(packageInfo).any {
@@ -63,8 +86,23 @@ class MihonExtensionRuntime(context: Context) {
         MihonExtensionLoader.uninstallPrivateExtension(appContext, packageName)
     }
 
-    @Suppress("DEPRECATION")
     private companion object {
+        fun sha256(file: File): String {
+            val digest = MessageDigest.getInstance("SHA-256")
+            file.inputStream().use { input ->
+                val buffer = ByteArray(16 * 1024)
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    digest.update(buffer, 0, count)
+                }
+            }
+            return digest.digest().joinToString("") { byte ->
+                (byte.toInt() and 0xff).toString(16).padStart(2, '0')
+            }
+        }
+
+        @Suppress("DEPRECATION")
         val packageFlags: Int
             get() = PackageManager.GET_META_DATA or
                 PackageManager.GET_CONFIGURATIONS or
