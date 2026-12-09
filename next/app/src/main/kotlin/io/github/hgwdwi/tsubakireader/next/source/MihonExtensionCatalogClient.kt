@@ -13,7 +13,6 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonNames
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
@@ -392,10 +391,10 @@ private data class NetworkExtensionStore(
 
     @Serializable
     enum class ExtensionContentWarning(val number: Int) {
-        @ProtoNumber(0) @JsonNames("CONTENT_WARNING_UNSPECIFIED") UNSPECIFIED(0),
-        @ProtoNumber(1) @JsonNames("CONTENT_WARNING_SAFE") SAFE(1),
-        @ProtoNumber(2) @JsonNames("CONTENT_WARNING_MIXED") MIXED(2),
-        @ProtoNumber(3) @JsonNames("CONTENT_WARNING_NSFW") NSFW(3)
+        @ProtoNumber(0) @SerialName("CONTENT_WARNING_UNSPECIFIED") UNSPECIFIED(0),
+        @ProtoNumber(1) @SerialName("CONTENT_WARNING_SAFE") SAFE(1),
+        @ProtoNumber(2) @SerialName("CONTENT_WARNING_MIXED") MIXED(2),
+        @ProtoNumber(3) @SerialName("CONTENT_WARNING_NSFW") NSFW(3)
     }
 }
 
