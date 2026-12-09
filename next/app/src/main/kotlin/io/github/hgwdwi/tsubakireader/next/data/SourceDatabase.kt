@@ -169,5 +169,13 @@ abstract class ReaderDatabase : RoomDatabase() {
                     .build()
                     .also { instance = it }
             }
+
+        /** Closes and clears the singleton so instrumentation can verify a real database reopen. */
+        internal fun closeForInstrumentationTest() {
+            synchronized(this) {
+                instance?.close()
+                instance = null
+            }
+        }
     }
 }
