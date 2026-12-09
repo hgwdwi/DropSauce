@@ -128,6 +128,10 @@ interface MangaSourceEngine {
     suspend fun loadDetail(source: SourceDescriptor, detailUrl: String): MangaDetail
     suspend fun loadChapters(source: SourceDescriptor, detail: MangaDetail): List<MangaChapter>
     suspend fun loadPages(source: SourceDescriptor, chapter: MangaChapter): List<MangaPageRef>
+
+    /** Fetches one image using source headers and page referer; implementations must bound the response size. */
+    suspend fun fetchImage(source: SourceDescriptor, page: MangaPageRef): ByteArray =
+        throw UnsupportedOperationException("该漫画引擎不支持图片下载")
 }
 
 /**
