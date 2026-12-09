@@ -13,7 +13,7 @@ import kotlinx.serialization.json.contentOrNull
  * It never evaluates JavaScript or JSONPath filter expressions.
  */
 internal object LegadoTemplatePattern {
-    val placeholders = Regex("""\\{\\{(.*?)\\}\\}""", RegexOption.DOT_MATCHES_ALL)
+    val placeholders = Regex("""\{\{(.*?)\}\}""", RegexOption.DOT_MATCHES_ALL)
 }
 
 internal object LegadoJsonRuleEvaluator {
