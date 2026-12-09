@@ -5,15 +5,15 @@ import java.net.URI
 import java.util.zip.GZIPInputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.decodeFromByteArray
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonNames
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.JsonNames
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.protobuf.ProtoBuf
 import kotlinx.serialization.protobuf.ProtoNumber
@@ -26,6 +26,7 @@ data class MihonExtensionCatalogEntry(
     val language: String,
     val versionCode: Long,
     val versionName: String,
+    val extensionLib: String,
     val isNovel: Boolean,
     val contentWarning: Int,
     val sourceNames: List<String>,
@@ -44,45 +45,66 @@ interface ExtensionIndexTransport {
     suspend fun get(url: String): ByteArray
 }
 
+/**
+ * HTTP transport with bounded, HTTPS-only redirects and response size limits.
+ * Repository URLs and redirects are never allowed to downgrade to cleartext HTTP.
+ */
 class OkHttpExtensionIndexTransport(
     private val client: OkHttpClient = OkHttpClient.Builder()
-        .followRedirects(true)
-        .followSslRedirects(true)
+        .followRedirects(false)
+        .followSslRedirects(false)
         .build()
 ) : ExtensionIndexTransport {
     override suspend fun get(url: String): ByteArray = withContext(Dispatchers.IO) {
-        val request = Request.Builder()
-            .url(url)
-            .header("User-Agent", USER_AGENT)
-            .get()
-            .build()
-        client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) {
-                throw IllegalStateException("扩展仓库 HTTP " + response.code + "：" + response.request.url.host)
-            }
-            val body = response.body
-            require(body.contentLength() <= MAX_COMPRESSED_BYTES) {
-                "扩展仓库索引超过 12 MiB 限制"
-            }
-            val output = ByteArrayOutputStream()
-            body.byteStream().use { input ->
-                val buffer = ByteArray(8 * 1024)
-                var total = 0
-                while (true) {
-                    val read = input.read(buffer)
-                    if (read < 0) break
-                    total += read
-                    require(total <= MAX_COMPRESSED_BYTES) {
+        var currentUrl = url
+        repeat(MAX_REDIRECTS + 1) { hop ->
+            val request = Request.Builder()
+                .url(currentUrl)
+                .header("User-Agent", USER_AGENT)
+                .get()
+                .build()
+            client.newCall(request).execute().use { response ->
+                if (response.code in 300..399) {
+                    require(hop < MAX_REDIRECTS) { "扩展仓库重定向次数超过限制" }
+                    val location = response.header("Location")
+                        ?: throw IllegalStateException("扩展仓库重定向缺少 Location")
+                    val target = response.request.url.resolve(location)
+                        ?: throw IllegalArgumentException("扩展仓库重定向地址无效")
+                    require(target.isHttps) { "扩展仓库重定向禁止降级到 HTTP" }
+                    currentUrl = target.toString()
+                } else {
+                    if (!response.isSuccessful) {
+                        throw IllegalStateException(
+                            "扩展仓库 HTTP " + response.code + "：" + response.request.url.host
+                        )
+                    }
+                    val body = response.body
+                    require(body.contentLength() <= MAX_COMPRESSED_BYTES) {
                         "扩展仓库索引超过 12 MiB 限制"
                     }
-                    output.write(buffer, 0, read)
+                    val output = ByteArrayOutputStream()
+                    body.byteStream().use { input ->
+                        val buffer = ByteArray(8 * 1024)
+                        var total = 0
+                        while (true) {
+                            val read = input.read(buffer)
+                            if (read < 0) break
+                            total += read
+                            require(total <= MAX_COMPRESSED_BYTES) {
+                                "扩展仓库索引超过 12 MiB 限制"
+                            }
+                            output.write(buffer, 0, read)
+                        }
+                    }
+                    return@withContext output.toByteArray()
                 }
             }
-            output.toByteArray()
         }
+        error("扩展仓库重定向处理失败")
     }
 
     private companion object {
+        const val MAX_REDIRECTS = 5
         const val MAX_COMPRESSED_BYTES = 12 * 1024 * 1024L
         const val USER_AGENT = "TsubakiReaderNext/0.2.2 (Android)"
     }
@@ -104,16 +126,12 @@ class MihonExtensionCatalogClient(
     suspend fun load(indexUrlOrRepoBase: String): MihonExtensionCatalogSnapshot =
         withContext(Dispatchers.IO) {
             val initial = normalizeHttpsUrl(indexUrlOrRepoBase)
-            val redirected = if (initial.endsWith("/index.min.json", ignoreCase = true)) {
-                val repoJsonUrl = baseUrl(initial) + "/repo.json"
-                runCatching {
-                    val repoJson = json.decodeFromString<RepoJson>(
-                        decompressIfNeeded(transport.get(repoJsonUrl)).decodeToString()
-                    )
-                    repoJson.indexV2.takeIf(String::isNotBlank)
-                }.getOrNull()
-            } else null
-            val target = redirected ?: initial
+            val target = when {
+                initial.endsWith("/index.min.json", ignoreCase = true) -> {
+                    resolveLegacyIndexRedirect(initial) ?: initial
+                }
+                else -> initial
+            }
             if (target.endsWith("/repo.json", ignoreCase = true)) {
                 runCatching { loadInternal(target, depth = 0) }.getOrElse {
                     val base = baseUrl(target)
@@ -125,20 +143,29 @@ class MihonExtensionCatalogClient(
             }
         }
 
+    private suspend fun resolveLegacyIndexRedirect(indexMinUrl: String): String? {
+        val repoJsonUrl = baseUrl(indexMinUrl) + "/repo.json"
+        return runCatching {
+            val repo = json.decodeFromString<RepoJson>(
+                decompressIfNeeded(transport.get(repoJsonUrl)).decodeToString()
+            )
+            repo.indexV2.takeIf(String::isNotBlank)?.let { resolveUrl(baseUrl(repoJsonUrl), it) }
+        }.getOrNull()
+    }
+
     private suspend fun loadInternal(url: String, depth: Int): MihonExtensionCatalogSnapshot {
         require(depth <= MAX_INDEX_HOPS) { "扩展仓库索引跳转超过限制" }
         val bytes = decompressIfNeeded(transport.get(url))
         val first = bytes.firstOrNull { !it.toInt().toChar().isWhitespace() }
             ?: throw IllegalArgumentException("扩展仓库索引为空")
-        val text = bytes.decodeToString()
 
         if (first == '['.code.toByte()) {
-            val legacy = json.decodeFromString<List<LegacyExtensionEntry>>(text)
+            val legacy = json.decodeFromString<List<LegacyExtensionEntry>>(bytes.decodeToString())
             return snapshot(url, null, null, legacy.map { it.toCatalogEntry(url) })
         }
 
         if (first == '{'.code.toByte()) {
-            val root = json.parseToJsonElement(text) as? JsonObject
+            val root = json.parseToJsonElement(bytes.decodeToString()) as? JsonObject
                 ?: throw IllegalArgumentException("扩展仓库 JSON 格式错误")
             val indexV2 = root.string("index_v2")
             if (indexV2.isNotBlank()) {
@@ -148,18 +175,18 @@ class MihonExtensionCatalogClient(
                 return loadInternal(baseUrl(url) + "/index.min.json", depth + 1)
             }
             val store = runCatching {
-                json.decodeFromJsonElement(NetworkExtensionStore.serializer(), root)
+                json.decodeFromString<JsonExtensionStore>(bytes.decodeToString())
             }.getOrElse {
                 throw IllegalArgumentException("无法识别扩展仓库 JSON 格式", it)
             }
-            return snapshotFromStore(url, store)
+            return snapshotFromJsonStore(url, store)
         }
 
         val store = runCatching {
             ProtoBuf.decodeFromByteArray<NetworkExtensionStore>(bytes)
         }.getOrNull()
         if (store != null && (store.extensionList != null || !store.extensionListUrl.isNullOrBlank())) {
-            return snapshotFromStore(url, store)
+            return snapshotFromProtoStore(url, store)
         }
 
         val list = runCatching {
@@ -170,30 +197,55 @@ class MihonExtensionCatalogClient(
         return snapshot(url, null, null, list.extensions.map { it.toCatalogEntry(url) })
     }
 
-    private suspend fun snapshotFromStore(
+    private suspend fun snapshotFromJsonStore(
         url: String,
-        store: NetworkExtensionStore
+        store: JsonExtensionStore
     ): MihonExtensionCatalogSnapshot {
-        val extensionList = store.extensionList ?: store.extensionListUrl
-            ?.takeIf(String::isNotBlank)
-            ?.let { listUrl ->
+        val entries = store.extensionList?.extensions?.map { it.toCatalogEntry(url) }
+            ?: store.extensionListUrl?.takeIf(String::isNotBlank)?.let { listUrl ->
                 val listBytes = decompressIfNeeded(transport.get(resolveUrl(baseUrl(url), listUrl)))
                 val first = listBytes.firstOrNull { !it.toInt().toChar().isWhitespace() }
                 when (first) {
-                    '['.code.toByte() -> {
-                        val legacy = json.decodeFromString<List<LegacyExtensionEntry>>(listBytes.decodeToString())
-                        return snapshot(url, store.name, store.signingKey, legacy.map { it.toCatalogEntry(url) })
-                    }
-                    '{'.code.toByte() -> json.decodeFromString<NetworkExtensionStore.ExtensionList>(listBytes.decodeToString())
-                    else -> ProtoBuf.decodeFromByteArray<NetworkExtensionStore.ExtensionList>(listBytes)
+                    '{'.code.toByte() -> json.decodeFromString<JsonExtensionList>(
+                        listBytes.decodeToString()
+                    ).extensions.map { it.toCatalogEntry(url) }
+                    else -> ProtoBuf.decodeFromByteArray<NetworkExtensionStore.ExtensionList>(
+                        listBytes
+                    ).extensions.map { it.toCatalogEntry(url) }
                 }
-            } ?: NetworkExtensionStore.ExtensionList()
+            }.orEmpty()
 
         return snapshot(
             indexUrl = url,
             storeName = store.name,
-            signingFingerprint = store.signingKey.takeIf(String::isNotBlank),
-            entries = extensionList.extensions.map { it.toCatalogEntry(url) }
+            signingFingerprint = store.signingKey,
+            entries = entries
+        )
+    }
+
+    private suspend fun snapshotFromProtoStore(
+        url: String,
+        store: NetworkExtensionStore
+    ): MihonExtensionCatalogSnapshot {
+        val entries = store.extensionList?.extensions?.map { it.toCatalogEntry(url) }
+            ?: store.extensionListUrl?.takeIf(String::isNotBlank)?.let { listUrl ->
+                val listBytes = decompressIfNeeded(transport.get(resolveUrl(baseUrl(url), listUrl)))
+                val first = listBytes.firstOrNull { !it.toInt().toChar().isWhitespace() }
+                when (first) {
+                    '{'.code.toByte() -> json.decodeFromString<JsonExtensionList>(
+                        listBytes.decodeToString()
+                    ).extensions.map { it.toCatalogEntry(url) }
+                    else -> ProtoBuf.decodeFromByteArray<NetworkExtensionStore.ExtensionList>(
+                        listBytes
+                    ).extensions.map { it.toCatalogEntry(url) }
+                }
+            }.orEmpty()
+
+        return snapshot(
+            indexUrl = url,
+            storeName = store.name,
+            signingFingerprint = store.signingKey,
+            entries = entries
         )
     }
 
@@ -228,6 +280,7 @@ class MihonExtensionCatalogClient(
             language = lang,
             versionCode = versionCode,
             versionName = versionName,
+            extensionLib = "",
             isNovel = novel,
             contentWarning = if (nsfw == 1) 3 else 1,
             sourceNames = sourceNames,
@@ -237,24 +290,41 @@ class MihonExtensionCatalogClient(
         )
     }
 
-    private fun NetworkExtensionStore.Extension.toCatalogEntry(indexUrl: String): MihonExtensionCatalogEntry {
+    private fun JsonExtension.toCatalogEntry(indexUrl: String): MihonExtensionCatalogEntry {
         val base = baseUrl(indexUrl)
-        val sourceNames = sources.map { it.name }.filter(String::isNotBlank).distinct()
-        val lang = sources.map { it.language }.firstOrNull(String::isNotBlank).orEmpty()
+        val languages = sources.map { it.language }.filter(String::isNotBlank).distinct()
         val apk = resources.apkUrl
         return MihonExtensionCatalogEntry(
             name = name,
             packageName = packageName,
-            language = lang,
+            language = languages.singleOrNull() ?: "all",
+            versionCode = versionCode.toLongOrNull() ?: 0L,
+            versionName = versionName,
+            extensionLib = extensionLib,
+            isNovel = packageName.startsWith(NOVEL_PACKAGE_PREFIX),
+            contentWarning = contentWarning.number,
+            sourceNames = sources.map { it.name }.filter(String::isNotBlank).distinct(),
+            apkUrl = resolveApkUrl(base, apk),
+            iconUrl = resources.iconUrl.takeIf(String::isNotBlank)?.let { resolveUrl(base, it) }
+        )
+    }
+
+    private fun NetworkExtensionStore.Extension.toCatalogEntry(indexUrl: String): MihonExtensionCatalogEntry {
+        val base = baseUrl(indexUrl)
+        val languages = sources.map { it.language }.filter(String::isNotBlank).distinct()
+        val apk = resources.apkUrl
+        return MihonExtensionCatalogEntry(
+            name = name,
+            packageName = packageName,
+            language = languages.singleOrNull() ?: "all",
             versionCode = versionCode,
             versionName = versionName,
-            isNovel = isNovel || packageName.startsWith(NOVEL_PACKAGE_PREFIX) ||
-                apk.substringBefore('?').endsWith(".js", ignoreCase = true),
+            extensionLib = extensionLib,
+            isNovel = packageName.startsWith(NOVEL_PACKAGE_PREFIX),
             contentWarning = contentWarning.number,
-            sourceNames = sourceNames,
-            apkUrl = resolveApkUrl(base, apk.ifBlank { packageName + ".apk" }),
+            sourceNames = sources.map { it.name }.filter(String::isNotBlank).distinct(),
+            apkUrl = resolveApkUrl(base, apk),
             iconUrl = resources.iconUrl.takeIf(String::isNotBlank)?.let { resolveUrl(base, it) }
-                ?: resolveUrl(base, "/icon/$packageName.png")
         )
     }
 
@@ -284,12 +354,11 @@ class MihonExtensionCatalogClient(
         val url = if (trimmed.endsWith(".json", true) || trimmed.endsWith(".pb", true)) {
             trimmed
         } else {
-            // A repo base URL uses repo.json when available; otherwise fall back to the legacy index.
             "$trimmed/repo.json"
         }
         val uri = URI(url)
-        require(uri.scheme.equals("https", true) && !uri.host.isNullOrBlank()) {
-            "扩展仓库必须使用 HTTPS"
+        require(uri.scheme.equals("https", true) && !uri.host.isNullOrBlank() && uri.userInfo == null) {
+            "扩展仓库必须使用有效的 HTTPS URL"
         }
         return uri.toString()
     }
@@ -304,28 +373,30 @@ class MihonExtensionCatalogClient(
             path.endsWith("/index.json", true) -> path.removeSuffix("/index.json")
             else -> path.substringBeforeLast('/', "")
         }
-        return URI(uri.scheme, uri.userInfo, uri.host, uri.port, basePath, null, null)
+        return URI(uri.scheme, null, uri.host, uri.port, basePath, null, null)
             .toString().trimEnd('/')
     }
 
     private fun resolveUrl(base: String, value: String): String {
         val trimmed = value.trim()
+        require(trimmed.isNotBlank()) { "扩展资源 URL 不能为空" }
         require(!trimmed.startsWith("http://", true)) {
             "扩展仓库资源链接禁止使用明文 HTTP"
         }
         val uri = if (trimmed.startsWith("https://", true)) {
             URI(trimmed)
         } else {
+            require(!trimmed.contains("://")) { "扩展仓库资源链接协议不受支持" }
             URI(base.trimEnd('/') + "/" + trimmed.trimStart('/'))
         }
-        require(uri.scheme.equals("https", true) && !uri.host.isNullOrBlank()) {
+        require(uri.scheme.equals("https", true) && !uri.host.isNullOrBlank() && uri.userInfo == null) {
             "扩展仓库资源链接必须使用 HTTPS"
         }
         return uri.toString()
     }
 
     private fun resolveApkUrl(base: String, apkName: String): String =
-        if (apkName.startsWith("https://", true)) apkName else resolveUrl(base, "/apk/$apkName")
+        resolveUrl(base, if (apkName.startsWith("https://", true)) apkName else "apk/$apkName")
 
     private fun hostLabel(url: String): String = runCatching {
         URI(url).host.orEmpty()
@@ -356,11 +427,63 @@ private data class LegacyExtensionEntry(
 )
 
 @Serializable
+private data class JsonExtensionStore(
+    val name: String = "",
+    val badgeLabel: String = "",
+    val signingKey: String = "",
+    val contact: JsonStoreContact = JsonStoreContact(),
+    val iconUrl: String? = null,
+    val extensionList: JsonExtensionList? = null,
+    val extensionListUrl: String? = null
+)
+
+@Serializable
+private data class JsonStoreContact(
+    val website: String = "",
+    val discord: String? = null
+)
+
+@Serializable
+private data class JsonExtensionList(
+    val extensions: List<JsonExtension> = emptyList()
+)
+
+@Serializable
+private data class JsonExtension(
+    val name: String = "",
+    val packageName: String = "",
+    val resources: JsonExtensionResources = JsonExtensionResources(),
+    val extensionLib: String = "",
+    val versionCode: String = "0",
+    val versionName: String = "",
+    val contentWarning: ExtensionContentWarning = ExtensionContentWarning.UNSPECIFIED,
+    val sources: List<JsonExtensionSource> = emptyList()
+)
+
+@Serializable
+private data class JsonExtensionResources(
+    val apkUrl: String = "",
+    val iconUrl: String = "",
+    val jarUrl: String? = null
+)
+
+@Serializable
+private data class JsonExtensionSource(
+    val id: String = "0",
+    val name: String = "",
+    val language: String = "",
+    val homeUrl: String = "",
+    val mirrorUrls: List<String> = emptyList(),
+    val message: String? = null
+)
+
+@Serializable
 internal data class NetworkExtensionStore(
     @ProtoNumber(1) val name: String = "",
     @ProtoNumber(2) val badgeLabel: String = "",
     @ProtoNumber(3) val signingKey: String = "",
-    @ProtoNumber(4) val contact: Contact? = null,
+    @ProtoNumber(4) val contact: Contact = Contact(),
+    @ProtoNumber(5) val iconUrl: String? = null,
     @ProtoNumber(101) val extensionList: ExtensionList? = null,
     @ProtoNumber(102) val extensionListUrl: String? = null
 ) {
@@ -382,8 +505,7 @@ internal data class NetworkExtensionStore(
         @ProtoNumber(5) val versionCode: Long = 0,
         @ProtoNumber(6) val versionName: String = "",
         @ProtoNumber(7) val contentWarning: ExtensionContentWarning = ExtensionContentWarning.UNSPECIFIED,
-        @ProtoNumber(8) val sources: List<Source> = emptyList(),
-        @ProtoNumber(8000) val isNovel: Boolean = false
+        @ProtoNumber(8) val sources: List<Source> = emptyList()
     )
 
     @Serializable
@@ -401,15 +523,15 @@ internal data class NetworkExtensionStore(
         @ProtoNumber(5) val mirrorUrls: List<String> = emptyList(),
         @ProtoNumber(7) val message: String? = null
     )
+}
 
-    @OptIn(ExperimentalSerializationApi::class)
-    @Serializable
-    enum class ExtensionContentWarning(val number: Int) {
-        @ProtoNumber(0) @JsonNames("CONTENT_WARNING_UNSPECIFIED") UNSPECIFIED(0),
-        @ProtoNumber(1) @JsonNames("CONTENT_WARNING_SAFE") SAFE(1),
-        @ProtoNumber(2) @JsonNames("CONTENT_WARNING_MIXED") MIXED(2),
-        @ProtoNumber(3) @JsonNames("CONTENT_WARNING_NSFW") NSFW(3)
-    }
+@OptIn(ExperimentalSerializationApi::class)
+@Serializable
+private enum class ExtensionContentWarning(val number: Int) {
+    @ProtoNumber(0) @JsonNames("CONTENT_WARNING_UNSPECIFIED") UNSPECIFIED(0),
+    @ProtoNumber(1) @JsonNames("CONTENT_WARNING_SAFE") SAFE(1),
+    @ProtoNumber(2) @JsonNames("CONTENT_WARNING_MIXED") MIXED(2),
+    @ProtoNumber(3) @JsonNames("CONTENT_WARNING_NSFW") NSFW(3)
 }
 
 @Serializable
