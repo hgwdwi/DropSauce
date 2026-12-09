@@ -543,6 +543,11 @@ private fun TsubakiNextApp(
                 descriptors
             }.onSuccess { descriptors ->
                 loadedMihonSourceIds = descriptors.mapTo(linkedSetOf()) { it.id }
+                mangaSearchResults = emptyList()
+                selectedMangaDetail = null
+                mangaChapters = emptyList()
+                mangaPages = emptyList()
+                mangaPreviewBitmap = null
                 extensionRuntimeStatus =
                     "安装并加载成功：当前可用 Mihon 漫画来源 ${descriptors.size} 个；所有来源仍默认停用"
                 extensionApkStatus = "已安装到椿阅私有目录；未调用 Android 系统安装器"
@@ -1010,6 +1015,7 @@ private fun TsubakiNextApp(
                                                 onClick = { prepareMihonExtensionApk(extension) },
                                                 enabled = extensionApkBusyPackage == null &&
                                                     extensionInstallBusyPackage == null &&
+                                                    !mangaBusy &&
                                                     !extensionCatalog?.signingFingerprint.isNullOrBlank()
                                             ) {
                                                 Text(
@@ -1035,7 +1041,8 @@ private fun TsubakiNextApp(
                                                 Button(
                                                     onClick = { installMihonExtensionApk(extension) },
                                                     enabled = extensionInstallBusyPackage == null &&
-                                                        extensionApkBusyPackage == null
+                                                        extensionApkBusyPackage == null &&
+                                                        !mangaBusy
                                                 ) {
                                                     Text(
                                                         if (extensionInstallBusyPackage == extension.packageName) {
@@ -1098,8 +1105,8 @@ private fun TsubakiNextApp(
                                         selectedMangaSource?.let { runMangaSearch(it) }
                                     },
                                     modifier = Modifier.fillMaxWidth(),
-                                    enabled = !mangaBusy && selectedMangaSource != null &&
-                                        mangaKeyword.isNotBlank()
+                                    enabled = !mangaBusy && extensionInstallBusyPackage == null &&
+                                        selectedMangaSource != null && mangaKeyword.isNotBlank()
                                 ) {
                                     Text("搜索漫画")
                                 }
@@ -1129,7 +1136,8 @@ private fun TsubakiNextApp(
                                             onClick = {
                                                 selectedMangaSource?.let { openManga(it, hit) }
                                             },
-                                            enabled = !mangaBusy && selectedMangaSource != null
+                                            enabled = !mangaBusy && extensionInstallBusyPackage == null &&
+                                                selectedMangaSource != null
                                         ) {
                                             Text("打开漫画")
                                         }
@@ -1162,7 +1170,8 @@ private fun TsubakiNextApp(
                                             onClick = {
                                                 selectedMangaSource?.let { openMangaChapter(it, chapter) }
                                             },
-                                            enabled = !mangaBusy && selectedMangaSource != null
+                                            enabled = !mangaBusy && extensionInstallBusyPackage == null &&
+                                                selectedMangaSource != null
                                         ) {
                                             Text("读取图片")
                                         }
@@ -1180,7 +1189,8 @@ private fun TsubakiNextApp(
                                             selectedMangaSource?.let { verifyFirstMangaImage(it) }
                                         },
                                         modifier = Modifier.fillMaxWidth(),
-                                        enabled = !mangaBusy && selectedMangaSource != null
+                                        enabled = !mangaBusy && extensionInstallBusyPackage == null &&
+                                            selectedMangaSource != null
                                     ) {
                                         Text("下载并解码首张图片")
                                     }
