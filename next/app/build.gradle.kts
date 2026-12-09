@@ -38,8 +38,6 @@ android {
     sourceSets {
         getByName("main") {
             java.srcDir("../../app/src/main/kotlin/eu/kanade/tachiyomi/source")
-            java.srcDir("../../app/src/main/kotlin/eu/kanade/tachiyomi/network")
-            java.srcDir("../../app/src/main/kotlin/eu/kanade/tachiyomi/util")
             java.srcDir("../../app/src/main/kotlin/tachiyomi/core/common/preference")
             java.srcDir("../../app/src/main/kotlin/tachiyomi/core/common/util/lang")
         }
