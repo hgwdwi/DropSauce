@@ -61,34 +61,37 @@ class MihonInjektBridge(context: Context) {
     private val sharedPreferences = PreferenceManager.getDefaultSharedPreferences(application)
     private val preferenceStore = AndroidPreferenceStore(application, sharedPreferences)
 
-    @Volatile
-    private var initialized = false
-
-    @Synchronized
     fun initialize() {
         if (initialized) return
-        Injekt.importModule(object : InjektModule {
-            override fun InjektRegistrar.registerInjectables() {
-                addSingleton(application)
-                addSingletonFactory<Context> { application }
-                addSingletonFactory<NetworkHelper> { networkHelper }
-                addSingletonFactory<OkHttpClient> { networkHelper.client }
-                addSingletonFactory<CookieJar> { networkHelper.client.cookieJar }
-                addSingletonFactory<AndroidCookieJar> { cookieJar }
-                addSingletonFactory<SharedPreferences> { sharedPreferences }
-                addSingletonFactory<PreferenceStore> { preferenceStore }
-                addSingletonFactory<Json> { json }
-                addSingletonFactory<StringFormat> { json }
-                addSingletonFactory<SerialFormat> { json }
-                addSingletonFactory<XML> { xml }
-                addSingletonFactory<ProtoBuf> { ProtoBuf }
-                addSingletonFactory<JavaScriptEngine> { JavaScriptEngine(application) }
-            }
-        })
-        initialized = true
+        synchronized(INIT_LOCK) {
+            if (initialized) return
+            Injekt.importModule(object : InjektModule {
+                override fun InjektRegistrar.registerInjectables() {
+                    addSingleton(application)
+                    addSingletonFactory<Context> { application }
+                    addSingletonFactory<NetworkHelper> { networkHelper }
+                    addSingletonFactory<OkHttpClient> { networkHelper.client }
+                    addSingletonFactory<CookieJar> { networkHelper.client.cookieJar }
+                    addSingletonFactory<AndroidCookieJar> { cookieJar }
+                    addSingletonFactory<SharedPreferences> { sharedPreferences }
+                    addSingletonFactory<PreferenceStore> { preferenceStore }
+                    addSingletonFactory<Json> { json }
+                    addSingletonFactory<StringFormat> { json }
+                    addSingletonFactory<SerialFormat> { json }
+                    addSingletonFactory<XML> { xml }
+                    addSingletonFactory<ProtoBuf> { ProtoBuf }
+                    addSingletonFactory<JavaScriptEngine> { JavaScriptEngine(application) }
+                }
+            })
+            initialized = true
+        }
     }
 
     private companion object {
+        @Volatile
+        private var initialized = false
+        private val INIT_LOCK = Any()
+
         const val DEFAULT_USER_AGENT =
             "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
     }
