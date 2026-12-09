@@ -114,7 +114,16 @@ class MihonExtensionCatalogClient(
                     repoJson.indexV2.takeIf(String::isNotBlank)
                 }.getOrNull()
             } else null
-            loadInternal(redirected ?: initial, depth = 0)
+            val target = redirected ?: initial
+            if (target.endsWith("/repo.json", ignoreCase = true)) {
+                runCatching { loadInternal(target, depth = 0) }.getOrElse {
+                    val base = baseUrl(target)
+                    runCatching { loadInternal(base + "/index.pb", depth = 1) }
+                        .getOrElse { loadInternal(base + "/index.min.json", depth = 1) }
+                }
+            } else {
+                loadInternal(target, depth = 0)
+            }
         }
 
     private suspend fun loadInternal(url: String, depth: Int): MihonExtensionCatalogSnapshot {
@@ -150,9 +159,7 @@ class MihonExtensionCatalogClient(
         val store = runCatching {
             ProtoBuf.decodeFromByteArray<NetworkExtensionStore>(bytes)
         }.getOrNull()
-        if (store != null && (store.extensionList != null || !store.extensionListUrl.isNullOrBlank() ||
-                store.name.isNotBlank() || store.signingKey.isNotBlank())
-        ) {
+        if (store != null && (store.extensionList != null || !store.extensionListUrl.isNullOrBlank())) {
             return snapshotFromStore(url, store, depth)
         }
 
@@ -305,6 +312,9 @@ class MihonExtensionCatalogClient(
 
     private fun resolveUrl(base: String, value: String): String {
         val trimmed = value.trim()
+        require(!trimmed.startsWith("http://", true)) {
+            "扩展仓库资源链接禁止使用明文 HTTP"
+        }
         val uri = if (trimmed.startsWith("https://", true)) {
             URI(trimmed)
         } else {
