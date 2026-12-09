@@ -92,3 +92,18 @@ Room schema 4 adds source-scoped novel/manga work identities, favorite, category
 - The compatibility audit distinguishes CSS/GET candidates, JSONPath/static-POST candidates and sources requiring advanced JavaScript/XPath/browser behavior. These are compatibility classifications, not network verification.
 - Adds regression tests for POST form encoding, GBK, JSON search extraction, JSONPath union/index/recursive selection and URL interpolation. Response bodies are bounded to 8 MiB.
 - This does not implement JavaScript, XPath, login, CookieJar/session persistence, anti-bot challenges, browser rendering, JSONPath filters, payment/VIP flows or site-specific API signatures. Wenku8/LK/ESJ/BiliNovel/Masiro are not promoted to fully usable sources merely because parts of their rules can now be parsed.
+
+## v0.6.1 source-pipeline hardening and upstream catalog acceptance
+- Corrects newline joining, charset propagation to content pages, relative/query-only URL resolution against the response URL, and contiguous chapter ordering.
+- Static POST without a body fails with a typed unsupported-rule error. Novel response bodies are read with a streaming byte limit, including unknown-length responses.
+- JSON rules reject unsupported executable/filter/slice syntax and missing/ambiguous template values. Selection count, path length and recursion are bounded. These limits are not a complete sandbox for arbitrary regex rules.
+- Compatibility diagnostics retain supported features even when a source also needs unsupported capabilities.
+- Adds deterministic regression fixtures for complete JSON search/detail/TOC/content, GBK propagation, pagination and streaming limits. Adds an Android real-network catalog audit that downloads the five upstream source packs, imports one exact source per preset, verifies duplicate-import idempotence and refuses unverified activation. SHA-256 evidence identifies downloaded bytes. This is source-pack import acceptance, not a live novel-reading test.
+- Login/session persistence, site-specific adapters, XPath and actual target-site reading remain separate. No access restrictions are bypassed.
+
+
+## GoDa extension APK static preflight
+- CI reads the live Keiyoushi `repo.json` and `index.json`, selects only package `eu.kanade.tachiyomi.extension.zh.baozimhorg`, and downloads its catalog-listed APK over HTTPS.
+- The preflight verifies repository fingerprint consistency, APK signer certificate SHA-256, package name, version code and version name, then records the APK SHA-256.
+- This job does not install or execute third-party code. Its artifact is static-integrity evidence only; it is not a malware-safety certification or a live website compatibility result.
+- The separate `MihonLiveExtensionTest` still requires an explicit approved APK SHA-256 and a disposable Android emulator before executing the extension.

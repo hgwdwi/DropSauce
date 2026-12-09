@@ -67,14 +67,20 @@ class MihonLiveExtensionTest {
                     Log.i("MangaAcceptance", "LIVE_MIHON_PAGE index=${page.pageNumber} bytes=${bytes.size} sha256=$hash")
                 } finally { bitmap.recycle() }
             }
-            val restored = MihonMangaSourceEngine().replaceLoadedExtensions(
+            val restoredEngine = MihonMangaSourceEngine()
+            val restored = restoredEngine.replaceLoadedExtensions(
                 MihonExtensionRuntime(ctx).reloadPrivateExtensions()
             )
             assertTrue("Reload lost source", restored.any { it.id == source.id })
+            MihonSourcePersistenceAcceptance.verify(ctx, restoredEngine.sourceRecords(), source.id)
             Log.i("MangaAcceptance", "LIVE_MIHON_PIPELINE_PASS pages=3 reload=PASS")
         } finally {
-            runtime.uninstallPrivateExtension(pkg)
-            prepared.file.delete()
+            try {
+                runtime.uninstallPrivateExtension(pkg)
+            } finally {
+                prepared.file.delete()
+            }
         }
     }
+
 }

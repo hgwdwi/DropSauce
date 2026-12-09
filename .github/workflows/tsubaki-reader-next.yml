@@ -10,6 +10,7 @@ on:
       - rebuild/tsubaki-reader-next-v040
       - rebuild/tsubaki-reader-next-v050
       - rebuild/tsubaki-reader-next-v060
+      - rebuild/tsubaki-reader-next-v061
     paths:
       - "next/**"
       - "gradle/**"
@@ -69,7 +70,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: tsubaki-reader-next-v0.6.0-test-report
+          name: tsubaki-reader-next-v0.6.1-test-report
           path: next/app/build/reports/tests/testDebugUnitTest
           if-no-files-found: ignore
           retention-days: 14
@@ -77,23 +78,61 @@ jobs:
       - name: Prepare debug APK and checksums
         run: |
           mkdir -p next/artifacts
-          cp next/app/build/outputs/apk/debug/app-debug.apk next/artifacts/TsubakiReaderNext-v0.6.0-debug.apk
+          cp next/app/build/outputs/apk/debug/app-debug.apk next/artifacts/TsubakiReaderNext-v0.6.1-debug.apk
           {
             echo "APPLICATION_ID=io.github.hgwdwi.tsubakireader.next"
-            echo "VERSION_NAME=0.6.0"
-            echo "VERSION_CODE=13"
+            echo "VERSION_NAME=0.6.1"
+            echo "VERSION_CODE=14"
             echo "GIT_SHA=$GITHUB_SHA"
             echo "CI_RUN_ID=$GITHUB_RUN_ID"
             echo "CI_RUN_NUMBER=$GITHUB_RUN_NUMBER"
           } > next/artifacts/BUILD-MANIFEST.txt
-          (cd next/artifacts && sha256sum TsubakiReaderNext-v0.6.0-debug.apk > SHA256SUMS.txt)
+          (cd next/artifacts && sha256sum TsubakiReaderNext-v0.6.1-debug.apk > SHA256SUMS.txt)
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: tsubaki-reader-next-v0.6.0-debug
+          name: tsubaki-reader-next-v0.6.1-debug
           path: next/artifacts/*
           if-no-files-found: error
+          retention-days: 14
+
+  mihon-apk-preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Android SDK tools
+        uses: android-actions/setup-android@v3
+        with:
+          packages: build-tools;37.0.0
+      - name: Download and statically verify the official GoDa extension APK
+        run: |
+          set -euo pipefail
+          mkdir -p next/acceptance/goda-preflight
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+            https://raw.githubusercontent.com/keiyoushi/extensions/repo/repo.json \
+            -o next/acceptance/goda-preflight/repo.json
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+            https://raw.githubusercontent.com/keiyoushi/extensions/repo/index.json \
+            -o next/acceptance/goda-preflight/index.json
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)"
+          test -x "$APKSIGNER"
+          test -x "$AAPT"
+          python3 next/tools/verify-keiyoushi-extension-apk.py \
+            --repo-json next/acceptance/goda-preflight/repo.json \
+            --index-json next/acceptance/goda-preflight/index.json \
+            --output-dir next/acceptance/goda-preflight \
+            --apksigner "$APKSIGNER" \
+            --aapt "$AAPT"
+      - name: Upload GoDa static preflight evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tsubaki-next-goda-static-preflight
+          path: next/acceptance/goda-preflight/
+          if-no-files-found: warn
           retention-days: 14
 
   emulator-acceptance:
@@ -131,7 +170,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: tsubaki-next-v0.6.0-android-acceptance
+          name: tsubaki-next-v0.6.1-android-acceptance
           path: |
             next/acceptance/
             next/app/build/outputs/androidTest-results/

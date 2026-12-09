@@ -12,7 +12,12 @@ import kotlinx.serialization.json.contentOrNull
  * Supports property paths, wildcards, numeric indexes, property unions and recursive descent.
  * It never evaluates JavaScript or JSONPath filter expressions.
  */
+internal object LegadoTemplatePattern {
+    val placeholders = Regex("""\{\{(.*?)\}\}""", RegexOption.DOT_MATCHES_ALL)
+}
+
 internal object LegadoJsonRuleEvaluator {
+    private const val MAX_RESULTS = 10_000
     private sealed interface Step {
         data class Property(val name: String) : Step
         data class Union(val names: List<String>) : Step
@@ -21,7 +26,7 @@ internal object LegadoJsonRuleEvaluator {
         data object Wildcard : Step
     }
 
-    private val template = Regex("\\{\\{(.*?)}}", RegexOption.DOT_MATCHES_ALL)
+    private val template = LegadoTemplatePattern.placeholders
 
     fun isJsonRule(rule: String): Boolean {
         val value = rule.trim()
@@ -33,14 +38,19 @@ internal object LegadoJsonRuleEvaluator {
     fun select(root: JsonElement, rule: String): List<JsonElement> {
         val path = normalizePath(rule)
         val selected = query(root, path)
-        return selected.flatMap { value ->
-            if (value is JsonArray) value.toList() else listOf(value)
+        val rows = mutableListOf<JsonElement>()
+        selected.forEach { value ->
+            val items = if (value is JsonArray) value.toList() else listOf(value)
+            if (items.size > MAX_RESULTS - rows.size) throw LegadoSourceException("JSON_LIMIT", "JSONPath 列表超过限制")
+            rows.addAll(items)
         }
+        return rows
     }
 
     fun values(root: JsonElement, rule: String): List<String> {
         val value = rule.trim()
         if (value.isBlank()) return emptyList()
+        rejectExecutableRule(value)
         val normalized = value.removePrefixIgnoreCase("@json:").trim()
         if (normalized.startsWith("$")) {
             val index = normalized.indexOf("##")
@@ -52,7 +62,10 @@ internal object LegadoJsonRuleEvaluator {
                 .filter(String::isNotBlank)
         }
         if (value.contains("{{")) return listOf(interpolate(root, value)).filter(String::isNotBlank)
-        return listOf(value)
+        if (value.startsWith("/") || value.startsWith("https://") || value.startsWith("http://")) {
+            return listOf(value)
+        }
+        throw LegadoSourceException("UNSUPPORTED_RULE", "JSON 响应只支持 JSONPath、静态 URL 或 JSONPath 模板")
     }
 
     fun value(root: JsonElement, rule: String): String =
@@ -61,24 +74,35 @@ internal object LegadoJsonRuleEvaluator {
     fun interpolate(root: JsonElement, value: String): String =
         template.replace(value) { match ->
             val expression = match.groupValues[1].trim()
-            runCatching {
-                query(root, normalizePath(expression)).firstOrNull()?.let(::scalar).orEmpty()
-            }.getOrDefault("")
+            val values = query(root, normalizePath(expression)).map(::scalar).filter(String::isNotBlank)
+            if (values.size != 1) {
+                throw LegadoSourceException("JSON_TEMPLATE", "JSONPath 模板必须提取一个非空值")
+            }
+            values.single()
         }
 
     private fun normalizePath(rule: String): String {
+        rejectExecutableRule(rule)
         val path = rule.trim().removePrefixIgnoreCase("@json:").trim()
-        require(path == "$" || path.startsWith("$.") || path.startsWith("$[") || path.startsWith("$..")) {
-            "JSONPath 必须以 $ 开头"
+        if (path.length > 1024 || !(path == "$" || path.startsWith("$.") || path.startsWith("$["))) {
+            throw LegadoSourceException("UNSUPPORTED_RULE", "JSONPath 必须是受支持的短属性路径")
         }
         return path
     }
 
     private fun query(root: JsonElement, path: String): List<JsonElement> {
-        val steps = parseSteps(path)
+        val steps = parseSteps(normalizePath(path))
         var current = listOf(root)
         steps.forEach { step ->
-            current = current.flatMap { node -> apply(node, step) }
+            val next = mutableListOf<JsonElement>()
+            current.forEach { node ->
+                val selected = apply(node, step)
+                if (selected.size > MAX_RESULTS - next.size) {
+                    throw LegadoSourceException("JSON_LIMIT", "JSONPath 提取结果超过限制")
+                }
+                next.addAll(selected)
+            }
+            current = next
         }
         return current
     }
@@ -94,7 +118,7 @@ internal object LegadoJsonRuleEvaluator {
                     val start = index
                     while (index < path.length && path[index] != '.' && path[index] != '[') index++
                     val name = path.substring(start, index).trim()
-                    require(name.isNotBlank()) { "JSONPath 属性名为空" }
+                    if (!validName(name)) throw LegadoSourceException("UNSUPPORTED_RULE", "不支持的 JSONPath 属性表达式")
                     output += if (recursive) Step.Recursive(name) else Step.Property(name)
                 }
                 '[' -> {
@@ -106,6 +130,7 @@ internal object LegadoJsonRuleEvaluator {
                 else -> throw IllegalArgumentException("不支持的 JSONPath 语法位置：" + index)
             }
         }
+        if (output.size > 32) throw LegadoSourceException("JSON_LIMIT", "JSONPath 路径层数超过限制")
         return output
     }
 
@@ -113,16 +138,27 @@ internal object LegadoJsonRuleEvaluator {
         path.indexOf(']', start + 1).takeIf { it >= 0 }
             ?: throw IllegalArgumentException("JSONPath 数组/属性括号未闭合")
 
+    private fun validName(name: String): Boolean =
+        name.isNotBlank() && name.all { it.isLetterOrDigit() || it == '_' || it == '-' }
+
+    private fun rejectExecutableRule(rule: String) {
+        if (listOf("@js:", "<js>", "@xpath:", "@css:", "webJs", "webView").any { rule.contains(it, true) }) {
+            throw LegadoSourceException("UNSUPPORTED_RULE", "JSON 响应不执行 JavaScript、XPath 或其他脚本规则")
+        }
+    }
+
     private fun parseBracket(token: String): Step {
-        require(token.isNotBlank()) { "JSONPath 空括号不受支持" }
         if (token == "*") return Step.Wildcard
         token.toIntOrNull()?.let { return Step.Index(it) }
-        val names = Regex("""['"]([^'"]+)['"]""")
-            .findAll(token)
-            .map { it.groupValues[1] }
-            .toList()
-        if (names.isNotEmpty()) return if (names.size == 1) Step.Property(names.single()) else Step.Union(names)
-        return Step.Property(token.trim().removePrefix("'").removeSuffix("'").removePrefix("\"").removeSuffix("\""))
+        val names = token.split(',').map { it.trim() }
+        if (names.isEmpty() || names.any { item ->
+                item.length < 3 || item.first().code !in setOf(34, 39) ||
+                    item.last() != item.first() || !validName(item.substring(1, item.length - 1))
+            }) {
+            throw LegadoSourceException("UNSUPPORTED_RULE", "JSONPath 不支持 filter、script、slice 或未识别的括号语法")
+        }
+        val properties = names.map { it.substring(1, it.length - 1) }
+        return if (properties.size == 1) Step.Property(properties.single()) else Step.Union(properties)
     }
 
     private fun apply(node: JsonElement, step: Step): List<JsonElement> = when (step) {
@@ -140,25 +176,45 @@ internal object LegadoJsonRuleEvaluator {
         is Step.Recursive -> recursive(node, step.name)
     }
 
-    private fun property(node: JsonElement, name: String): List<JsonElement> = when (node) {
-        is JsonObject -> node[name]?.let(::listOf).orEmpty()
-        is JsonArray -> node.flatMap { child -> property(child, name) }
-        else -> emptyList()
+    private fun property(node: JsonElement, name: String, depth: Int = 0): List<JsonElement> {
+        if (depth > 64) throw LegadoSourceException("JSON_LIMIT", "JSON 数据嵌套层数超过限制")
+        return when (node) {
+            is JsonObject -> node[name]?.let(::listOf).orEmpty()
+            is JsonArray -> {
+                val found = mutableListOf<JsonElement>()
+                node.forEach { child ->
+                    val values = property(child, name, depth + 1)
+                    if (values.size > MAX_RESULTS - found.size) {
+                        throw LegadoSourceException("JSON_LIMIT", "JSONPath 提取结果超过限制")
+                    }
+                    found.addAll(values)
+                }
+                found
+            }
+            else -> emptyList()
+        }
     }
 
     private fun recursive(node: JsonElement, name: String): List<JsonElement> {
         val result = mutableListOf<JsonElement>()
-        fun visit(value: JsonElement) {
+        var visited = 0
+        fun visit(value: JsonElement, depth: Int) {
+            if (++visited > 100_000 || depth > 64) {
+                throw LegadoSourceException("JSON_LIMIT", "JSONPath 递归查询超过限制")
+            }
             when (value) {
                 is JsonObject -> value.forEach { (key, child) ->
-                    if (key == name) result += child
-                    visit(child)
+                    if (key == name) {
+                        if (result.size >= MAX_RESULTS) throw LegadoSourceException("JSON_LIMIT", "JSONPath 提取结果超过限制")
+                        result += child
+                    }
+                    visit(child, depth + 1)
                 }
-                is JsonArray -> value.forEach(::visit)
+                is JsonArray -> value.forEach { visit(it, depth + 1) }
                 else -> Unit
             }
         }
-        visit(node)
+        visit(node, 0)
         return result
     }
 

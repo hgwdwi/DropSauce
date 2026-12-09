@@ -93,7 +93,7 @@ object LegadoRuleCompatibilityAnalyzer {
 
         return when {
             unsupported.isNotEmpty() -> LegadoRuleCompatibilityReport(
-                LegadoRuleCompatibility.ADVANCED_RULES_REQUIRED, unsupported.toList()
+                LegadoRuleCompatibility.ADVANCED_RULES_REQUIRED, unsupported.toList() + extended.toList()
             )
             extended.isNotEmpty() -> LegadoRuleCompatibilityReport(
                 LegadoRuleCompatibility.JSON_GET_POST, extended.toList()
@@ -120,9 +120,7 @@ object LegadoRuleCompatibilityAnalyzer {
         if (value.contains("webView", true) || value.contains("webJs", true)) {
             unsupported += path + "：依赖 WebView / WebJS"
         }
-        if (value.contains("@json:", true) || value.trimStart().startsWith("$.") ||
-            value.trimStart().startsWith("$..")
-        ) {
+        if (LegadoJsonRuleEvaluator.isJsonRule(value)) {
             if (Regex("\\[\\s*\\?").containsMatchIn(value)) {
                 unsupported += path + "：JSONPath filter expression 尚未支持"
             } else {
@@ -139,7 +137,7 @@ object LegadoRuleCompatibilityAnalyzer {
             }
         }
 
-        val placeholders = Regex("\\{\\{(.*?)}}").findAll(value).map { it.groupValues[1].trim() }
+        val placeholders = LegadoTemplatePattern.placeholders.findAll(value).map { it.groupValues[1].trim() }
         val unsupportedPlaceholder = placeholders.firstOrNull {
             it !in setOf("key", "page", "baseUrl") &&
                 !Regex("^\\$\\.\\.?[A-Za-z0-9_-]+$").matches(it)
