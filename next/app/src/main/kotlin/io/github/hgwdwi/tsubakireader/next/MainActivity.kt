@@ -58,6 +58,9 @@ import io.github.hgwdwi.tsubakireader.next.source.MangaDetail
 import io.github.hgwdwi.tsubakireader.next.source.MangaPageRef
 import io.github.hgwdwi.tsubakireader.next.source.MangaSearchHit
 import io.github.hgwdwi.tsubakireader.next.source.MangaSearchRequest
+import io.github.hgwdwi.tsubakireader.next.source.MihonExtensionCatalogClient
+import io.github.hgwdwi.tsubakireader.next.source.MihonExtensionCatalogEntry
+import io.github.hgwdwi.tsubakireader.next.source.MihonExtensionCatalogSnapshot
 import io.github.hgwdwi.tsubakireader.next.source.NovelChapter
 import io.github.hgwdwi.tsubakireader.next.source.NovelDetail
 import io.github.hgwdwi.tsubakireader.next.source.NovelSearchHit
@@ -77,6 +80,7 @@ class MainActivity : ComponentActivity() {
         val database = ReaderDatabase.get(applicationContext)
         val novelEngine = LegadoNovelSourceEngine()
         val mangaEngine = MangaCssSourceEngine()
+        val extensionCatalogClient = MihonExtensionCatalogClient()
 
         setContent {
             val picker = rememberLauncherForActivityResult(
@@ -190,6 +194,7 @@ class MainActivity : ComponentActivity() {
                 database = database,
                 novelEngine = novelEngine,
                 mangaEngine = mangaEngine,
+                extensionCatalogClient = extensionCatalogClient,
                 importStatus = importStatus.value,
                 importError = importError.value,
                 onImportNovelSources = {
@@ -209,6 +214,8 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+private const val DEFAULT_MIHOΝ_EXTENSION_INDEX = "https://raw.githubusercontent.com/keiyoushi/extensions/repo/index.pb"
+
 private enum class AppTab(val title: String, val glyph: String) {
     Library("书架", "书"),
     Discover("发现", "搜"),
@@ -222,6 +229,7 @@ private fun TsubakiNextApp(
     database: ReaderDatabase,
     novelEngine: LegadoNovelSourceEngine,
     mangaEngine: MangaCssSourceEngine,
+    extensionCatalogClient: MihonExtensionCatalogClient,
     importStatus: String,
     importError: Boolean,
     onImportNovelSources: () -> Unit,
@@ -265,6 +273,22 @@ private fun TsubakiNextApp(
     var mangaChapters by remember { mutableStateOf(emptyList<MangaChapter>()) }
     var mangaPages by remember { mutableStateOf(emptyList<MangaPageRef>()) }
     var mangaPreviewBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
+
+    var extensionRepoUrl by remember { mutableStateOf(DEFAULT_MIHOΝ_EXTENSION_INDEX) }
+    var extensionCatalog by remember { mutableStateOf<MihonExtensionCatalogSnapshot?>(null) }
+    var extensionCatalogQuery by remember { mutableStateOf("") }
+    var extensionCatalogBusy by remember { mutableStateOf(false) }
+    var extensionCatalogStatus by remember { mutableStateOf("尚未加载 Mihon 扩展仓库") }
+    val visibleExtensions = remember(extensionCatalog, extensionCatalogQuery) {
+        val query = extensionCatalogQuery.trim()
+        val entries = extensionCatalog?.entries.orEmpty()
+        if (query.isBlank()) entries else entries.filter { entry ->
+            entry.name.contains(query, ignoreCase = true) ||
+                entry.packageName.contains(query, ignoreCase = true) ||
+                entry.language.contains(query, ignoreCase = true) ||
+                entry.sourceNames.any { it.contains(query, ignoreCase = true) }
+        }
+    }
 
     val scope = rememberCoroutineScope()
 
@@ -383,6 +407,28 @@ private fun TsubakiNextApp(
                 statusMessage = error.message ?: "正文加载失败"
             }
             busy = false
+        }
+    }
+
+    fun loadMihonExtensionCatalog() {
+        scope.launch {
+            extensionCatalogBusy = true
+            extensionCatalogStatus = "正在读取 Mihon / Keiyoushi 扩展索引……"
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    extensionCatalogClient.load(extensionRepoUrl.trim())
+                }
+            }.onSuccess { catalog ->
+                extensionCatalog = catalog
+                extensionCatalogStatus =
+                    catalog.storeName + "：读取 " + catalog.entries.size +
+                    " 个扩展条目；其中漫画扩展 " +
+                    catalog.entries.count { !it.isNovel } + " 个，小说扩展 " +
+                    catalog.entries.count { it.isNovel } + " 个。当前仅完成目录发现，尚未安装或执行 APK。"
+            }.onFailure { error ->
+                extensionCatalogStatus = error.message ?: "扩展仓库读取失败"
+            }
+            extensionCatalogBusy = false
         }
     }
 
@@ -739,6 +785,80 @@ private fun TsubakiNextApp(
                         AppTab.Manga -> {
                             item {
                                 SectionCard(
+                                    title = "Mihon / Keiyoushi 扩展目录",
+                                    detail = "先读取官方扩展索引，发现可用漫画源。此阶段只浏览目录，不会自动下载、安装或执行第三方 APK。"
+                                )
+                                TextField(
+                                    value = extensionRepoUrl,
+                                    onValueChange = { extensionRepoUrl = it },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    label = { Text("扩展仓库 index.pb / index.min.json / repo URL") },
+                                    singleLine = true
+                                )
+                                Button(
+                                    onClick = { loadMihonExtensionCatalog() },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    enabled = !extensionCatalogBusy && extensionRepoUrl.isNotBlank()
+                                ) {
+                                    Text(if (extensionCatalogBusy) "正在读取……" else "读取扩展目录")
+                                }
+                                Text(
+                                    extensionCatalogStatus,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                if (extensionCatalog != null) {
+                                    TextField(
+                                        value = extensionCatalogQuery,
+                                        onValueChange = { extensionCatalogQuery = it },
+                                        modifier = Modifier.fillMaxWidth(),
+                                        label = { Text("筛选扩展名称、站点、语言或包名") },
+                                        singleLine = true
+                                    )
+                                    Text(
+                                        "显示 " + visibleExtensions.size + " / " +
+                                            extensionCatalog!!.entries.size + " 个扩展",
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                }
+                            }
+                            items(visibleExtensions) { extension ->
+                                Card(modifier = Modifier.fillMaxWidth()) {
+                                    Column(
+                                        modifier = Modifier.padding(14.dp),
+                                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        Text(extension.name, style = MaterialTheme.typography.titleMedium)
+                                        Text(
+                                            (if (extension.isNovel) "小说扩展" else "漫画扩展") +
+                                                " · " + extension.language +
+                                                " · " + extension.versionName,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Text(
+                                            extension.packageName,
+                                            style = MaterialTheme.typography.bodySmall
+                                        )
+                                        if (extension.sourceNames.isNotEmpty()) {
+                                            Text(
+                                                "站点：" + extension.sourceNames.take(4).joinToString("、") +
+                                                    if (extension.sourceNames.size > 4) " 等 " +
+                                                        extension.sourceNames.size + " 个" else "",
+                                                style = MaterialTheme.typography.bodySmall
+                                            )
+                                        }
+                                        Text(
+                                            "目录已发现 · 运行时尚未接入",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.tertiary
+                                        )
+                                    }
+                                }
+                            }
+                            item {
+                                SectionCard(
+                                    title = "漫画来源 · 原生 CSS 引擎",
                                     title = "漫画来源 · 原生 CSS 引擎",
                                     detail = "独立于 Legado。导入椿阅原生漫画 JSON，按搜索、详情、章节、图片地址、图片下载与解码逐级验收。"
                                 )
