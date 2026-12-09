@@ -13,7 +13,7 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class MangaLiveNetworkTest {
-    @Test fun realKeiyoushiIndex() = runBlocking {
+    @Test fun realKeiyoushiIndex(): Unit = runBlocking {
         assumeTrue("Live network explicitly enabled", liveEnabled())
         val catalog = MihonExtensionCatalogClient().load(INDEX)
         assertTrue("Catalog has no manga extensions", catalog.entries.any { !it.isNovel })
@@ -24,7 +24,7 @@ class MangaLiveNetworkTest {
         Log.i(TAG, "LIVE_INDEX entries=${catalog.entries.size} compatible_manga_1_4_to_1_6=$compatible")
     }
 
-    @Test fun realOpenLicensedComicThreeConsecutivePages() = runBlocking {
+    @Test fun realOpenLicensedComicThreeConsecutivePages(): Unit = runBlocking {
         assumeTrue("Live network explicitly enabled", liveEnabled())
         val base = "https://www.peppercarrot.com/"
         val source = SourceDescriptor("live-peppercarrot", "Pepper&Carrot (CC BY 4.0)", base,
