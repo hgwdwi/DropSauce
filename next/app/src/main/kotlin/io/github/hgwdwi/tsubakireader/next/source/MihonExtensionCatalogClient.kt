@@ -157,7 +157,7 @@ class MihonExtensionCatalogClient(
             ProtoBuf.decodeFromByteArray<NetworkExtensionStore>(bytes)
         }.getOrNull()
         if (store != null && (store.extensionList != null || !store.extensionListUrl.isNullOrBlank())) {
-            return snapshotFromStore(url, store, depth)
+            return snapshotFromStore(url, store)
         }
 
         val list = runCatching {
