@@ -448,7 +448,7 @@ private data class LegadoSourceConfig(
             if (name.isNotBlank() && text.isNotBlank()) requestHeaders[name] = text
         }
         val contentType = options.string("contentType")
-            .ifBlank { requestHeaders.entries.firstOrNull { it.key.equals("Content-Type", true) }?.value }
+            .ifBlank { requestHeaders.entries.firstOrNull { it.key.equals("Content-Type", true) }?.value.orEmpty() }
             .ifBlank {
                 if (method == "POST") "application/x-www-form-urlencoded; charset=" + charset.name()
                 else ""
