@@ -1,6 +1,5 @@
 package io.github.hgwdwi.tsubakireader.next
 
-import android.graphics.BitmapFactory
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -53,6 +52,7 @@ import io.github.hgwdwi.tsubakireader.next.source.LegadoNovelSourceEngine
 import io.github.hgwdwi.tsubakireader.next.source.LegadoSourcePackExporter
 import io.github.hgwdwi.tsubakireader.next.source.LegadoSourcePackImporter
 import io.github.hgwdwi.tsubakireader.next.source.MangaCssSourceEngine
+import io.github.hgwdwi.tsubakireader.next.source.MangaImageDecoder
 import io.github.hgwdwi.tsubakireader.next.source.MangaSourceEngine
 import io.github.hgwdwi.tsubakireader.next.source.MihonMangaSourceEngine
 import io.github.hgwdwi.tsubakireader.next.source.PreparedMihonExtensionApk
@@ -649,25 +649,7 @@ private fun TsubakiNextApp(
             runCatching {
                 withContext(Dispatchers.IO) {
                     val bytes = mangaEngineFor(source).fetchImage(descriptor(source), page)
-                    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-                    require(bounds.outWidth > 0 && bounds.outHeight > 0) {
-                        "图片数据已下载，但无法读取图片尺寸"
-                    }
-                    require(bounds.outWidth.toLong() * bounds.outHeight.toLong() <= 150_000_000L) {
-                        "图片像素总量超过 1.5 亿，已阻止解码以避免内存耗尽"
-                    }
-                    var sampleSize = 1
-                    while (bounds.outWidth / sampleSize > 2048 ||
-                        bounds.outHeight / sampleSize > 2048
-                    ) {
-                        sampleSize *= 2
-                    }
-                    val options = BitmapFactory.Options().apply {
-                        inSampleSize = sampleSize
-                    }
-                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
-                        ?: error("图片数据已下载，但 Android 解码失败")
+                    MangaImageDecoder.decode(bytes)
                 }
             }.onSuccess { bitmap ->
                 mangaPreviewBitmap = bitmap.asImageBitmap()

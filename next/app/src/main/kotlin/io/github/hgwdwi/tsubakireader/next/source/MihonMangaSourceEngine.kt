@@ -309,6 +309,7 @@ class MihonMangaSourceEngine : MangaSourceEngine {
         if (pageObject.imageUrl.isNullOrBlank()) pageObject.imageUrl = page.imageUrl
 
         httpSource.getImage(pageObject).use { response ->
+            require(response.isSuccessful) { "Mihon 图片 HTTP ${response.code}" }
             val body = response.body
             require(body.contentLength() <= MAX_IMAGE_BYTES) {
                 "Mihon 图片超过 20 MiB 限制"

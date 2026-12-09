@@ -5,7 +5,7 @@ A clean, independent Android reading app for novels and manga. This workspace is
 ## Non-destructive rollout
 
 - Android application ID: `io.github.hgwdwi.tsubakireader.next`
-- Current preview: `0.2.4` (versionCode `6`)
+- Current preview: `0.2.5` (versionCode `7`)
 - Legacy Preview package remains untouched: `io.github.hgwdwi.tsubakireader.preview`
 - No uninstall, clear-data, or in-place replacement of the legacy app is part of development or acceptance.
 - Personal source packs, credentials, cookies, and user databases are never committed to this repository.
@@ -41,3 +41,16 @@ See [PRODUCT_SPEC.md](docs/PRODUCT_SPEC.md), [ARCHITECTURE.md](docs/ARCHITECTURE
 - Existing source records are reconciled transactionally without deleting historical rows or changing the Room schema. Unchanged verified APKs retain their state; changed bytes, new versions and unavailable sources cannot inherit verification.
 - The previous private APK is retained until its replacement loads successfully. Failed upgrades restore it; interrupted upgrades with a retained backup are restored before the next startup scan.
 - CI covers reconciliation fixtures. Actual extension loading and Android device lifecycle still require separate acceptance.
+
+## Android manga acceptance (v0.2.5)
+- CI unit/lint/APK and Android instrumentation compilation are separate from emulator acceptance.
+- The device fixture uses synthetic HTML/images and checks three distinct decoded pages and invalid raster rejection. It is not a live website test.
+- Live network acceptance reads Keiyoushi's actual index and decodes three consecutive pages from David Revoy's open-license Pepper&Carrot episode 1 (CC BY 4.0, https://www.peppercarrot.com/en/webcomic/ep01_Potion-of-Flight.html). It starts at a known chapter, and is not a live search or Mihon APK execution test.
+- The explicit opt-in MihonLiveExtensionTest executes a single independently approved APK, restricted to a clean Android emulator, verifies package, repository signer and SHA-256, then exercises keyword search, exact title, exact authorized chapter, three images and source reload. It is not executed by automatic CI; supply the approved arguments on a disposable emulator.
+
+Example (replace values with a trusted extension and authorized content, not credentials):
+```powershell
+./gradlew -p next :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=io.github.hgwdwi.tsubakireader.next.MihonLiveExtensionTest -Pandroid.testInstrumentationRunnerArguments.liveExtension=true -Pandroid.testInstrumentationRunnerArguments.extensionPackage=PACKAGE -Pandroid.testInstrumentationRunnerArguments.extensionSha256=APPROVED_SHA256 -Pandroid.testInstrumentationRunnerArguments.sourceName=SOURCE -Pandroid.testInstrumentationRunnerArguments.keyword=QUERY -Pandroid.testInstrumentationRunnerArguments.expectedTitle=TITLE -Pandroid.testInstrumentationRunnerArguments.chapterTitle=CHAPTER
+```
+
+Fixture PASS, live index PASS, real raster PASS, and real extension PASS must be reported separately. Actual physical-device acceptance remains independent. No automatic third-party APK execution on CI or end-user devices.

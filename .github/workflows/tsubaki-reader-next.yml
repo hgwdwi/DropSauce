@@ -57,13 +57,13 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
 
       - name: Test, lint and assemble
-        run: ./gradlew -p next --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+        run: ./gradlew -p next --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest
 
       - name: Upload unit test report on failure
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: tsubaki-reader-next-v0.2.4-test-report
+          name: tsubaki-reader-next-v0.2.5-test-report
           path: next/app/build/reports/tests/testDebugUnitTest
           if-no-files-found: ignore
           retention-days: 14
@@ -71,21 +71,68 @@ jobs:
       - name: Prepare debug APK and checksums
         run: |
           mkdir -p next/artifacts
-          cp next/app/build/outputs/apk/debug/app-debug.apk next/artifacts/TsubakiReaderNext-v0.2.4-debug.apk
+          cp next/app/build/outputs/apk/debug/app-debug.apk next/artifacts/TsubakiReaderNext-v0.2.5-debug.apk
           {
             echo "APPLICATION_ID=io.github.hgwdwi.tsubakireader.next"
-            echo "VERSION_NAME=0.2.4"
-            echo "VERSION_CODE=6"
+            echo "VERSION_NAME=0.2.5"
+            echo "VERSION_CODE=7"
             echo "GIT_SHA=$GITHUB_SHA"
             echo "CI_RUN_ID=$GITHUB_RUN_ID"
             echo "CI_RUN_NUMBER=$GITHUB_RUN_NUMBER"
           } > next/artifacts/BUILD-MANIFEST.txt
-          (cd next/artifacts && sha256sum TsubakiReaderNext-v0.2.4-debug.apk > SHA256SUMS.txt)
+          (cd next/artifacts && sha256sum TsubakiReaderNext-v0.2.5-debug.apk > SHA256SUMS.txt)
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: tsubaki-reader-next-v0.2.4-debug
+          name: tsubaki-reader-next-v0.2.5-debug
           path: next/artifacts/*
           if-no-files-found: error
+          retention-days: 14
+
+  emulator-acceptance:
+    needs: android
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools platforms;android-37.0 build-tools;37.0.0
+      - name: SDK alias
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT}}"
+          test -e "$SDK_ROOT/platforms/android-37" || ln -s "$SDK_ROOT/platforms/android-37.0" "$SDK_ROOT/platforms/android-37"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Android fixture and real network acceptance
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          script: |
+            mkdir -p next/acceptance
+            set -o pipefail
+            ./gradlew -p next --no-daemon :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=io.github.hgwdwi.tsubakireader.next.MangaDeviceFixtureTest,io.github.hgwdwi.tsubakireader.next.MangaLiveNetworkTest -Pandroid.testInstrumentationRunnerArguments.liveNetwork=true 2>&1 | tee next/acceptance/gradle.log
+            adb logcat -d -s MangaAcceptance:I '*:S' > next/acceptance/live-evidence.log
+      - name: Upload Android acceptance evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tsubaki-next-v0.2.5-android-acceptance
+          path: |
+            next/acceptance/
+            next/app/build/outputs/androidTest-results/
+            next/app/build/reports/androidTests/
+          if-no-files-found: warn
           retention-days: 14
