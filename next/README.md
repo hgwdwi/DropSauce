@@ -54,3 +54,10 @@ Example (replace values with a trusted extension and authorized content, not cre
 ```
 
 Fixture PASS, live index PASS, real raster PASS, and real extension PASS must be reported separately. Actual physical-device acceptance remains independent. No automatic third-party APK execution on CI or end-user devices.
+
+## v0.2.6 source management
+- Built-in Keiyoushi index and pinned repository signing fingerprint; a signer change needs explicit investigation, not automatic trust.
+- Manga-only catalog filtering by language, installed status, update availability, name and package.
+- Installed extensions remain manageable without downloading the catalog. Removal is serialized with runtime operations and reconciles historical source records.
+- Native manga JSON source creation/editing uses the existing importer. Unchanged identity preserves state; changed rules create a new disabled record transactionally and retire the old record. Duplicate or stale edits are rejected. File import/export remains independent of Legado.
+- No third-party APK is preinstalled or automatically executed. Individual sites still require real acceptance; catalog presence is not compatibility evidence.

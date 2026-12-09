@@ -116,10 +116,15 @@ class MihonExtensionRuntime(context: Context) {
     fun getInstalledPrivateExtensions(): List<MihonExtensionInfo> =
         loader.getInstalledExtensions(appContext, privateMode = true)
 
-    fun uninstallPrivateExtension(packageName: String) {
-        loader.invalidateExtension(packageName)
-        MihonExtensionLoader.uninstallPrivateExtension(appContext, packageName)
-    }
+    suspend fun uninstallPrivateExtension(packageName: String): List<MihonLoadResult> =
+        withContext(Dispatchers.IO) {
+            RUNTIME_LOCK.withLock {
+                MihonExtensionLoader.recoverPrivateExtensionBackups(appContext)
+                MihonExtensionLoader.uninstallPrivateExtension(appContext, packageName)
+                loader.invalidateExtension(packageName)
+                loader.loadExtensions(appContext, privateMode = true)
+            }
+        }
 
     private companion object {
         val RUNTIME_LOCK = Mutex()

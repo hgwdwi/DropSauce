@@ -241,7 +241,11 @@ class MihonExtensionLoader(
 		}
 
 		fun uninstallPrivateExtension(context: Context, pkgName: String) {
-			File(getPrivateExtensionDir(context), "$pkgName.$PRIVATE_EXTENSION_EXT").delete()
+			require(Regex("^[a-zA-Z][a-zA-Z0-9_]*(\\.[a-zA-Z][a-zA-Z0-9_]*)+$").matches(pkgName)) {
+				"无效扩展包名"
+			}
+			val file = File(getPrivateExtensionDir(context), "$pkgName.$PRIVATE_EXTENSION_EXT")
+			check(!file.exists() || file.delete()) { "无法删除私有扩展 APK" }
 		}
 
 		private fun copyAndSetReadOnly(source: File, target: File) {
