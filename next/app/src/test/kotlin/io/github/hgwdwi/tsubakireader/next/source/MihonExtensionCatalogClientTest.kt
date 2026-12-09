@@ -54,7 +54,7 @@ class MihonExtensionCatalogClientTest {
             mapOf(
                 "https://repo.example.test/extensions/repo.json" to
                     """{"index_v2":"https://repo.example.test/extensions/index.pb","meta":{"name":"Keiyoushi","signingKeyFingerprint":"feed1234"}}""".encodeToByteArray(),
-                "https://repo.example.test/extensions/index.pb" to proto
+                "https://repo.example.test/extensions/index.pb" to gzip(proto)
             )
         )
 
