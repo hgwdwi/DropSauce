@@ -343,7 +343,7 @@ private data class LegacyExtensionEntry(
 )
 
 @Serializable
-private data class NetworkExtensionStore(
+internal data class NetworkExtensionStore(
     @ProtoNumber(1) val name: String = "",
     @ProtoNumber(2) val badgeLabel: String = "",
     @ProtoNumber(3) val signingKey: String = "",
