@@ -52,7 +52,7 @@ android {
                 "../../app/src/main/kotlin/eu/kanade/tachiyomi/util/JsoupExtensions.kt",
                 "../../app/src/main/kotlin/eu/kanade/tachiyomi/util/RxExtension.kt",
                 "../../app/src/main/kotlin/eu/kanade/tachiyomi/util/system/ChildFirstPathClassLoader.kt"
-            ).forEach { java.srcFile(it) }
+            ).forEach { java.srcDir(it) }
         }
     }
 }
