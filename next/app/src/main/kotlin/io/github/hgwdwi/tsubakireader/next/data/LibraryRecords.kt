@@ -3,8 +3,10 @@ package io.github.hgwdwi.tsubakireader.next.data
 import androidx.room.*
 import io.github.hgwdwi.tsubakireader.next.reader.readerKey
 import kotlinx.coroutines.flow.Flow
+import kotlinx.serialization.Serializable
 
 /** Identity is scoped to the exact source and original work URL, never just a title. */
+@Serializable
 @Entity(tableName = "library_works", indices = [Index("sourceId")])
 data class LibraryWork(
     @PrimaryKey val id: String,
@@ -44,6 +46,10 @@ abstract class LibraryDao {
     abstract fun observeAll(): Flow<List<LibraryWork>>
     @Query("SELECT * FROM library_works WHERE id = :id")
     abstract suspend fun get(id: String): LibraryWork?
+    @Query("SELECT * FROM library_works ORDER BY addedAt DESC")
+    abstract suspend fun getAllOnce(): List<LibraryWork>
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    abstract suspend fun insertIfAbsent(works: List<LibraryWork>): List<Long>
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     abstract suspend fun insert(work: LibraryWork): Long
     @Query("UPDATE library_works SET title = :title, coverUrl = :cover, sourceName = :source WHERE id = :id")

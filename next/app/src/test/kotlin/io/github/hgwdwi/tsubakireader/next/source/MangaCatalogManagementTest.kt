@@ -24,6 +24,14 @@ class MangaCatalogManagementTest {
             MangaCatalogManagement.InstallFilter.ALL, installed).size)
     }
 
+    @Test fun repositoryPresetsPinExpectedSigningKeys() {
+        assertEquals(MangaCatalogManagement.DEFAULT_SIGNER,
+            MangaCatalogManagement.repositoryPreset(MangaCatalogManagement.DEFAULT_INDEX)?.signingFingerprint)
+        assertEquals(MangaCatalogManagement.COPY3000_SIGNER,
+            MangaCatalogManagement.repositoryPreset(MangaCatalogManagement.COPY3000_INDEX)?.signingFingerprint)
+        assertNull(MangaCatalogManagement.repositoryPreset("https://example.org/repo/index.json"))
+    }
+
     @Test fun templateUsesExistingImporterAndStartsDisabled() {
         val bytes = MangaCatalogManagement.singleNativeSource(MangaCatalogManagement.nativeTemplate)
         val (records, invalid) = MangaSourcePackImporter.parse(bytes)
