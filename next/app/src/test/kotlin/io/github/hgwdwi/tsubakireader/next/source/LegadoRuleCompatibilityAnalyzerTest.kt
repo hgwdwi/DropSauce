@@ -101,7 +101,7 @@ class LegadoRuleCompatibilityAnalyzerTest {
             {
               "bookSourceType": 0,
               "bookSourceUrl": "https://example.test/",
-              "searchUrl": "/search?q={{key}},{\\"method\\":\\"POST\\",\\"body\\":\\"q={{key}}&page={{page}}\\",\\"charset\\":\\"GBK\\"}",
+              "searchUrl": "/search?q={{key}},{\"method\":\"POST\",\"body\":\"q={{key}}&page={{page}}\",\"charset\":\"GBK\"}",
               "ruleSearch": {
                 "bookList": "$.novels",
                 "name": "$.title",

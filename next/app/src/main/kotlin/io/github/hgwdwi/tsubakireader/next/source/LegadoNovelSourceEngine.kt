@@ -38,7 +38,7 @@ class LegadoNovelSourceEngine(
         val now = System.currentTimeMillis()
         return runCatching {
             val config = LegadoSourceConfig.parse(source)
-            val html = transport.get(config.baseUrl, config.headers)
+            val html = transport.get(config.baseUrl, config.headers, config.responseCharsetName())
             require(html.isNotBlank()) { "来源首页返回空内容" }
             SourceTestReport(
                 sourceId = source.id,
@@ -114,7 +114,7 @@ class LegadoNovelSourceEngine(
     ): NovelDetail {
         val config = LegadoSourceConfig.parse(source)
         val absoluteUrl = config.resolve(detailUrl)
-        val response = transport.get(absoluteUrl, config.headers)
+        val response = transport.get(absoluteUrl, config.headers, config.responseCharsetName())
         val rules = config.ruleObject("ruleBookInfo")
         val document = parseRuleDocument(
             response, absoluteUrl,
@@ -153,7 +153,7 @@ class LegadoNovelSourceEngine(
 
         repeat(MAX_TOC_PAGES) {
             if (!visitedPages.add(pageUrl)) return chapters.distinctBy { it.url }
-            val response = transport.get(pageUrl, config.headers)
+            val response = transport.get(pageUrl, config.headers, config.responseCharsetName())
             val document = parseRuleDocument(
                 response, pageUrl, listOf(listRule, chapterNameRule, chapterUrlRule, nextTocRule)
             )
@@ -478,6 +478,14 @@ private data class LegadoSourceConfig(
 
     private fun JsonObject.string(name: String): String =
         (this[name] as? JsonPrimitive)?.contentOrNull.orEmpty()
+
+    fun responseCharsetName(): String? {
+        val optionsMarker = Regex(",\\s*\\{").find(rawSearchUrl) ?: return null
+        val options = runCatching {
+            Json.parseToJsonElement(rawSearchUrl.substring(optionsMarker.range.first + 1)) as? JsonObject
+        }.getOrNull() ?: return null
+        return options.string("charset").ifBlank { null }
+    }
 
     fun resolve(value: String): String {
         val input = value.trim()

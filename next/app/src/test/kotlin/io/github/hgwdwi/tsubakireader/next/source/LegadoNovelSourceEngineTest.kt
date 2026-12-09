@@ -394,7 +394,7 @@ class LegadoNovelSourceEngineTest {
                 {
                   "bookSourceName": "JSON POST fixture",
                   "bookSourceUrl": "https://example.test/",
-                  "searchUrl": "/search?q={{key}},{\\"method\\":\\"POST\\",\\"body\\":\\"q={{key}}&page={{page}}\\",\\"charset\\":\\"GBK\\"}",
+                  "searchUrl": "/search?q={{key}},{\"method\":\"POST\",\"body\":\"q={{key}}&page={{page}}\",\"charset\":\"GBK\"}",
                   "ruleSearch": {
                     "bookList": "$.novels",
                     "name": "$.title",
