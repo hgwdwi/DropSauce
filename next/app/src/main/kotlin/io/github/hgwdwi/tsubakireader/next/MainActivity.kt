@@ -232,7 +232,12 @@ private fun TsubakiNextApp(
     var selectedTab by remember { mutableStateOf(AppTab.Library) }
     val sources by database.sourceDao().observeAll().collectAsState(initial = emptyList())
     val novelSources = remember(sources) { sources.filter { it.classification == "NOVEL_LEGADO" } }
-    val pendingSources = remember(sources) { sources.filter { it.classification != "NOVEL_LEGADO" } }
+    val mangaSources = remember(sources) { sources.filter { it.classification == "MANGA_NATIVE_JSON" } }
+    val pendingSources = remember(sources) {
+        sources.filter {
+            it.classification != "NOVEL_LEGADO" && it.classification != "MANGA_NATIVE_JSON"
+        }
+    }
 
     var selectedSourceId by remember { mutableStateOf("") }
     val selectedSource = novelSources.firstOrNull { it.id == selectedSourceId }
@@ -247,6 +252,20 @@ private fun TsubakiNextApp(
     var chapters by remember { mutableStateOf(emptyList<NovelChapter>()) }
     var currentChapter by remember { mutableStateOf<NovelChapter?>(null) }
     var readingContent by remember { mutableStateOf<NovelContent?>(null) }
+
+    var selectedMangaSourceId by remember { mutableStateOf("") }
+    val selectedMangaSource = mangaSources.firstOrNull { it.id == selectedMangaSourceId }
+        ?: mangaSources.firstOrNull()
+    var mangaSourceMenuExpanded by remember { mutableStateOf(false) }
+    var mangaKeyword by remember { mutableStateOf("") }
+    var mangaBusy by remember { mutableStateOf(false) }
+    var mangaStatusMessage by remember { mutableStateOf("") }
+    var mangaSearchResults by remember { mutableStateOf(emptyList<MangaSearchHit>()) }
+    var selectedMangaDetail by remember { mutableStateOf<MangaDetail?>(null) }
+    var mangaChapters by remember { mutableStateOf(emptyList<MangaChapter>()) }
+    var mangaPages by remember { mutableStateOf(emptyList<MangaPageRef>()) }
+    var mangaPreviewBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
+
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(novelSources) {
@@ -255,6 +274,12 @@ private fun TsubakiNextApp(
                 novelSources.firstOrNull { it.ruleCompatibility == "BASIC_CSS_GET" }
                     ?: novelSources.first()
                 ).id
+        }
+    }
+
+    LaunchedEffect(mangaSources) {
+        if (selectedMangaSourceId.isBlank() && mangaSources.isNotEmpty()) {
+            selectedMangaSourceId = mangaSources.first().id
         }
     }
 
@@ -358,6 +383,105 @@ private fun TsubakiNextApp(
                 statusMessage = error.message ?: "正文加载失败"
             }
             busy = false
+        }
+    }
+
+    fun runMangaSearch(source: SourceRecordEntity) {
+        scope.launch {
+            mangaBusy = true
+            mangaStatusMessage = "正在搜索漫画……"
+            mangaSearchResults = emptyList()
+            selectedMangaDetail = null
+            mangaChapters = emptyList()
+            mangaPages = emptyList()
+            mangaPreviewBitmap = null
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    mangaEngine.search(
+                        descriptor(source),
+                        MangaSearchRequest(keyword = mangaKeyword.trim())
+                    )
+                }
+            }.onSuccess { results ->
+                mangaSearchResults = results
+                mangaStatusMessage = "搜索完成，找到 " + results.size + " 条漫画结果"
+            }.onFailure { error ->
+                mangaStatusMessage = error.message ?: "漫画搜索失败"
+            }
+            mangaBusy = false
+        }
+    }
+
+    fun openManga(source: SourceRecordEntity, hit: MangaSearchHit) {
+        scope.launch {
+            mangaBusy = true
+            mangaStatusMessage = "正在读取漫画详情和章节……"
+            selectedMangaDetail = null
+            mangaChapters = emptyList()
+            mangaPages = emptyList()
+            mangaPreviewBitmap = null
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    val detail = mangaEngine.loadDetail(descriptor(source), hit.detailUrl)
+                    val toc = mangaEngine.loadChapters(descriptor(source), detail)
+                    detail to toc
+                }
+            }.onSuccess { result ->
+                selectedMangaDetail = result.first
+                mangaChapters = result.second
+                mangaStatusMessage = "章节加载完成，共 " + result.second.size + " 章"
+            }.onFailure { error ->
+                mangaStatusMessage = error.message ?: "漫画详情或章节加载失败"
+            }
+            mangaBusy = false
+        }
+    }
+
+    fun openMangaChapter(source: SourceRecordEntity, chapter: MangaChapter) {
+        scope.launch {
+            mangaBusy = true
+            mangaStatusMessage = "正在解析漫画图片列表……"
+            mangaPages = emptyList()
+            mangaPreviewBitmap = null
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    mangaEngine.loadPages(descriptor(source), chapter)
+                }
+            }.onSuccess { pages ->
+                mangaPages = pages
+                mangaStatusMessage = "图片地址解析成功，共 " + pages.size +
+                    " 页；尚未验证图片下载和解码"
+            }.onFailure { error ->
+                mangaStatusMessage = error.message ?: "漫画图片解析失败"
+            }
+            mangaBusy = false
+        }
+    }
+
+    fun verifyFirstMangaImage(source: SourceRecordEntity) {
+        val page = mangaPages.firstOrNull() ?: return
+        scope.launch {
+            mangaBusy = true
+            mangaStatusMessage = "正在下载并解码首张漫画图片……"
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    val bytes = mangaEngine.fetchImage(descriptor(source), page)
+                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                        ?: error("图片数据已下载，但 Android 解码失败")
+                }
+            }.onSuccess { bitmap ->
+                mangaPreviewBitmap = bitmap.asImageBitmap()
+                withContext(Dispatchers.IO) {
+                    database.sourceDao().updateVerificationState(
+                        source.id,
+                        "IMAGE_PIPELINE_PASSED"
+                    )
+                }
+                mangaStatusMessage = "首张图片下载和解码通过；该来源现在可以手动启用"
+            }.onFailure { error ->
+                mangaStatusMessage = error.message ?: "首张图片验证失败"
+            }
+            mangaBusy = false
         }
     }
 
