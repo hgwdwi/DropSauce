@@ -1,5 +1,6 @@
 package io.github.hgwdwi.tsubakireader.next.source
 
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
@@ -7,6 +8,7 @@ import kotlinx.serialization.json.intOrNull
 
 enum class LegadoRuleCompatibility {
     BASIC_CSS_GET,
+    JSON_GET_POST,
     ADVANCED_RULES_REQUIRED,
     MISSING_CORE_RULES,
     INVALID_BASE_URL,
@@ -19,8 +21,9 @@ data class LegadoRuleCompatibilityReport(
 )
 
 /**
- * Audits only the fields used by the first online novel engine.
- * It never executes source code and never labels an imported source as verified.
+ * Static compatibility audit only. It never executes imported source code.
+ * JSONPath and static GET/POST templates are supported by the safe native subset;
+ * JavaScript, XPath, WebView and dynamic request builders remain unsupported.
  */
 object LegadoRuleCompatibilityAnalyzer {
 
@@ -59,14 +62,14 @@ object LegadoRuleCompatibilityAnalyzer {
             )
         }
 
-        val missing = requiredFields.filter { source.pathString(it).isBlank() }.toMutableList()
         val searchUrl = source.stringValue("searchUrl")
-        if (searchUrl.isNotBlank() &&
-            !searchUrl.contains("{{key}}", true) &&
-            !searchUrl.startsWith("@js:", true) &&
-            !searchUrl.contains("<js>", true)
-        ) {
-            missing += "searchUrl 缺少 {{key}} 搜索参数"
+        val searchBody = searchOptions(searchUrl)?.string("body").orEmpty()
+        val carriesKeyword = searchUrl.contains("{{key}}", true) ||
+            searchBody.contains("{{key}}", true) ||
+            searchUrl.contains("@js:", true) || searchUrl.contains("<js>", true)
+        val missing = requiredFields.filter { source.pathString(it).isBlank() }.toMutableList()
+        if (searchUrl.isNotBlank() && !carriesKeyword) {
+            missing += "searchUrl / POST body 缺少 {{key}} 搜索参数"
         }
         if (missing.isNotEmpty()) {
             return LegadoRuleCompatibilityReport(
@@ -75,77 +78,98 @@ object LegadoRuleCompatibilityAnalyzer {
             )
         }
 
-        val advanced = linkedSetOf<String>()
-        auditValue("searchUrl", searchUrl, advanced)
+        val unsupported = linkedSetOf<String>()
+        val extended = linkedSetOf<String>()
+        auditValue("searchUrl", searchUrl, unsupported, extended)
 
         usedFields.forEach { (group, fields) ->
             fields.forEach { field ->
                 val value = source.pathString(group + "." + field)
                 if (value.isNotBlank()) {
-                    auditValue(group + "." + field, value, advanced)
+                    auditValue(group + "." + field, value, unsupported, extended)
                 }
             }
         }
 
-        return if (advanced.isEmpty()) {
-            LegadoRuleCompatibilityReport(
+        return when {
+            unsupported.isNotEmpty() -> LegadoRuleCompatibilityReport(
+                LegadoRuleCompatibility.ADVANCED_RULES_REQUIRED, unsupported.toList()
+            )
+            extended.isNotEmpty() -> LegadoRuleCompatibilityReport(
+                LegadoRuleCompatibility.JSON_GET_POST, extended.toList()
+            )
+            else -> LegadoRuleCompatibilityReport(
                 LegadoRuleCompatibility.BASIC_CSS_GET,
                 listOf("核心搜索、详情、目录和正文规则位于首版 HTTP GET + CSS 子集")
             )
-        } else {
-            LegadoRuleCompatibilityReport(
-                LegadoRuleCompatibility.ADVANCED_RULES_REQUIRED,
-                advanced.toList()
-            )
         }
     }
 
-    private fun auditValue(path: String, value: String, reasons: MutableSet<String>) {
+    private fun auditValue(
+        path: String,
+        value: String,
+        unsupported: MutableSet<String>,
+        extended: MutableSet<String>
+    ) {
         if (value.contains("@js:", true) || value.contains("<js>", true)) {
-            reasons += path + "：依赖 JavaScript，首版不会执行导入脚本"
+            unsupported += path + "：依赖 JavaScript，应用不会执行导入脚本"
         }
         if (value.startsWith("@xpath:", true) || value.trimStart().startsWith("//")) {
-            reasons += path + "：依赖 XPath"
+            unsupported += path + "：依赖 XPath"
         }
-        if (value.startsWith("@json:", true) ||
-            value.trimStart().startsWith("$.") ||
+        if (value.contains("webView", true) || value.contains("webJs", true)) {
+            unsupported += path + "：依赖 WebView / WebJS"
+        }
+        if (value.contains("@json:", true) || value.trimStart().startsWith("$.") ||
             value.trimStart().startsWith("$..")
         ) {
-            reasons += path + "：依赖 JSONPath"
+            if (Regex("\\[\\s*\\?").containsMatchIn(value)) {
+                unsupported += path + "：JSONPath filter expression 尚未支持"
+            } else {
+                extended += path + "：使用原生 JSONPath 子集（无 filter / script）"
+            }
         }
+
         if (value.startsWith("@post:", true) ||
-            (value.contains("\"method\"", true) && value.contains("POST", true))
+            (value.contains("\\\"method\\\" ", true) && value.contains("POST", true)) ||
+            (value.contains("\\\"method\\\":\\\"POST\\\"", true))
         ) {
-            reasons += path + "：依赖 POST 请求"
-        }
-        if (Regex("\"webView\"\\s*:\\s*true", RegexOption.IGNORE_CASE).containsMatchIn(value) ||
-            value.contains("webJs", true)
-        ) {
-            reasons += path + "：依赖 WebView / WebJS"
+            val options = searchOptions(value)
+            if (options?.string("method").equals("POST", true) && options.string("body").isNotBlank()) {
+                extended += path + "：静态 POST body 模板可执行"
+            } else {
+                unsupported += path + "：POST 请求缺少可静态解析的 body 模板"
+            }
         }
 
         val placeholders = Regex("\\{\\{(.*?)}}").findAll(value).map { it.groupValues[1].trim() }
-        val unsupported = placeholders.firstOrNull {
-            it !in setOf("key", "page", "baseUrl")
+        val unsupportedPlaceholder = placeholders.firstOrNull {
+            it !in setOf("key", "page", "baseUrl") &&
+                !Regex("^\\$\\.\\.?[A-Za-z0-9_-]+$").matches(it)
         }
-        if (unsupported != null) {
-            reasons += path + "：包含尚未支持的动态模板 {{ " + unsupported + " }}"
+        if (unsupportedPlaceholder != null) {
+            unsupported += path + "：包含尚未支持的动态模板 {{ " + unsupportedPlaceholder + " }}"
         }
+
+        searchOptions(value)?.string("charset")?.takeIf { it.isNotBlank() && !it.equals("UTF-8", true) }
+            ?.let { extended += path + "：请求/响应使用字符集 " + it }
     }
 
-    private fun report(
-        level: LegadoRuleCompatibility,
-        reason: String
-    ) = LegadoRuleCompatibilityReport(level, listOf(reason))
+    private fun searchOptions(value: String): JsonObject? {
+        val marker = Regex(",\\s*\\{").find(value) ?: return null
+        val json = value.substring(marker.range.first + 1).trim()
+        return runCatching { Json.parseToJsonElement(json) as? JsonObject }.getOrNull()
+    }
+
+    private fun report(level: LegadoRuleCompatibility, reason: String) =
+        LegadoRuleCompatibilityReport(level, listOf(reason))
 
     private fun JsonObject.pathString(path: String): String {
         val parts = path.split(".")
         var current: JsonObject = this
         parts.forEachIndexed { index, part ->
             val value = current[part] ?: return ""
-            if (index == parts.lastIndex) {
-                return (value as? JsonPrimitive)?.contentOrNull.orEmpty()
-            }
+            if (index == parts.lastIndex) return (value as? JsonPrimitive)?.contentOrNull.orEmpty()
             current = value as? JsonObject ?: return ""
         }
         return ""
@@ -156,4 +180,7 @@ object LegadoRuleCompatibilityAnalyzer {
 
     private fun JsonObject.intValue(name: String): Int? =
         (this[name] as? JsonPrimitive)?.intOrNull
+
+    private fun JsonObject.string(name: String): String =
+        (this[name] as? JsonPrimitive)?.contentOrNull.orEmpty()
 }
