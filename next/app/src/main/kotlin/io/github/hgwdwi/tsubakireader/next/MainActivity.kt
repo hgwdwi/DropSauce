@@ -719,6 +719,222 @@ private fun TsubakiNextApp(
                             }
                         }
 
+                        AppTab.Manga -> {
+                            item {
+                                SectionCard(
+                                    title = "漫画来源 · 原生 CSS 引擎",
+                                    detail = "独立于 Legado。导入椿阅原生漫画 JSON，按搜索、详情、章节、图片地址、图片下载与解码逐级验收。"
+                                )
+                            }
+                            item {
+                                TextButton(onClick = { mangaSourceMenuExpanded = true }) {
+                                    Text(selectedMangaSource?.name ?: "选择漫画来源")
+                                }
+                                DropdownMenu(
+                                    expanded = mangaSourceMenuExpanded,
+                                    onDismissRequest = { mangaSourceMenuExpanded = false }
+                                ) {
+                                    mangaSources.forEach { source ->
+                                        DropdownMenuItem(
+                                            text = { Text(source.name) },
+                                            onClick = {
+                                                selectedMangaSourceId = source.id
+                                                mangaSourceMenuExpanded = false
+                                                mangaSearchResults = emptyList()
+                                                selectedMangaDetail = null
+                                                mangaChapters = emptyList()
+                                                mangaPages = emptyList()
+                                                mangaPreviewBitmap = null
+                                            }
+                                        )
+                                    }
+                                }
+                                TextField(
+                                    value = mangaKeyword,
+                                    onValueChange = { mangaKeyword = it },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    label = { Text("漫画名称") },
+                                    singleLine = true
+                                )
+                                Button(
+                                    onClick = {
+                                        selectedMangaSource?.let { runMangaSearch(it) }
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    enabled = !mangaBusy && selectedMangaSource != null &&
+                                        mangaKeyword.isNotBlank()
+                                ) {
+                                    Text("搜索漫画")
+                                }
+                            }
+                            if (mangaSources.isEmpty()) {
+                                item {
+                                    SectionCard(
+                                        title = "尚未导入漫画来源",
+                                        detail = "请先导入符合椿阅原生漫画格式 v1 的 JSON 数组。Legado 书源和 Mihon 扩展 APK 不会被误识别为这种格式。"
+                                    )
+                                }
+                            }
+                            items(mangaSearchResults) { hit ->
+                                Card(modifier = Modifier.fillMaxWidth()) {
+                                    Column(
+                                        modifier = Modifier.padding(14.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Text(hit.title, style = MaterialTheme.typography.titleMedium)
+                                        Text(
+                                            listOfNotNull(hit.author, hit.latestChapter).joinToString(" · "),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        hit.coverUrl?.let { Text("封面：" + it, style = MaterialTheme.typography.bodySmall) }
+                                        TextButton(
+                                            onClick = {
+                                                selectedMangaSource?.let { openManga(it, hit) }
+                                            },
+                                            enabled = !mangaBusy && selectedMangaSource != null
+                                        ) {
+                                            Text("打开漫画")
+                                        }
+                                    }
+                                }
+                            }
+                            selectedMangaDetail?.let { detail ->
+                                item {
+                                    SectionCard(
+                                        title = detail.title,
+                                        detail = detail.description ?: "已加载详情；选择章节继续读取图片"
+                                    )
+                                }
+                            }
+                            items(mangaChapters) { chapter ->
+                                Card(modifier = Modifier.fillMaxWidth()) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().padding(12.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(chapter.title)
+                                            Text(
+                                                chapter.url,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        TextButton(
+                                            onClick = {
+                                                selectedMangaSource?.let { openMangaChapter(it, chapter) }
+                                            },
+                                            enabled = !mangaBusy && selectedMangaSource != null
+                                        ) {
+                                            Text("读取图片")
+                                        }
+                                    }
+                                }
+                            }
+                            if (mangaPages.isNotEmpty()) {
+                                item {
+                                    SectionCard(
+                                        title = "图片页列表",
+                                        detail = "已解析 " + mangaPages.size + " 页。解析出 URL 不代表图片已成功下载或解码。"
+                                    )
+                                    Button(
+                                        onClick = {
+                                            selectedMangaSource?.let { verifyFirstMangaImage(it) }
+                                        },
+                                        modifier = Modifier.fillMaxWidth(),
+                                        enabled = !mangaBusy && selectedMangaSource != null
+                                    ) {
+                                        Text("下载并解码首张图片")
+                                    }
+                                }
+                            }
+                            mangaPreviewBitmap?.let { bitmap ->
+                                item {
+                                    Image(
+                                        bitmap = bitmap,
+                                        contentDescription = "漫画首张图片预览",
+                                        modifier = Modifier.fillMaxWidth(),
+                                        contentScale = ContentScale.FillWidth
+                                    )
+                                }
+                            }
+                            items(mangaPages) { page ->
+                                Text(
+                                    "第 " + (page.pageNumber + 1) + " 页 · " + page.imageUrl,
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            }
+                            selectedMangaSource?.let { source ->
+                                item {
+                                    Card(modifier = Modifier.fillMaxWidth()) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth().padding(14.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text("来源启用状态")
+                                                Text(
+                                                    source.verificationState,
+                                                    style = MaterialTheme.typography.bodySmall
+                                                )
+                                            }
+                                            Switch(
+                                                checked = source.enabled,
+                                                onCheckedChange = { checked ->
+                                                    scope.launch {
+                                                        val changed = withContext(Dispatchers.IO) {
+                                                            database.sourceDao().setEnabled(source.id, checked)
+                                                        }
+                                                        mangaStatusMessage = if (checked && changed == 0) {
+                                                            "需要先成功下载并解码至少一张漫画图片，才能启用来源"
+                                                        } else {
+                                                            if (checked) "漫画来源已启用" else "漫画来源已停用"
+                                                        }
+                                                    }
+                                                },
+                                                enabled = !mangaBusy
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            item {
+                                Text(
+                                    mangaStatusMessage,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            }
+                            item {
+                                Text(
+                                    importStatus,
+                                    color = if (importError) MaterialTheme.colorScheme.error
+                                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            }
+                            item {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Button(
+                                        onClick = onImportMangaSources,
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Text("导入漫画 JSON")
+                                    }
+                                    TextButton(
+                                        onClick = onExportMangaSources,
+                                        enabled = mangaSources.isNotEmpty()
+                                    ) {
+                                        Text("导出")
+                                    }
+                                }
+                            }
+                        }
+
                         AppTab.Sources -> {
                             item {
                                 SectionCard(
