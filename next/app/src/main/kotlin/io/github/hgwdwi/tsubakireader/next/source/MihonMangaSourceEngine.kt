@@ -267,10 +267,14 @@ class MihonMangaSourceEngine : MangaSourceEngine {
             "章节页数超过 ${MAX_PAGES} 页限制"
         }
         val httpSource = handle.source as? HttpSource
-        loadedPages.mapIndexed { index, page ->
+        val result = ArrayList<MangaPageRef>(loadedPages.size)
+        for ((index, page) in loadedPages.withIndex()) {
             val imageUrl = page.imageUrl?.takeIf(String::isNotBlank)
-                ?: httpSource?.getImageUrl(page)
-                ?: page.url.takeIf(::isAbsoluteHttpUrl)
+                ?: if (httpSource != null) {
+                    httpSource.getImageUrl(page)
+                } else {
+                    page.url.takeIf(::isAbsoluteHttpUrl)
+                }
                 ?: throw IllegalStateException(
                     "该 Mihon 来源未提供可识别的图片 URL，且不是兼容的 HttpSource"
                 )
@@ -280,12 +284,13 @@ class MihonMangaSourceEngine : MangaSourceEngine {
             page.imageUrl = imageUrl
             pages[pageKey(source.id, index, imageUrl)] = page
             val referer = httpSource?.getImageHeaders(page)?.get("Referer")
-            MangaPageRef(
+            result += MangaPageRef(
                 pageNumber = index,
                 imageUrl = imageUrl,
                 referer = referer
             )
         }
+        result
     }
 
     override suspend fun fetchImage(
