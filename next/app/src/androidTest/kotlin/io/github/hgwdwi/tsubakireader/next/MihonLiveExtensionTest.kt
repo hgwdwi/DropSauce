@@ -93,29 +93,32 @@ class MihonLiveExtensionTest {
         expectedSourceId: String
     ) {
         val databaseName = "goda-live-persistence-${System.currentTimeMillis()}.db"
-        val first = Room.databaseBuilder(context, ReaderDatabase::class.java, databaseName).build()
         try {
-            first.reconcileMihonSources(discovered)
-            val row = first.sourceDao().getAll().single { it.id == expectedSourceId }
-            assertEquals("MANGA_MIHO_APK", row.classification)
-            assertEquals("IMPORTED_UNVERIFIED", row.verificationState)
-            assertFalse("New Mihon source must remain disabled", row.enabled)
-            assertTrue("Live fetch is not yet a reader acceptance record", row.mangaAcceptanceJson.isBlank())
-            assertEquals("Unverified source must not be enabled", 0, first.sourceDao().setEnabled(expectedSourceId, true))
-        } finally {
-            first.close()
-        }
+            val first = Room.databaseBuilder(context, ReaderDatabase::class.java, databaseName).build()
+            try {
+                first.reconcileMihonSources(discovered)
+                val row = first.sourceDao().getAll().single { it.id == expectedSourceId }
+                assertEquals("MANGA_MIHO_APK", row.classification)
+                assertEquals("IMPORTED_UNVERIFIED", row.verificationState)
+                assertFalse("New Mihon source must remain disabled", row.enabled)
+                assertTrue("Live fetch is not yet a reader acceptance record", row.mangaAcceptanceJson.isBlank())
+                assertEquals("Unverified source must not be enabled", 0, first.sourceDao().setEnabled(expectedSourceId, true))
+            } finally {
+                first.close()
+            }
 
-        val reopened = Room.databaseBuilder(context, ReaderDatabase::class.java, databaseName).build()
-        try {
-            val row = reopened.sourceDao().getAll().single { it.id == expectedSourceId }
-            assertEquals("MANGA_MIHO_APK", row.classification)
-            assertEquals("IMPORTED_UNVERIFIED", row.verificationState)
-            assertFalse("Source enabled state changed after database reopen", row.enabled)
-            assertTrue("Unexpected trust evidence after database reopen", row.mangaAcceptanceJson.isBlank())
-            Log.i("MangaAcceptance", "LIVE_MIHON_SOURCE_PERSISTENCE_PASS reopen=PASS disabled=PASS")
+            val reopened = Room.databaseBuilder(context, ReaderDatabase::class.java, databaseName).build()
+            try {
+                val row = reopened.sourceDao().getAll().single { it.id == expectedSourceId }
+                assertEquals("MANGA_MIHO_APK", row.classification)
+                assertEquals("IMPORTED_UNVERIFIED", row.verificationState)
+                assertFalse("Source enabled state changed after database reopen", row.enabled)
+                assertTrue("Unexpected trust evidence after database reopen", row.mangaAcceptanceJson.isBlank())
+                Log.i("MangaAcceptance", "LIVE_MIHON_SOURCE_PERSISTENCE_PASS reopen=PASS disabled=PASS")
+            } finally {
+                reopened.close()
+            }
         } finally {
-            reopened.close()
             context.deleteDatabase(databaseName)
         }
     }
