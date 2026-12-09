@@ -270,11 +270,11 @@ class MihonMangaSourceEngine : MangaSourceEngine {
         val result = ArrayList<MangaPageRef>(loadedPages.size)
         for ((index, page) in loadedPages.withIndex()) {
             val imageUrl = page.imageUrl?.takeIf(String::isNotBlank)
-                ?: if (httpSource != null) {
+                ?: (if (httpSource != null) {
                     httpSource.getImageUrl(page)
                 } else {
                     page.url.takeIf(::isAbsoluteHttpUrl)
-                }
+                })
                 ?: throw IllegalStateException(
                     "该 Mihon 来源未提供可识别的图片 URL，且不是兼容的 HttpSource"
                 )
@@ -303,7 +303,7 @@ class MihonMangaSourceEngine : MangaSourceEngine {
                 "该扩展不是 HttpSource，当前版本无法安全复用其图片请求与 Cookie 配置"
             )
         val pageObject = pages[pageKey(source.id, page.pageNumber, page.imageUrl)]
-            ?: Page(page.pageNumber, page.imageUrl, page.imageUrl)
+            ?: throw IllegalStateException("页面请求上下文已失效，请重新打开章节后重试")
         if (pageObject.imageUrl.isNullOrBlank()) pageObject.imageUrl = page.imageUrl
 
         httpSource.getImage(pageObject).use { response ->
