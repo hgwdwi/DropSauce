@@ -1920,7 +1920,7 @@ private fun TsubakiNextApp(
                             item {
                                 SectionCard(
                                     title = "完整备份 v1",
-                                    detail = "包括小说与原生漫画来源定义、统一书架、收藏、分类、阅读进度和漫画阅读模式。恢复采用合并策略，不覆盖现有记录；恢复的来源全部停用并清除旧验收信任。"
+                                    detail = "包括小说、待审核来源与原生漫画来源定义、统一书架、收藏、分类、阅读进度和漫画阅读模式。恢复采用合并策略，不覆盖现有记录；恢复的来源全部停用并清除旧验收信任。"
                                 )
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Button(onClick = onExportFullBackup, modifier = Modifier.weight(1f)) { Text("导出完整备份") }
