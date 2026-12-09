@@ -1,6 +1,7 @@
 package io.github.hgwdwi.tsubakireader.next
 
 import android.os.Bundle
+import io.github.hgwdwi.tsubakireader.next.backup.ReaderBackupManager
 import io.github.hgwdwi.tsubakireader.next.data.LibraryWork
 import io.github.hgwdwi.tsubakireader.next.data.LibraryFilter
 import io.github.hgwdwi.tsubakireader.next.data.LibrarySort
@@ -10,6 +11,8 @@ import io.github.hgwdwi.tsubakireader.next.data.filterLibrary
 import io.github.hgwdwi.tsubakireader.next.data.chapterFingerprint
 import io.github.hgwdwi.tsubakireader.next.reader.MangaReaderScreen
 import io.github.hgwdwi.tsubakireader.next.reader.MangaReaderSession
+import io.github.hgwdwi.tsubakireader.next.reader.MangaReaderStore
+import io.github.hgwdwi.tsubakireader.next.reader.MangaReadingMode
 import io.github.hgwdwi.tsubakireader.next.reader.normalizeReaderPages
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -61,6 +64,9 @@ import io.github.hgwdwi.tsubakireader.next.runtime.MihonExtensionRuntime
 import io.github.hgwdwi.tsubakireader.next.runtime.MihonLoadResult
 import io.github.hgwdwi.tsubakireader.next.runtime.MihonExtensionInfo
 import io.github.hgwdwi.tsubakireader.next.source.MangaCatalogManagement
+import io.github.hgwdwi.tsubakireader.next.source.RemoteNovelSourceCatalog
+import io.github.hgwdwi.tsubakireader.next.source.RemoteNovelSourceImporter
+import io.github.hgwdwi.tsubakireader.next.source.RemoteNovelSourcePreset
 import io.github.hgwdwi.tsubakireader.next.source.MangaAcceptance
 import io.github.hgwdwi.tsubakireader.next.source.MangaAcceptanceReport
 import io.github.hgwdwi.tsubakireader.next.source.LegadoNovelSourceEngine
@@ -108,6 +114,7 @@ class MainActivity : ComponentActivity() {
         )
         val mihonExtensionRuntime = MihonExtensionRuntime(applicationContext)
         val mihonMangaEngine = MihonMangaSourceEngine()
+        val remoteNovelSourceImporter = RemoteNovelSourceImporter()
 
         setContent {
             val picker = rememberLauncherForActivityResult(
@@ -217,6 +224,65 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
+            val fullBackupExporter = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.CreateDocument("application/json")
+            ) { uri ->
+                if (uri != null) {
+                    lifecycleScope.launch {
+                        importStatus.value = "正在生成完整备份……"
+                        importError.value = false
+                        runCatching {
+                            val bytes = withContext(Dispatchers.IO) {
+                                ReaderBackupManager.encode(
+                                    database.sourceDao().getAll(),
+                                    database.libraryDao().getAllOnce(),
+                                    MangaReaderStore(applicationContext).mode()
+                                )
+                            }
+                            withContext(Dispatchers.IO) {
+                                contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+                                    ?: error("无法写入完整备份文件")
+                            }
+                            bytes.size
+                        }.onSuccess { size ->
+                            importStatus.value = "完整备份已导出（" + size + " 字节）；不包含 Mihon APK 与图片缓存"
+                        }.onFailure { error ->
+                            importError.value = true
+                            importStatus.value = error.message ?: "完整备份导出失败"
+                        }
+                    }
+                }
+            }
+
+            val fullBackupPicker = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.OpenDocument()
+            ) { uri ->
+                if (uri != null) {
+                    lifecycleScope.launch {
+                        importStatus.value = "正在校验完整备份……"
+                        importError.value = false
+                        runCatching {
+                            withContext(Dispatchers.IO) {
+                                val payload = contentResolver.openInputStream(uri)?.use {
+                                    ReaderBackupManager.decode(it)
+                                } ?: error("无法打开完整备份文件")
+                                val data = ReaderBackupManager.mergeData(payload)
+                                val report = database.mergeBackup(data.sources, data.library)
+                                data to report
+                            }
+                        }.onSuccess { result ->
+                            MangaReaderStore(applicationContext).saveMode(result.first.mangaReadingMode)
+                            importStatus.value = "恢复完成：新增来源 " + result.second.sourcesAdded +
+                                " 条、书架作品 " + result.second.worksAdded +
+                                " 条；已有记录保留，恢复来源全部停用并需重新验收"
+                        }.onFailure { error ->
+                            importError.value = true
+                            importStatus.value = error.message ?: "完整备份恢复失败"
+                        }
+                    }
+                }
+            }
+
             TsubakiNextApp(
                 database = database,
                 novelEngine = novelEngine,
@@ -238,7 +304,28 @@ class MainActivity : ComponentActivity() {
                 },
                 onExportMangaSources = {
                     mangaExporter.launch("tsubaki-next-manga-sources.json")
-                }
+                },
+                onImportRemoteNovelSource = { preset ->
+                    lifecycleScope.launch {
+                        importStatus.value = "正在从 " + preset.sourceRepository + " 获取 " + preset.name + "……"
+                        importError.value = false
+                        runCatching {
+                            withContext(Dispatchers.IO) {
+                                remoteNovelSourceImporter.import(preset, database.sourceDao())
+                            }
+                        }.onSuccess { report ->
+                            importStatus.value = report.name + "：新导入 " + report.inserted +
+                                " 条，重复 " + report.alreadyPresent + " 条；兼容级别 " +
+                                report.compatibility + "；状态 " + report.verificationState +
+                                "。来源默认停用，尚未联网验收。"
+                        }.onFailure { error ->
+                            importError.value = true
+                            importStatus.value = error.message ?: "社区书源获取失败"
+                        }
+                    }
+                },
+                onExportFullBackup = { fullBackupExporter.launch("tsubaki-reader-full-backup-v1.json") },
+                onImportFullBackup = { fullBackupPicker.launch(arrayOf("application/json", "text/plain", "*/*")) }
             )
         }
     }
@@ -266,7 +353,10 @@ private fun TsubakiNextApp(
     onImportNovelSources: () -> Unit,
     onExportNovelSources: () -> Unit,
     onImportMangaSources: () -> Unit,
-    onExportMangaSources: () -> Unit
+    onExportMangaSources: () -> Unit,
+    onImportRemoteNovelSource: (RemoteNovelSourcePreset) -> Unit,
+    onExportFullBackup: () -> Unit,
+    onImportFullBackup: () -> Unit
 ) {
     var selectedTab by remember { mutableStateOf(AppTab.Library) }
     val sources by database.sourceDao().observeAll().collectAsState(initial = emptyList())
