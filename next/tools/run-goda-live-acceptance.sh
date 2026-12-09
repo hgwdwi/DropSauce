@@ -30,6 +30,9 @@ adb logcat -c
   -Pandroid.testInstrumentationRunnerArguments.chapterTitle="$CHAPTER_TITLE" \
   2>&1 | tee "$GRADLE_LOG"
 
+# Flush emulator logcat before assertions; the EXIT trap also preserves logs on early failure.
+capture_emulator_evidence
+
 python3 - <<'PY'
 import pathlib
 import xml.etree.ElementTree as ET
