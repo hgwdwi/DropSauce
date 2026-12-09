@@ -47,7 +47,7 @@ jobs:
       - name: Set up Android SDK tools
         uses: android-actions/setup-android@v3
         with:
-          packages: platform-tools build-tools;37.0.0
+          packages: platform-tools platforms;android-37.0 build-tools;37.0.0
 
       - name: Download current official catalog and verify GoDa APK without executing it
         id: preflight
@@ -94,11 +94,11 @@ jobs:
         shell: bash
         run: |
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT}}"
-          sdkmanager "platforms;android-37"
-          test -d "$SDK_ROOT/platforms/android-37"
-          if [ ! -e "$SDK_ROOT/platforms/android-37.0" ]; then
-            ln -s "$SDK_ROOT/platforms/android-37" "$SDK_ROOT/platforms/android-37.0"
+          test -d "$SDK_ROOT/platforms/android-37.0"
+          if [ ! -e "$SDK_ROOT/platforms/android-37" ]; then
+            ln -s "$SDK_ROOT/platforms/android-37.0" "$SDK_ROOT/platforms/android-37"
           fi
+          test -d "$SDK_ROOT/platforms/android-37"
 
       - name: Set up Gradle
         if: inputs.confirm_third_party_execution
@@ -107,6 +107,13 @@ jobs:
       - name: Build app and instrumentation APKs
         if: inputs.confirm_third_party_execution
         run: ./gradlew -p next --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
+
+      - name: Enable KVM
+        if: inputs.confirm_third_party_execution
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
 
       - name: Execute the explicitly approved extension on a disposable emulator
         if: inputs.confirm_third_party_execution
@@ -165,6 +172,10 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: goda-mihon-isolated-acceptance
-          path: next/acceptance/goda-preflight/ next/acceptance/goda-live/ next/app/build/outputs/androidTest-results/ next/app/build/reports/androidTests/
+          path: |
+            next/acceptance/goda-preflight/
+            next/acceptance/goda-live/
+            next/app/build/outputs/androidTest-results/
+            next/app/build/reports/androidTests/
           if-no-files-found: warn
           retention-days: 14
