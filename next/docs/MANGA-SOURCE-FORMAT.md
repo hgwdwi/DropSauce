@@ -1,6 +1,6 @@
 # Native manga source format v1
 
-The native manga engine is independent of Legado. A source file is one JSON object with schema = "tsubaki-manga-source" and schemaVersion = "1". It is not a Mihon extension APK and is not a Legado book-source export.
+The native manga engine is independent of Legado. Each source entry is one JSON object with schema = "tsubaki-manga-source" and schemaVersion = "1"; import/export files contain a JSON array of these entries. It is not a Mihon extension APK and is not a Legado book-source export.
 
 ## Supported contract
 
