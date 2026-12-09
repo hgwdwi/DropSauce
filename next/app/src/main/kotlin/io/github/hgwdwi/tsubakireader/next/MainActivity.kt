@@ -59,7 +59,6 @@ import io.github.hgwdwi.tsubakireader.next.source.MangaPageRef
 import io.github.hgwdwi.tsubakireader.next.source.MangaSearchHit
 import io.github.hgwdwi.tsubakireader.next.source.MangaSearchRequest
 import io.github.hgwdwi.tsubakireader.next.source.MihonExtensionCatalogClient
-import io.github.hgwdwi.tsubakireader.next.source.MihonExtensionCatalogEntry
 import io.github.hgwdwi.tsubakireader.next.source.MihonExtensionCatalogSnapshot
 import io.github.hgwdwi.tsubakireader.next.source.NovelChapter
 import io.github.hgwdwi.tsubakireader.next.source.NovelDetail
@@ -214,7 +213,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private const val DEFAULT_MIHOΝ_EXTENSION_INDEX = "https://raw.githubusercontent.com/keiyoushi/extensions/repo/index.pb"
+private const val DEFAULT_MIHON_EXTENSION_INDEX = "https://raw.githubusercontent.com/keiyoushi/extensions/repo/index.pb"
 
 private enum class AppTab(val title: String, val glyph: String) {
     Library("书架", "书"),
