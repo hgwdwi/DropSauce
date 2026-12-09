@@ -24,10 +24,11 @@ APK output:
 
 ## Product boundaries
 
-- Separate novel and manga source engines; never route manga through the novel parser.
-- Legado-compatible JSON source import is supported as a data format, with original fields retained.
-- Imported sources are disabled and unverified until explicitly classified and tested.
-- Mihon/Keiyoushi extensions and native manga adapters are handled by the manga engine.
+- Separate novel and manga source engines; manga is never routed through the Legado parser.
+- Legado JSON source import/export retains original fields and unknown rule data.
+- Native manga JSON/CSS v1 import/export is separate from Legado; the preview supports GET + CSS search, detail, chapter and image URL parsing, plus first-image download/decode verification.
+- Imported sources start disabled. Novel sources require a successful content read; native manga sources require a successfully downloaded and decoded image before enabling.
+- Mihon/Keiyoushi extension APK loading and repository catalogs are not yet integrated into this preview; they remain the next manga-engine milestone.
 - Local EPUB/TXT novels and CBZ/CBR/PDF/image comics are part of the product roadmap.
 - No TTS feature is included in this reader project.
 
