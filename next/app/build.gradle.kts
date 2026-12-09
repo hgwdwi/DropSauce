@@ -38,24 +38,13 @@ android {
     sourceSets {
         getByName("main") {
             java.srcDir("../../app/src/main/kotlin/eu/kanade/tachiyomi/source")
-            java.srcDir("../../app/src/main/kotlin/eu/kanade/tachiyomi/util/lang")
+            java.srcDir("../../app/src/main/kotlin/eu/kanade/tachiyomi/network")
+            java.srcDir("../../app/src/main/kotlin/eu/kanade/tachiyomi/util")
             java.srcDir("../../app/src/main/kotlin/tachiyomi/core/common/preference")
             java.srcDir("../../app/src/main/kotlin/tachiyomi/core/common/util/lang")
-            listOf(
-                "../../app/src/main/kotlin/eu/kanade/tachiyomi/network/AndroidCookieJar.kt",
-                "../../app/src/main/kotlin/eu/kanade/tachiyomi/network/JavaScriptEngine.kt",
-                "../../app/src/main/kotlin/eu/kanade/tachiyomi/network/NetworkHelper.kt",
-                "../../app/src/main/kotlin/eu/kanade/tachiyomi/network/OkHttpExtensions.kt",
-                "../../app/src/main/kotlin/eu/kanade/tachiyomi/network/ProgressListener.kt",
-                "../../app/src/main/kotlin/eu/kanade/tachiyomi/network/ProgressResponseBody.kt",
-                "../../app/src/main/kotlin/eu/kanade/tachiyomi/network/Requests.kt",
-                "../../app/src/main/kotlin/eu/kanade/tachiyomi/util/JsoupExtensions.kt",
-                "../../app/src/main/kotlin/eu/kanade/tachiyomi/util/RxExtension.kt",
-                "../../app/src/main/kotlin/eu/kanade/tachiyomi/util/system/ChildFirstPathClassLoader.kt"
-            ).forEach { java.srcDir(it) }
+            java.exclude("interceptor/**", "DohProviders.kt", "storage/**", "system/**")
         }
-    }
-}
+    }}
 
 ksp {
     arg("room.schemaLocation", "$projectDir/schemas")
