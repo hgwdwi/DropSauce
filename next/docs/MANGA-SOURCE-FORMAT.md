@@ -1,0 +1,59 @@
+# Native manga source format v1
+
+The native manga engine is independent of Legado. A source file is one JSON object with schema = "tsubaki-manga-source" and schemaVersion = "1". It is not a Mihon extension APK and is not a Legado book-source export.
+
+## Supported contract
+
+- HTTP(S) GET only; redirects are followed by the transport.
+- Source-specific request headers are supported.
+- Search URL placeholders: {{keyword}} (UTF-8 URL-encoded), {{page}}, and {{baseUrl}}.
+- CSS selectors are evaluated with Jsoup.
+- Selector suffixes: @text, @ownText, @html, @href, @src, or any HTML attribute such as @data-src.
+- Relative URLs are resolved against the source base URL and restricted to HTTP(S).
+- JavaScript, WebView rules, POST, XPath, JSONPath, and arbitrary code are not executed.
+- Bounds: 200 search pages, 100 results per search, 2,000 chapter rows, 500 image URLs per chapter.
+
+## Example
+
+```json
+{
+  "schema": "tsubaki-manga-source",
+  "schemaVersion": "1",
+  "name": "Example manga source",
+  "baseUrl": "https://manga.example.test/",
+  "headers": {
+    "User-Agent": "Mozilla/5.0",
+    "Referer": "https://manga.example.test/"
+  },
+  "search": {
+    "url": "/search?q={{keyword}}&page={{page}}",
+    "itemSelector": ".comic-card",
+    "title": ".title@text",
+    "detailUrl": "a.detail@href",
+    "cover": "img.cover@data-src",
+    "author": ".author@text",
+    "latestChapter": ".latest@text"
+  },
+  "detail": {
+    "title": "h1@text",
+    "description": ".summary@text",
+    "cover": "img.cover@src",
+    "chapterListUrl": "a.chapter-index@href"
+  },
+  "chapters": {
+    "itemSelector": ".chapter-list a",
+    "title": "@text",
+    "url": "@href"
+  },
+  "pages": {
+    "itemSelector": ".reader-page img",
+    "imageUrl": "@data-src"
+  }
+}
+```
+
+## Verification semantics
+
+A successful test() only proves that the source base URL returned non-empty HTML. It does not prove search, chapter parsing, image URL extraction, image download, or image decoding. The app must keep those stages distinct. A source must not be marked image-ready until a real chapter's image URLs have been fetched and decoded successfully.
+
+Newly imported sources must remain disabled. Do not commit personal source definitions, cookies, or account data to the public repository.
