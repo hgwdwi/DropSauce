@@ -23,6 +23,7 @@ data class ReaderBackupPayload(
     val schemaVersion: Int,
     val createdAtEpochMs: Long,
     val novelSources: JsonArray,
+    val pendingSources: JsonArray,
     val mangaSources: JsonArray,
     val library: List<LibraryWork>,
     val mangaReadingMode: String
@@ -62,14 +63,17 @@ object ReaderBackupManager {
     ): ByteArray {
         require(library.size <= MAX_LIBRARY_RECORDS) { "书架记录超过 10000 条限制" }
         val novel = sources.filter { it.classification == "NOVEL_LEGADO" }
+        val pending = sources.filter { it.classification == "PENDING_REVIEW" }
         val manga = sources.filter { it.classification == "MANGA_NATIVE_JSON" }
         val novelArray = parseArray(LegadoSourcePackExporter.encode(novel))
+        val pendingArray = parseArray(LegadoSourcePackExporter.encode(pending))
         val mangaArray = parseArray(MangaSourcePackExporter.encode(manga))
         val payload = ReaderBackupPayload(
             schema = FORMAT,
             schemaVersion = VERSION,
             createdAtEpochMs = System.currentTimeMillis(),
             novelSources = novelArray,
+            pendingSources = pendingArray,
             mangaSources = mangaArray,
             library = library,
             mangaReadingMode = mangaReadingMode.name
@@ -100,10 +104,12 @@ object ReaderBackupManager {
 
     fun sourceRecords(payload: ReaderBackupPayload): List<SourceRecordEntity> {
         val novelBytes = json.encodeToString(payload.novelSources).encodeToByteArray()
+        val pendingBytes = json.encodeToString(payload.pendingSources).encodeToByteArray()
         val mangaBytes = json.encodeToString(payload.mangaSources).encodeToByteArray()
         val novel = LegadoSourcePackImporter.parse(novelBytes).first
+        val pending = LegadoSourcePackImporter.parse(pendingBytes).first
         val manga = MangaSourcePackImporter.parse(mangaBytes).first
-        return (novel + manga).map { source ->
+        return (novel + pending + manga).map { source ->
             source.copy(
                 enabled = false,
                 verificationState = if (source.verificationState == "INVALID_URL") "INVALID_URL"
@@ -128,6 +134,9 @@ object ReaderBackupManager {
         require(payload.novelSources.size <= LegadoSourcePackImporter.MAX_RECORDS) {
             "备份小说书源数量超过限制"
         }
+        require(payload.pendingSources.size <= LegadoSourcePackImporter.MAX_RECORDS) {
+            "备份待审核书源数量超过限制"
+        }
         require(payload.mangaSources.size <= MangaSourcePackImporter.MAX_RECORDS) {
             "备份漫画源数量超过限制"
         }
@@ -135,7 +144,8 @@ object ReaderBackupManager {
         require(runCatching { MangaReadingMode.valueOf(payload.mangaReadingMode) }.isSuccess) {
             "备份中的漫画阅读模式无效"
         }
-        require(payload.novelSources.all { it is JsonObject } && payload.mangaSources.all { it is JsonObject }) {
+        require(payload.novelSources.all { it is JsonObject } && payload.pendingSources.all { it is JsonObject } &&
+            payload.mangaSources.all { it is JsonObject }) {
             "备份来源数组包含非对象记录"
         }
         require(payload.library.map { it.id }.distinct().size == payload.library.size) {
