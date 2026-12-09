@@ -32,7 +32,7 @@ object RemoteNovelSourceCatalog {
         RemoteNovelSourcePreset(
             "wenku8", "轻小说文库（Wenku8）", "wenku8.net", "entr0pia/MyLegadoSource",
             "https://raw.githubusercontent.com/entr0pia/MyLegadoSource/master/bookSource.json",
-            "轻小说文库", "上游注明需要登录；搜索规则使用 POST。",
+            "轻小说文库", "上游注明需要登录；规则还包含 JavaScript 处理。",
             "当前 GET + CSS 引擎不支持 POST，导入后不能直接启用。"
         ),
         RemoteNovelSourcePreset(
