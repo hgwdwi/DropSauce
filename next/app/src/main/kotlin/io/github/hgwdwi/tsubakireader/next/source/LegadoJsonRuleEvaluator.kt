@@ -1,6 +1,5 @@
 package io.github.hgwdwi.tsubakireader.next.source
 
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -57,7 +56,7 @@ internal object LegadoJsonRuleEvaluator {
     }
 
     fun value(root: JsonElement, rule: String): String =
-        values(root, rule).joinToString("\\n")
+        values(root, rule).joinToString("\n")
 
     fun interpolate(root: JsonElement, value: String): String =
         template.replace(value) { match ->
@@ -110,21 +109,9 @@ internal object LegadoJsonRuleEvaluator {
         return output
     }
 
-    private fun findBracketEnd(path: String, start: Int): Int {
-        var quote: Char? = null
-        for (index in start + 1 until path.length) {
-            val char = path[index]
-            if (quote != null) {
-                if (char == quote && (index == 0 || path[index - 1] != '\\\\')) quote = null
-            } else {
-                when (char) {
-                    '\\'', '"' -> quote = char
-                    ']' -> return index
-                }
-            }
-        }
-        throw IllegalArgumentException("JSONPath 数组/属性括号未闭合")
-    }
+    private fun findBracketEnd(path: String, start: Int): Int =
+        path.indexOf(']', start + 1).takeIf { it >= 0 }
+            ?: throw IllegalArgumentException("JSONPath 数组/属性括号未闭合")
 
     private fun parseBracket(token: String): Step {
         require(token.isNotBlank()) { "JSONPath 空括号不受支持" }
@@ -135,7 +122,7 @@ internal object LegadoJsonRuleEvaluator {
             .map { it.groupValues[1] }
             .toList()
         if (names.isNotEmpty()) return if (names.size == 1) Step.Property(names.single()) else Step.Union(names)
-        return Step.Property(token.trim().trim('\\'', '"'))
+        return Step.Property(token.trim().removePrefix("'").removeSuffix("'").removePrefix("\"").removeSuffix("\""))
     }
 
     private fun apply(node: JsonElement, step: Step): List<JsonElement> = when (step) {

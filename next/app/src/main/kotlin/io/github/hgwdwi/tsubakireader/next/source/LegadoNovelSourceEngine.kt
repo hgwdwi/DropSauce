@@ -20,9 +20,8 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 
 /**
- * First-pass Legado engine for common HTTP GET + CSS-selector sources.
- * Imported JavaScript is never executed. XPath, JSONPath, POST templates and anti-bot flows
- * are reported as unsupported rather than silently guessed.
+ * Safe Legado subset: HTTP GET/POST, declared response charsets, CSS and a bounded JSONPath subset.
+ * Imported JavaScript, XPath filters, browser automation and anti-bot flows are never executed.
  */
 class LegadoNovelSourceEngine(
     private val transport: LegadoHtmlTransport = OkHttpLegadoHtmlTransport()
@@ -459,7 +458,7 @@ private data class LegadoSourceConfig(
                 "UNSUPPORTED_RULE: POST 搜索必须提供静态 body 模板；动态 JavaScript body 不执行"
             }
             val bodyKeyword = if (contentType.contains("json", true)) {
-                JsonPrimitive(keyword).toString().removeSurrounding("\\\"")
+                JsonPrimitive(keyword).toString().let { it.substring(1, it.length - 1) }
             } else URLEncoder.encode(keyword, charset.name())
             bodyTemplate
                 .replace("{{key}}", bodyKeyword, ignoreCase = true)
@@ -479,7 +478,7 @@ private data class LegadoSourceConfig(
     private fun JsonObject.string(name: String): String =
         (this[name] as? JsonPrimitive)?.contentOrNull.orEmpty()
 
-    fun resolve(value: String): String {    fun resolve(value: String): String {
+    fun resolve(value: String): String {
         val input = value.trim()
         require(input.isNotBlank()) { "URL 不能为空" }
         return runCatching {
