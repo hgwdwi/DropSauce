@@ -273,9 +273,9 @@ private fun TsubakiNextApp(
     var mangaPages by remember { mutableStateOf(emptyList<MangaPageRef>()) }
     var mangaPreviewBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
 
-    var extensionRepoUrl by remember { mutableStateOf(DEFAULT_MIHON_EXTENSION_INDEX) }
+    var extensionRepoUrl by remember { mutableStateOf<String>("https://raw.githubusercontent.com/keiyoushi/extensions/repo/index.pb") }
     var extensionCatalog by remember { mutableStateOf<MihonExtensionCatalogSnapshot?>(null) }
-    var extensionCatalogQuery by remember { mutableStateOf("") }
+    var extensionCatalogQuery by remember { mutableStateOf<String>("") }
     var extensionCatalogBusy by remember { mutableStateOf(false) }
     var extensionCatalogStatus by remember { mutableStateOf("尚未加载 Mihon 扩展仓库") }
     val visibleExtensions = remember(extensionCatalog, extensionCatalogQuery) {
@@ -787,13 +787,17 @@ private fun TsubakiNextApp(
                                     title = "Mihon / Keiyoushi 扩展目录",
                                     detail = "先读取官方扩展索引，发现可用漫画源。此阶段只浏览目录，不会自动下载、安装或执行第三方 APK。"
                                 )
+                            }
+                            item {
+                                Text("扩展仓库 index.pb / index.min.json / repo URL")
                                 TextField(
                                     value = extensionRepoUrl,
-                                    onValueChange = { extensionRepoUrl = it },
+                                    onValueChange = { value: String -> extensionRepoUrl = value },
                                     modifier = Modifier.fillMaxWidth(),
-                                    label = { Text("扩展仓库 index.pb / index.min.json / repo URL") },
                                     singleLine = true
                                 )
+                            }
+                            item {
                                 Button(
                                     onClick = { loadMihonExtensionCatalog() },
                                     modifier = Modifier.fillMaxWidth(),
@@ -806,12 +810,14 @@ private fun TsubakiNextApp(
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
-                                if (extensionCatalog != null) {
+                            }
+                            if (extensionCatalog != null) {
+                                item {
+                                    Text("筛选扩展名称、站点、语言或包名")
                                     TextField(
                                         value = extensionCatalogQuery,
-                                        onValueChange = { extensionCatalogQuery = it },
+                                        onValueChange = { value: String -> extensionCatalogQuery = value },
                                         modifier = Modifier.fillMaxWidth(),
-                                        label = { Text("筛选扩展名称、站点、语言或包名") },
                                         singleLine = true
                                     )
                                     Text(
