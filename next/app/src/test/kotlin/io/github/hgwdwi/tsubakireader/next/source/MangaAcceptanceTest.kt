@@ -16,9 +16,9 @@ class MangaAcceptanceTest {
         override suspend fun loadChapters(source: SourceDescriptor, detail: MangaDetail) =
             listOf(MangaChapter(if (wrong == "chapter") "Wrong" else "Chapter 1", "/chapter", 0))
         override suspend fun loadPages(source: SourceDescriptor, chapter: MangaChapter) =
-            (0 until if (wrong == "short") 2 else 3).map { MangaPageRef(it, "https://example.org/$it.png") }
+            (0 until (if (wrong == "short") 2 else 3)).map { MangaPageRef(it, "https://example.org/$it.png") }
         override suspend fun fetchImage(source: SourceDescriptor, page: MangaPageRef) =
-            byteArrayOf(if (wrong == "duplicate") 0 else page.pageNumber.toByte())
+            byteArrayOf(if (wrong == "duplicate") 0.toByte() else page.pageNumber.toByte())
     }
     private suspend fun run(wrong: String = "") = MangaAcceptance { 600 to 800 }
         .run(Fixture(wrong), source, "revision", "Comic", "Comic", "Chapter 1")

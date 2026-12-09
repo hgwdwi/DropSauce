@@ -8,7 +8,8 @@ class MihonSourceReconciliationTest {
                     enabled: Boolean = false, state: String = "IMPORTED_UNVERIFIED",
                     classification: String = "MANGA_MIHO_APK", time: Long = 10L) =
         SourceRecordEntity(id, id, "Demo", "https://example.org", 1, false,
-            enabled, classification, "MIHON_EXTENSION_API", state, "{}", hash, 0, time)
+            enabled, classification, "MIHON_EXTENSION_API", state, "{}", hash, 0, time,
+            if (state == "MANGA_ACCEPTANCE_PASSED") "fixture-evidence" else "")
 
     @Test fun sameVersionAndBytesKeepVerifiedStateAcrossRestart() {
         val old = row(enabled = true, state = "MANGA_ACCEPTANCE_PASSED")
