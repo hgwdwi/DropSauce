@@ -32,7 +32,7 @@ object RemoteNovelSourceCatalog {
         RemoteNovelSourcePreset(
             "wenku8", "轻小说文库（Wenku8）", "wenku8.cc", "jiwangyihao/source-j-legado",
             "https://raw.githubusercontent.com/jiwangyihao/source-j-legado/main/wenku.json",
-            "上游要求先登录，并提示注意搜索频率。",
+            "轻小说文库", "上游要求先登录，并提示注意搜索频率。",
             "搜索限频和规则处理依赖 JavaScript；当前 GET + CSS 引擎不能直接运行。"
         ),
         RemoteNovelSourcePreset(
