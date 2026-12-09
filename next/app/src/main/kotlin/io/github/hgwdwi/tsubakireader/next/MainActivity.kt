@@ -616,9 +616,10 @@ private fun TsubakiNextApp(
                 withContext(Dispatchers.IO) {
                     val requested = extensionRepoUrl.trim()
                     extensionCatalogClient.load(requested).also { catalog ->
-                        if (requested == MangaCatalogManagement.DEFAULT_INDEX) {
-                            require(catalog.signingFingerprint.equals(MangaCatalogManagement.DEFAULT_SIGNER, ignoreCase = true)) {
-                                "内置仓库签名已变更；拒绝加载，请核实官方公告"
+                        val preset = MangaCatalogManagement.repositoryPreset(requested)
+                        if (preset != null) {
+                            require(catalog.signingFingerprint.equals(preset.signingFingerprint, ignoreCase = true)) {
+                                preset.name + "签名指纹已变更；拒绝加载，请核实上游公告"
                             }
                         }
                     }
@@ -1287,7 +1288,10 @@ private fun TsubakiNextApp(
                                 )
                             }
                             item {
-                                TextButton(onClick = { extensionRepoUrl = MangaCatalogManagement.DEFAULT_INDEX }, enabled = !extensionCatalogBusy && extensionInstallBusyPackage == null) { Text("使用内置 Keiyoushi 仓库") }
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    TextButton(onClick = { extensionRepoUrl = MangaCatalogManagement.DEFAULT_INDEX }, enabled = !extensionCatalogBusy && extensionInstallBusyPackage == null) { Text("Keiyoushi 官方") }
+                                    TextButton(onClick = { extensionRepoUrl = MangaCatalogManagement.COPY3000_INDEX }, enabled = !extensionCatalogBusy && extensionInstallBusyPackage == null) { Text("Copy3000 / 热漫") }
+                                }
                                 Text("扩展仓库 index.pb / index.min.json / repo URL")
                                 TextField(
                                     value = extensionRepoUrl,
@@ -1727,6 +1731,31 @@ private fun TsubakiNextApp(
                         AppTab.Sources -> {
                             item {
                                 SectionCard(
+                                    title = "社区轻小说书源目录",
+                                    detail = "从上游仓库按名称获取单条来源；不复制进 APK。导入后默认停用。当前引擎只支持 GET + CSS，不执行 JavaScript、POST、XPath 或 JSONPath。"
+                                )
+                                if (importStatus.isNotBlank()) Text(importStatus,
+                                    color = if (importError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    style = MaterialTheme.typography.bodySmall)
+                            }
+                            items(RemoteNovelSourceCatalog.entries, key = { "remote-novel:" + it.id }) { preset ->
+                                Card(modifier = Modifier.fillMaxWidth()) {
+                                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Text(preset.name, style = MaterialTheme.typography.titleMedium)
+                                        Text(preset.site + " · " + preset.sourceRepository, style = MaterialTheme.typography.bodySmall)
+                                        Text(preset.accessNote, style = MaterialTheme.typography.bodySmall)
+                                        Text(preset.compatibilityNote, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                                        TextButton(onClick = { onImportRemoteNovelSource(preset) }, enabled = !busy && !libraryBusy && !mangaBusy) {
+                                            Text("联网获取此书源（默认停用）")
+                                        }
+                                    }
+                                }
+                            }
+                            item {
+                                SectionCard("手动导入与导出", "也可以继续使用本地 Legado JSON 文件；未知字段会保留。")
+                            }
+                            item {
+                                SectionCard(
                                     title = "小说来源 · Legado",
                                     detail = "小说源 " + novelSources.size + " 条；原生漫画源 " +
                                         mangaSources.size + " 条；另有 " + pendingSources.size +
@@ -1890,9 +1919,18 @@ private fun TsubakiNextApp(
                         AppTab.Settings -> {
                             item {
                                 SectionCard(
-                                    title = "备份与恢复",
-                                    detail = "已支持小说来源 JSON 导出；完整版本化备份和冲突恢复仍在开发。"
+                                    title = "完整备份 v1",
+                                    detail = "包括小说与原生漫画来源定义、统一书架、收藏、分类、阅读进度和漫画阅读模式。恢复采用合并策略，不覆盖现有记录；恢复的来源全部停用并清除旧验收信任。"
                                 )
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Button(onClick = onExportFullBackup, modifier = Modifier.weight(1f)) { Text("导出完整备份") }
+                                    TextButton(onClick = onImportFullBackup) { Text("合并恢复") }
+                                }
+                                Text("不包含 Mihon 扩展 APK、扩展私有运行目录及图片缓存；恢复后需要重新下载扩展并重新验收来源。",
+                                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                if (importStatus.isNotBlank()) Text(importStatus,
+                                    color = if (importError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    style = MaterialTheme.typography.bodySmall)
                             }
                             item {
                                 SectionCard(
