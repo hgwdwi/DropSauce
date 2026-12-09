@@ -70,7 +70,7 @@ def main() -> int:
     signature_output = run([args.apksigner, "verify", "--verbose", "--print-certs", str(apk_path)])
     signer_digests = {
         value.replace(":", "").lower()
-        for value in re.findall(r"certificate SHA-256 digest:\\s*([0-9a-fA-F:]+)", signature_output, re.IGNORECASE)
+        for value in re.findall(r"certificate SHA-256 digest:\s*([0-9a-fA-F:]+)", signature_output, re.IGNORECASE)
     }
     if not signer_digests:
         raise SystemExit("FAIL: apksigner did not report a signer certificate SHA-256 digest")
@@ -122,9 +122,9 @@ def main() -> int:
         ],
     }
     report_path = args.output_dir / "GODA_APK_STATIC_PREFLIGHT.json"
-    report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
+    report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     (args.output_dir / "GODA_APK_STATIC_PREFLIGHT.txt").write_text(
-        "\\n".join([
+        "\n".join([
             "GODA_APK_STATIC_PREFLIGHT=PASS",
             "THIRD_PARTY_CODE_EXECUTED=NO",
             f"PACKAGE={PACKAGE}",
@@ -137,7 +137,7 @@ def main() -> int:
             "SIGNATURE_VERIFIED=YES",
             "CATALOG_MANIFEST_MATCH=YES",
             "NEXT_STAGE=EXPLICIT_OPT_IN_LIVE_EMULATOR_TEST",
-        ]) + "\\n",
+        ]) + "\n",
         encoding="utf-8",
     )
     print(json.dumps(report, ensure_ascii=False, indent=2))
