@@ -97,6 +97,44 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  mihon-apk-preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Android SDK tools
+        uses: android-actions/setup-android@v3
+        with:
+          packages: build-tools;37.0.0
+      - name: Download and statically verify the official GoDa extension APK
+        run: |
+          set -euo pipefail
+          mkdir -p next/acceptance/goda-preflight
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+            https://raw.githubusercontent.com/keiyoushi/extensions/repo/repo.json \
+            -o next/acceptance/goda-preflight/repo.json
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+            https://raw.githubusercontent.com/keiyoushi/extensions/repo/index.json \
+            -o next/acceptance/goda-preflight/index.json
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)"
+          test -x "$APKSIGNER"
+          test -x "$AAPT"
+          python3 next/tools/verify-keiyoushi-extension-apk.py \
+            --repo-json next/acceptance/goda-preflight/repo.json \
+            --index-json next/acceptance/goda-preflight/index.json \
+            --output-dir next/acceptance/goda-preflight \
+            --apksigner "$APKSIGNER" \
+            --aapt "$AAPT"
+      - name: Upload GoDa static preflight evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tsubaki-next-goda-static-preflight
+          path: next/acceptance/goda-preflight/
+          if-no-files-found: warn
+          retention-days: 14
+
   emulator-acceptance:
     needs: android
     runs-on: ubuntu-latest
