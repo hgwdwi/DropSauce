@@ -135,7 +135,8 @@ class MainActivity : ComponentActivity() {
                                 "新导入 " + report.imported + " 条；已有 " +
                                 report.alreadyPresentCount + " 条保留原状态；备份中原始启用 " +
                                 report.originalEnabledCount + " 条；基础 CSS/GET 规则候选 " +
-                                report.basicRulesCandidateCount + " 条；需要高级规则适配 " +
+                                report.basicRulesCandidateCount + " 条；JSON/POST 扩展候选 " +
+                                report.extendedJsonPostCandidateCount + " 条；需要 JavaScript/XPath 等高级适配 " +
                                 report.advancedRulesRequiredCount + " 条；核心规则缺失 " +
                                 report.missingCoreRulesCount + " 条；无效地址 " +
                                 report.invalidBaseUrlCount + " 条；非文本源 " +

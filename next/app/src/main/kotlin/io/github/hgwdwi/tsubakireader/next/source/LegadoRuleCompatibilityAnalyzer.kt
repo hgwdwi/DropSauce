@@ -130,12 +130,9 @@ object LegadoRuleCompatibilityAnalyzer {
             }
         }
 
-        if (value.startsWith("@post:", true) ||
-            (value.contains("\\\"method\\\" ", true) && value.contains("POST", true)) ||
-            (value.contains("\\\"method\\\":\\\"POST\\\"", true))
-        ) {
-            val options = searchOptions(value)
-            if (options?.string("method").equals("POST", true) && options.string("body").isNotBlank()) {
+        val postOptions = searchOptions(value)
+        if (value.startsWith("@post:", true) || postOptions?.string("method").equals("POST", true)) {
+            if (postOptions?.string("body").isNotBlank()) {
                 extended += path + "：静态 POST body 模板可执行"
             } else {
                 unsupported += path + "：POST 请求缺少可静态解析的 body 模板"

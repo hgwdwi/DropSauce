@@ -384,6 +384,69 @@ class LegadoNovelSourceEngineTest {
         assertTrue(failure?.message.orEmpty().contains("POST"))
     }
 
+    @Test
+    fun supportsStaticPostJsonSearchAndGbkEncoding() = runBlocking {
+        val source = SourceDescriptor(
+            id = "json-post",
+            name = "JSON POST fixture",
+            baseUrl = "https://example.test/",
+            rawConfiguration = """
+                {
+                  "bookSourceName": "JSON POST fixture",
+                  "bookSourceUrl": "https://example.test/",
+                  "searchUrl": "/search?q={{key}},{\\"method\\":\\"POST\\",\\"body\\":\\"q={{key}}&page={{page}}\\",\\"charset\\":\\"GBK\\"}",
+                  "ruleSearch": {
+                    "bookList": "$.novels",
+                    "name": "$.title",
+                    "author": "$.author",
+                    "bookUrl": "https://example.test/book/{{$.id}}",
+                    "coverUrl": "/cover/{{$.id}}"
+                  }
+                }
+            """.trimIndent(),
+            enabled = false
+        )
+        val transport = PostFakeTransport(
+            """{"novels":[{"id":7,"title":"测试书","author":"作者"}]}"""
+        )
+        val result = LegadoNovelSourceEngine(transport)
+            .search(source, NovelSearchRequest("测试", page = 2))
+            .single()
+
+        assertEquals("测试书", result.title)
+        assertEquals("作者", result.author)
+        assertEquals("https://example.test/book/7", result.detailUrl)
+        assertEquals("https://example.test/cover/7", result.coverUrl)
+        assertEquals("https://example.test/search?q=%B2%E2%CA%D4", transport.url)
+        assertEquals("q=%B2%E2%CA%D4&page=2", transport.body)
+        assertEquals("GBK", transport.charsetName)
+        assertEquals("application/x-www-form-urlencoded; charset=GBK", transport.contentType)
+    }
+
+    private class PostFakeTransport(private val response: String) : LegadoHtmlTransport {
+        lateinit var url: String
+        lateinit var body: String
+        var charsetName: String? = null
+        lateinit var contentType: String
+
+        override suspend fun get(url: String, headers: Map<String, String>): String =
+            error("Unexpected GET request")
+
+        override suspend fun post(
+            url: String,
+            body: String,
+            headers: Map<String, String>,
+            charsetName: String?,
+            contentType: String
+        ): String {
+            this.url = url
+            this.body = body
+            this.charsetName = charsetName
+            this.contentType = contentType
+            return response
+        }
+    }
+
     private class FakeTransport(
         private val pages: Map<String, String>
     ) : LegadoHtmlTransport {

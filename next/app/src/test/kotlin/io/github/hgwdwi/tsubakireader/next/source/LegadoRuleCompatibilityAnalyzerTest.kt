@@ -94,6 +94,34 @@ class LegadoRuleCompatibilityAnalyzerTest {
         assertEquals(LegadoRuleCompatibility.NON_TEXT_SOURCE, nonText.level)
     }
 
+    @Test
+    fun classifiesStaticPostJsonPathAndCharsetAsExtendedSubset() {
+        val report = analyze(
+            """
+            {
+              "bookSourceType": 0,
+              "bookSourceUrl": "https://example.test/",
+              "searchUrl": "/search?q={{key}},{\\"method\\":\\"POST\\",\\"body\\":\\"q={{key}}&page={{page}}\\",\\"charset\\":\\"GBK\\"}",
+              "ruleSearch": {
+                "bookList": "$.novels",
+                "name": "$.title",
+                "bookUrl": "https://example.test/book/{{$.id}}"
+              },
+              "ruleToc": {
+                "chapterList": "ul.chapters li",
+                "chapterName": "a@text",
+                "chapterUrl": "a@href"
+              },
+              "ruleContent": {"content": "#content@text"}
+            }
+            """.trimIndent()
+        )
+        assertEquals(LegadoRuleCompatibility.JSON_GET_POST, report.level)
+        assertTrue(report.reasons.any { it.contains("POST") })
+        assertTrue(report.reasons.any { it.contains("JSONPath") })
+        assertTrue(report.reasons.any { it.contains("GBK") })
+    }
+
     private fun analyze(raw: String) =
         LegadoRuleCompatibilityAnalyzer.analyze(
             Json.parseToJsonElement(raw) as JsonObject
