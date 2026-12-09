@@ -21,7 +21,8 @@ import org.jsoup.nodes.Element
  * CSS selectors only; imported scripts are data and are never evaluated.
  */
 class MangaCssSourceEngine(
-    private val transport: MangaHtmlTransport = OkHttpMangaHtmlTransport()
+    private val transport: MangaHtmlTransport = OkHttpMangaHtmlTransport(),
+    private val imageTransport: MangaImageTransport = OkHttpMangaImageTransport()
 ) : MangaSourceEngine {
 
     override val engineId: String = "manga-native-css-v1"
@@ -177,6 +178,36 @@ class MangaCssSourceEngine(
         }
     }
 
+    override suspend fun fetchImage(source: SourceDescriptor, page: MangaPageRef): ByteArray {
+        val config = MangaSourceConfig.parse(source)
+        val headers = config.headers.toMutableMap()
+        page.referer?.takeIf(String::isNotBlank)?.let { headers["Referer"] = it }
+        val bytes = imageTransport.get(page.imageUrl, headers)
+        require(bytes.isNotEmpty()) { "IMAGE_DOWNLOAD: 图片响应为空" }
+        require(bytes.size <= MAX_IMAGE_BYTES) { "IMAGE_DOWNLOAD: 图片超过 20 MiB 限制" }
+        require(isRecognizedImage(bytes)) { "IMAGE_DECODE: 响应内容不是受支持的图片格式" }
+        return bytes
+    }
+
+    private fun isRecognizedImage(bytes: ByteArray): Boolean {
+        fun u(index: Int) = bytes[index].toInt() and 0xff
+        if (bytes.size >= 3 && u(0) == 0xff && u(1) == 0xd8 && u(2) == 0xff) return true
+        if (bytes.size >= 8 &&
+            u(0) == 0x89 && u(1) == 0x50 && u(2) == 0x4e && u(3) == 0x47 &&
+            u(4) == 0x0d && u(5) == 0x0a && u(6) == 0x1a && u(7) == 0x0a
+        ) return true
+        if (bytes.size >= 6) {
+            val header = bytes.copyOfRange(0, 6).decodeToString()
+            if (header == "GIF87a" || header == "GIF89a") return true
+        }
+        if (bytes.size >= 12) {
+            val riff = bytes.copyOfRange(0, 4).decodeToString()
+            val webp = bytes.copyOfRange(8, 12).decodeToString()
+            if (riff == "RIFF" && webp == "WEBP") return true
+        }
+        return false
+    }
+
     private fun extract(root: Element, rawRule: String): String {
         val rule = rawRule.trim()
         require(rule.isNotBlank()) { "漫画 CSS 规则不能为空" }
@@ -205,6 +236,7 @@ class MangaCssSourceEngine(
         const val MAX_SEARCH_RESULTS = 100
         const val MAX_CHAPTERS = 2_000
         const val MAX_PAGES = 500
+        const val MAX_IMAGE_BYTES = 20 * 1024 * 1024
     }
 }
 
@@ -254,6 +286,69 @@ class MangaSourceException(
     val stage: String,
     message: String
 ) : IllegalStateException(stage + ": " + message)
+
+
+interface MangaImageTransport {
+    suspend fun get(url: String, headers: Map<String, String>): ByteArray
+}
+
+class OkHttpMangaImageTransport(
+    private val client: OkHttpClient = OkHttpClient.Builder()
+        .followRedirects(true)
+        .followSslRedirects(true)
+        .build()
+) : MangaImageTransport {
+
+    override suspend fun get(url: String, headers: Map<String, String>): ByteArray =
+        withContext(Dispatchers.IO) {
+            val request = Request.Builder()
+                .url(url)
+                .apply {
+                    headers.forEach { (name, value) ->
+                        if (name.isNotBlank() && value.isNotBlank()) header(name, value)
+                    }
+                    if (headers.keys.none { it.equals("User-Agent", ignoreCase = true) }) {
+                        header(
+                            "User-Agent",
+                            "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36"
+                        )
+                    }
+                }
+                .get()
+                .build()
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) {
+                    throw MangaSourceException(
+                        "IMAGE_HTTP",
+                        "图片 HTTP " + response.code + "：" + response.request.url.host
+                    )
+                }
+                val body = response.body
+                require(body.contentLength() <= MAX_IMAGE_BYTES) {
+                    "IMAGE_DOWNLOAD: 图片超过 20 MiB 限制"
+                }
+                val output = java.io.ByteArrayOutputStream()
+                body.byteStream().use { input ->
+                    val buffer = ByteArray(8 * 1024)
+                    var total = 0
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        total += read
+                        require(total <= MAX_IMAGE_BYTES) {
+                            "IMAGE_DOWNLOAD: 图片超过 20 MiB 限制"
+                        }
+                        output.write(buffer, 0, read)
+                    }
+                }
+                output.toByteArray()
+            }
+        }
+
+    private companion object {
+        const val MAX_IMAGE_BYTES = 20L * 1024L * 1024L
+    }
+}
 
 private data class MangaSourceConfig(
     val baseUrl: String,
