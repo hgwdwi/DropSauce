@@ -61,3 +61,9 @@ Fixture PASS, live index PASS, real raster PASS, and real extension PASS must be
 - Installed extensions remain manageable without downloading the catalog. Removal is serialized with runtime operations and reconciles historical source records.
 - Native manga JSON source creation/editing uses the existing importer. Unchanged identity preserves state; changed rules create a new disabled record transactionally and retire the old record. Duplicate or stale edits are rejected. File import/export remains independent of Legado.
 - No third-party APK is preinstalled or automatically executed. Individual sites still require real acceptance; catalog presence is not compatibility evidence.
+
+## v0.2.7 per-source acceptance
+- The manga page offers an explicit keyword, exact title and exact chapter acceptance workflow. Only an unambiguous match, detail, chapter, consecutive page references and three distinct decodable raster images pass. A short chapter is not accepted as a three-page test.
+- Room schema 3 retains the latest report per source revision, including stage, sanitized failure code, counts, image dimensions, SHA-256 and timestamp. APK changes and unload invalidate evidence. Failed acceptance disables the source.
+- Prior single-image verification is migrated to LEGACY_PREVIEW_ONLY and disabled until a new full acceptance. First image preview no longer enables sources. Novel verification is unchanged.
+- JVM tests use injected image probes and fixtures; real image decoding is independently tested on Android. No real third-party site is declared compatible from fixtures or catalog metadata.

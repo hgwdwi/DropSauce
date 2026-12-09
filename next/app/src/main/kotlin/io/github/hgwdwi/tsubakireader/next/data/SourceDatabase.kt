@@ -37,7 +37,8 @@ data class SourceRecordEntity(
     val rawJson: String,
     val sourcePackHash: String,
     val sourceIndex: Int,
-    val importedAtEpochMs: Long
+    val importedAtEpochMs: Long,
+    @ColumnInfo(defaultValue = "''") val mangaAcceptanceJson: String = ""
 )
 
 @Dao
@@ -51,7 +52,7 @@ interface SourceDao {
     @Query("UPDATE source_records SET verificationState = :state WHERE id = :id")
     suspend fun updateVerificationState(id: String, state: String)
 
-    @Query("UPDATE source_records SET enabled = :enabled WHERE id = :id AND (:enabled = 0 OR verificationState IN ('CONTENT_PASSED', 'IMAGE_PIPELINE_PASSED'))")
+    @Query("UPDATE source_records SET enabled = :enabled WHERE id = :id AND (:enabled = 0 OR (classification = 'NOVEL_LEGADO' AND verificationState = 'CONTENT_PASSED') OR (classification IN ('MANGA_NATIVE_JSON', 'MANGA_MIHO_APK') AND verificationState = 'MANGA_ACCEPTANCE_PASSED' AND mangaAcceptanceJson != ''))")
     suspend fun setEnabled(id: String, enabled: Boolean): Int
 
     @Query("SELECT COUNT(*) FROM source_records")
@@ -72,7 +73,7 @@ interface SourceDao {
 
 @Database(
     entities = [SourceRecordEntity::class],
-    version = 2,
+    version = 3,
     exportSchema = true
 )
 abstract class ReaderDatabase : RoomDatabase() {
@@ -103,7 +104,30 @@ abstract class ReaderDatabase : RoomDatabase() {
         true
     }
 
+    suspend fun recordMangaAcceptance(
+        original: SourceRecordEntity,
+        report: io.github.hgwdwi.tsubakireader.next.source.MangaAcceptanceReport
+    ) = withTransaction {
+        require(report.sourceId == original.id && report.revision == original.sourcePackHash)
+        val dao = sourceDao()
+        val current = dao.getAll().firstOrNull { it.id == original.id }
+        check(current != null && current.classification in setOf("MANGA_NATIVE_JSON", "MANGA_MIHO_APK") &&
+            current.rawJson == original.rawJson && current.sourcePackHash == original.sourcePackHash &&
+            current.verificationState != "EXTENSION_UNAVAILABLE") { "来源版本已变更，拒绝保存过期验收" }
+        dao.updateRecords(listOf(current.copy(
+            mangaAcceptanceJson = report.encode(),
+            verificationState = if (report.passed) "MANGA_ACCEPTANCE_PASSED" else "MANGA_ACCEPTANCE_FAILED",
+            enabled = current.enabled && report.passed
+        )))
+    }
+
     companion object {
+        private val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE source_records ADD COLUMN mangaAcceptanceJson TEXT NOT NULL DEFAULT ''")
+                db.execSQL("UPDATE source_records SET enabled = 0, verificationState = 'LEGACY_PREVIEW_ONLY' WHERE classification IN ('MANGA_NATIVE_JSON', 'MANGA_MIHO_APK') AND verificationState = 'IMAGE_PIPELINE_PASSED'")
+            }
+        }
         private val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL(
@@ -122,7 +146,7 @@ abstract class ReaderDatabase : RoomDatabase() {
                     ReaderDatabase::class.java,
                     "tsubaki-reader-next.db"
                 )
-                    .addMigrations(MIGRATION_1_2)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                     .build()
                     .also { instance = it }
             }

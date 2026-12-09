@@ -28,14 +28,15 @@ internal object MihonSourceReconciliation {
             val next = candidate.copy(
                 importedAtEpochMs = old.importedAtEpochMs,
                 originalEnabled = old.originalEnabled,
-                enabled = unchanged && old.enabled && old.verificationState == "IMAGE_PIPELINE_PASSED",
-                verificationState = if (unchanged) old.verificationState else UNVERIFIED
+                enabled = unchanged && old.enabled && old.verificationState == "MANGA_ACCEPTANCE_PASSED" && old.mangaAcceptanceJson.isNotBlank(),
+                verificationState = if (unchanged) old.verificationState else UNVERIFIED,
+                mangaAcceptanceJson = if (unchanged) old.mangaAcceptanceJson else ""
             )
             if (next != old) updates += next
         }
         for (old in previous.values) {
             if (old.id !in active) {
-                val next = old.copy(enabled = false, verificationState = UNAVAILABLE)
+                val next = old.copy(enabled = false, verificationState = UNAVAILABLE, mangaAcceptanceJson = "")
                 if (next != old) updates += next
             }
         }

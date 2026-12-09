@@ -51,6 +51,8 @@ import io.github.hgwdwi.tsubakireader.next.runtime.MihonExtensionRuntime
 import io.github.hgwdwi.tsubakireader.next.runtime.MihonLoadResult
 import io.github.hgwdwi.tsubakireader.next.runtime.MihonExtensionInfo
 import io.github.hgwdwi.tsubakireader.next.source.MangaCatalogManagement
+import io.github.hgwdwi.tsubakireader.next.source.MangaAcceptance
+import io.github.hgwdwi.tsubakireader.next.source.MangaAcceptanceReport
 import io.github.hgwdwi.tsubakireader.next.source.LegadoNovelSourceEngine
 import io.github.hgwdwi.tsubakireader.next.source.LegadoSourcePackExporter
 import io.github.hgwdwi.tsubakireader.next.source.LegadoSourcePackImporter
@@ -293,6 +295,8 @@ private fun TsubakiNextApp(
         ?: mangaSources.firstOrNull()
     var mangaSourceMenuExpanded by remember { mutableStateOf(false) }
     var mangaKeyword by remember { mutableStateOf("") }
+    var acceptanceTitle by remember { mutableStateOf("") }
+    var acceptanceChapter by remember { mutableStateOf("") }
     var mangaBusy by remember { mutableStateOf(false) }
     var mangaStatusMessage by remember { mutableStateOf("") }
     var mangaSearchResults by remember { mutableStateOf(emptyList<MangaSearchHit>()) }
@@ -634,6 +638,30 @@ private fun TsubakiNextApp(
         editorOpen = true
     }
 
+    fun runMangaAcceptance(source: SourceRecordEntity) {
+        if (mangaBusy || extensionInstallBusyPackage != null || extensionStartupBusy) return
+        val query = mangaKeyword.trim()
+        val title = acceptanceTitle.trim()
+        val chapter = acceptanceChapter.trim()
+        if (listOf(query, title, chapter).any { it.isBlank() || it.length > 256 }) return
+        mangaBusy = true
+        scope.launch {
+            try {
+                clearMangaReadingState()
+                mangaStatusMessage = "正在验收指定作品与章节……"
+                val report = withContext(Dispatchers.IO) {
+                    MangaAcceptance().run(mangaEngineFor(source), descriptor(source),
+                        source.sourcePackHash, query, title, chapter)
+                }
+                withContext(Dispatchers.IO) { database.recordMangaAcceptance(source, report) }
+                mangaStatusMessage = if (report.passed) "五级验收通过，连续三页不同图片已解码；可以手动启用"
+                    else "验收失败：" + report.failedStage + " / " + report.failureCode + "；来源已停用"
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (e: Throwable) { mangaStatusMessage = "未能完成或保存验收，请重新测试" }
+            finally { mangaBusy = false }
+        }
+    }
+
     fun runMangaSearch(source: SourceRecordEntity) {
         scope.launch {
             mangaBusy = true
@@ -719,13 +747,7 @@ private fun TsubakiNextApp(
                 }
             }.onSuccess { bitmap ->
                 mangaPreviewBitmap = bitmap.asImageBitmap()
-                withContext(Dispatchers.IO) {
-                    database.sourceDao().updateVerificationState(
-                        source.id,
-                        "IMAGE_PIPELINE_PASSED"
-                    )
-                }
-                mangaStatusMessage = "首张图片下载和解码通过；该来源现在可以手动启用"
+                mangaStatusMessage = "首张图片预览通过；仍需完成五级连续三页验收才能启用来源"
             }.onFailure { error ->
                 mangaStatusMessage = error.message ?: "首张图片验证失败"
             }
@@ -1209,7 +1231,7 @@ private fun TsubakiNextApp(
                                 )
                             }
                             item {
-                                TextButton(onClick = { mangaSourceMenuExpanded = true }) {
+                                TextButton(onClick = { mangaSourceMenuExpanded = true }, enabled = !mangaBusy && extensionInstallBusyPackage == null && !extensionStartupBusy) {
                                     Text(selectedMangaSource?.name ?: "选择漫画来源")
                                 }
                                 DropdownMenu(
@@ -1221,6 +1243,8 @@ private fun TsubakiNextApp(
                                             text = { Text(source.name) },
                                             onClick = {
                                                 selectedMangaSourceId = source.id
+                                                acceptanceTitle = ""
+                                                acceptanceChapter = ""
                                                 mangaSourceMenuExpanded = false
                                                 mangaSearchResults = emptyList()
                                                 selectedMangaDetail = null
@@ -1247,6 +1271,33 @@ private fun TsubakiNextApp(
                                         selectedMangaSource != null && mangaKeyword.isNotBlank()
                                 ) {
                                     Text("搜索漫画")
+                                }
+                            }
+                            selectedMangaSource?.let { source ->
+                                item {
+                                    SectionCard("逐源完整验收", "先填上方搜索关键词，再输入有权阅读的作品准确名称和至少三页的章节准确名称。不会自动改用其他内容。")
+                                    TextField(value = acceptanceTitle, onValueChange = { acceptanceTitle = it },
+                                        label = { Text("作品准确名称") }, enabled = !mangaBusy,
+                                        modifier = Modifier.fillMaxWidth(), singleLine = true)
+                                    TextField(value = acceptanceChapter, onValueChange = { acceptanceChapter = it },
+                                        label = { Text("章节准确名称") }, enabled = !mangaBusy,
+                                        modifier = Modifier.fillMaxWidth(), singleLine = true)
+                                    Button(onClick = { runMangaAcceptance(source) },
+                                        enabled = !mangaBusy && !extensionStartupBusy && extensionInstallBusyPackage == null &&
+                                            mangaKeyword.isNotBlank() && acceptanceTitle.isNotBlank() && acceptanceChapter.isNotBlank()) {
+                                        Text("执行五级验收（连续三页）")
+                                    }
+                                    MangaAcceptanceReport.decode(source.mangaAcceptanceJson)?.let { report ->
+                                        Text(if (report.passed) "最近验收：PASS" else "最近验收：FAIL / " + report.failedStage + " / " + report.failureCode)
+                                        Text("作品：" + report.title + " · " + report.chapter, style = MaterialTheme.typography.bodySmall)
+                                        Text("已通过：" + report.passedStages.joinToString(" → "), style = MaterialTheme.typography.bodySmall)
+                                        Text("搜索 ${report.searchCount} 条 · 章节 ${report.chapterCount} · 页数 ${report.pageCount}", style = MaterialTheme.typography.bodySmall)
+                                        report.pages.forEach { page ->
+                                            Text("第 ${page.index + 1} 页 · ${page.width}×${page.height} · ${page.bytes} B · SHA-256 ${page.sha256.take(16)}…",
+                                                style = MaterialTheme.typography.bodySmall)
+                                        }
+                                        Text(java.text.DateFormat.getDateTimeInstance().format(java.util.Date(report.checkedAtEpochMs)), style = MaterialTheme.typography.bodySmall)
+                                    }
                                 }
                             }
                             if (mangaSources.isEmpty()) {
@@ -1372,7 +1423,7 @@ private fun TsubakiNextApp(
                                                             database.sourceDao().setEnabled(source.id, checked)
                                                         }
                                                         mangaStatusMessage = if (checked && changed == 0) {
-                                                            "需要先成功下载并解码至少一张漫画图片，才能启用来源"
+                                                            "需要先完成五级验收及连续三页图片解码，才能启用来源"
                                                         } else {
                                                             if (checked) "漫画来源已启用" else "漫画来源已停用"
                                                         }
@@ -1523,8 +1574,12 @@ private fun TsubakiNextApp(
                                                 TextButton(
                                                     onClick = {
                                                         selectedMangaSourceId = source.id
+                                                        acceptanceTitle = ""
+                                                        acceptanceChapter = ""
+                                                        clearMangaReadingState()
                                                         selectedTab = AppTab.Manga
-                                                    }
+                                                    },
+                                                    enabled = !mangaBusy && extensionInstallBusyPackage == null && !extensionStartupBusy
                                                 ) {
                                                     Text("用于漫画搜索")
                                                 }
@@ -1538,7 +1593,7 @@ private fun TsubakiNextApp(
                                                                     database.sourceDao().setEnabled(source.id, checked)
                                                                 }
                                                                 statusMessage = if (checked && changed == 0) {
-                                                                    "需要先通过漫画图片下载与解码验收，才能启用来源"
+                                                                    "需要先通过五级验收及连续三页图片解码，才能启用来源"
                                                                 } else {
                                                                     if (checked) "漫画来源已启用" else "漫画来源已停用"
                                                                 }
