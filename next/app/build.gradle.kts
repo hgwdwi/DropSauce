@@ -51,6 +51,7 @@ kotlin {
     compilerOptions {
         jvmTarget.set(JvmTarget.JVM_17)
         freeCompilerArgs.add("-opt-in=kotlinx.serialization.ExperimentalSerializationApi")
+        freeCompilerArgs.add("-opt-in=kotlinx.coroutines.ExperimentalCoroutinesApi")
     }
 }
 
@@ -71,6 +72,8 @@ dependencies {
     implementation(libs.quickJs)
     implementation(libs.injekt.core)
     implementation(libs.androidx.preference)
+    implementation(libs.xmlutil.core)
+    implementation(libs.xmlutil.serialization)
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.room.ktx)
     implementation(libs.okhttp)
