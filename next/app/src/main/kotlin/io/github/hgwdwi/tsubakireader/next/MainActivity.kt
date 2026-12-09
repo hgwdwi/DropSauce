@@ -1,10 +1,12 @@
 package io.github.hgwdwi.tsubakireader.next
 
+import android.graphics.BitmapFactory
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -38,6 +40,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
 import io.github.hgwdwi.tsubakireader.next.data.ReaderDatabase
@@ -45,6 +50,14 @@ import io.github.hgwdwi.tsubakireader.next.data.SourceRecordEntity
 import io.github.hgwdwi.tsubakireader.next.source.LegadoNovelSourceEngine
 import io.github.hgwdwi.tsubakireader.next.source.LegadoSourcePackExporter
 import io.github.hgwdwi.tsubakireader.next.source.LegadoSourcePackImporter
+import io.github.hgwdwi.tsubakireader.next.source.MangaCssSourceEngine
+import io.github.hgwdwi.tsubakireader.next.source.MangaSourcePackExporter
+import io.github.hgwdwi.tsubakireader.next.source.MangaSourcePackImporter
+import io.github.hgwdwi.tsubakireader.next.source.MangaChapter
+import io.github.hgwdwi.tsubakireader.next.source.MangaDetail
+import io.github.hgwdwi.tsubakireader.next.source.MangaPageRef
+import io.github.hgwdwi.tsubakireader.next.source.MangaSearchHit
+import io.github.hgwdwi.tsubakireader.next.source.MangaSearchRequest
 import io.github.hgwdwi.tsubakireader.next.source.NovelChapter
 import io.github.hgwdwi.tsubakireader.next.source.NovelDetail
 import io.github.hgwdwi.tsubakireader.next.source.NovelSearchHit
@@ -63,6 +76,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val database = ReaderDatabase.get(applicationContext)
         val novelEngine = LegadoNovelSourceEngine()
+        val mangaEngine = MangaCssSourceEngine()
 
         setContent {
             val picker = rememberLauncherForActivityResult(
@@ -103,7 +117,9 @@ class MainActivity : ComponentActivity() {
                     lifecycleScope.launch {
                         runCatching {
                             val bytes = withContext(Dispatchers.IO) {
-                                LegadoSourcePackExporter.encode(database.sourceDao().getAll())
+                                LegadoSourcePackExporter.encode(
+                                    database.sourceDao().getAll().filter { it.classification == "NOVEL_LEGADO" }
+                                )
                             }
                             contentResolver.openOutputStream(uri)?.use { output ->
                                 output.write(bytes)
@@ -120,9 +136,60 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
+            val mangaPicker = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.OpenDocument()
+            ) { uri ->
+                if (uri != null) {
+                    lifecycleScope.launch {
+                        importStatus.value = "正在预检并导入原生漫画来源……"
+                        importError.value = false
+                        runCatching {
+                            withContext(Dispatchers.IO) {
+                                contentResolver.openInputStream(uri)?.use { stream ->
+                                    MangaSourcePackImporter.import(stream, database.sourceDao())
+                                } ?: error("无法打开所选漫画来源文件")
+                            }
+                        }.onSuccess { report ->
+                            importStatus.value =
+                                "漫画来源新导入 " + report.imported + " 条；重复 " +
+                                report.alreadyPresentCount + " 条；无效地址 " +
+                                report.invalidBaseUrlCount + " 条。全部默认停用，需通过真实图片验证后再启用。"
+                        }.onFailure { error ->
+                            importError.value = true
+                            importStatus.value = error.message ?: "漫画来源导入失败"
+                        }
+                    }
+                }
+            }
+
+            val mangaExporter = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.CreateDocument("application/json")
+            ) { uri ->
+                if (uri != null) {
+                    lifecycleScope.launch {
+                        runCatching {
+                            val bytes = withContext(Dispatchers.IO) {
+                                MangaSourcePackExporter.encode(database.sourceDao().getAll())
+                            }
+                            contentResolver.openOutputStream(uri)?.use { output ->
+                                output.write(bytes)
+                            } ?: error("无法创建漫画来源备份文件")
+                            bytes.size
+                        }.onSuccess { byteCount ->
+                            importError.value = false
+                            importStatus.value = "已导出漫画来源备份（" + byteCount + " 字节）"
+                        }.onFailure { error ->
+                            importError.value = true
+                            importStatus.value = error.message ?: "漫画来源导出失败"
+                        }
+                    }
+                }
+            }
+
             TsubakiNextApp(
                 database = database,
                 novelEngine = novelEngine,
+                mangaEngine = mangaEngine,
                 importStatus = importStatus.value,
                 importError = importError.value,
                 onImportNovelSources = {
@@ -130,6 +197,12 @@ class MainActivity : ComponentActivity() {
                 },
                 onExportNovelSources = {
                     exporter.launch("tsubaki-next-legado-sources.json")
+                },
+                onImportMangaSources = {
+                    mangaPicker.launch(arrayOf("application/json", "text/plain", "*/*"))
+                },
+                onExportMangaSources = {
+                    mangaExporter.launch("tsubaki-next-manga-sources.json")
                 }
             )
         }
@@ -139,6 +212,7 @@ class MainActivity : ComponentActivity() {
 private enum class AppTab(val title: String, val glyph: String) {
     Library("书架", "书"),
     Discover("发现", "搜"),
+    Manga("漫画", "漫"),
     Sources("来源", "源"),
     Settings("设置", "设")
 }
@@ -147,10 +221,13 @@ private enum class AppTab(val title: String, val glyph: String) {
 private fun TsubakiNextApp(
     database: ReaderDatabase,
     novelEngine: LegadoNovelSourceEngine,
+    mangaEngine: MangaCssSourceEngine,
     importStatus: String,
     importError: Boolean,
     onImportNovelSources: () -> Unit,
-    onExportNovelSources: () -> Unit
+    onExportNovelSources: () -> Unit,
+    onImportMangaSources: () -> Unit,
+    onExportMangaSources: () -> Unit
 ) {
     var selectedTab by remember { mutableStateOf(AppTab.Library) }
     val sources by database.sourceDao().observeAll().collectAsState(initial = emptyList())
