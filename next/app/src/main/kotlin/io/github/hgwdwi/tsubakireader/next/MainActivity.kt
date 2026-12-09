@@ -1733,7 +1733,7 @@ private fun TsubakiNextApp(
                             item {
                                 SectionCard(
                                     title = "社区轻小说书源目录",
-                                    detail = "从上游仓库按名称获取单条来源；不复制进 APK。导入后默认停用。当前引擎只支持 GET + CSS，不执行 JavaScript、POST、XPath 或 JSONPath。"
+                                    detail = "从上游仓库按名称获取单条来源；不复制进 APK。导入后默认停用。当前引擎支持静态 GET/POST + CSS/JSONPath 子集；不执行 JavaScript、XPath、WebView、动态登录或反爬流程。"
                                 )
                                 if (importStatus.isNotBlank()) Text(importStatus,
                                     color = if (importError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,

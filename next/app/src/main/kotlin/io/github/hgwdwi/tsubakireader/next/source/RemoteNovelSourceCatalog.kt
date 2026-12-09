@@ -33,19 +33,19 @@ object RemoteNovelSourceCatalog {
             "wenku8", "轻小说文库（Wenku8）", "wenku8.cc", "jiwangyihao/source-j-legado",
             "https://raw.githubusercontent.com/jiwangyihao/source-j-legado/main/wenku.json",
             "轻小说文库", "上游要求先登录，并提示注意搜索频率。",
-            "搜索限频和规则处理依赖 JavaScript；当前 GET + CSS 引擎不能直接运行。"
+            "需要 JavaScript、XPath、Cookie 登录及正文 relay POST；v0.6 只支持静态 POST/JSONPath 子集，仍需专用适配。"
         ),
         RemoteNovelSourcePreset(
             "lk-lightnovel", "轻之国度 LK", "lightnovel.fun", "jiwangyihao/source-j-legado",
             "https://raw.githubusercontent.com/jiwangyihao/source-j-legado/main/lk-lightnovel-us.json",
             "lk轻之国度", "上游说明需要登录，使用站点 API。",
-            "搜索、目录和正文依赖 JavaScript / POST，需高级引擎适配。"
+            "需要动态 token/JavaScript、登录会话及 JSON API 请求；静态 POST 模板不能替代动态 token 脚本。"
         ),
         RemoteNovelSourcePreset(
             "esjzone", "ESJ Zone", "esjzone.one", "jiwangyihao/source-j-legado",
             "https://raw.githubusercontent.com/jiwangyihao/source-j-legado/main/esjzone.json",
             "ESJ Zone", "上游说明部分功能需要登录。",
-            "详情、目录或正文规则包含 JavaScript，当前引擎不会执行。"
+            "部分 CSS 搜索/目录规则可解析，但字段转换、详情或正文包含 JavaScript；整源仍未通过完整阅读验收。"
         ),
         RemoteNovelSourcePreset(
             "bilinovel", "哔哩轻小说", "bilinovel.net", "suwa-ko/legado-sources",
@@ -57,7 +57,7 @@ object RemoteNovelSourceCatalog {
             "masiro", "真白萌 Masiro", "masiro.me", "jiwangyihao/source-j-legado",
             "https://raw.githubusercontent.com/jiwangyihao/source-j-legado/main/masiro.json",
             "真白萌", "上游规则包含章节权限判断。",
-            "目录展开和正文权限处理依赖 JavaScript；当前引擎不能直接运行。"
+            "搜索 JSONPath + GET 可由 v0.6 子集解析；详情初始化、目录展开、权限和付费流程依赖 JavaScript，仍需专用适配。"
         )
     )
 }
