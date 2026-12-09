@@ -49,7 +49,7 @@ interface SourceDao {
     @Query("UPDATE source_records SET verificationState = :state WHERE id = :id")
     suspend fun updateVerificationState(id: String, state: String)
 
-    @Query("UPDATE source_records SET enabled = :enabled WHERE id = :id AND (:enabled = 0 OR verificationState = 'CONTENT_PASSED')")
+    @Query("UPDATE source_records SET enabled = :enabled WHERE id = :id AND (:enabled = 0 OR verificationState IN ('CONTENT_PASSED', 'IMAGE_PIPELINE_PASSED'))")
     suspend fun setEnabled(id: String, enabled: Boolean): Int
 
     @Query("SELECT COUNT(*) FROM source_records")
