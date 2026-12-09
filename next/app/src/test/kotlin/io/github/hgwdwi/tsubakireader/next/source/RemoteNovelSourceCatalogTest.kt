@@ -52,7 +52,7 @@ class RemoteNovelSourceCatalogTest {
         """.trimIndent().encodeToByteArray()
         val importer = RemoteNovelSourceImporter(RemoteSourcePackTransport { source })
         val dao = FakeDao()
-        val report = importer.import(preset, dao)
+        val report = importer.importPreset(preset, dao)
         assertEquals(1, report.inserted)
         assertEquals("BASIC_CSS_GET", report.compatibility)
         assertFalse(dao.rows.single().enabled)
@@ -64,8 +64,8 @@ class RemoteNovelSourceCatalogTest {
             .encodeToByteArray()
         val preset = RemoteNovelSourceCatalog.entries.first()
         val importer = RemoteNovelSourceImporter(RemoteSourcePackTransport { source })
-        assertTrue(runCatching { runBlocking { importer.import(preset, FakeDao()) } }.isFailure)
+        assertTrue(runCatching { runBlocking { importer.importPreset(preset, FakeDao()) } }.isFailure)
         val unregistered = preset.copy(id = "untrusted")
-        assertTrue(runCatching { runBlocking { importer.import(unregistered, FakeDao()) } }.isFailure)
+        assertTrue(runCatching { runBlocking { importer.importPreset(unregistered, FakeDao()) } }.isFailure)
     }
 }

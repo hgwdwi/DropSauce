@@ -311,7 +311,7 @@ class MainActivity : ComponentActivity() {
                         importError.value = false
                         runCatching {
                             withContext(Dispatchers.IO) {
-                                remoteNovelSourceImporter.import(preset, database.sourceDao())
+                                remoteNovelSourceImporter.importPreset(preset, database.sourceDao())
                             }
                         }.onSuccess { report ->
                             importStatus.value = report.name + "：新导入 " + report.inserted +

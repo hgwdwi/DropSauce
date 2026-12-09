@@ -133,7 +133,7 @@ class RemoteNovelSourceImporter(
 ) {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
-    suspend fun import(preset: RemoteNovelSourcePreset, dao: SourceDao): RemoteNovelSourceImportReport {
+    suspend fun importPreset(preset: RemoteNovelSourcePreset, dao: SourceDao): RemoteNovelSourceImportReport {
         require(RemoteNovelSourceCatalog.entries.any { it.id == preset.id && it == preset }) {
             "不接受未登记的书源目录项"
         }
