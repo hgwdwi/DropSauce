@@ -44,7 +44,7 @@ jobs:
       - name: Checkout pinned Tsubaki Reader Next source
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.sha }}
+          ref: b95d09ab1532a9d7a9015a8bd12d188b58806761
           fetch-depth: 1
 
       - name: Set up Android SDK tools
