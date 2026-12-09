@@ -44,7 +44,7 @@ jobs:
       - name: Checkout pinned Tsubaki Reader Next source
         uses: actions/checkout@v4
         with:
-          ref: 7e445e2125932b1102d15342f7df43cf25215c20
+          ref: ${{ github.sha }}
           fetch-depth: 1
 
       - name: Set up Android SDK tools
@@ -131,35 +131,7 @@ jobs:
           arch: x86_64
           target: google_apis
           disable-animations: true
-          script: |
-            set -Eeuo pipefail
-            mkdir -p next/acceptance/goda-live
-            trap 'adb logcat -d -s MangaAcceptance:I "*:S" > next/acceptance/goda-live/live-evidence.log 2>&1 || true' EXIT
-            adb logcat -c
-            ./gradlew -p next --no-daemon :app:connectedDebugAndroidTest \
-              -Pandroid.testInstrumentationRunnerArguments.class=io.github.hgwdwi.tsubakireader.next.MihonLiveExtensionTest \
-              -Pandroid.testInstrumentationRunnerArguments.liveExtension=true \
-              -Pandroid.testInstrumentationRunnerArguments.extensionPackage=eu.kanade.tachiyomi.extension.zh.baozimhorg \
-              -Pandroid.testInstrumentationRunnerArguments.extensionSha256="$APPROVED_SHA256" \
-              -Pandroid.testInstrumentationRunnerArguments.sourceName='GoDa漫画' \
-              -Pandroid.testInstrumentationRunnerArguments.keyword="$SEARCH_KEYWORD" \
-              -Pandroid.testInstrumentationRunnerArguments.expectedTitle="$EXPECTED_TITLE" \
-              -Pandroid.testInstrumentationRunnerArguments.chapterTitle="$CHAPTER_TITLE" \
-              2>&1 | tee next/acceptance/goda-live/gradle.log
-            python3 - <<'PY'
-            import pathlib, xml.etree.ElementTree as ET
-            root = pathlib.Path("next/app/build/outputs/androidTest-results/connected/debug")
-            cases = []
-            for path in root.rglob("TEST-*.xml"):
-                for case in ET.parse(path).iter("testcase"):
-                    if case.attrib.get("classname", "").endswith(".MihonLiveExtensionTest"):
-                        cases.append(case)
-            assert len(cases) == 1, f"Expected exactly one live Mihon test, found {len(cases)}"
-            assert not any(case.find(tag) is not None for case in cases for tag in ("failure", "error", "skipped")), "Live Mihon test did not pass"
-            print("MihonLiveExtensionTest: 1/1 passed")
-            PY
-            grep -q 'LIVE_MIHON_PIPELINE_PASS pages=3 reload=PASS' next/acceptance/goda-live/live-evidence.log
-            grep -q 'LIVE_MIHON_SOURCE_PERSISTENCE_PASS reopen=PASS disabled=PASS' next/acceptance/goda-live/live-evidence.log
+          script: bash next/tools/run-goda-live-acceptance.sh
 
       - name: Record that no third-party code was executed
         if: ${{ !inputs.confirm_third_party_execution }}
