@@ -1,0 +1,190 @@
+package io.github.hgwdwi.tsubakireader.next.source
+
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class MangaCssSourceEngineTest {
+
+    private val sourceJson = """
+        {
+          "schema": "tsubaki-manga-source",
+          "schemaVersion": "1",
+          "name": "Fixture Manga",
+          "baseUrl": "https://manga.example.test/",
+          "headers": {"X-Reader-Test": "native-manga"},
+          "search": {
+            "url": "/search?q={{keyword}}&page={{page}}",
+            "itemSelector": ".comic-card",
+            "title": ".title@text",
+            "detailUrl": "a.detail@href",
+            "cover": "img.cover@data-src",
+            "author": ".author@text",
+            "latestChapter": ".latest@text"
+          },
+          "detail": {
+            "title": "h1@text",
+            "description": ".summary@text",
+            "cover": "img.cover@src",
+            "chapterListUrl": "a.chapter-index@href"
+          },
+          "chapters": {
+            "itemSelector": ".chapter-list a",
+            "title": "@text",
+            "url": "@href"
+          },
+          "pages": {
+            "itemSelector": ".reader-page img",
+            "imageUrl": "@data-src"
+          }
+        }
+    """.trimIndent()
+
+    @Test
+    fun supportsIndependentSearchDetailChapterAndImageUrlFlow() = runBlocking {
+        val pages = mapOf(
+            "https://manga.example.test/" to "<html>home</html>",
+            "https://manga.example.test/search?q=cat+manga&page=1" to """
+                <div class="comic-card">
+                  <h2 class="title">Cat Manga</h2>
+                  <a class="detail" href="/manga/1">Open</a>
+                  <img class="cover" data-src="/covers/1.jpg">
+                  <span class="author">A. Artist</span>
+                  <span class="latest">Chapter 8</span>
+                </div>
+            """.trimIndent(),
+            "https://manga.example.test/manga/1" to """
+                <h1>Cat Manga</h1>
+                <div class="summary">A cat story.</div>
+                <img class="cover" src="/covers/1-large.jpg">
+                <a class="chapter-index" href="/manga/1/chapters">Chapters</a>
+            """.trimIndent(),
+            "https://manga.example.test/manga/1/chapters" to """
+                <div class="chapter-list">
+                  <a href="/manga/1/chapter/2">Chapter 2</a>
+                  <a href="/manga/1/chapter/1">Chapter 1</a>
+                </div>
+            """.trimIndent(),
+            "https://manga.example.test/manga/1/chapter/2" to """
+                <div class="reader-page">
+                  <img data-src="/images/2-001.jpg">
+                  <img data-src="/images/2-002.jpg">
+                </div>
+            """.trimIndent()
+        )
+        val transport = FakeTransport(pages)
+        val engine = MangaCssSourceEngine(transport)
+        val source = SourceDescriptor(
+            id = "native-manga-fixture",
+            name = "Fixture Manga",
+            baseUrl = "https://manga.example.test/",
+            rawConfiguration = sourceJson,
+            enabled = false
+        )
+
+        val report = engine.test(source)
+        assertEquals(SourceFamily.MANGA, report.family)
+        assertEquals(SourceVerification.CONNECTIVITY_PASSED, report.verification)
+
+        val hits = engine.search(source, MangaSearchRequest("cat manga"))
+        assertEquals(1, hits.size)
+        assertEquals("Cat Manga", hits.single().title)
+        assertEquals("A. Artist", hits.single().author)
+        assertEquals("https://manga.example.test/manga/1", hits.single().detailUrl)
+        assertEquals("https://manga.example.test/covers/1.jpg", hits.single().coverUrl)
+
+        val detail = engine.loadDetail(source, hits.single().detailUrl)
+        assertEquals("Cat Manga", detail.title)
+        assertEquals("A cat story.", detail.description)
+        assertEquals("https://manga.example.test/covers/1-large.jpg", detail.coverUrl)
+        assertEquals("https://manga.example.test/manga/1/chapters", detail.chapterIndexUrl)
+
+        val chapters = engine.loadChapters(source, detail)
+        assertEquals(2, chapters.size)
+        assertEquals("Chapter 2", chapters.first().title)
+
+        val images = engine.loadPages(source, chapters.first())
+        assertEquals(2, images.size)
+        assertEquals("https://manga.example.test/images/2-001.jpg", images.first().imageUrl)
+        assertEquals("https://manga.example.test/manga/1/chapter/2", images.first().referer)
+        assertEquals(
+            "https://manga.example.test/search?q=cat+manga&page=1",
+            transport.requestedUrls[1]
+        )
+    }
+
+    @Test
+    fun refusesLegadoSourceJsonInsteadOfGuessingItsRules() = runBlocking {
+        val source = SourceDescriptor(
+            id = "wrong-format",
+            name = "Legado-shaped input",
+            baseUrl = "https://manga.example.test/",
+            rawConfiguration = """{"bookSourceUrl":"https://manga.example.test/","ruleSearch":{}}""",
+            enabled = false
+        )
+
+        val failure = runCatching {
+            MangaCssSourceEngine(FakeTransport(emptyMap()))
+                .search(source, MangaSearchRequest("test"))
+        }.exceptionOrNull()
+
+        assertTrue(failure is IllegalArgumentException || failure is MangaSourceException)
+        assertTrue(failure?.message.orEmpty().contains("椿阅原生漫画来源配置"))
+    }
+
+    @Test
+    fun rejectsScriptRulesAndNonHttpImageUrls() = runBlocking {
+        val scriptConfig = sourceJson.replace(
+            """.title@text""",
+            """@js:throw new Error('no')"""
+        )
+        val scriptSource = SourceDescriptor(
+            id = "script",
+            name = "Script fixture",
+            baseUrl = "https://manga.example.test/",
+            rawConfiguration = scriptConfig,
+            enabled = false
+        )
+        val engine = MangaCssSourceEngine(
+            FakeTransport(mapOf(
+                "https://manga.example.test/search?q=test&page=1" to
+                    """<div class="comic-card"><a class="detail" href="/m/1">Open</a></div>"""
+            ))
+        )
+        val scriptFailure = runCatching {
+            engine.search(scriptSource, MangaSearchRequest("test"))
+        }.exceptionOrNull()
+        assertTrue(scriptFailure is MangaSourceException)
+        assertTrue(scriptFailure?.message.orEmpty().contains("不执行 JavaScript"))
+
+        val invalidUrlConfig = sourceJson.replace(
+            """/images/2-001.jpg""",
+            """javascript:alert(1)"""
+        )
+        val invalidUrlSource = scriptSource.copy(rawConfiguration = invalidUrlConfig)
+        val urlFailure = runCatching {
+            MangaCssSourceEngine(
+                FakeTransport(mapOf(
+                    "https://manga.example.test/manga/1/chapter/2" to
+                        """<div class="reader-page"><img data-src="javascript:alert(1)"></div>"""
+                ))
+            ).loadPages(
+                invalidUrlSource,
+                MangaChapter("Chapter 2", "https://manga.example.test/manga/1/chapter/2", 0)
+            )
+        }.exceptionOrNull()
+        assertTrue(urlFailure is MangaSourceException)
+    }
+
+    private class FakeTransport(
+        private val pages: Map<String, String>
+    ) : MangaHtmlTransport {
+        val requestedUrls = mutableListOf<String>()
+
+        override suspend fun get(url: String, headers: Map<String, String>): String {
+            requestedUrls += url
+            return pages[url] ?: error("No manga fixture for $url")
+        }
+    }
+}
