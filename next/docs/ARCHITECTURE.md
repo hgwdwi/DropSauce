@@ -23,7 +23,7 @@ engine
   └── local-import
 ```
 
-The first commit keeps a small single-module Android shell so the new app can compile early. The boundaries above are the target extraction plan, not a claim that every engine is already implemented.
+The first commit keeps a small single-module Android shell so the new app can compile early. The boundaries above are the target extraction plan. The first-pass Legado novel engine and a separate native JSON/CSS manga engine now run inside the shell; Mihon APK extension loading and repository catalogs remain future work.
 
 ## Source contracts
 
