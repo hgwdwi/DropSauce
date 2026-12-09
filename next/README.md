@@ -84,3 +84,11 @@ Room schema 4 adds source-scoped novel/manga work identities, favorite, category
 - Full JSON backup v1 includes Legado, pending-review and native manga source definitions, library/favorites/categories/progress, and manga reading mode. A SHA-256 checksum and strict schema/size/count validation run before database writes.
 - Restore is merge-only and idempotent: existing records are not overwritten. Restored sources are disabled, acceptance evidence is discarded, and they must be re-tested. Mihon APK binaries, extension private runtime data, image cache and app-private files are not included; reinstall extensions from their repository after restore.
 - Backup tests cover round-trip, checksum tampering, source trust reset and database duplicate merge. No source is silently enabled.
+
+## v0.6.0 safe Legado GET/POST + JSONPath subset
+- Adds native static GET/POST search templates. The URL and form/JSON body may use {{key}}, {{page}} and {{baseUrl}}; JavaScript-built request bodies remain unsupported.
+- Supports an explicit request charset such as GBK for URL encoding, request body encoding and response decoding. The declared charset is also applied to detail, TOC and chapter-content GET responses.
+- Adds a non-executable JSONPath subset for JSON responses: property paths, array wildcards, numeric/negative indexes, property unions and recursive descent. JSON values may be interpolated into URLs with {{$.field}}.
+- The compatibility audit distinguishes CSS/GET candidates, JSONPath/static-POST candidates and sources requiring advanced JavaScript/XPath/browser behavior. These are compatibility classifications, not network verification.
+- Adds regression tests for POST form encoding, GBK, JSON search extraction, JSONPath union/index/recursive selection and URL interpolation. Response bodies are bounded to 8 MiB.
+- This does not implement JavaScript, XPath, login, CookieJar/session persistence, anti-bot challenges, browser rendering, JSONPath filters, payment/VIP flows or site-specific API signatures. Wenku8/LK/ESJ/BiliNovel/Masiro are not promoted to fully usable sources merely because parts of their rules can now be parsed.

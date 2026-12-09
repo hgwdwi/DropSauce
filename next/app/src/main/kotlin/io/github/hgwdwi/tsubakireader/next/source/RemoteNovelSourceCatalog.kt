@@ -130,7 +130,7 @@ class OkHttpRemoteSourcePackTransport(
     private companion object {
         const val MAX_REDIRECTS = 4
         const val MAX_BYTES = 8 * 1024 * 1024
-        const val USER_AGENT = "TsubakiReaderNext/0.5.0"
+        const val USER_AGENT = "TsubakiReaderNext/0.6.0"
     }
 }
 
