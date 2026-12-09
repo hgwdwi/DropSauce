@@ -38,7 +38,7 @@ class MihonMangaSourceEngine : MangaSourceEngine {
     ) {
         val descriptor: SourceDescriptor
             get() = SourceDescriptor(
-                id = sourceKey(packageName, source.id),
+                id = sourceKey(packageName, source.id, versionCode),
                 name = source.name,
                 baseUrl = (source as? HttpSource)?.baseUrl.orEmpty(),
                 rawConfiguration = rawConfiguration(
@@ -52,8 +52,8 @@ class MihonMangaSourceEngine : MangaSourceEngine {
             )
 
         companion object {
-            private fun sourceKey(packageName: String, sourceId: Long): String =
-                "mihon:$packageName:$sourceId"
+            private fun sourceKey(packageName: String, sourceId: Long, versionCode: Long): String =
+                "mihon:$packageName:$versionCode:$sourceId"
 
             private fun rawConfiguration(
                 packageName: String,
