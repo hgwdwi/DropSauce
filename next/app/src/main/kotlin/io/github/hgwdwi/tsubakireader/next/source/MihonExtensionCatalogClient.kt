@@ -13,6 +13,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonNames
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
@@ -105,7 +106,16 @@ class MihonExtensionCatalogClient(
     suspend fun load(indexUrlOrRepoBase: String): MihonExtensionCatalogSnapshot =
         withContext(Dispatchers.IO) {
             val initial = normalizeHttpsUrl(indexUrlOrRepoBase)
-            loadInternal(initial, depth = 0)
+            val redirected = if (initial.endsWith("/index.min.json", ignoreCase = true)) {
+                val repoJsonUrl = baseUrl(initial) + "/repo.json"
+                runCatching {
+                    val repoJson = json.decodeFromString<RepoJson>(
+                        decompressIfNeeded(transport.get(repoJsonUrl)).decodeToString()
+                    )
+                    repoJson.indexV2.takeIf(String::isNotBlank)
+                }.getOrNull()
+            } else null
+            loadInternal(redirected ?: initial, depth = 0)
         }
 
     private suspend fun loadInternal(url: String, depth: Int): MihonExtensionCatalogSnapshot {
@@ -126,6 +136,9 @@ class MihonExtensionCatalogClient(
             val indexV2 = root.string("index_v2")
             if (indexV2.isNotBlank()) {
                 return loadInternal(resolveUrl(baseUrl(url), indexV2), depth + 1)
+            }
+            if (url.endsWith("/repo.json", ignoreCase = true) && root["meta"] != null) {
+                return loadInternal(baseUrl(url) + "/index.min.json", depth + 1)
             }
             val store = runCatching {
                 json.decodeFromJsonElement<NetworkExtensionStore>(root)
@@ -233,7 +246,7 @@ class MihonExtensionCatalogClient(
             versionName = versionName,
             isNovel = isNovel || packageName.startsWith(NOVEL_PACKAGE_PREFIX) ||
                 apk.substringBefore('?').endsWith(".js", ignoreCase = true),
-            contentWarning = contentWarning,
+            contentWarning = contentWarning.number,
             sourceNames = sourceNames,
             apkUrl = resolveApkUrl(base, apk.ifBlank { packageName + ".apk" }),
             iconUrl = resources.iconUrl.takeIf(String::isNotBlank)?.let { resolveUrl(base, it) }
@@ -356,7 +369,7 @@ private data class NetworkExtensionStore(
         @ProtoNumber(4) val extensionLib: String = "",
         @ProtoNumber(5) val versionCode: Long = 0,
         @ProtoNumber(6) val versionName: String = "",
-        @ProtoNumber(7) val contentWarning: Int = 0,
+        @ProtoNumber(7) val contentWarning: ExtensionContentWarning = ExtensionContentWarning.UNSPECIFIED,
         @ProtoNumber(8) val sources: List<Source> = emptyList(),
         @ProtoNumber(8000) val isNovel: Boolean = false
     )
@@ -376,6 +389,14 @@ private data class NetworkExtensionStore(
         @ProtoNumber(5) val mirrorUrls: List<String> = emptyList(),
         @ProtoNumber(7) val message: String? = null
     )
+
+    @Serializable
+    enum class ExtensionContentWarning(val number: Int) {
+        @ProtoNumber(0) @JsonNames("CONTENT_WARNING_UNSPECIFIED") UNSPECIFIED(0),
+        @ProtoNumber(1) @JsonNames("CONTENT_WARNING_SAFE") SAFE(1),
+        @ProtoNumber(2) @JsonNames("CONTENT_WARNING_MIXED") MIXED(2),
+        @ProtoNumber(3) @JsonNames("CONTENT_WARNING_NSFW") NSFW(3)
+    }
 }
 
 @Serializable
