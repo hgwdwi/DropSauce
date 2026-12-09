@@ -63,7 +63,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: tsubaki-reader-next-v0.2.1-test-report
+          name: tsubaki-reader-next-v0.2.2-test-report
           path: next/app/build/reports/tests/testDebugUnitTest
           if-no-files-found: ignore
           retention-days: 14
