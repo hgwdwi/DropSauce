@@ -415,9 +415,10 @@ private data class LegadoSourceConfig(
             )
         }
 
-        val optionsStart = rawSearchUrl.indexOf(",{")
-        val urlPart = if (optionsStart >= 0) rawSearchUrl.substring(0, optionsStart) else rawSearchUrl
-        val options = if (optionsStart >= 0) {
+        val optionsMarker = Regex(",\\s*\\{").find(rawSearchUrl)
+        val optionsStart = optionsMarker?.range?.first
+        val urlPart = if (optionsStart != null) rawSearchUrl.substring(0, optionsStart) else rawSearchUrl
+        val options = if (optionsStart != null) {
             runCatching {
                 Json.parseToJsonElement(rawSearchUrl.substring(optionsStart + 1)) as? JsonObject
                     ?: throw IllegalArgumentException("搜索请求选项必须是 JSON 对象")

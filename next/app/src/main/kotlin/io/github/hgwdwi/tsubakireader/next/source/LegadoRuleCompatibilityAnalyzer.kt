@@ -132,7 +132,7 @@ object LegadoRuleCompatibilityAnalyzer {
 
         val postOptions = searchOptions(value)
         if (value.startsWith("@post:", true) || postOptions?.string("method").equals("POST", true)) {
-            if (postOptions?.string("body").isNotBlank()) {
+            if (postOptions?.string("body").orEmpty().isNotBlank()) {
                 extended += path + "：静态 POST body 模板可执行"
             } else {
                 unsupported += path + "：POST 请求缺少可静态解析的 body 模板"
