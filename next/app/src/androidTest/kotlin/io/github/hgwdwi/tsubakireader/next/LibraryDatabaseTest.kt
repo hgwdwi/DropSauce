@@ -1,0 +1,38 @@
+package io.github.hgwdwi.tsubakireader.next
+
+import androidx.room.Room
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import io.github.hgwdwi.tsubakireader.next.data.*
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class LibraryDatabaseTest {
+    @Test fun favoriteHistoryAndOutOfOrderProgress() = runBlocking {
+        val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+        val db = Room.inMemoryDatabaseBuilder(ctx, ReaderDatabase::class.java).build()
+        try {
+            val dao = db.libraryDao()
+            val work = LibraryWork.create("MANGA", "test", "Fixture", "/book", "Manga", null)
+            dao.remember(work)
+            dao.favorite(work.id, true)
+            dao.categorize(work.id, "Japanese")
+            dao.recordRead(work, "/2", "Chapter 2", 4, 10, 200)
+            dao.recordRead(work, "/1", "Chapter 1", 1, 10, 100)
+            val row = requireNotNull(dao.get(work.id))
+            assertTrue(row.favorite)
+            assertEquals("Japanese", row.category)
+            assertEquals("/2", row.lastChapterUrl)
+            assertEquals(4, row.page)
+            dao.updateDirectory(work.id, 2, "old", 300)
+            assertFalse(requireNotNull(dao.get(work.id)).hasUpdate)
+            dao.updateDirectory(work.id, 2, "new", 400)
+            assertTrue(requireNotNull(dao.get(work.id)).hasUpdate)
+            dao.acknowledgeUpdate(work.id)
+            assertFalse(requireNotNull(dao.get(work.id)).hasUpdate)
+        } finally { db.close() }
+    }
+}

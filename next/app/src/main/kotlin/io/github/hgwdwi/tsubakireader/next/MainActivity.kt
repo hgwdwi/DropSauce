@@ -1,6 +1,13 @@
 package io.github.hgwdwi.tsubakireader.next
 
 import android.os.Bundle
+import io.github.hgwdwi.tsubakireader.next.data.LibraryWork
+import io.github.hgwdwi.tsubakireader.next.data.LibraryFilter
+import io.github.hgwdwi.tsubakireader.next.data.LibrarySort
+import io.github.hgwdwi.tsubakireader.next.data.LibraryControls
+import io.github.hgwdwi.tsubakireader.next.data.LibraryWorkCard
+import io.github.hgwdwi.tsubakireader.next.data.filterLibrary
+import io.github.hgwdwi.tsubakireader.next.data.chapterFingerprint
 import io.github.hgwdwi.tsubakireader.next.reader.MangaReaderScreen
 import io.github.hgwdwi.tsubakireader.next.reader.MangaReaderSession
 import io.github.hgwdwi.tsubakireader.next.reader.normalizeReaderPages
@@ -263,6 +270,16 @@ private fun TsubakiNextApp(
 ) {
     var selectedTab by remember { mutableStateOf(AppTab.Library) }
     val sources by database.sourceDao().observeAll().collectAsState(initial = emptyList())
+    val library by database.libraryDao().observeAll().collectAsState(initial = emptyList())
+    var libraryQuery by remember { mutableStateOf("") }
+    var libraryFilter by remember { mutableStateOf(LibraryFilter.ALL) }
+    var librarySort by remember { mutableStateOf(LibrarySort.RECENT) }
+    var libraryCategory by remember { mutableStateOf<String?>(null) }
+    var libraryBusy by remember { mutableStateOf(false) }
+    var libraryMessage by remember { mutableStateOf("") }
+    var novelWork by remember { mutableStateOf<LibraryWork?>(null) }
+    var mangaWork by remember { mutableStateOf<LibraryWork?>(null) }
+    var mangaResumePage by remember { mutableStateOf<Int?>(null) }
     val novelSources = remember(sources) { sources.filter { it.classification == "NOVEL_LEGADO" } }
     var loadedMihonSourceIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     val mangaSources = remember(sources, loadedMihonSourceIds) {
@@ -444,6 +461,8 @@ private fun TsubakiNextApp(
     }
 
     fun openBook(source: SourceRecordEntity, hit: NovelSearchHit) {
+        if (busy || libraryBusy || hit.sourceId != source.id) return
+        novelWork = null
         scope.launch {
             busy = true
             statusMessage = "正在读取详情和目录……"
@@ -460,6 +479,7 @@ private fun TsubakiNextApp(
             }.onSuccess { result ->
                 selectedDetail = result.first
                 chapters = result.second
+                novelWork = LibraryWork.create("NOVEL", source.id, source.name, hit.detailUrl, result.first.title, result.first.coverUrl)
                 statusMessage = "目录加载完成，共 " + result.second.size + " 章"
             }.onFailure { error ->
                 statusMessage = error.message ?: "详情或目录加载失败"
@@ -469,6 +489,8 @@ private fun TsubakiNextApp(
     }
 
     fun openChapter(source: SourceRecordEntity, chapter: NovelChapter) {
+        if (busy || libraryBusy || novelWork?.sourceId != source.id || chapter !in chapters) return
+        val work = novelWork ?: return
         scope.launch {
             busy = true
             statusMessage = "正在加载正文……"
@@ -485,6 +507,8 @@ private fun TsubakiNextApp(
                         source.id,
                         "CONTENT_PASSED"
                     )
+                    database.libraryDao().recordRead(work, chapter.url, chapter.title, 0, 0, System.currentTimeMillis())
+                    database.libraryDao().updateDirectory(work.id, chapters.size, chapterFingerprint(chapters.map { it.url }), System.currentTimeMillis())
                 }
                 statusMessage = "正文读取成功；该来源已通过当前完整链路，可手动启用"
             }.onFailure { error ->
@@ -693,6 +717,8 @@ private fun TsubakiNextApp(
     }
 
     fun openManga(source: SourceRecordEntity, hit: MangaSearchHit) {
+        if (mangaBusy || libraryBusy || hit.sourceId != source.id) return
+        mangaWork = null
         scope.launch {
             mangaBusy = true
             mangaStatusMessage = "正在读取漫画详情和章节……"
@@ -710,6 +736,7 @@ private fun TsubakiNextApp(
             }.onSuccess { result ->
                 selectedMangaDetail = result.first
                 mangaChapters = result.second
+                mangaWork = LibraryWork.create("MANGA", source.id, source.name, hit.detailUrl, result.first.title, result.first.coverUrl)
                 mangaStatusMessage = "章节加载完成，共 " + result.second.size + " 章"
             }.onFailure { error ->
                 mangaStatusMessage = error.message ?: "漫画详情或章节加载失败"
@@ -721,6 +748,7 @@ private fun TsubakiNextApp(
     fun openMangaChapter(source: SourceRecordEntity, chapter: MangaChapter) {
         if (mangaBusy || extensionInstallBusyPackage != null || extensionStartupBusy) return
         val detail = selectedMangaDetail ?: return
+        val work = mangaWork?.takeIf { it.sourceId == source.id } ?: return
         val chapterSnapshot = mangaChapters.toList()
         val chapterIndex = chapterSnapshot.indexOf(chapter)
         if (chapterIndex < 0 || detail.sourceId != source.id) return
@@ -740,8 +768,9 @@ private fun TsubakiNextApp(
                     return@launch
                 }
                 mangaPages = normalized
+                mangaResumePage = null
                 mangaReaderSession = MangaReaderSession(descriptor(source), source.sourcePackHash,
-                    mangaEngineFor(source), detail.title, detail.chapterIndexUrl,
+                    mangaEngineFor(source), detail.title, work.detailUrl,
                     chapterSnapshot, chapterIndex, normalized)
                 mangaStatusMessage = "已打开漫画阅读器，共 " + normalized.size + " 页；正常阅读不会替代逐源验收"
             }.onFailure { error ->
@@ -771,6 +800,92 @@ private fun TsubakiNextApp(
         }
     }
 
+    fun saveFavorite(work: LibraryWork, value: Boolean) {
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    database.libraryDao().remember(work)
+                    database.libraryDao().favorite(work.id, value)
+                }
+                libraryMessage = if (value) "已收藏" else "已取消收藏"
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (_: Exception) { libraryMessage = "收藏保存失败" }
+        }
+    }
+
+    fun workSource(work: LibraryWork): SourceRecordEntity? =
+        (if (work.family == "MANGA") mangaSources else novelSources).firstOrNull { it.id == work.sourceId }
+
+    fun loadLibraryWork(work: LibraryWork, resume: Boolean, checkOnly: Boolean = false) {
+        if (libraryBusy || busy || mangaBusy || extensionInstallBusyPackage != null || extensionStartupBusy) return
+        val source = workSource(work)
+        if (source == null) { libraryMessage = "原来源不可用，保留书架记录"; return }
+        libraryBusy = true
+        scope.launch {
+            try {
+                val dao = database.libraryDao()
+                if (work.family == "NOVEL") {
+                    val (detail, toc) = withContext(Dispatchers.IO) {
+                        val d = novelEngine.loadDetail(descriptor(source), work.detailUrl)
+                        d to novelEngine.loadChapters(descriptor(source), d)
+                    }
+                    require(detail.sourceId == source.id)
+                    withContext(Dispatchers.IO) { dao.updateDirectory(work.id, toc.size, chapterFingerprint(toc.map { it.url }), System.currentTimeMillis()) }
+                    if (!checkOnly) {
+                        selectedSourceId = source.id
+                        selectedDetail = detail
+                        novelWork = work
+                        chapters = toc
+                        searchResults = emptyList()
+                        currentChapter = null
+                        readingContent = null
+                        selectedTab = AppTab.Discover
+                        if (resume) {
+                            val chapter = toc.singleOrNull { it.url == work.lastChapterUrl }
+                            if (chapter == null) statusMessage = "原章节未找到，请手动选择目录"
+                            else {
+                                val content = withContext(Dispatchers.IO) { novelEngine.loadContent(descriptor(source), chapter) }
+                                currentChapter = chapter
+                                readingContent = content
+                                withContext(Dispatchers.IO) { dao.recordRead(work, chapter.url, chapter.title, 0, 0, System.currentTimeMillis()) }
+                                statusMessage = "已恢复上次章节"
+                            }
+                        }
+                    }
+                } else {
+                    val engine = mangaEngineFor(source)
+                    val (detail, toc) = withContext(Dispatchers.IO) {
+                        val d = engine.loadDetail(descriptor(source), work.detailUrl)
+                        d to engine.loadChapters(descriptor(source), d)
+                    }
+                    require(detail.sourceId == source.id)
+                    withContext(Dispatchers.IO) { dao.updateDirectory(work.id, toc.size, chapterFingerprint(toc.map { it.url }), System.currentTimeMillis()) }
+                    if (!checkOnly) {
+                        clearMangaReadingState()
+                        selectedMangaSourceId = source.id
+                        selectedMangaDetail = detail
+                        mangaWork = work
+                        mangaChapters = toc
+                        selectedTab = AppTab.Manga
+                        if (resume) {
+                            val index = toc.indexOfFirst { it.url == work.lastChapterUrl }
+                            if (index < 0 || toc.count { it.url == work.lastChapterUrl } != 1) mangaStatusMessage = "原章节未找到，请手动选择目录"
+                            else {
+                                val pages = withContext(Dispatchers.IO) { normalizeReaderPages(engine.loadPages(descriptor(source), toc[index])) }
+                                mangaResumePage = work.page
+                                mangaReaderSession = MangaReaderSession(descriptor(source), source.sourcePackHash,
+                                    engine, detail.title, work.detailUrl, toc, index, pages)
+                            }
+                        }
+                    }
+                }
+                libraryMessage = if (checkOnly) "目录检查完成；仅标记变化，不自动判断新增章节数量" else "作品已打开"
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (_: Exception) { libraryMessage = "作品或目录读取失败，原记录保留"; statusMessage = libraryMessage; mangaStatusMessage = libraryMessage }
+            finally { libraryBusy = false }
+        }
+    }
+
     val currentChapterIndex = currentChapter?.let { current ->
         chapters.indexOfFirst { it.url == current.url }
     } ?: -1
@@ -778,7 +893,21 @@ private fun TsubakiNextApp(
     val activeReader = mangaReaderSession
     if (activeReader != null) {
         MaterialTheme(colorScheme = lightColorScheme()) {
-            MangaReaderScreen(activeReader, onClose = { mangaReaderSession = null })
+            MangaReaderScreen(activeReader, onClose = { mangaReaderSession = null; mangaResumePage = null },
+                initialPage = mangaResumePage, onProgress = { session, page ->
+                    val work = mangaWork?.takeIf { it.sourceId == session.source.id && it.detailUrl == session.bookKey }
+                    if (work != null) {
+                        val at = System.currentTimeMillis()
+                        scope.launch {
+                            try {
+                                withContext(Dispatchers.IO) {
+                                    database.libraryDao().recordRead(work, session.chapter.url, session.chapter.title, page, session.pages.size, at)
+                                }
+                            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                            catch (_: Exception) { libraryMessage = "阅读进度保存失败" }
+                        }
+                    }
+                })
         }
         return
     }
@@ -831,7 +960,8 @@ private fun TsubakiNextApp(
                     AppTab.entries.forEach { tab ->
                         NavigationBarItem(
                             selected = selectedTab == tab,
-                            onClick = { selectedTab = tab },
+                            onClick = { if (!libraryBusy) selectedTab = tab },
+                            enabled = !libraryBusy,
                             icon = { Text(tab.glyph) },
                             label = { Text(tab.title) }
                         )
@@ -862,30 +992,31 @@ private fun TsubakiNextApp(
 
                     when (selectedTab) {
                         AppTab.Library -> {
+                            val visible = filterLibrary(library, libraryFilter, librarySort, libraryQuery, libraryCategory)
+                            val locked = libraryBusy || busy || mangaBusy || extensionInstallBusyPackage != null || extensionStartupBusy
                             item {
-                                SectionCard(
-                                    title = "小说书架",
-                                    detail = "在线小说搜索与阅读链路已接入首版 Legado CSS 引擎。"
-                                )
+                                SectionCard("统一书架", "作品 ${library.size} · 收藏 ${library.count { it.favorite }} · 最近阅读 ${library.count { it.lastReadAt > 0 }}")
+                                LibraryControls(libraryQuery, { libraryQuery = it }, libraryFilter, { libraryFilter = it },
+                                    librarySort, { librarySort = it }, library.map { it.category }.distinct().sorted(),
+                                    libraryCategory, { libraryCategory = it })
+                                if (libraryMessage.isNotBlank()) Text(libraryMessage)
                             }
-                            item {
-                                SectionCard(
-                                    title = "漫画书架",
-                                    detail = "原生 CSS 漫画源与 Mihon 扩展双引擎；不复用 Legado 解析器。"
-                                )
-                            }
-                            item {
-                                SectionCard(
-                                    title = "数据保护",
-                                    detail = "旧版 DropSauce 保持原样；新版使用独立应用数据目录。"
-                                )
+                            if (visible.isEmpty()) item { Text("没有匹配作品。打开小说或漫画详情即可收藏，阅读后自动记录。") }
+                            items(visible, key = { "library:" + it.id }) { work ->
+                                LibraryWorkCard(work, workSource(work) != null, locked,
+                                    onOpen = { resume -> loadLibraryWork(work, resume) },
+                                    onFavorite = { saveFavorite(work, !work.favorite) },
+                                    onCheck = { loadLibraryWork(work, false, true) },
+                                    onCategory = { category -> scope.launch { database.libraryDao().categorize(work.id, category) } },
+                                    onDelete = { scope.launch { database.libraryDao().delete(work.id) } })
+                                if (work.hasUpdate) TextButton(onClick = { scope.launch { database.libraryDao().acknowledgeUpdate(work.id) } }, enabled = !locked) { Text("标记已查看") }
                             }
                         }
 
                         AppTab.Discover -> {
                             item {
                                 Text("小说搜索", style = MaterialTheme.typography.titleLarge)
-                                TextButton(onClick = { sourceMenuExpanded = true }) {
+                                TextButton(onClick = { sourceMenuExpanded = true }, enabled = !busy && !libraryBusy) {
                                     Text(selectedSource?.name ?: "选择小说书源")
                                 }
                                 DropdownMenu(
@@ -959,6 +1090,10 @@ private fun TsubakiNextApp(
                                         detail = listOfNotNull(detail.author, detail.description)
                                             .joinToString("\n")
                                     )
+                                    novelWork?.let { work ->
+                                        val favorite = library.any { it.id == work.id && it.favorite }
+                                        TextButton(onClick = { saveFavorite(work, !favorite) }, enabled = !busy && !libraryBusy) { Text(if (favorite) "取消收藏" else "加入书架") }
+                                    }
                                 }
                             }
                             if (chapters.isNotEmpty()) {
@@ -1363,6 +1498,10 @@ private fun TsubakiNextApp(
                                         title = detail.title,
                                         detail = detail.description ?: "已加载详情；选择章节继续读取图片"
                                     )
+                                    mangaWork?.let { work ->
+                                        val favorite = library.any { it.id == work.id && it.favorite }
+                                        TextButton(onClick = { saveFavorite(work, !favorite) }, enabled = !mangaBusy && !libraryBusy) { Text(if (favorite) "取消收藏" else "加入书架") }
+                                    }
                                 }
                             }
                             items(mangaChapters) { chapter ->

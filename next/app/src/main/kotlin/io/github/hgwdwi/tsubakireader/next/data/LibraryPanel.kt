@@ -1,0 +1,88 @@
+package io.github.hgwdwi.tsubakireader.next.data
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+
+@Composable
+fun LibraryControls(
+    query: String, onQuery: (String) -> Unit,
+    filter: LibraryFilter, onFilter: (LibraryFilter) -> Unit,
+    sort: LibrarySort, onSort: (LibrarySort) -> Unit,
+    categories: List<String>, category: String?, onCategory: (String?) -> Unit
+) {
+    var menu by remember { mutableStateOf("") }
+    TextField(value = query, onValueChange = onQuery, singleLine = true,
+        label = { Text("搜索书架") }, modifier = Modifier.fillMaxWidth())
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Box {
+            TextButton(onClick = { menu = "filter" }) { Text(filter.label) }
+            DropdownMenu(expanded = menu == "filter", onDismissRequest = { menu = "" }) {
+                LibraryFilter.entries.forEach { value ->
+                    DropdownMenuItem(text = { Text(value.label) }, onClick = { onFilter(value); menu = "" })
+                }
+            }
+        }
+        Box {
+            TextButton(onClick = { menu = "sort" }) { Text(sort.label) }
+            DropdownMenu(expanded = menu == "sort", onDismissRequest = { menu = "" }) {
+                LibrarySort.entries.forEach { value ->
+                    DropdownMenuItem(text = { Text(value.label) }, onClick = { onSort(value); menu = "" })
+                }
+            }
+        }
+        Box {
+            TextButton(onClick = { menu = "category" }) { Text(category ?: "全部分类") }
+            DropdownMenu(expanded = menu == "category", onDismissRequest = { menu = "" }) {
+                DropdownMenuItem(text = { Text("全部分类") }, onClick = { onCategory(null); menu = "" })
+                categories.forEach { value ->
+                    DropdownMenuItem(text = { Text(value.ifBlank { "未分类" }) }, onClick = { onCategory(value); menu = "" })
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun LibraryWorkCard(work: LibraryWork, available: Boolean, busy: Boolean,
+                    onOpen: (Boolean) -> Unit, onFavorite: () -> Unit,
+                    onCheck: () -> Unit, onCategory: (String) -> Unit, onDelete: () -> Unit) {
+    var editing by remember(work.id) { mutableStateOf(false) }
+    var removing by remember(work.id) { mutableStateOf(false) }
+    var category by remember(work.id, work.category) { mutableStateOf(work.category) }
+    if (editing) AlertDialog(onDismissRequest = { editing = false }, title = { Text("作品分类") },
+        text = { TextField(value = category, onValueChange = { category = it.take(40) }, singleLine = true) },
+        confirmButton = { TextButton(onClick = { onCategory(category.trim()); editing = false }) { Text("保存") } },
+        dismissButton = { TextButton(onClick = { editing = false }) { Text("取消") } })
+    if (removing) AlertDialog(onDismissRequest = { removing = false }, title = { Text("移除书架记录？") },
+        text = { Text("移除此作品的收藏及书架续读记录，不删除来源或漫画缓存。") },
+        confirmButton = { TextButton(onClick = { onDelete(); removing = false }) { Text("移除") } },
+        dismissButton = { TextButton(onClick = { removing = false }) { Text("取消") } })
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(work.title, style = MaterialTheme.typography.titleMedium)
+            Text((if (work.family == "MANGA") "漫画" else "小说") + " · " + work.sourceName +
+                " · " + work.category.ifBlank { "未分类" }, style = MaterialTheme.typography.bodySmall)
+            if (work.lastChapterTitle.isNotBlank()) {
+                Text("上次：" + work.lastChapterTitle +
+                    if (work.pageCount > 0) " · ${work.page + 1}/${work.pageCount} 页" else "")
+            }
+            if (work.hasUpdate) Text("目录发生变化", color = MaterialTheme.colorScheme.primary)
+            if (work.lastCheckedAt > 0) Text("最近检查：${work.chapterCount} 章 · " +
+                java.text.DateFormat.getDateTimeInstance().format(java.util.Date(work.lastCheckedAt)), style = MaterialTheme.typography.bodySmall)
+            if (!available) Text("原来源未加载或已失效；保留记录，不自动换源", color = MaterialTheme.colorScheme.error)
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                TextButton(onClick = { onOpen(true) }, enabled = available && !busy && work.lastChapterUrl.isNotBlank()) { Text("续读") }
+                TextButton(onClick = { onOpen(false) }, enabled = available && !busy) { Text("目录") }
+                TextButton(onClick = onFavorite, enabled = !busy) { Text(if (work.favorite) "取消收藏" else "收藏") }
+            }
+            Row {
+                TextButton(onClick = onCheck, enabled = available && !busy) { Text("检查目录") }
+                TextButton(onClick = { editing = true }, enabled = !busy) { Text("分类") }
+                TextButton(onClick = { removing = true }, enabled = !busy) { Text("移除") }
+            }
+        }
+    }
+}
