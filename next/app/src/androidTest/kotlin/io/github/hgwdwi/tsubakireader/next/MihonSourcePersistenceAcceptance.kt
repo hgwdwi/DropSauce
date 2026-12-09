@@ -45,10 +45,11 @@ internal object MihonSourcePersistenceAcceptance {
             if (previousCaptured) {
                 val cleanup = ReaderDatabase.get(context)
                 try {
-                    if (previous == null) {
+                    val prior = previous
+                    if (prior == null) {
                         cleanup.sourceDao().deleteById(expectedSourceId)
                     } else {
-                        cleanup.sourceDao().updateRecords(listOf(previous))
+                        cleanup.sourceDao().updateRecords(listOf(prior))
                     }
                 } finally {
                     ReaderDatabase.closeForInstrumentationTest()
