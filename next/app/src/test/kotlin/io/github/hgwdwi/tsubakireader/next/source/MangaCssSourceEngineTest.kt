@@ -177,6 +177,69 @@ class MangaCssSourceEngineTest {
         assertTrue(urlFailure is MangaSourceException)
     }
 
+    @Test
+    fun fetchesBoundedImageWithSourceHeadersAndReferer() = runBlocking {
+        val imageBytes = byteArrayOf(0xff.toByte(), 0xd8.toByte(), 0xff.toByte(), 0x00)
+        val imageTransport = FakeImageTransport(imageBytes)
+        val engine = MangaCssSourceEngine(
+            transport = FakeTransport(emptyMap()),
+            imageTransport = imageTransport
+        )
+        val source = SourceDescriptor(
+            id = "image-fetch",
+            name = "Image fetch fixture",
+            baseUrl = "https://manga.example.test/",
+            rawConfiguration = sourceJson,
+            enabled = false
+        )
+        val page = MangaPageRef(
+            pageNumber = 0,
+            imageUrl = "https://cdn.example.test/page-1.jpg",
+            referer = "https://manga.example.test/chapter/1"
+        )
+
+        val result = engine.fetchImage(source, page)
+
+        assertTrue(result.contentEquals(imageBytes))
+        assertEquals("native-manga", imageTransport.lastHeaders["X-Reader-Test"])
+        assertEquals("https://manga.example.test/chapter/1", imageTransport.lastHeaders["Referer"])
+    }
+
+    @Test
+    fun rejectsHtmlReturnedFromImageEndpoint() = runBlocking {
+        val engine = MangaCssSourceEngine(
+            transport = FakeTransport(emptyMap()),
+            imageTransport = FakeImageTransport("<html>blocked</html>".encodeToByteArray())
+        )
+        val source = SourceDescriptor(
+            id = "bad-image",
+            name = "Bad image fixture",
+            baseUrl = "https://manga.example.test/",
+            rawConfiguration = sourceJson,
+            enabled = false
+        )
+        val failure = runCatching {
+            engine.fetchImage(
+                source,
+                MangaPageRef(0, "https://cdn.example.test/page-1.jpg")
+            )
+        }.exceptionOrNull()
+
+        assertTrue(failure is IllegalArgumentException)
+        assertTrue(failure?.message.orEmpty().contains("不是受支持的图片格式"))
+    }
+
+    private class FakeImageTransport(
+        private val bytes: ByteArray
+    ) : MangaImageTransport {
+        var lastHeaders: Map<String, String> = emptyMap()
+
+        override suspend fun get(url: String, headers: Map<String, String>): ByteArray {
+            lastHeaders = headers
+            return bytes
+        }
+    }
+
     private class FakeTransport(
         private val pages: Map<String, String>
     ) : MangaHtmlTransport {
