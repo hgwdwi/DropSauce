@@ -36,9 +36,11 @@ android {
 
     sourceSets {
         getByName("main") {
-            java.srcDir("../../app/src/main/kotlin/eu/kanade/tachiyomi/source")
-            java.srcDir("../../app/src/main/kotlin/eu/kanade/tachiyomi/util/lang")
-            java.srcDir("../../app/src/main/kotlin/tachiyomi/core/common/preference")
+            // AGP 9 built-in Kotlin only compiles custom Kotlin roots registered on
+            // AndroidSourceSet.kotlin; adding .kt directories to java.srcDir is ignored.
+            kotlin.directories += "../../app/src/main/kotlin/eu/kanade/tachiyomi/source"
+            kotlin.directories += "../../app/src/main/kotlin/eu/kanade/tachiyomi/util/lang"
+            kotlin.directories += "../../app/src/main/kotlin/tachiyomi/core/common/preference"
         }
     }
 }
