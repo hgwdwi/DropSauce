@@ -1,6 +1,9 @@
 package io.github.hgwdwi.tsubakireader.next
 
 import android.os.Bundle
+import io.github.hgwdwi.tsubakireader.next.reader.MangaReaderScreen
+import io.github.hgwdwi.tsubakireader.next.reader.MangaReaderSession
+import io.github.hgwdwi.tsubakireader.next.reader.normalizeReaderPages
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -304,6 +307,7 @@ private fun TsubakiNextApp(
     var mangaChapters by remember { mutableStateOf(emptyList<MangaChapter>()) }
     var mangaPages by remember { mutableStateOf(emptyList<MangaPageRef>()) }
     var mangaPreviewBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
+    var mangaReaderSession by remember { mutableStateOf<MangaReaderSession?>(null) }
 
     var extensionRepoUrl by remember { mutableStateOf(MangaCatalogManagement.DEFAULT_INDEX) }
     var extensionCatalog by remember { mutableStateOf<MihonExtensionCatalogSnapshot?>(null) }
@@ -715,6 +719,11 @@ private fun TsubakiNextApp(
     }
 
     fun openMangaChapter(source: SourceRecordEntity, chapter: MangaChapter) {
+        if (mangaBusy || extensionInstallBusyPackage != null || extensionStartupBusy) return
+        val detail = selectedMangaDetail ?: return
+        val chapterSnapshot = mangaChapters.toList()
+        val chapterIndex = chapterSnapshot.indexOf(chapter)
+        if (chapterIndex < 0 || detail.sourceId != source.id) return
         scope.launch {
             mangaBusy = true
             mangaStatusMessage = "正在解析漫画图片列表……"
@@ -725,9 +734,16 @@ private fun TsubakiNextApp(
                     mangaEngineFor(source).loadPages(descriptor(source), chapter)
                 }
             }.onSuccess { pages ->
-                mangaPages = pages
-                mangaStatusMessage = "图片地址解析成功，共 " + pages.size +
-                    " 页；尚未验证图片下载和解码"
+                val normalized = runCatching { normalizeReaderPages(pages) }.getOrElse {
+                    mangaStatusMessage = it.message ?: "页面列表无效"
+                    mangaBusy = false
+                    return@launch
+                }
+                mangaPages = normalized
+                mangaReaderSession = MangaReaderSession(descriptor(source), source.sourcePackHash,
+                    mangaEngineFor(source), detail.title, detail.chapterIndexUrl,
+                    chapterSnapshot, chapterIndex, normalized)
+                mangaStatusMessage = "已打开漫画阅读器，共 " + normalized.size + " 页；正常阅读不会替代逐源验收"
             }.onFailure { error ->
                 mangaStatusMessage = error.message ?: "漫画图片解析失败"
             }
@@ -758,6 +774,14 @@ private fun TsubakiNextApp(
     val currentChapterIndex = currentChapter?.let { current ->
         chapters.indexOfFirst { it.url == current.url }
     } ?: -1
+
+    val activeReader = mangaReaderSession
+    if (activeReader != null) {
+        MaterialTheme(colorScheme = lightColorScheme()) {
+            MangaReaderScreen(activeReader, onClose = { mangaReaderSession = null })
+        }
+        return
+    }
 
     MaterialTheme(colorScheme = lightColorScheme()) {
         uninstallCandidate?.let { extension ->
@@ -1362,7 +1386,7 @@ private fun TsubakiNextApp(
                                             enabled = !mangaBusy && extensionInstallBusyPackage == null &&
                                                 selectedMangaSource != null
                                         ) {
-                                            Text("读取图片")
+                                            Text("开始阅读")
                                         }
                                     }
                                 }
