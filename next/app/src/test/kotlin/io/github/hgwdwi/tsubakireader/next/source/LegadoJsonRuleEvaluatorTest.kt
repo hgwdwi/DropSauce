@@ -29,4 +29,14 @@ class LegadoJsonRuleEvaluatorTest {
             LegadoJsonRuleEvaluator.value(row, "https://example.test/book/{{$.id}}")
         )
     }
+
+    @Test
+    fun rejectsScriptFiltersAndMissingTemplateValues() {
+        val root = Json.parseToJsonElement("""{"items":[{"name":"Book"}]}""")
+        listOf("@js:result", "$.items[?(@.name == 'Book')]", "/book/{{$.missing}}").forEach { rule ->
+            org.junit.Assert.assertTrue(rule, runCatching {
+                LegadoJsonRuleEvaluator.value(root, rule)
+            }.isFailure)
+        }
+    }
 }

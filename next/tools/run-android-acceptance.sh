@@ -27,6 +27,9 @@ assert len(cases) == expected, f"{cls}: expected {expected}, got {len(cases)}"
 assert all(not any(case.find(tag) is not None for tag in ("failure", "error", "skipped")) for case in cases), f"{cls}: non-passing cases"
 print(f"{cls}: {len(cases)}/{expected} passed")
 PY
+    if [[ "$cls" == "NovelCatalogLiveTest" ]]; then
+        test "$(grep -c 'LIVE_NOVEL_PACK id=' "$out/live-evidence.log" || true)" -eq 5 || rc=1
+    fi
     if [[ "$cls" == "MangaLiveNetworkTest" ]]; then
         grep -q 'LIVE_INDEX entries=' "$out/live-evidence.log" || rc=1
         test "$(grep -c 'LIVE_RASTER page=' "$out/live-evidence.log" || true)" -eq 3 || rc=1
@@ -39,5 +42,6 @@ run_class MangaDeviceFixtureTest 2
 run_class MangaReaderStoreTest 1
 run_class LibraryDatabaseTest 1
 run_class MangaLiveNetworkTest 2
+run_class NovelCatalogLiveTest 1
 printf 'OVERALL_EXIT=%s\n' "$overall" | tee -a next/acceptance/RESULT.txt
 exit "$overall"

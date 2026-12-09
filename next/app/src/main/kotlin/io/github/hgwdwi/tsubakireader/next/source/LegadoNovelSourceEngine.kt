@@ -1,10 +1,12 @@
 package io.github.hgwdwi.tsubakireader.next.source
 
-import java.net.URI
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
 import java.net.URLEncoder
 import java.nio.charset.Charset
 import java.nio.charset.StandardCharsets
 import okhttp3.OkHttpClient
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Request
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -92,9 +94,9 @@ class LegadoNovelSourceEngine(
                 sourceId = source.id,
                 title = title,
                 author = ruleValue(row, rules.string("author")).ifBlank { null },
-                detailUrl = config.resolve(bookUrl.lineSequence().first()),
+                detailUrl = config.resolve(bookUrl.lineSequence().first(), requestSpec.url),
                 coverUrl = config.resolveOrNull(
-                    ruleValue(row, rules.string("coverUrl")).lineSequence().first()
+                    ruleValue(row, rules.string("coverUrl")).lineSequence().first(), requestSpec.url
                 ),
                 latestChapter = ruleValue(row, rules.string("lastChapter")).ifBlank { null }
             )
@@ -132,8 +134,8 @@ class LegadoNovelSourceEngine(
             title = title,
             author = ruleValue(document, rules.string("author")).ifBlank { null },
             description = ruleValue(document, rules.string("intro")).ifBlank { null },
-            coverUrl = config.resolveOrNull(ruleValue(document, rules.string("coverUrl"))),
-            chapterIndexUrl = config.resolve(toc.ifBlank { detailUrl })
+            coverUrl = config.resolveOrNull(ruleValue(document, rules.string("coverUrl")), absoluteUrl),
+            chapterIndexUrl = config.resolve(toc.ifBlank { absoluteUrl }, absoluteUrl)
         )
     }
 
@@ -152,7 +154,7 @@ class LegadoNovelSourceEngine(
         val chapters = mutableListOf<NovelChapter>()
 
         repeat(MAX_TOC_PAGES) {
-            if (!visitedPages.add(pageUrl)) return chapters.distinctBy { it.url }
+            if (!visitedPages.add(pageUrl)) return chapters.distinctBy { it.url }.mapIndexed { index, chapter -> chapter.copy(order = index) }
             val response = transport.get(pageUrl, config.headers, config.responseCharsetName())
             val document = parseRuleDocument(
                 response, pageUrl, listOf(listRule, chapterNameRule, chapterUrlRule, nextTocRule)
@@ -162,7 +164,7 @@ class LegadoNovelSourceEngine(
                 val title = ruleValue(row, chapterNameRule)
                 val url = ruleValue(row, chapterUrlRule).lineSequence().first()
                 if (title.isBlank() || url.isBlank()) null
-                else NovelChapter(title = title, url = config.resolve(url), order = chapters.size)
+                else NovelChapter(title = title, url = config.resolve(url, pageUrl), order = chapters.size)
             }
 
             if (rows.isNotEmpty() && pageChapters.isEmpty()) {
@@ -173,14 +175,14 @@ class LegadoNovelSourceEngine(
             }
             chapters += pageChapters
 
-            if (nextTocRule.isBlank()) return chapters.distinctBy { it.url }
+            if (nextTocRule.isBlank()) return chapters.distinctBy { it.url }.mapIndexed { index, chapter -> chapter.copy(order = index) }
             val next = ruleValue(document, nextTocRule).lineSequence().first()
-            if (next.isBlank()) return chapters.distinctBy { it.url }
-            val nextUrl = config.resolve(next)
-            if (nextUrl in visitedPages) return chapters.distinctBy { it.url }
+            if (next.isBlank()) return chapters.distinctBy { it.url }.mapIndexed { index, chapter -> chapter.copy(order = index) }
+            val nextUrl = config.resolve(next, pageUrl)
+            if (nextUrl in visitedPages) return chapters.distinctBy { it.url }.mapIndexed { index, chapter -> chapter.copy(order = index) }
             pageUrl = nextUrl
         }
-        return chapters.distinctBy { it.url }
+        return chapters.distinctBy { it.url }.mapIndexed { index, chapter -> chapter.copy(order = index) }
     }
 
     override suspend fun loadContent(
@@ -201,7 +203,7 @@ class LegadoNovelSourceEngine(
                 remainingPageUrl = null
                 break
             }
-            val response = transport.get(pageUrl, config.headers)
+            val response = transport.get(pageUrl, config.headers, config.responseCharsetName())
             val document = parseRuleDocument(
                 response, pageUrl, listOf(contentRule, rules.string("nextContentUrl"),
                     rules.string("preContentUrl"))
@@ -216,7 +218,7 @@ class LegadoNovelSourceEngine(
 
             if (contentPages.size == 1) {
                 val previous = ruleValue(document, rules.string("preContentUrl")).lineSequence().first()
-                previousPageUrl = config.resolveOrNull(previous)
+                previousPageUrl = config.resolveOrNull(previous, pageUrl)
             }
 
             val next = ruleValue(document, rules.string("nextContentUrl")).lineSequence().first()
@@ -224,7 +226,7 @@ class LegadoNovelSourceEngine(
                 remainingPageUrl = null
                 break
             }
-            val resolvedNext = config.resolve(next)
+            val resolvedNext = config.resolve(next, pageUrl)
             if (resolvedNext in visitedPages) {
                 remainingPageUrl = null
                 break
@@ -275,7 +277,7 @@ class LegadoNovelSourceEngine(
     }
 
     private fun ruleValue(document: LegadoRuleDocument, rule: String): String =
-        ruleValues(document, rule).joinToString("\\n")
+        ruleValues(document, rule).joinToString("\n")
 
     private fun normalizeContent(value: String): String {
         val plain = if (Regex("</?[A-Za-z][^>]*>").containsMatchIn(value)) {
@@ -364,8 +366,7 @@ class OkHttpLegadoHtmlTransport(
                 val body = response.body ?: throw LegadoSourceException("HTTP", "响应正文为空")
                 val length = body.contentLength()
                 require(length < 0 || length <= MAX_RESPONSE_BYTES) { "响应正文超过 8 MiB 限制" }
-                val bytes = body.bytes()
-                require(bytes.size <= MAX_RESPONSE_BYTES) { "响应正文超过 8 MiB 限制" }
+                val bytes = body.byteStream().use { readBoundedNovelResponse(it, MAX_RESPONSE_BYTES) }
                 val charset = charsetName?.let { Charset.forName(it) }
                     ?: body.contentType()?.charset(StandardCharsets.UTF_8)
                     ?: StandardCharsets.UTF_8
@@ -378,6 +379,23 @@ class OkHttpLegadoHtmlTransport(
         const val DEFAULT_USER_AGENT =
             "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36"
     }
+}
+
+internal fun readBoundedNovelResponse(input: InputStream, limit: Int): ByteArray {
+    require(limit > 0)
+    val out = ByteArrayOutputStream(minOf(limit, 8192))
+    val buffer = ByteArray(8192)
+    var total = 0
+    while (true) {
+        // Read at most one byte beyond the remaining budget, even for unknown/chunked lengths.
+        val count = input.read(buffer, 0, minOf(buffer.size.toLong(), limit.toLong() - total + 1).toInt())
+        if (count < 0) break
+        if (count == 0) continue
+        if (count > limit - total) throw LegadoSourceException("RESPONSE_LIMIT", "小说响应正文超过大小限制")
+        out.write(buffer, 0, count)
+        total += count
+    }
+    return out.toByteArray()
 }
 
 class LegadoSourceException(
@@ -455,8 +473,8 @@ private data class LegadoSourceConfig(
             }
         val bodyTemplate = options.string("body")
         val body = if (method == "POST") {
-            require(bodyTemplate.isNotBlank()) {
-                "UNSUPPORTED_RULE: POST 搜索必须提供静态 body 模板；动态 JavaScript body 不执行"
+            if (bodyTemplate.isBlank()) {
+                throw LegadoSourceException("UNSUPPORTED_RULE", "POST 搜索必须提供静态 body 模板；动态 JavaScript body 不执行")
             }
             val bodyKeyword = if (contentType.contains("json", true)) {
                 JsonPrimitive(keyword).toString().let { it.substring(1, it.length - 1) }
@@ -487,23 +505,19 @@ private data class LegadoSourceConfig(
         return options.string("charset").ifBlank { null }
     }
 
-    fun resolve(value: String): String {
+    fun resolve(value: String, relativeTo: String = baseUrl): String {
         val input = value.trim()
-        require(input.isNotBlank()) { "URL 不能为空" }
-        return runCatching {
-            val resolved = URI(baseUrl).resolve(input)
-            require(
-                (resolved.scheme.equals("http", true) || resolved.scheme.equals("https", true)) &&
-                    !resolved.host.isNullOrBlank()
-            ) { "仅允许 HTTP(S) 来源链接" }
-            resolved.toString()
-        }.getOrElse {
-            throw LegadoSourceException("URL", "无法解析或不允许的来源链接")
+        if (input.isBlank()) throw LegadoSourceException("URL", "URL 不能为空")
+        val resolved = relativeTo.toHttpUrlOrNull()?.resolve(input)
+            ?: throw LegadoSourceException("URL", "无法解析或不允许的来源链接")
+        if (resolved.username.isNotEmpty() || resolved.password.isNotEmpty()) {
+            throw LegadoSourceException("URL", "来源链接不得携带 URL 用户凭据")
         }
+        return resolved.toString()
     }
 
-    fun resolveOrNull(value: String): String? =
-        value.takeIf { it.isNotBlank() }?.let(::resolve)
+    fun resolveOrNull(value: String, relativeTo: String = baseUrl): String? =
+        value.takeIf { it.isNotBlank() }?.let { resolve(it, relativeTo) }
 
     private fun String.removePrefixIgnoreCase(prefix: String): String =
         if (startsWith(prefix, ignoreCase = true)) substring(prefix.length) else this

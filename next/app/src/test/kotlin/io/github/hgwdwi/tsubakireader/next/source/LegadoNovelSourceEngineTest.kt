@@ -423,6 +423,56 @@ class LegadoNovelSourceEngineTest {
         assertEquals("application/x-www-form-urlencoded; charset=GBK", transport.contentType)
     }
 
+    @Test
+    fun jsonRelativeUrlsCharsetAndChapterOrderingRemainCorrectAcrossStages() = runBlocking {
+        val source = SourceDescriptor(
+            id = "json-flow", name = "JSON flow", baseUrl = "https://example.test/",
+            rawConfiguration = """
+                {
+                  "bookSourceUrl": "https://example.test/",
+                  "searchUrl": "/api/search?q={{key}},{\"charset\":\"GBK\"}",
+                  "ruleSearch": {"bookList":"$.books","name":"$.name","bookUrl":"$.url"},
+                  "ruleBookInfo": {"name":"$.name","tocUrl":"$.toc"},
+                  "ruleToc": {"chapterList":"$.chapters","chapterName":"$.title","chapterUrl":"$.url"},
+                  "ruleContent": {"content":"$.text","nextContentUrl":"$.next"}
+                }
+            """.trimIndent(), enabled = false
+        )
+        val pages = mapOf(
+            "https://example.test/api/search?q=book" to """{"books":[{"name":"Book","url":"book/1"}]}""",
+            "https://example.test/api/book/1" to """{"name":"Book","toc":"toc"}""",
+            "https://example.test/api/book/toc" to """{"chapters":[{"title":"One","url":"ch/1"},{"title":"Two","url":"ch/2"}]}""",
+            "https://example.test/api/book/ch/1" to """{"text":"第一段","next":"?page=2"}""",
+            "https://example.test/api/book/ch/1?page=2" to """{"text":"第二段"}"""
+        )
+        val charsets = mutableListOf<String?>()
+        val transport = object : LegadoHtmlTransport {
+            override suspend fun get(url: String, headers: Map<String, String>): String = error("Missing charset")
+            override suspend fun get(url: String, headers: Map<String, String>, charsetName: String?): String {
+                charsets += charsetName
+                return pages.getValue(url)
+            }
+        }
+        val engine = LegadoNovelSourceEngine(transport)
+        val hit = engine.search(source, NovelSearchRequest("book")).single()
+        val detail = engine.loadDetail(source, hit.detailUrl)
+        val chapters = engine.loadChapters(source, detail)
+        assertEquals(listOf(0, 1), chapters.map { it.order })
+        val content = engine.loadContent(source, chapters.first())
+        assertEquals("第一段\n\n第二段", content.text)
+        assertEquals(2, content.pagesLoaded)
+        assertEquals(List(5) { "GBK" }, charsets)
+    }
+
+    @Test
+    fun responseLimitRejectsUnknownLengthWithoutReadingEntireBody() {
+        val input = java.io.ByteArrayInputStream(ByteArray(4096))
+        val result = runCatching { readBoundedNovelResponse(input, 16) }
+        assertTrue(result.exceptionOrNull() is LegadoSourceException)
+        assertEquals(4096 - 17, input.available())
+        assertEquals(16, readBoundedNovelResponse(java.io.ByteArrayInputStream(ByteArray(16)), 16).size)
+    }
+
     private class PostFakeTransport(private val response: String) : LegadoHtmlTransport {
         lateinit var url: String
         lateinit var body: String
