@@ -4,37 +4,44 @@ import java.io.ByteArrayOutputStream
 import java.util.zip.GZIPOutputStream
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.encodeToByteArray
+import kotlinx.serialization.protobuf.ProtoBuf
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import kotlinx.serialization.protobuf.ProtoBuf
 
 class MihonExtensionCatalogClientTest {
 
     @Test
-    fun followsRepoJsonIndexV2AndReadsProtobufIndexPb() = runBlocking {
+    fun followsRepoJsonIndexV2AndReadsOfficialProtobufSchema() = runBlocking {
         val proto = ProtoBuf.encodeToByteArray(
             NetworkExtensionStore(
                 name = "Keiyoushi",
+                badgeLabel = "KEI",
                 signingKey = "feed1234",
+                contact = NetworkExtensionStore.Contact(
+                    website = "https://keiyoushi.github.io",
+                    discord = "https://discord.gg/example"
+                ),
+                iconUrl = "https://cdn.example.test/store.png",
                 extensionList = NetworkExtensionStore.ExtensionList(
                     listOf(
                         NetworkExtensionStore.Extension(
                             name = "WeebDex",
                             packageName = "eu.kanade.tachiyomi.extension.all.weebdex",
                             resources = NetworkExtensionStore.Resources(
-                                apkUrl = "weebdex.apk",
+                                apkUrl = "https://cdn.example.test/weebdex.apk",
                                 iconUrl = "https://cdn.example.test/weebdex.png"
                             ),
-                            versionCode = 42,
-                            versionName = "1.4.2",
-                            contentWarning = NetworkExtensionStore.ExtensionContentWarning.SAFE,
+                            extensionLib = "1.6",
+                            versionCode = 106001,
+                            versionName = "1.6.1",
+                            contentWarning = NetworkExtensionStore.ContentWarning.SAFE,
                             sources = listOf(
                                 NetworkExtensionStore.Source(
                                     id = 1001,
                                     name = "WeebDex",
-                                    language = "all",
+                                    language = "en",
                                     homeUrl = "https://weebdex.org"
                                 )
                             )
@@ -46,7 +53,7 @@ class MihonExtensionCatalogClientTest {
         val transport = FakeTransport(
             mapOf(
                 "https://repo.example.test/extensions/repo.json" to
-                    """{"meta":{"name":"Keiyoushi","signingKeyFingerprint":"feed1234"},"index_v2":"index.pb"}""".encodeToByteArray(),
+                    """{"index_v2":"https://repo.example.test/extensions/index.pb","meta":{"name":"Keiyoushi","signingKeyFingerprint":"feed1234"}}""".encodeToByteArray(),
                 "https://repo.example.test/extensions/index.pb" to proto
             )
         )
@@ -59,21 +66,76 @@ class MihonExtensionCatalogClientTest {
         assertEquals("feed1234", result.signingFingerprint)
         assertEquals(1, result.entries.size)
         assertEquals("eu.kanade.tachiyomi.extension.all.weebdex", result.entries.single().packageName)
+        assertEquals(106001L, result.entries.single().versionCode)
+        assertEquals("1.6", result.entries.single().extensionLib)
         assertEquals(
-            "https://repo.example.test/extensions/apk/weebdex.apk",
+            "https://cdn.example.test/weebdex.apk",
             result.entries.single().apkUrl
         )
         assertEquals("https://cdn.example.test/weebdex.png", result.entries.single().iconUrl)
         assertEquals(listOf("WeebDex"), result.entries.single().sourceNames)
-        assertEquals(listOf(
-            "https://repo.example.test/extensions/repo.json",
-            "https://repo.example.test/extensions/index.pb"
-        ), transport.requestedUrls)
+        assertEquals("en", result.entries.single().language)
+        assertEquals(
+            listOf(
+                "https://repo.example.test/extensions/repo.json",
+                "https://repo.example.test/extensions/index.pb"
+            ),
+            transport.requestedUrls
+        )
+    }
+
+    @Test
+    fun readsOfficialStyleJsonIndexWithStringInt64Fields() = runBlocking {
+        val index = """
+            {
+              "name": "Community Store",
+              "badgeLabel": "CS",
+              "signingKey": "abc987",
+              "contact": {"website":"https://community.example.test","discord":null},
+              "iconUrl": "https://cdn.example.test/store.png",
+              "extensionList": {
+                "extensions": [
+                  {
+                    "name": "Manga Example",
+                    "packageName": "eu.kanade.tachiyomi.extension.zh.example",
+                    "resources": {
+                      "apkUrl": "https://cdn.example.test/example.apk",
+                      "iconUrl": "https://cdn.example.test/example.png",
+                      "jarUrl": "https://cdn.example.test/example.jar"
+                    },
+                    "extensionLib": "1.6",
+                    "versionCode": "106001",
+                    "versionName": "1.6.1",
+                    "contentWarning": "CONTENT_WARNING_MIXED",
+                    "sources": [
+                      {"id":"9124545289113350724","name":"Example","language":"zh","homeUrl":"https://example.test"}
+                    ]
+                  }
+                ]
+              }
+            }
+        """.trimIndent().encodeToByteArray()
+        val transport = FakeTransport(
+            mapOf("https://repo.example.test/index.json" to index)
+        )
+
+        val result = MihonExtensionCatalogClient(transport).load(
+            "https://repo.example.test/index.json"
+        )
+
+        assertEquals("Community Store", result.storeName)
+        assertEquals("abc987", result.signingFingerprint)
+        assertEquals(1, result.entries.size)
+        assertEquals(106001L, result.entries.single().versionCode)
+        assertEquals("1.6", result.entries.single().extensionLib)
+        assertEquals("zh", result.entries.single().language)
+        assertEquals(2, result.entries.single().contentWarning)
+        assertEquals("https://cdn.example.test/example.apk", result.entries.single().apkUrl)
     }
 
     @Test
     fun readsGzippedLegacyMihonIndexAndResolvesAssets() = runBlocking {
-        val json = """
+        val legacy = """
             [
               {
                 "name": "Mihon: MangaDex",
@@ -91,7 +153,7 @@ class MihonExtensionCatalogClientTest {
             mapOf(
                 "https://repo.example.test/repo.json" to
                     """{"meta":{"name":"Legacy Repo"}}""".encodeToByteArray(),
-                "https://repo.example.test/index.min.json" to gzip(json)
+                "https://repo.example.test/index.min.json" to gzip(legacy)
             )
         )
 
@@ -113,12 +175,13 @@ class MihonExtensionCatalogClientTest {
     }
 
     @Test
-    fun readsJsonExtensionStoreWithSeparateExtensionList() = runBlocking {
+    fun readsJsonExtensionListFromSeparateFile() = runBlocking {
         val index = """
             {
               "name": "Community Store",
               "badgeLabel": "CS",
               "signingKey": "abc987",
+              "contact": {"website":"https://community.example.test"},
               "extensionListUrl": "extension-list.json"
             }
         """.trimIndent().encodeToByteArray()
@@ -127,15 +190,13 @@ class MihonExtensionCatalogClientTest {
               "extensions": [
                 {
                   "name": "Novel Plugin",
-                  "packageName": "community.novelextension.ja.sample",
-                  "resources": {
-                    "apkUrl": "https://cdn.example.test/plugin.js"
-                  },
-                  "versionCode": 7,
+                  "packageName": "eu.kanade.tachiyomi.novelextension.ja.sample",
+                  "resources": {"apkUrl":"https://cdn.example.test/plugin.apk"},
+                  "extensionLib": "1.6",
+                  "versionCode": "7",
                   "versionName": "0.7.0",
                   "contentWarning": "CONTENT_WARNING_SAFE",
-                  "isNovel": true,
-                  "sources": [{"id": 1, "name": "Sample Novel", "language": "ja"}]
+                  "sources": [{"id":"1","name":"Sample Novel","language":"ja"}]
                 }
               ]
             }
@@ -156,7 +217,7 @@ class MihonExtensionCatalogClientTest {
         assertEquals(1, result.entries.size)
         assertTrue(result.entries.single().isNovel)
         assertEquals("ja", result.entries.single().language)
-        assertEquals("https://cdn.example.test/plugin.js", result.entries.single().apkUrl)
+        assertEquals("https://cdn.example.test/plugin.apk", result.entries.single().apkUrl)
     }
 
     @Test
@@ -172,7 +233,7 @@ class MihonExtensionCatalogClientTest {
         val transport = FakeTransport(
             mapOf(
                 "https://repo.example.test/repo.json" to
-                    """{"meta":{"name":"Modern Repo"},"index_v2":"index.pb"}""".encodeToByteArray(),
+                    """{"meta":{"name":"Modern Repo"},"index_v2":"https://repo.example.test/index.pb"}""".encodeToByteArray(),
                 "https://repo.example.test/index.min.json" to legacyStub,
                 "https://repo.example.test/index.pb" to modern
             )
