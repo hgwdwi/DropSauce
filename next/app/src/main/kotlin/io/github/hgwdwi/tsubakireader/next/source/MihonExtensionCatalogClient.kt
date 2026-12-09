@@ -7,11 +7,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.decodeFromByteArray
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.JsonNames
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.protobuf.ProtoBuf
 import kotlinx.serialization.protobuf.ProtoNumber
@@ -400,12 +402,13 @@ internal data class NetworkExtensionStore(
         @ProtoNumber(7) val message: String? = null
     )
 
+    @OptIn(ExperimentalSerializationApi::class)
     @Serializable
     enum class ExtensionContentWarning(val number: Int) {
-        @ProtoNumber(0) @SerialName("CONTENT_WARNING_UNSPECIFIED") UNSPECIFIED(0),
-        @ProtoNumber(1) @SerialName("CONTENT_WARNING_SAFE") SAFE(1),
-        @ProtoNumber(2) @SerialName("CONTENT_WARNING_MIXED") MIXED(2),
-        @ProtoNumber(3) @SerialName("CONTENT_WARNING_NSFW") NSFW(3)
+        @ProtoNumber(0) @JsonNames("CONTENT_WARNING_UNSPECIFIED") UNSPECIFIED(0),
+        @ProtoNumber(1) @JsonNames("CONTENT_WARNING_SAFE") SAFE(1),
+        @ProtoNumber(2) @JsonNames("CONTENT_WARNING_MIXED") MIXED(2),
+        @ProtoNumber(3) @JsonNames("CONTENT_WARNING_NSFW") NSFW(3)
     }
 }
 
