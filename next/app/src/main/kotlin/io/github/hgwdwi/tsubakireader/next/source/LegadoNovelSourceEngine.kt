@@ -338,7 +338,7 @@ class OkHttpLegadoHtmlTransport(
         charsetName: String?,
         contentType: String
     ): String {
-        val charset = charsetName?.let(Charset::forName) ?: StandardCharsets.UTF_8
+        val charset = charsetName?.let { Charset.forName(it) } ?: StandardCharsets.UTF_8
         val requestBody = body.toByteArray(charset).toRequestBody(contentType.toMediaType())
         return execute(buildRequest(url, headers).post(requestBody).build(), charsetName)
     }
@@ -366,7 +366,7 @@ class OkHttpLegadoHtmlTransport(
                 require(length < 0 || length <= MAX_RESPONSE_BYTES) { "响应正文超过 8 MiB 限制" }
                 val bytes = body.bytes()
                 require(bytes.size <= MAX_RESPONSE_BYTES) { "响应正文超过 8 MiB 限制" }
-                val charset = charsetName?.let(Charset::forName)
+                val charset = charsetName?.let { Charset.forName(it) }
                     ?: body.contentType()?.charset(StandardCharsets.UTF_8)
                     ?: StandardCharsets.UTF_8
                 String(bytes, charset)
