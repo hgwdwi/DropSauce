@@ -34,11 +34,15 @@ PY
         grep -q 'LIVE_INDEX entries=' "$out/live-evidence.log" || rc=1
         test "$(grep -c 'LIVE_RASTER page=' "$out/live-evidence.log" || true)" -eq 3 || rc=1
     fi
+    if [[ "$cls" == "MihonSourcePersistenceDeviceTest" ]]; then
+        grep -q 'LIVE_MIHON_SOURCE_PERSISTENCE_PASS reopen=PASS disabled=PASS' "$out/live-evidence.log" || rc=1
+    fi
     printf '%s_EXIT=%s\n' "$cls" "$rc" | tee -a next/acceptance/RESULT.txt
     if [[ "$rc" != 0 ]]; then overall=1; fi
 }
 : > next/acceptance/RESULT.txt
 run_class MangaDeviceFixtureTest 2
+run_class MihonSourcePersistenceDeviceTest 1
 run_class LegadoRuleAndroidCompatibilityTest 1
 run_class MangaReaderStoreTest 1
 run_class LibraryDatabaseTest 1

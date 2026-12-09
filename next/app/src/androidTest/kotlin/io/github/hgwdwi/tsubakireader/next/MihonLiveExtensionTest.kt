@@ -1,13 +1,9 @@
 package io.github.hgwdwi.tsubakireader.next
 
-import android.content.Context
 import android.os.Build
 import android.util.Log
-import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import io.github.hgwdwi.tsubakireader.next.data.ReaderDatabase
-import io.github.hgwdwi.tsubakireader.next.data.SourceRecordEntity
 import io.github.hgwdwi.tsubakireader.next.runtime.*
 import io.github.hgwdwi.tsubakireader.next.source.*
 import java.security.MessageDigest
@@ -76,7 +72,7 @@ class MihonLiveExtensionTest {
                 MihonExtensionRuntime(ctx).reloadPrivateExtensions()
             )
             assertTrue("Reload lost source", restored.any { it.id == source.id })
-            assertMihonSourcePersistence(ctx, restoredEngine.sourceRecords(), source.id)
+            MihonSourcePersistenceAcceptance.verify(ctx, restoredEngine.sourceRecords(), source.id)
             Log.i("MangaAcceptance", "LIVE_MIHON_PIPELINE_PASS pages=3 reload=PASS")
         } finally {
             try {
@@ -87,39 +83,4 @@ class MihonLiveExtensionTest {
         }
     }
 
-    private suspend fun assertMihonSourcePersistence(
-        context: Context,
-        discovered: List<SourceRecordEntity>,
-        expectedSourceId: String
-    ) {
-        val databaseName = "goda-live-persistence-${System.currentTimeMillis()}.db"
-        try {
-            val first = Room.databaseBuilder(context, ReaderDatabase::class.java, databaseName).build()
-            try {
-                first.reconcileMihonSources(discovered)
-                val row = first.sourceDao().getAll().single { it.id == expectedSourceId }
-                assertEquals("MANGA_MIHO_APK", row.classification)
-                assertEquals("IMPORTED_UNVERIFIED", row.verificationState)
-                assertFalse("New Mihon source must remain disabled", row.enabled)
-                assertTrue("Live fetch is not yet a reader acceptance record", row.mangaAcceptanceJson.isBlank())
-                assertEquals("Unverified source must not be enabled", 0, first.sourceDao().setEnabled(expectedSourceId, true))
-            } finally {
-                first.close()
-            }
-
-            val reopened = Room.databaseBuilder(context, ReaderDatabase::class.java, databaseName).build()
-            try {
-                val row = reopened.sourceDao().getAll().single { it.id == expectedSourceId }
-                assertEquals("MANGA_MIHO_APK", row.classification)
-                assertEquals("IMPORTED_UNVERIFIED", row.verificationState)
-                assertFalse("Source enabled state changed after database reopen", row.enabled)
-                assertTrue("Unexpected trust evidence after database reopen", row.mangaAcceptanceJson.isBlank())
-                Log.i("MangaAcceptance", "LIVE_MIHON_SOURCE_PERSISTENCE_PASS reopen=PASS disabled=PASS")
-            } finally {
-                reopened.close()
-            }
-        } finally {
-            context.deleteDatabase(databaseName)
-        }
-    }
 }
