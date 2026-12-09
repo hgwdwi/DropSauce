@@ -67,3 +67,10 @@ Fixture PASS, live index PASS, real raster PASS, and real extension PASS must be
 - Room schema 3 retains the latest report per source revision, including stage, sanitized failure code, counts, image dimensions, SHA-256 and timestamp. APK changes and unload invalidate evidence. Failed acceptance disables the source.
 - Prior single-image verification is migrated to LEGACY_PREVIEW_ONLY and disabled until a new full acceptance. First image preview no longer enables sources. Novel verification is unchanged.
 - JVM tests use injected image probes and fixtures; real image decoding is independently tested on Android. No real third-party site is declared compatible from fixtures or catalog metadata.
+
+## v0.3.0 reader
+- Full-screen manga view: vertical lazy list and horizontal pager with LTR/RTL layouts, page jump, previous/next page, 1–3x zoom and pan in horizontal mode.
+- Chapter switching follows the source's displayed chapter list order, not guessed chronological chapter numbers.
+- App-private encoded cache is bounded to 128 MiB, keyed by source, revision, chapter and image. Invalid cache data is discarded; page retry forces a network refresh. Prefetch is limited to the next two logical pages.
+- Per-chapter last page and reading mode persist locally. Source acceptance remains separate; ordinary reading does not automatically mark a source verified. Existing decoder downsampling remains in effect.
+- Device instrumentation covers cache hits, retry, revision isolation and progress restore. Gesture UX, actual websites and physical-device acceptance remain separate.

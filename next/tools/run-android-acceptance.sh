@@ -1,18 +1,42 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 mkdir -p next/acceptance
-collect_evidence() {
-    local status=$?
-    trap - EXIT
-    adb logcat -d -s MangaAcceptance:I '*:S' > next/acceptance/live-evidence.log 2>&1 || true
-    printf 'GRADLE_OR_EVIDENCE_EXIT=%s\n' "$status" > next/acceptance/RESULT.txt
-    exit "$status"
+overall=0
+run_class() {
+    local cls="$1" expected="$2"
+    local out="next/acceptance/$cls"
+    mkdir -p "$out"
+    adb logcat -c
+    local rc=0
+    ./gradlew -p next --no-daemon :app:connectedDebugAndroidTest \
+        "-Pandroid.testInstrumentationRunnerArguments.class=io.github.hgwdwi.tsubakireader.next.$cls" \
+        -Pandroid.testInstrumentationRunnerArguments.liveNetwork=true 2>&1 | tee "$out/gradle.log" || rc=$?
+    adb logcat -d -s MangaAcceptance:I '*:S' > "$out/live-evidence.log" 2>&1 || true
+    local reports="next/app/build/outputs/androidTest-results/connected/debug"
+    if [[ -d "$reports" ]]; then cp -a "$reports" "$out/reports"; fi
+    # A successful Gradle task alone is not evidence that the requested class ran.
+    python3 - "$out/reports" "$cls" "$expected" <<'PY' || rc=1
+import pathlib, sys, xml.etree.ElementTree as ET
+root, cls, expected = pathlib.Path(sys.argv[1]), sys.argv[2], int(sys.argv[3])
+cases = []
+for path in root.rglob("TEST-*.xml"):
+    for case in ET.parse(path).iter("testcase"):
+        if case.attrib.get("classname", "").endswith("." + cls):
+            cases.append(case)
+assert len(cases) == expected, f"{cls}: expected {expected}, got {len(cases)}"
+assert all(not any(case.find(tag) is not None for tag in ("failure", "error", "skipped")) for case in cases), f"{cls}: non-passing cases"
+print(f"{cls}: {len(cases)}/{expected} passed")
+PY
+    if [[ "$cls" == "MangaLiveNetworkTest" ]]; then
+        grep -q 'LIVE_INDEX entries=' "$out/live-evidence.log" || rc=1
+        test "$(grep -c 'LIVE_RASTER page=' "$out/live-evidence.log" || true)" -eq 3 || rc=1
+    fi
+    printf '%s_EXIT=%s\n' "$cls" "$rc" | tee -a next/acceptance/RESULT.txt
+    if [[ "$rc" != 0 ]]; then overall=1; fi
 }
-trap collect_evidence EXIT
-adb logcat -c
-./gradlew -p next --no-daemon :app:connectedDebugAndroidTest \
-    -Pandroid.testInstrumentationRunnerArguments.class=io.github.hgwdwi.tsubakireader.next.MangaDeviceFixtureTest,io.github.hgwdwi.tsubakireader.next.MangaLiveNetworkTest \
-    -Pandroid.testInstrumentationRunnerArguments.liveNetwork=true 2>&1 | tee next/acceptance/gradle.log
-adb logcat -d -s MangaAcceptance:I '*:S' > next/acceptance/live-evidence.log
-grep -q 'LIVE_INDEX entries=' next/acceptance/live-evidence.log
-test "$(grep -c 'LIVE_RASTER page=' next/acceptance/live-evidence.log)" -eq 3
+: > next/acceptance/RESULT.txt
+run_class MangaDeviceFixtureTest 2
+run_class MangaReaderStoreTest 1
+run_class MangaLiveNetworkTest 2
+printf 'OVERALL_EXIT=%s\n' "$overall" | tee -a next/acceptance/RESULT.txt
+exit "$overall"
