@@ -7,6 +7,8 @@ import androidx.preference.PreferenceManager
 import eu.kanade.tachiyomi.network.AndroidCookieJar
 import eu.kanade.tachiyomi.network.JavaScriptEngine
 import eu.kanade.tachiyomi.network.NetworkHelper
+import eu.kanade.tachiyomi.network.interceptor.UncaughtExceptionInterceptor
+import eu.kanade.tachiyomi.network.interceptor.UserAgentInterceptor
 import kotlinx.serialization.SerialFormat
 import kotlinx.serialization.StringFormat
 import kotlinx.serialization.json.Json
@@ -33,6 +35,10 @@ class MihonInjektBridge(context: Context) {
     private val application = context.applicationContext as Application
     private val cookieJar = AndroidCookieJar()
     private val client = OkHttpClient.Builder()
+        // Mihon 1.6+ extensions require this interceptor to exist on NetworkHelper.client.
+        // It must be outermost so extension-thrown non-I/O exceptions become IOExceptions.
+        .addInterceptor(UncaughtExceptionInterceptor())
+        .addInterceptor(UserAgentInterceptor { DEFAULT_USER_AGENT })
         .cookieJar(cookieJar)
         .callTimeout(2, TimeUnit.MINUTES)
         .build()
