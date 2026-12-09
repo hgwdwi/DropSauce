@@ -16,7 +16,8 @@ import org.junit.runner.RunWith
 /** Opt-in only, on a clean emulator; caller must supply independently approved APK hash. */
 @RunWith(AndroidJUnit4::class)
 class MihonLiveExtensionTest {
-    @Test fun trustedExtensionSearchChapterAndThreePages() = runBlocking {
+    @Test fun trustedExtensionSearchChapterAndThreePages() {
+        runBlocking {
         val args = InstrumentationRegistry.getArguments()
         assumeTrue("Third-party code execution not requested", args.getString("liveExtension") == "true")
         require(Build.HARDWARE.contains("ranchu", true) || Build.HARDWARE.contains("goldfish", true)) {
@@ -81,6 +82,7 @@ class MihonLiveExtensionTest {
                 prepared.file.delete()
             }
         }
+            }
     }
 
 }
