@@ -135,7 +135,8 @@ class MainActivity : ComponentActivity() {
                                 "新导入 " + report.imported + " 条；已有 " +
                                 report.alreadyPresentCount + " 条保留原状态；备份中原始启用 " +
                                 report.originalEnabledCount + " 条；基础 CSS/GET 规则候选 " +
-                                report.basicRulesCandidateCount + " 条；需要高级规则适配 " +
+                                report.basicRulesCandidateCount + " 条；JSON/POST 扩展候选 " +
+                                report.extendedJsonPostCandidateCount + " 条；需要 JavaScript/XPath 等高级适配 " +
                                 report.advancedRulesRequiredCount + " 条；核心规则缺失 " +
                                 report.missingCoreRulesCount + " 条；无效地址 " +
                                 report.invalidBaseUrlCount + " 条；非文本源 " +
@@ -1732,7 +1733,7 @@ private fun TsubakiNextApp(
                             item {
                                 SectionCard(
                                     title = "社区轻小说书源目录",
-                                    detail = "从上游仓库按名称获取单条来源；不复制进 APK。导入后默认停用。当前引擎只支持 GET + CSS，不执行 JavaScript、POST、XPath 或 JSONPath。"
+                                    detail = "从上游仓库按名称获取单条来源；不复制进 APK。导入后默认停用。当前引擎支持静态 GET/POST + CSS/JSONPath 子集；不执行 JavaScript、XPath、WebView、动态登录或反爬流程。"
                                 )
                                 if (importStatus.isNotBlank()) Text(importStatus,
                                     color = if (importError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,

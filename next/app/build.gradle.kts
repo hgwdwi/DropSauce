@@ -15,8 +15,8 @@ android {
         applicationId = "io.github.hgwdwi.tsubakireader.next"
         minSdk = 26
         targetSdk = 36
-        versionCode = 12
-        versionName = "0.5.0"
+        versionCode = 14
+        versionName = "0.6.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
