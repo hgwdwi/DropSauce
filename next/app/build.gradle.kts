@@ -44,7 +44,8 @@ android {
             java.srcDir("../../app/src/main/kotlin/tachiyomi/core/common/util/lang")
             java.exclude("interceptor/**", "DohProviders.kt", "storage/**", "system/**")
         }
-    }}
+    }
+}
 
 ksp {
     arg("room.schemaLocation", "$projectDir/schemas")
