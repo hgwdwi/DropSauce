@@ -12,6 +12,7 @@ import io.github.hgwdwi.tsubakireader.next.runtime.MihonLoadResult
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -77,13 +78,34 @@ class MihonMangaSourceEngineTest {
         assertEquals("https://cdn.example/page-1.jpg", pages.single().imageUrl)
     }
 
+    @Test
+    fun `extension version change creates a new disabled source identity`() {
+        val source = FakeCatalogueSource(
+            id = 3001L,
+            name = "Versioned Manga",
+            lang = "en",
+            isNovelSource = false
+        )
+        val engine = MihonMangaSourceEngine()
+        val versionOneId = engine.replaceLoadedExtensions(
+            listOf(success("eu.demo.extension.versioned", listOf(source), versionCode = 1L))
+        ).single().id
+        val versionTwoId = engine.replaceLoadedExtensions(
+            listOf(success("eu.demo.extension.versioned", listOf(source), versionCode = 2L))
+        ).single().id
+
+        assertNotEquals(versionOneId, versionTwoId)
+        assertFalse(engine.sourceRecords().single().enabled)
+    }
+
     private fun success(
         packageName: String,
-        sources: List<CatalogueSource>
+        sources: List<CatalogueSource>,
+        versionCode: Long = 1L
     ) = MihonLoadResult.Success(
         pkgName = packageName,
         appName = "Demo Extension",
-        versionCode = 1L,
+        versionCode = versionCode,
         versionName = "1.5.0",
         libVersion = 1.5,
         lang = "all",
