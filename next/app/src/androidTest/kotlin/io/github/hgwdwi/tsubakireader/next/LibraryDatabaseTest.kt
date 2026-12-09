@@ -33,6 +33,21 @@ class LibraryDatabaseTest {
             assertTrue(requireNotNull(dao.get(work.id)).hasUpdate)
             dao.acknowledgeUpdate(work.id)
             assertFalse(requireNotNull(dao.get(work.id)).hasUpdate)
+            val restoredSource = SourceRecordEntity(
+                id = "backup-source", sourceKey = "backup-source", name = "Restored",
+                sourceUrl = "https://example.org/", declaredType = 0, originalEnabled = true,
+                enabled = false, classification = "NOVEL_LEGADO", ruleCompatibility = "BASIC_CSS_GET",
+                verificationState = "IMPORTED_UNVERIFIED", rawJson = "{}", sourcePackHash = "hash",
+                sourceIndex = 0, importedAtEpochMs = 1, mangaAcceptanceJson = ""
+            )
+            val restoredWork = LibraryWork.create("NOVEL", "backup-source", "Restored",
+                "https://example.org/book", "Restored Book", null)
+            val first = db.mergeBackup(listOf(restoredSource), listOf(restoredWork))
+            val second = db.mergeBackup(listOf(restoredSource), listOf(restoredWork))
+            assertEquals(1, first.sourcesAdded)
+            assertEquals(1, first.worksAdded)
+            assertEquals(0, second.sourcesAdded)
+            assertEquals(0, second.worksAdded)
         } finally { db.close() }
     }
 }
