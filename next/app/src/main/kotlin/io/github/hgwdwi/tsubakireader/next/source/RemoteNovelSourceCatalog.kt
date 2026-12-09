@@ -30,10 +30,10 @@ object RemoteNovelSourceCatalog {
     // Imported rules remain disabled; the current engine never evaluates JavaScript.
     val entries = listOf(
         RemoteNovelSourcePreset(
-            "wenku8", "轻小说文库（Wenku8）", "wenku8.net", "entr0pia/MyLegadoSource",
-            "https://raw.githubusercontent.com/entr0pia/MyLegadoSource/master/bookSource.json",
-            "轻小说文库", "上游注明需要登录；规则还包含 JavaScript 处理。",
-            "当前 GET + CSS 引擎不支持 POST，导入后不能直接启用。"
+            "wenku8", "轻小说文库（Wenku8）", "wenku8.cc", "jiwangyihao/source-j-legado",
+            "https://raw.githubusercontent.com/jiwangyihao/source-j-legado/main/wenku.json",
+            "上游要求先登录，并提示注意搜索频率。",
+            "搜索限频和规则处理依赖 JavaScript；当前 GET + CSS 引擎不能直接运行。"
         ),
         RemoteNovelSourcePreset(
             "lk-lightnovel", "轻之国度 LK", "lightnovel.fun", "jiwangyihao/source-j-legado",
