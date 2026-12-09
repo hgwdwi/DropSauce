@@ -481,7 +481,7 @@ private fun TsubakiNextApp(
                     catalog.storeName + "：读取 " + catalog.entries.size +
                     " 个扩展条目；其中漫画扩展 " +
                     catalog.entries.count { !it.isNovel } + " 个，小说扩展 " +
-                    catalog.entries.count { it.isNovel } + " 个。当前仅完成目录发现，尚未安装或执行 APK。"
+                    catalog.entries.count { it.isNovel } + " 个。可下载校验后，再由用户单独确认加载漫画扩展。"
             }.onFailure { error ->
                 extensionCatalogStatus = error.message ?: "扩展仓库读取失败"
             }
@@ -723,7 +723,7 @@ private fun TsubakiNextApp(
                             item {
                                 SectionCard(
                                     title = "漫画书架",
-                                    detail = "漫画引擎独立开发中；不会把漫画规则交给小说解析器。"
+                                    detail = "原生 CSS 漫画源与 Mihon 扩展双引擎；不复用 Legado 解析器。"
                                 )
                             }
                             item {
@@ -1059,8 +1059,8 @@ private fun TsubakiNextApp(
                             }
                             item {
                                 SectionCard(
-                                    title = "漫画来源 · 原生 CSS 引擎",
-                                    detail = "独立于 Legado。导入椿阅原生漫画 JSON，按搜索、详情、章节、图片地址、图片下载与解码逐级验收。"
+                                    title = "漫画来源 · 原生 CSS / Mihon 双引擎",
+                                    detail = "原生 JSON/CSS 来源与 Mihon CatalogueSource 分开执行；搜索、详情、章节、图片地址、图片下载与解码逐级验收。"
                                 )
                             }
                             item {
