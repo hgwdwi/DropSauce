@@ -23,7 +23,7 @@
 - POST request templates.
 - Arbitrary dynamic templates beyond the three placeholders above.
 - Login workflows, source-specific cookie sessions, anti-bot challenges, and CAPTCHA.
-- Automatic pagination of multi-page chapter content.
+- POST/JavaScript/WebView-based pagination rules. CSS/GET in-chapter pagination is supported up to 20 pages with cycle detection; longer chapters report truncation.
 
 An unsupported rule produces an explicit compatibility error. The imported JSON remains intact so the source can be re-tested after the relevant engine capability is added.
 
