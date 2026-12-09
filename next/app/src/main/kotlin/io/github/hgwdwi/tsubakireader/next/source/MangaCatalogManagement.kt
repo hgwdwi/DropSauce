@@ -8,6 +8,19 @@ import kotlinx.serialization.json.JsonObject
 object MangaCatalogManagement {
     const val DEFAULT_INDEX = "https://raw.githubusercontent.com/keiyoushi/extensions/repo/index.pb"
     const val DEFAULT_SIGNER = "9add655a78e96c4ec7a53ef89dccb557cb5d767489fac5e785d671a5a75d4da2"
+    const val COPY3000_INDEX = "https://raw.githubusercontent.com/aar0u/manga-extensions/repo/index.json"
+    const val COPY3000_SIGNER = "344c59da3c2a33dbc593b686219a6cffe5f1cf411838f287c4b2c8ed7f1ca7c4"
+
+    data class RepositoryPreset(val id: String, val name: String, val indexUrl: String,
+                                val signingFingerprint: String, val description: String)
+    val repositoryPresets = listOf(
+        RepositoryPreset("keiyoushi", "Keiyoushi 官方通用仓库", DEFAULT_INDEX, DEFAULT_SIGNER,
+            "社区维护的 Mihon 扩展索引。"),
+        RepositoryPreset("copy3000", "Copy3000 / 热漫精选仓库", COPY3000_INDEX, COPY3000_SIGNER,
+            "aar0u 社区 fork；README 当前列出拷贝漫画 Copy3000 与热漫。")
+    )
+    fun repositoryPreset(url: String): RepositoryPreset? =
+        repositoryPresets.firstOrNull { it.indexUrl.equals(url.trim(), ignoreCase = true) }
 
     enum class Language(val label: String) {
         ALL("全部语言"), CHINESE("中文"), JAPANESE("日文"), ENGLISH("英文"), MULTI("多语言")

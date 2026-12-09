@@ -1,0 +1,52 @@
+package io.github.hgwdwi.tsubakireader.next.backup
+
+import io.github.hgwdwi.tsubakireader.next.data.LibraryWork
+import io.github.hgwdwi.tsubakireader.next.reader.MangaReadingMode
+import io.github.hgwdwi.tsubakireader.next.source.LegadoSourcePackImporter
+import io.github.hgwdwi.tsubakireader.next.source.MangaSourcePackImporter
+import org.junit.Assert.*
+import org.junit.Test
+import java.io.ByteArrayInputStream
+
+class ReaderBackupManagerTest {
+    private val novel = LegadoSourcePackImporter.parse(
+        """[{"bookSourceName":"Novel","bookSourceType":0,"bookSourceUrl":"https://example.org/","searchUrl":"/search?q={{key}}","ruleSearch":{"bookList":"div.book","name":"a@text","bookUrl":"a@href"},"ruleToc":{"chapterList":"a.chapter","chapterName":"a@text","chapterUrl":"a@href"},"ruleContent":{"content":"#content@html"}}]""".encodeToByteArray()
+    ).first.single().copy(enabled = true, verificationState = "CONTENT_PASSED")
+    private val pending = LegadoSourcePackImporter.parse(
+        """[{"bookSourceName":"Pending","bookSourceType":2,"bookSourceUrl":"https://example.org/"}]""".encodeToByteArray()
+    ).first.single()
+    private val manga = MangaSourcePackImporter.parse(
+        """[{"schema":"tsubaki-manga-source","schemaVersion":"1","name":"Manga","baseUrl":"https://example.org/","search":{"url":"/search?q={{keyword}}","itemSelector":"a.result","title":"@text","detailUrl":"@href"},"detail":{"title":"h1@text"},"chapters":{"itemSelector":"a.chapter","title":"@text","url":"@href"},"pages":{"itemSelector":"img.page","imageUrl":"@src"}}]""".encodeToByteArray()
+    ).first.single().copy(enabled = true, verificationState = "MANGA_ACCEPTANCE_PASSED",
+        mangaAcceptanceJson = "old-trust")
+
+    @Test fun roundTripPreservesLibraryButInvalidatesSourceTrust() {
+        val work = LibraryWork.create("MANGA", manga.id, "Manga", "https://example.org/book", "Book", null)
+            .copy(favorite = true, category = "日漫", lastChapterUrl = "https://example.org/ch1",
+                lastChapterTitle = "Chapter 1", page = 3, pageCount = 12, lastReadAt = 100)
+        val bytes = ReaderBackupManager.encode(listOf(novel, pending, manga), listOf(work), MangaReadingMode.RTL)
+        val payload = ReaderBackupManager.decode(ByteArrayInputStream(bytes))
+        val merged = ReaderBackupManager.mergeData(payload)
+        assertEquals(3, merged.sources.size)
+        assertTrue(merged.sources.all { !it.enabled && it.mangaAcceptanceJson.isBlank() })
+        assertTrue(merged.sources.all { it.verificationState == "IMPORTED_UNVERIFIED" })
+        assertEquals(work, merged.library.single())
+        assertEquals(MangaReadingMode.RTL, merged.mangaReadingMode)
+        assertTrue(merged.sources.any { it.id == manga.id })
+        assertTrue(merged.sources.any { it.classification == "PENDING_REVIEW" })
+    }
+
+    @Test fun checksumRejectsModifiedBackup() {
+        val bytes = ReaderBackupManager.encode(listOf(novel), emptyList(), MangaReadingMode.VERTICAL)
+        val corrupted = bytes.decodeToString().replace("Novel", "Other").encodeToByteArray()
+        assertTrue(runCatching { ReaderBackupManager.decode(ByteArrayInputStream(corrupted)) }.isFailure)
+    }
+
+    @Test fun rejectsInvalidLibraryIdentity() {
+        val invalid = LibraryWork("wrong", "MANGA", "source", "source", "https://example.org/book",
+            "Book", null)
+        assertTrue(runCatching {
+            ReaderBackupManager.encode(emptyList(), listOf(invalid), MangaReadingMode.VERTICAL)
+        }.isFailure)
+    }
+}

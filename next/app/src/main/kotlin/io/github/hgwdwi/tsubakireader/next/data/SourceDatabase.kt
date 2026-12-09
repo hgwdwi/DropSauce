@@ -71,6 +71,8 @@ interface SourceDao {
     suspend fun deleteById(id: String)
 }
 
+data class BackupMergeReport(val sourcesAdded: Int, val worksAdded: Int)
+
 @Database(
     entities = [SourceRecordEntity::class, LibraryWork::class],
     version = 4,
@@ -79,6 +81,16 @@ interface SourceDao {
 abstract class ReaderDatabase : RoomDatabase() {
     abstract fun sourceDao(): SourceDao
     abstract fun libraryDao(): LibraryDao
+
+    suspend fun mergeBackup(sources: List<SourceRecordEntity>, works: List<LibraryWork>): BackupMergeReport = withTransaction {
+        require(sources.all { !it.enabled && it.mangaAcceptanceJson.isBlank() &&
+            it.classification in setOf("NOVEL_LEGADO", "MANGA_NATIVE_JSON", "PENDING_REVIEW") }) {
+            "备份恢复只接受停用且未携带验收信任的小说、待审核或原生漫画来源"
+        }
+        val sourceRows = sourceDao().insertIfAbsent(sources)
+        val workRows = libraryDao().insertIfAbsent(works)
+        BackupMergeReport(sourceRows.count { it != -1L }, workRows.count { it != -1L })
+    }
 
     suspend fun reconcileMihonSources(discovered: List<SourceRecordEntity>) = withTransaction {
         val dao = sourceDao()
