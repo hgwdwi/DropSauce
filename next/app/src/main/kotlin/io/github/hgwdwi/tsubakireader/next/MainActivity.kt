@@ -1305,7 +1305,7 @@ private fun TsubakiNextApp(
                             item {
                                 Button(
                                     onClick = { loadMihonExtensionCatalog() },
-                                    modifier = Modifier.fillMaxWidth(),
+                                    modifier = Modifier.fillMaxWidth().testTag("extension-catalog-load"),
                                     enabled = !extensionCatalogBusy && extensionApkBusyPackage == null &&
                                         extensionInstallBusyPackage == null && extensionRepoUrl.isNotBlank()
                                 ) {
