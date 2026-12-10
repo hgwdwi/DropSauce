@@ -10,6 +10,7 @@ import coil3.toBitmap
 import coil3.decode.DataSource
 import coil3.request.ImageRequest
 import coil3.request.SuccessResult
+import coil3.request.allowHardware
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import kotlinx.coroutines.test.runTest
@@ -106,6 +107,7 @@ class MangaPageFetcherNetworkCacheIntegrationTest {
 			val result = networkLoader.execute(
 				ImageRequest.Builder(context)
 					.data(page)
+					.allowHardware(false)
 					.build(),
 			)
 			assertTrue("A successful synthetic HTTP response should decode", result is SuccessResult)
@@ -133,6 +135,7 @@ class MangaPageFetcherNetworkCacheIntegrationTest {
 			val result = offlineLoader.execute(
 				ImageRequest.Builder(context)
 					.data(page)
+					.allowHardware(false)
 					.build(),
 			)
 			assertTrue("The persisted image should decode after cache reopen", result is SuccessResult)
