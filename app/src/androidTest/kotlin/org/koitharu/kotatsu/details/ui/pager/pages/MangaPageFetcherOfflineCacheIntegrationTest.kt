@@ -2,17 +2,18 @@ package org.koitharu.kotatsu.details.ui.pager.pages
 
 import android.content.Context
 import android.content.ContextWrapper
+import android.graphics.Bitmap
+import android.graphics.drawable.BitmapDrawable
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import coil3.ImageLoader
 import coil3.decode.DataSource
-import coil3.fetch.SourceFetchResult
-import coil3.request.Options
+import coil3.request.ImageRequest
+import coil3.request.SuccessResult
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import kotlinx.coroutines.test.runTest
 import okhttp3.OkHttpClient
-import okio.Buffer
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -44,7 +45,6 @@ class MangaPageFetcherOfflineCacheIntegrationTest {
 	@Inject
 	lateinit var imageProxyInterceptor: ImageProxyInterceptor
 
-
 	private val context: Context
 		get() = InstrumentationRegistry.getInstrumentation().targetContext
 
@@ -63,16 +63,18 @@ class MangaPageFetcherOfflineCacheIntegrationTest {
 	}
 
 	@Test
-	fun mangaPageFetcherReturnsPersistedPageFromDiskWithoutNetworkAccess() = runTest {
-		val pageUrl = "https://offline-cache.example/manga/page-${UUID.randomUUID()}.jpg"
-		val expectedBytes = ByteArray(24_576) { index -> (index % 239).toByte() }
+	fun mangaPageFetcherDecodesPersistedPageFromDiskWithoutNetworkAccess() = runTest {
+		val pageUrl = "https://offline-cache.example/manga/page-${UUID.randomUUID()}.png"
+		val expectedBitmap = Bitmap.createBitmap(4, 3, Bitmap.Config.ARGB_8888).apply {
+			eraseColor(android.graphics.Color.rgb(220, 30, 80))
+		}
 
-		// Persist the bytes through one cache instance, then create a fresh instance to model
-		// the cache state observed after the app process is recreated.
+		// Persist a real decodable PNG through one cache instance, then reopen the same journal
+		// through a fresh instance to model the cache state observed after app process recreation.
 		val writerCache = createIsolatedPageCache()
-		val writtenFile = writerCache.set(pageUrl, Buffer().write(expectedBytes), mimeType = null)
+		val writtenFile = writerCache.set(pageUrl, expectedBitmap)
 		assertTrue("The fixture page should be stored on disk", writtenFile.isFile)
-		assertEquals(expectedBytes.size.toLong(), writtenFile.length())
+		assertTrue("The stored PNG should not be empty", writtenFile.length() > 0L)
 
 		val readerCache = createIsolatedPageCache()
 		val restoredFile = readerCache.get(pageUrl)
@@ -84,24 +86,36 @@ class MangaPageFetcherOfflineCacheIntegrationTest {
 			preview = null,
 			source = LocalMangaSource,
 		)
-		val imageLoader = ImageLoader.Builder(context).build()
+		val imageLoader = ImageLoader.Builder(context)
+			.components {
+				add(MangaPageKeyer())
+				add(
+					MangaPageFetcher.Factory(
+						okHttpClient = OkHttpClient(),
+						pagesCache = readerCache,
+						mangaRepositoryFactory = mangaRepositoryFactory,
+						imageProxyInterceptor = imageProxyInterceptor,
+					),
+				)
+			}
+			.build()
 		try {
-			val fetcher = MangaPageFetcher(
-				okHttpClient = OkHttpClient(),
-				pagesCache = readerCache,
-				options = Options(context = context),
-				page = page,
-				mangaRepositoryFactory = mangaRepositoryFactory,
-				imageProxyInterceptor = imageProxyInterceptor,
-				imageLoader = imageLoader,
+			// Exercise the real Coil request pipeline and production MangaPageFetcher factory.
+			// The reserved .example domain has no network route; success must come from disk cache.
+			val result = imageLoader.execute(
+				ImageRequest.Builder(context)
+					.data(page)
+					.build(),
 			)
-
-			// The URL uses the reserved .example domain. This succeeds only if the real Coil
-			// fetcher takes its disk-cache branch instead of attempting an HTTP request.
-			val result = fetcher.fetch()
-			assertTrue("A restored page should be returned as a source result", result is SourceFetchResult)
-			assertEquals(DataSource.DISK, (result as SourceFetchResult).dataSource)
-			assertEquals(expectedBytes.size.toLong(), checkNotNull(readerCache.get(pageUrl)).length())
+			assertTrue("The persisted PNG should decode successfully", result is SuccessResult)
+			val success = result as SuccessResult
+			assertEquals(DataSource.DISK, success.dataSource)
+			assertTrue("Coil should return a decoded bitmap", success.drawable is BitmapDrawable)
+			val decoded = (success.drawable as BitmapDrawable).bitmap
+			assertEquals(expectedBitmap.width, decoded.width)
+			assertEquals(expectedBitmap.height, decoded.height)
+			assertEquals(expectedBitmap.getPixel(0, 0), decoded.getPixel(0, 0))
+			assertEquals(expectedBitmap.width.toLong().let { it * expectedBitmap.height }, checkNotNull(readerCache.get(pageUrl)).let { decoded.width.toLong() * decoded.height })
 		} finally {
 			imageLoader.shutdown()
 		}
