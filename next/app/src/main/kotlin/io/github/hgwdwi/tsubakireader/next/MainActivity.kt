@@ -1285,7 +1285,7 @@ private fun TsubakiNextApp(
                             item {
                                 SectionCard(
                                     title = "Mihon / Keiyoushi 扩展目录",
-                                    detail = "读取仓库索引、校验 APK 包名/版本/API/签名；用户再次确认后才会在椿阅私有目录加载漫画扩展。不会调用 Android 系统安装器。"
+                                    detail = "读取仓库索引、校验 APK 包名/版本/API/签名；用户再次确认后才会在椿阅私有目录加载漫画扩展。不会调用 Android 系统安装器。GoDa（eu.kanade.tachiyomi.extension.zh.baozimhorg）仅限可确认的调试模拟器；真机运行时会阻止写入并加载其代码。"
                                 )
                             }
                             item {
