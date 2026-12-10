@@ -120,6 +120,9 @@ class MangaReaderUiTest {
                 progress.any { (chapter, page) -> chapter == "第一话" && page >= 1 }
             }
         } finally {
+            // Cancel reader effects before clearing their shared on-disk cache.
+            composeRule.setContent { }
+            composeRule.waitForIdle()
             runBlocking {
                 store.saveMode(MangaReadingMode.VERTICAL)
                 store.clearCache()
