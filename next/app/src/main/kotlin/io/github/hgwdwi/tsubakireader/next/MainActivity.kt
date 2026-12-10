@@ -1313,6 +1313,7 @@ private fun TsubakiNextApp(
                                 }
                                 Text(
                                     extensionCatalogStatus,
+                                    modifier = Modifier.testTag("extension-catalog-status"),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -1709,6 +1710,7 @@ private fun TsubakiNextApp(
                             item {
                                 Text(
                                     mangaStatusMessage,
+                                    modifier = Modifier.testTag("manga-status-message"),
                                     color = MaterialTheme.colorScheme.primary,
                                     style = MaterialTheme.typography.bodySmall
                                 )
