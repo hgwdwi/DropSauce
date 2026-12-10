@@ -1,6 +1,7 @@
 package org.koitharu.kotatsu.reader.domain
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.koitharu.kotatsu.core.model.UnknownMangaSource
@@ -99,4 +100,67 @@ class ChapterPagesTest {
 		index = Random.nextInt(),
 		source = UnknownMangaSource,
 	)
+
+	@Test
+	fun `duplicate chapter ids are rejected without replacing the original pages`() {
+		val pages = ChapterPages()
+		val original = List(2) { page(1L) }
+		val replacement = List(1) { page(1L) }
+
+		assertTrue(pages.addLast(1L, original))
+		assertFalse(pages.addFirst(1L, replacement))
+		assertFalse(pages.addLast(1L, replacement))
+
+		assertEquals(1, pages.chaptersSize)
+		assertEquals(2, pages.size(1L))
+		assertEquals(original, pages.subList(1L))
+	}
+
+	@Test
+	fun `adding chapters at both ends keeps every chapter range aligned`() {
+		val pages = ChapterPages()
+		val middle = List(3) { page(2L) }
+		val last = List(2) { page(3L) }
+		val first = List(4) { page(1L) }
+		val appended = List(1) { page(4L) }
+
+		assertTrue(pages.addLast(2L, middle))
+		assertTrue(pages.addLast(3L, last))
+		assertTrue(pages.addFirst(1L, first))
+		assertTrue(pages.addLast(4L, appended))
+
+		assertEquals(first, pages.subList(1L))
+		assertEquals(middle, pages.subList(2L))
+		assertEquals(last, pages.subList(3L))
+		assertEquals(appended, pages.subList(4L))
+		assertEquals(4, pages.size(1L))
+		assertEquals(3, pages.size(2L))
+		assertEquals(2, pages.size(3L))
+		assertEquals(1, pages.size(4L))
+		assertEquals(10, pages.size)
+	}
+
+	@Test
+	fun `removing edge chapters preserves the remaining chapter ranges`() {
+		val pages = ChapterPages()
+		val first = List(2) { page(10L) }
+		val middle = List(3) { page(20L) }
+		val last = List(4) { page(30L) }
+		pages.addLast(10L, first)
+		pages.addLast(20L, middle)
+		pages.addLast(30L, last)
+
+		pages.removeFirst()
+		assertFalse(10L in pages)
+		assertEquals(middle, pages.subList(20L))
+		assertEquals(last, pages.subList(30L))
+		assertEquals(7, pages.size)
+
+		pages.removeLast()
+		assertFalse(30L in pages)
+		assertTrue(20L in pages)
+		assertEquals(middle, pages.subList(20L))
+		assertEquals(3, pages.size)
+		assertEquals(0, pages.size(30L))
+	}
 }
