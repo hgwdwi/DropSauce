@@ -53,4 +53,19 @@ class MihonExtensionLoaderTest {
 		assertEquals(1.5, MihonExtensionLoader.parseLibVersion(null, "1.5.3")!!, 0.0)
 		assertEquals(1.6, MihonExtensionLoader.parseLibVersion(1.6, "1.4.2")!!, 0.0)
 	}
+
+	@Test
+	fun `Tsundoku source classes try the upstream Mihon namespace as a fallback`() {
+		assertEquals(
+			listOf(
+				"app.tsundoku.extension.en.example.ExampleSource",
+				"eu.kanade.tachiyomi.extension.en.example.ExampleSource",
+			),
+			MihonExtensionLoader.sourceClassCandidates("app.tsundoku.extension.en.example.ExampleSource"),
+		)
+		assertEquals(
+			listOf("example.AbsoluteSource"),
+			MihonExtensionLoader.sourceClassCandidates("example.AbsoluteSource"),
+		)
+	}
 }
