@@ -22,6 +22,7 @@ class MihonExtensionRuntime(context: Context) {
     suspend fun installPreparedApk(prepared: PreparedMihonExtensionApk): List<MihonLoadResult> =
         withContext(Dispatchers.IO) {
             RUNTIME_LOCK.withLock {
+            MihonExecutionPolicy.requireExecutionAllowed(prepared.packageName, appContext)
             MihonExtensionLoader.recoverPrivateExtensionBackups(appContext)
             require(prepared.file.isFile) { "已校验的 APK 文件不存在" }
             require(prepared.file.length() == prepared.sizeBytes) {
