@@ -95,8 +95,8 @@ class ExternalExtensionRuntimeTest {
 			buildWrappedSource = { source, packageName, warning, hasDuplicateName ->
 				WrappedSource(source.id, packageName, warning, hasDuplicateName)
 			},
-			onError = errors::add,
-			onUntrusted = untrusted::add,
+			onError = { errors += it },
+			onUntrusted = { untrusted += it },
 		)
 
 		assertEquals(1, processed.successful.size)
