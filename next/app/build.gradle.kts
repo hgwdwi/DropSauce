@@ -79,6 +79,9 @@ dependencies {
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.room.ktx)
     implementation(libs.okhttp)
+    // Mihon/KeiSource 1.6+ extensions reference these OkHttp 5 compression providers at runtime.
+    implementation(libs.okhttp.brotli)
+    implementation(libs.okhttp.zstd)
     implementation(libs.jsoup)
     implementation(libs.coil.compose)
     ksp(libs.androidx.room.compiler)
