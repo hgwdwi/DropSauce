@@ -83,10 +83,10 @@ class MihonLiveAppUiTest {
                     .fetchSemanticsNodes().isNotEmpty()
             }
             composeRule.onNodeWithText("读取扩展目录").performClick()
-            waitForTag("extension-catalog-query", 90_000)
 
             // Filter by the exact package, not by a fuzzy display name.
             mainList.performScrollToNode(hasTestTag("extension-catalog-query"))
+            waitForTag("extension-catalog-query", 90_000)
             composeRule.onNodeWithTag("extension-catalog-query").performTextInput(packageName)
             val downloadTag = "extension-download-$packageName"
             mainList.performScrollToNode(hasTestTag(downloadTag))
@@ -135,14 +135,15 @@ class MihonLiveAppUiTest {
             composeRule.onNodeWithTag("manga-search-submit").performClick()
             val resultTag = "manga-result-$expectedTitle"
             val openResultTag = "manga-result-open-$expectedTitle"
+            mainList.performScrollToNode(hasTestTag(resultTag))
             waitForTag(resultTag, 60_000)
             mainList.performScrollToNode(hasTestTag(openResultTag))
             composeRule.onNodeWithTag(openResultTag).performClick()
 
             // Open the exact chapter from the app's chapter list.
             val chapterOpenTag = "manga-chapter-open-$chapterTitle"
-            waitForTag(chapterOpenTag, 60_000)
             mainList.performScrollToNode(hasTestTag(chapterOpenTag))
+            waitForTag(chapterOpenTag, 60_000)
             composeRule.onNodeWithTag(chapterOpenTag).performClick()
             waitForReaderPage(1, 11, 90_000)
             composeRule.onNodeWithText(expectedTitle).assertExists()
