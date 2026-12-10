@@ -1492,7 +1492,11 @@ private fun TsubakiNextApp(
                                 )
                             }
                             item {
-                                TextButton(onClick = { mangaSourceMenuExpanded = true }, enabled = !mangaBusy && extensionInstallBusyPackage == null && !extensionStartupBusy) {
+                                TextButton(
+                                    modifier = Modifier.testTag("manga-source-selector"),
+                                    onClick = { mangaSourceMenuExpanded = true },
+                                    enabled = !mangaBusy && extensionInstallBusyPackage == null && !extensionStartupBusy
+                                ) {
                                     Text(selectedMangaSource?.name ?: "选择漫画来源")
                                 }
                                 DropdownMenu(
