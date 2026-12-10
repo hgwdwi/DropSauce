@@ -175,11 +175,13 @@ class MihonLiveAppUiTest {
                 ReaderDatabase.get(context).sourceDao().getAll()
                     .single { it.classification == "MANGA_MIHO_APK" && it.id.contains(packageName) }
             }
+            assertEquals(sourceName, retained.name)
             assertFalse("Uninstalled source must be disabled", retained.enabled)
             assertEquals("EXTENSION_UNAVAILABLE", retained.verificationState)
             Log.i(TAG, "LIVE_APP_UI_UNINSTALL_PASS apk_deleted=PASS history_retained=PASS disabled=PASS")
         } finally {
             // Safety cleanup also runs if an assertion or UI interaction fails.
+            composeRule.waitForIdle()
             if (apkFile.exists()) {
                 runBlocking { runtime.uninstallPrivateExtension(packageName) }
             }
