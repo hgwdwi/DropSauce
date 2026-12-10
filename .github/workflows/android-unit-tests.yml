@@ -2,7 +2,6 @@ name: Android Unit Tests
 
 on:
   push:
-    branches: [main]
     paths:
       - 'app/src/main/**'
       - 'app/src/test/**'
