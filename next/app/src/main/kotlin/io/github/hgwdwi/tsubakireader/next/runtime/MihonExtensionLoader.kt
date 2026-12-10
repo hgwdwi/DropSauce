@@ -488,6 +488,12 @@ class MihonExtensionLoader(
 	}
 
 	private fun loadExtension(context: Context, pkgInfo: PackageInfo, isShared: Boolean = true, apkSha256: String? = null): MihonLoadResult {
+		MihonExecutionPolicy.blockReason(
+			pkgInfo.packageName,
+			MihonExecutionPolicy.currentDeviceIdentity(context),
+		)?.let { reason ->
+			return buildLoggedError(pkgInfo.packageName, reason)
+		}
 		val appInfo = pkgInfo.applicationInfo
 			?: return buildLoggedError(pkgInfo.packageName, "No ApplicationInfo")
 		val versionCode = PackageInfoCompat.getLongVersionCode(pkgInfo)
