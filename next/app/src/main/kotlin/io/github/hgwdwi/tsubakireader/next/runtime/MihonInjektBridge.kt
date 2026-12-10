@@ -7,6 +7,7 @@ import androidx.preference.PreferenceManager
 import eu.kanade.tachiyomi.network.AndroidCookieJar
 import eu.kanade.tachiyomi.network.JavaScriptEngine
 import eu.kanade.tachiyomi.network.NetworkHelper
+import eu.kanade.tachiyomi.network.interceptor.CloudflareInterceptor
 import eu.kanade.tachiyomi.network.interceptor.UncaughtExceptionInterceptor
 import eu.kanade.tachiyomi.network.interceptor.UserAgentInterceptor
 import kotlinx.serialization.SerialFormat
@@ -39,6 +40,7 @@ class MihonInjektBridge(context: Context) {
         // It must be outermost so extension-thrown non-I/O exceptions become IOExceptions.
         .addInterceptor(UncaughtExceptionInterceptor())
         .addInterceptor(UserAgentInterceptor { DEFAULT_USER_AGENT })
+        .addInterceptor(CloudflareInterceptor(application, cookieJar) { DEFAULT_USER_AGENT })
         .cookieJar(cookieJar)
         .callTimeout(2, TimeUnit.MINUTES)
         .build()
