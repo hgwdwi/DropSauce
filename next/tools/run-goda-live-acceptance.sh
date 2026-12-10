@@ -81,6 +81,7 @@ assert_test_result ".MihonLiveAppUiTest" "$UI_RESULT"
 adb logcat -d -s MangaAcceptance:I '*:S' > "$UI_LOG"
 adb logcat -c
 cat "$ENGINE_LOG" "$UI_LOG" > "$EVIDENCE_LOG"
+trap - EXIT
 
 grep -q 'LIVE_MIHON_PIPELINE_PASS pages=3 reload=PASS' "$ENGINE_LOG"
 grep -q 'LIVE_MIHON_CLEANUP_PASS uninstall=PASS private_apk_deleted=PASS prepared_apk_deleted=PASS' "$ENGINE_LOG"
