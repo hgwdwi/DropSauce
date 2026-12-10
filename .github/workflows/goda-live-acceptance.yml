@@ -52,7 +52,7 @@ jobs:
       - name: Checkout pinned Tsubaki Reader Next source
         uses: actions/checkout@v4
         with:
-          ref: b0888dd3c6b19e1f730b197654b81dac136f5aa2
+          ref: fa04b7611b5b1fa5535054a25985ae93446a6bbc
           fetch-depth: 1
 
       - name: Set up Android SDK tools
