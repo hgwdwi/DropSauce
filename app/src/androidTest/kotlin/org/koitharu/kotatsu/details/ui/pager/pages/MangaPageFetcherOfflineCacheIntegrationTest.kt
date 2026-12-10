@@ -22,7 +22,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.koitharu.kotatsu.core.model.LocalMangaSource
-import org.koitharu.kotatsu.core.network.MangaHttpClient
 import org.koitharu.kotatsu.core.network.imageproxy.ImageProxyInterceptor
 import org.koitharu.kotatsu.core.parser.MangaRepository
 import org.koitharu.kotatsu.local.data.CacheDir
@@ -45,12 +44,6 @@ class MangaPageFetcherOfflineCacheIntegrationTest {
 	@Inject
 	lateinit var imageProxyInterceptor: ImageProxyInterceptor
 
-	@Inject
-	lateinit var imageLoader: ImageLoader
-
-	@Inject
-	@MangaHttpClient
-	lateinit var okHttpClient: OkHttpClient
 
 	private val context: Context
 		get() = InstrumentationRegistry.getInstrumentation().targetContext
@@ -91,22 +84,27 @@ class MangaPageFetcherOfflineCacheIntegrationTest {
 			preview = null,
 			source = LocalMangaSource,
 		)
-		val fetcher = MangaPageFetcher(
-			okHttpClient = okHttpClient,
-			pagesCache = readerCache,
-			options = Options(context = context),
-			page = page,
-			mangaRepositoryFactory = mangaRepositoryFactory,
-			imageProxyInterceptor = imageProxyInterceptor,
-			imageLoader = imageLoader,
-		)
+		val imageLoader = ImageLoader.Builder(context).build()
+		try {
+			val fetcher = MangaPageFetcher(
+				okHttpClient = OkHttpClient(),
+				pagesCache = readerCache,
+				options = Options(context = context),
+				page = page,
+				mangaRepositoryFactory = mangaRepositoryFactory,
+				imageProxyInterceptor = imageProxyInterceptor,
+				imageLoader = imageLoader,
+			)
 
-		// The URL uses the reserved .example domain. This succeeds only if the real Coil
-		// fetcher takes its disk-cache branch instead of attempting an HTTP request.
-		val result = fetcher.fetch()
-		assertTrue("A restored page should be returned as a source result", result is SourceFetchResult)
-		assertEquals(DataSource.DISK, (result as SourceFetchResult).dataSource)
-		assertEquals(expectedBytes.size.toLong(), checkNotNull(readerCache.get(pageUrl)).length())
+			// The URL uses the reserved .example domain. This succeeds only if the real Coil
+			// fetcher takes its disk-cache branch instead of attempting an HTTP request.
+			val result = fetcher.fetch()
+			assertTrue("A restored page should be returned as a source result", result is SourceFetchResult)
+			assertEquals(DataSource.DISK, (result as SourceFetchResult).dataSource)
+			assertEquals(expectedBytes.size.toLong(), checkNotNull(readerCache.get(pageUrl)).length())
+		} finally {
+			imageLoader.shutdown()
+		}
 	}
 
 	private fun createIsolatedPageCache(): LocalStorageCache {
