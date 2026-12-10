@@ -92,10 +92,16 @@ class MihonLiveAppUiTest {
             }
             mainList.performScrollToNode(hasTestTag("extension-catalog-load"))
             composeRule.onNodeWithTag("extension-catalog-load").performClick()
+            composeRule.waitUntil(90_000) {
+                runCatching {
+                    assertTagContains("extension-catalog-status", "：读取 ")
+                    true
+                }.getOrDefault(false)
+            }
 
             // Filter by the exact package, not by a fuzzy display name.
             mainList.performScrollToNode(hasTestTag("extension-catalog-query"))
-            waitForTag("extension-catalog-query", 90_000)
+            waitForTag("extension-catalog-query", 30_000)
             composeRule.onNodeWithTag("extension-catalog-query").performTextInput(packageName)
             val downloadTag = "extension-download-$packageName"
             mainList.performScrollToNode(hasTestTag(downloadTag))
@@ -140,15 +146,31 @@ class MihonLiveAppUiTest {
             composeRule.onNodeWithTag("manga-search-submit").performClick()
             val resultTag = "manga-result-$expectedTitle"
             val openResultTag = "manga-result-open-$expectedTitle"
+            mainList.performScrollToNode(hasTestTag("manga-status-message"))
+            composeRule.waitUntil(60_000) {
+                runCatching {
+                    assertTagContains("manga-status-message", "搜索完成，找到")
+                    true
+                }.getOrDefault(false)
+            }
             mainList.performScrollToNode(hasTestTag(resultTag))
-            waitForTag(resultTag, 60_000)
+            waitForTag(resultTag, 30_000)
             mainList.performScrollToNode(hasTestTag(openResultTag))
             composeRule.onNodeWithTag(openResultTag).performClick()
+
+            // Wait for detail and chapter retrieval before scrolling to lazy chapter items.
+            mainList.performScrollToNode(hasTestTag("manga-status-message"))
+            composeRule.waitUntil(60_000) {
+                runCatching {
+                    assertTagContains("manga-status-message", "章节加载完成，共")
+                    true
+                }.getOrDefault(false)
+            }
 
             // Open the exact chapter from the app's chapter list.
             val chapterOpenTag = "manga-chapter-open-$chapterTitle"
             mainList.performScrollToNode(hasTestTag(chapterOpenTag))
-            waitForTag(chapterOpenTag, 60_000)
+            waitForTag(chapterOpenTag, 30_000)
             composeRule.onNodeWithTag(chapterOpenTag).performClick()
             waitForReaderPage(1, 11, 90_000)
             assertTrue(composeRule.onAllNodesWithText(expectedTitle).fetchSemanticsNodes().isNotEmpty())
