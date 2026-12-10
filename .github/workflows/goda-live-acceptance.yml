@@ -5,10 +5,16 @@ on:
     branches: [main]
     paths:
       - .github/workflows/goda-live-acceptance.yml
+      - next/tools/run-goda-live-acceptance.sh
+      - next/app/src/androidTest/kotlin/io/github/hgwdwi/tsubakireader/next/MihonLiveExtensionTest.kt
+      - next/app/src/androidTest/kotlin/io/github/hgwdwi/tsubakireader/next/MihonLiveAppUiTest.kt
   pull_request:
     branches: [main]
     paths:
       - .github/workflows/goda-live-acceptance.yml
+      - next/tools/run-goda-live-acceptance.sh
+      - next/app/src/androidTest/kotlin/io/github/hgwdwi/tsubakireader/next/MihonLiveExtensionTest.kt
+      - next/app/src/androidTest/kotlin/io/github/hgwdwi/tsubakireader/next/MihonLiveAppUiTest.kt
   workflow_dispatch:
     inputs:
       confirm_third_party_execution:
