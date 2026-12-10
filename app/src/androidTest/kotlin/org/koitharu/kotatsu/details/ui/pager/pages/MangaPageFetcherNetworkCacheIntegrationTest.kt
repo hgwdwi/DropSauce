@@ -111,7 +111,11 @@ class MangaPageFetcherNetworkCacheIntegrationTest {
 			assertTrue("A successful synthetic HTTP response should decode", result is SuccessResult)
 			val success = result as SuccessResult
 			assertEquals(DataSource.NETWORK, success.dataSource)
-			val decoded = success.image.toBitmap()
+			val decoded = success.image.toBitmap(
+				success.image.width,
+				success.image.height,
+				Bitmap.Config.ARGB_8888,
+			)
 			assertEquals(expectedBitmap.width, decoded.width)
 			assertEquals(expectedBitmap.height, decoded.height)
 			assertEquals(expectedBitmap.getPixel(0, 0), decoded.getPixel(0, 0))
@@ -134,7 +138,11 @@ class MangaPageFetcherNetworkCacheIntegrationTest {
 			assertTrue("The persisted image should decode after cache reopen", result is SuccessResult)
 			val success = result as SuccessResult
 			assertEquals(DataSource.DISK, success.dataSource)
-			val decoded = success.image.toBitmap()
+			val decoded = success.image.toBitmap(
+				success.image.width,
+				success.image.height,
+				Bitmap.Config.ARGB_8888,
+			)
 			assertEquals(expectedBitmap.width, decoded.width)
 			assertEquals(expectedBitmap.height, decoded.height)
 			assertEquals(expectedBitmap.getPixel(0, 0), decoded.getPixel(0, 0))
