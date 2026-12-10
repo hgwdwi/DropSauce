@@ -53,6 +53,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -1068,7 +1069,7 @@ private fun TsubakiNextApp(
                 color = MaterialTheme.colorScheme.background
             ) {
                 LazyColumn(
-                    modifier = Modifier.fillMaxSize().padding(horizontal = 18.dp),
+                    modifier = Modifier.fillMaxSize().padding(horizontal = 18.dp).testTag("main-list"),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     item {
@@ -1317,11 +1318,13 @@ private fun TsubakiNextApp(
                                 )
                                 Text(
                                     extensionApkStatus,
+                                    modifier = Modifier.testTag("extension-apk-status"),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 Text(
                                     extensionRuntimeStatus,
+                                    modifier = Modifier.testTag("extension-runtime-status"),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -1330,11 +1333,13 @@ private fun TsubakiNextApp(
                                 SectionCard("已安装扩展", "本机私有 APK 共 ${installedExtensions.size} 个；卸载不依赖网络目录。")
                             }
                             items(installedExtensions, key = { "installed:" + it.pkgName }) { installed ->
-                                Card(modifier = Modifier.fillMaxWidth()) {
+                                Card(modifier = Modifier.fillMaxWidth().testTag("installed-extension-${installed.pkgName}")) {
                                     Column(modifier = Modifier.padding(12.dp)) {
                                         Text(installed.appName + " · " + installed.versionName)
                                         Text(installed.pkgName, style = MaterialTheme.typography.bodySmall)
-                                        TextButton(onClick = { uninstallCandidate = installed },
+                                        TextButton(
+                                            modifier = Modifier.testTag("uninstall-extension-${installed.pkgName}"),
+                                            onClick = { uninstallCandidate = installed },
                                             enabled = !extensionStartupBusy && !extensionCatalogBusy && !mangaBusy &&
                                                 extensionInstallBusyPackage == null && extensionApkBusyPackage == null) { Text("卸载") }
                                     }
@@ -1368,7 +1373,7 @@ private fun TsubakiNextApp(
                                     TextField(
                                         value = extensionCatalogQuery,
                                         onValueChange = { value: String -> extensionCatalogQuery = value },
-                                        modifier = Modifier.fillMaxWidth(),
+                                        modifier = Modifier.fillMaxWidth().testTag("extension-catalog-query"),
                                         singleLine = true
                                     )
                                     Text(
@@ -1426,6 +1431,7 @@ private fun TsubakiNextApp(
                                         } else {
                                             Button(
                                                 onClick = { prepareMihonExtensionApk(extension) },
+                                                modifier = Modifier.testTag("extension-download-${extension.packageName}"),
                                                 enabled = !extensionStartupBusy && !extensionCatalogBusy &&
                                                     extensionApkBusyPackage == null && extensionInstallBusyPackage == null &&
                                                     !mangaBusy &&
@@ -1454,6 +1460,7 @@ private fun TsubakiNextApp(
                                                 )
                                                 Button(
                                                     onClick = { installMihonExtensionApk(extension) },
+                                                    modifier = Modifier.testTag("extension-install-${extension.packageName}"),
                                                     enabled = !extensionStartupBusy && !extensionCatalogBusy &&
                                                         extensionInstallBusyPackage == null && extensionApkBusyPackage == null &&
                                                         !mangaBusy
@@ -1512,7 +1519,7 @@ private fun TsubakiNextApp(
                                 TextField(
                                     value = mangaKeyword,
                                     onValueChange = { mangaKeyword = it },
-                                    modifier = Modifier.fillMaxWidth(),
+                                    modifier = Modifier.fillMaxWidth().testTag("manga-search-query"),
                                     label = { Text("漫画名称") },
                                     singleLine = true
                                 )
@@ -1520,7 +1527,7 @@ private fun TsubakiNextApp(
                                     onClick = {
                                         selectedMangaSource?.let { runMangaSearch(it) }
                                     },
-                                    modifier = Modifier.fillMaxWidth(),
+                                    modifier = Modifier.fillMaxWidth().testTag("manga-search-submit"),
                                     enabled = !mangaBusy && extensionInstallBusyPackage == null &&
                                         selectedMangaSource != null && mangaKeyword.isNotBlank()
                                 ) {
@@ -1563,7 +1570,7 @@ private fun TsubakiNextApp(
                                 }
                             }
                             items(mangaSearchResults) { hit ->
-                                Card(modifier = Modifier.fillMaxWidth()) {
+                                Card(modifier = Modifier.fillMaxWidth().testTag("manga-result-${hit.title}")) {
                                     Column(
                                         modifier = Modifier.padding(14.dp),
                                         verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -1576,6 +1583,7 @@ private fun TsubakiNextApp(
                                         )
                                         hit.coverUrl?.let { Text("封面：" + it, style = MaterialTheme.typography.bodySmall) }
                                         TextButton(
+                                            modifier = Modifier.testTag("manga-result-open-${hit.title}"),
                                             onClick = {
                                                 selectedMangaSource?.let { openManga(it, hit) }
                                             },
@@ -1600,7 +1608,7 @@ private fun TsubakiNextApp(
                                 }
                             }
                             items(mangaChapters) { chapter ->
-                                Card(modifier = Modifier.fillMaxWidth()) {
+                                Card(modifier = Modifier.fillMaxWidth().testTag("manga-chapter-${chapter.title}")) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth().padding(12.dp),
                                         horizontalArrangement = Arrangement.SpaceBetween
@@ -1614,6 +1622,7 @@ private fun TsubakiNextApp(
                                             )
                                         }
                                         TextButton(
+                                            modifier = Modifier.testTag("manga-chapter-open-${chapter.title}"),
                                             onClick = {
                                                 selectedMangaSource?.let { openMangaChapter(it, chapter) }
                                             },
