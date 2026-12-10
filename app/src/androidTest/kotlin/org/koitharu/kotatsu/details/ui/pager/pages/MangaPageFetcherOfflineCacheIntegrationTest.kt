@@ -115,7 +115,9 @@ class MangaPageFetcherOfflineCacheIntegrationTest {
 			assertEquals(expectedBitmap.width, decoded.width)
 			assertEquals(expectedBitmap.height, decoded.height)
 			assertEquals(expectedBitmap.getPixel(0, 0), decoded.getPixel(0, 0))
-			assertEquals(expectedBitmap.width.toLong().let { it * expectedBitmap.height }, checkNotNull(readerCache.get(pageUrl)).let { decoded.width.toLong() * decoded.height })
+			val cachedAfterDecode = readerCache.get(pageUrl)
+			assertNotNull("The decoded page should remain in the disk cache", cachedAfterDecode)
+			assertEquals(writtenFile.length(), checkNotNull(cachedAfterDecode).length())
 		} finally {
 			imageLoader.shutdown()
 		}
