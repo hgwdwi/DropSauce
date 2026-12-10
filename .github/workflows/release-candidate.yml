@@ -1,6 +1,8 @@
 name: Release Candidate APK
 
 on:
+  push:
+    branches: ['ci/release-candidate-*']
   pull_request:
     branches: [main]
     paths:
@@ -163,7 +165,8 @@ jobs:
               echo "Release APK crashed during startup"
               exit 1
             fi
-            adb shell dumpsys activity activities | grep -E 'mResumedActivity|ResumedActivity' > "$RUNNER_TEMP/resumed-activity.txt"
+            adb shell dumpsys activity activities > "$RUNNER_TEMP/activities.txt"
+            grep -E 'mResumedActivity|ResumedActivity' "$RUNNER_TEMP/activities.txt" || true
             adb shell am force-stop org.haziffe.dropsauce
 
       - name: Upload Release Candidate evidence
@@ -178,6 +181,6 @@ jobs:
             ${{ runner.temp }}/apksigner.txt
             ${{ runner.temp }}/badging.txt
             ${{ runner.temp }}/release-logcat.txt
-            ${{ runner.temp }}/resumed-activity.txt
+            ${{ runner.temp }}/activities.txt
           if-no-files-found: warn
           retention-days: 14
