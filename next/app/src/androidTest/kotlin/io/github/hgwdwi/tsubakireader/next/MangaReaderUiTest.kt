@@ -3,7 +3,6 @@ package io.github.hgwdwi.tsubakireader.next
 import android.graphics.Bitmap
 import android.graphics.Color
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.ui.test.assertExists
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -90,12 +89,12 @@ class MangaReaderUiTest {
                 composeRule.onAllNodesWithContentDescription("第 1 页")
                     .fetchSemanticsNodes().isNotEmpty()
             }
-            composeRule.onNodeWithText("测试漫画").assertExists()
-            composeRule.onNodeWithText("第一话").assertExists()
+            assertTrue(composeRule.onAllNodesWithText("测试漫画").fetchSemanticsNodes().isNotEmpty())
+            assertTrue(composeRule.onAllNodesWithText("第一话").fetchSemanticsNodes().isNotEmpty())
 
             // Switch from the default vertical strip to paged reading and advance twice.
             composeRule.onNodeWithText("横向从左到右").performClick()
-            composeRule.onNodeWithText("下一页").assertExists().performClick()
+            composeRule.onNodeWithText("下一页").performClick()
             composeRule.waitUntil(10_000) {
                 composeRule.onAllNodesWithContentDescription("第 2 页")
                     .fetchSemanticsNodes().isNotEmpty() &&
