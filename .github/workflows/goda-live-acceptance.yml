@@ -1,10 +1,6 @@
 name: GoDa Mihon isolated live acceptance
 
 on:
-  # One-time, explicitly authorized execution branch. This branch is deleted after the run.
-  push:
-    branches:
-      - goda-approved-run-20261209
   workflow_dispatch:
     inputs:
       confirm_third_party_execution:
@@ -46,7 +42,7 @@ jobs:
     timeout-minutes: 35
     env:
       # The dedicated branch is the user's one-time approval signal for this isolated run.
-      CONFIRM_THIRD_PARTY_EXECUTION: ${{ inputs.confirm_third_party_execution || github.ref == 'refs/heads/goda-approved-run-20261209' }}
+      CONFIRM_THIRD_PARTY_EXECUTION: ${{ inputs.confirm_third_party_execution == true }}
       APPROVED_SHA256: ${{ inputs.approved_sha256 || 'cbb6dfb6cdd82907a425f6e4ec0c54c4bcd2927b22d3adde46b81da283eae240' }}
       SEARCH_KEYWORD: ${{ inputs.keyword || '脑洞学生会' }}
       EXPECTED_TITLE: ${{ inputs.expected_title || '脑洞学生会' }}
