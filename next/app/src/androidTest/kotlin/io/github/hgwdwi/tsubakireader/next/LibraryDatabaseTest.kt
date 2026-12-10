@@ -50,4 +50,46 @@ class LibraryDatabaseTest {
             assertEquals(0, second.worksAdded)
         } finally { db.close() }
     }
+
+    @Test fun mangaReadingProgressSurvivesDatabaseCloseAndReopen() = runBlocking {
+        val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+        val databaseName = "manga-progress-reopen-${System.currentTimeMillis()}.db"
+        val work = LibraryWork.create(
+            "MANGA", "progress-reopen-fixture", "Fixture",
+            "https://progress-test.invalid/book", "Progress persistence fixture", null
+        )
+        var db: ReaderDatabase? = null
+        try {
+            db = Room.databaseBuilder(ctx, ReaderDatabase::class.java, databaseName).build()
+            db.libraryDao().recordRead(
+                work, "https://progress-test.invalid/chapter/7", "第七章",
+                page = 12, pages = 28, at = 7000L
+            )
+            db.close()
+            db = null
+
+            // Reopen the same on-disk Room database as a fresh instance.
+            db = Room.databaseBuilder(ctx, ReaderDatabase::class.java, databaseName).build()
+            val restored = requireNotNull(db.libraryDao().get(work.id))
+            assertEquals("https://progress-test.invalid/chapter/7", restored.lastChapterUrl)
+            assertEquals("第七章", restored.lastChapterTitle)
+            assertEquals(12, restored.page)
+            assertEquals(28, restored.pageCount)
+            assertEquals(7000L, restored.lastReadAt)
+
+            // A delayed callback from an older screen must not overwrite the newer position.
+            db.libraryDao().recordRead(
+                work, "https://progress-test.invalid/chapter/2", "第二章",
+                page = 1, pages = 9, at = 2000L
+            )
+            val afterStaleWrite = requireNotNull(db.libraryDao().get(work.id))
+            assertEquals("https://progress-test.invalid/chapter/7", afterStaleWrite.lastChapterUrl)
+            assertEquals(12, afterStaleWrite.page)
+            assertEquals(7000L, afterStaleWrite.lastReadAt)
+        } finally {
+            db?.close()
+            ctx.deleteDatabase(databaseName)
+        }
+    }
+
 }
