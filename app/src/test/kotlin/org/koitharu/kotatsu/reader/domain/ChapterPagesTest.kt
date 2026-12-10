@@ -196,4 +196,56 @@ class ChapterPagesTest {
 			assertEquals(chapterPages.size, pages.size(chapterId))
 		}
 	}
+
+	@Test
+	fun `duplicate chapter does not trim existing pages at either edge`() {
+		val pages = ChapterPages()
+		val first = List(3) { page(1L) }
+		val last = List(3) { page(2L) }
+		pages.addLast(1L, first)
+		pages.addLast(2L, last)
+
+		assertFalse(pages.addChapterAndTrim(2L, listOf(page(2L)), isNext = true, maxPages = 4))
+		assertFalse(pages.addChapterAndTrim(1L, listOf(page(1L)), isNext = false, maxPages = 4))
+
+		assertEquals(6, pages.size)
+		assertEquals(2, pages.chaptersSize)
+		assertEquals(first, pages.subList(1L))
+		assertEquals(last, pages.subList(2L))
+	}
+
+	@Test
+	fun `accepted next chapter is appended before the old edge is trimmed`() {
+		val pages = ChapterPages()
+		val first = List(2) { page(1L) }
+		val middle = List(2) { page(2L) }
+		val next = listOf(page(3L))
+		pages.addLast(1L, first)
+		pages.addLast(2L, middle)
+
+		assertTrue(pages.addChapterAndTrim(3L, next, isNext = true, maxPages = 4))
+
+		assertFalse(1L in pages)
+		assertEquals(middle, pages.subList(2L))
+		assertEquals(next, pages.subList(3L))
+		assertEquals(3, pages.size)
+	}
+
+	@Test
+	fun `accepted previous chapter is prepended before the far edge is trimmed`() {
+		val pages = ChapterPages()
+		val middle = List(2) { page(2L) }
+		val last = List(2) { page(3L) }
+		val previous = listOf(page(1L))
+		pages.addLast(2L, middle)
+		pages.addLast(3L, last)
+
+		assertTrue(pages.addChapterAndTrim(1L, previous, isNext = false, maxPages = 4))
+
+		assertEquals(previous, pages.subList(1L))
+		assertEquals(middle, pages.subList(2L))
+		assertFalse(3L in pages)
+		assertEquals(3, pages.size)
+	}
+
 }
