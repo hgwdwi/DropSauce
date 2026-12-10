@@ -196,4 +196,128 @@ class ChapterPagesTest {
 			assertEquals(chapterPages.size, pages.size(chapterId))
 		}
 	}
+
+	@Test
+	fun `duplicate chapter does not trim existing pages at either edge`() {
+		val pages = ChapterPages()
+		val first = List(3) { page(1L) }
+		val last = List(3) { page(2L) }
+		pages.addLast(1L, first)
+		pages.addLast(2L, last)
+
+		assertFalse(pages.addChapterAndTrim(2L, listOf(page(2L)), isNext = true, maxPages = 4))
+		assertFalse(pages.addChapterAndTrim(1L, listOf(page(1L)), isNext = false, maxPages = 4))
+
+		assertEquals(6, pages.size)
+		assertEquals(2, pages.chaptersSize)
+		assertEquals(first, pages.subList(1L))
+		assertEquals(last, pages.subList(2L))
+	}
+
+	@Test
+	fun `accepted next chapter trims the old edge only when the prior buffer is over threshold`() {
+		val pages = ChapterPages()
+		val first = List(3) { page(1L) }
+		val middle = List(2) { page(2L) }
+		val next = listOf(page(3L))
+		pages.addLast(1L, first)
+		pages.addLast(2L, middle)
+
+		assertTrue(pages.addChapterAndTrim(3L, next, isNext = true, maxPages = 4))
+
+		assertFalse(1L in pages)
+		assertEquals(middle, pages.subList(2L))
+		assertEquals(next, pages.subList(3L))
+		assertEquals(3, pages.size)
+	}
+
+	@Test
+	fun `accepted previous chapter trims the far edge only when the prior buffer is over threshold`() {
+		val pages = ChapterPages()
+		val middle = List(2) { page(2L) }
+		val last = List(3) { page(3L) }
+		val previous = listOf(page(1L))
+		pages.addLast(2L, middle)
+		pages.addLast(3L, last)
+
+		assertTrue(pages.addChapterAndTrim(1L, previous, isNext = false, maxPages = 4))
+
+		assertEquals(previous, pages.subList(1L))
+		assertEquals(middle, pages.subList(2L))
+		assertFalse(3L in pages)
+		assertEquals(3, pages.size)
+	}
+
+	@Test
+	fun `adding a second chapter does not evict a single oversized current chapter`() {
+		val pages = ChapterPages()
+		val current = List(5) { page(1L) }
+		val next = listOf(page(2L))
+		pages.addLast(1L, current)
+
+		assertTrue(pages.addChapterAndTrim(2L, next, isNext = true, maxPages = 4))
+
+		assertEquals(current, pages.subList(1L))
+		assertEquals(next, pages.subList(2L))
+		assertEquals(6, pages.size)
+	}
+
+
+	@Test
+	fun `long chapters preserve page order through sustained forward and backward navigation`() {
+		val pages = ChapterPages()
+		val expected = ArrayDeque<Pair<Long, List<ReaderPage>>>()
+		val pagesPerChapter = 256
+		val firstChapterId = 10_000L
+
+		fun chapterPages(chapterId: Long): List<ReaderPage> = List(pagesPerChapter) { index ->
+			ReaderPage(
+				id = chapterId * 1_000L + index,
+				url = "https://example.invalid/$chapterId/$index.jpg",
+				preview = null,
+				chapterId = chapterId,
+				index = index,
+				source = UnknownMangaSource,
+			)
+		}
+
+		fun assertRangesRemainAligned() {
+			assertEquals(expected.size, pages.chaptersSize)
+			assertEquals(expected.sumOf { it.second.size }, pages.size)
+			for ((chapterId, chapter) in expected) {
+				assertEquals(chapter, pages.subList(chapterId))
+				assertEquals(chapter.size, pages.size(chapterId))
+			}
+			val visiblePages = expected.flatMap { it.second }
+			for (index in visiblePages.indices) {
+				assertEquals(visiblePages[index], pages[index])
+			}
+		}
+
+		val first = chapterPages(firstChapterId)
+		assertTrue(pages.addLast(firstChapterId, first))
+		expected.addLast(firstChapterId to first)
+		assertRangesRemainAligned()
+
+		// Exercise the same add-and-trim operation used by ChaptersLoader for hundreds of
+		// forward transitions, with a long chapter that exceeds the production trim threshold.
+		for (chapterId in firstChapterId + 1..firstChapterId + 240) {
+			val shouldTrim = expected.size > 1 && expected.sumOf { it.second.size } > 120
+			val chapter = chapterPages(chapterId)
+			assertTrue(pages.addChapterAndTrim(chapterId, chapter, isNext = true, maxPages = 120))
+			if (shouldTrim) expected.removeFirst()
+			expected.addLast(chapterId to chapter)
+			assertRangesRemainAligned()
+		}
+
+		// Reverse direction and verify the far edge is trimmed without shifting retained indices.
+		for (chapterId in firstChapterId + 238 downTo firstChapterId) {
+			val shouldTrim = expected.size > 1 && expected.sumOf { it.second.size } > 120
+			val chapter = chapterPages(chapterId)
+			assertTrue(pages.addChapterAndTrim(chapterId, chapter, isNext = false, maxPages = 120))
+			if (shouldTrim) expected.removeLast()
+			expected.addFirst(chapterId to chapter)
+			assertRangesRemainAligned()
+		}
+	}
 }

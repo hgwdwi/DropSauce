@@ -17,6 +17,22 @@ import javax.inject.Inject
 
 private const val PAGES_TRIM_THRESHOLD = 120
 
+/** Rejects duplicates before trimming while preserving the existing soft page-window threshold. */
+internal fun ChapterPages.addChapterAndTrim(
+	chapterId: Long,
+	newPages: List<ReaderPage>,
+	isNext: Boolean,
+	maxPages: Int,
+): Boolean = synchronized(this) {
+	val shouldTrim = chaptersSize > 1 && size > maxPages
+	val added = if (isNext) addLast(chapterId, newPages) else addFirst(chapterId, newPages)
+	if (!added) return@synchronized false
+	if (shouldTrim) {
+		if (isNext) removeFirst() else removeLast()
+	}
+	true
+}
+
 @ViewModelScoped
 class ChaptersLoader @Inject constructor(
 	private val mangaRepositoryFactory: MangaRepository.Factory,
@@ -42,25 +58,16 @@ class ChaptersLoader @Inject constructor(
 
 	suspend fun loadPrevNextChapter(manga: MangaDetails, currentId: Long, isNext: Boolean): Boolean {
 		val newChapter = findAdjacentChapter(manga, currentId, isNext) ?: return false
+		if (synchronized(chapterPages) { newChapter.id in chapterPages }) return false
 		val newPages = loadChapter(newChapter.id)
-		mutex.withLock {
-			if (chapterPages.chaptersSize > 1) {
-				// trim pages
-				if (chapterPages.size > PAGES_TRIM_THRESHOLD) {
-					if (isNext) {
-						chapterPages.removeFirst()
-					} else {
-						chapterPages.removeLast()
-					}
-				}
-			}
-			if (isNext) {
-				chapterPages.addLast(newChapter.id, newPages)
-			} else {
-				chapterPages.addFirst(newChapter.id, newPages)
-			}
+		return mutex.withLock {
+			chapterPages.addChapterAndTrim(
+				chapterId = newChapter.id,
+				newPages = newPages,
+				isNext = isNext,
+				maxPages = PAGES_TRIM_THRESHOLD,
+			)
 		}
-		return true
 	}
 
 	/** Online pages of the chapter after [currentId] for preloading, without adding it to the reader. */
