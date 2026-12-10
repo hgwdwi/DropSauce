@@ -8,7 +8,6 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -95,6 +94,7 @@ class MihonLiveAppUiTest {
             composeRule.onNodeWithTag(downloadTag).performClick()
 
             // Refuse to click the install control unless the UI itself displays the exact approved hash.
+            mainList.performScrollToNode(hasTestTag("extension-apk-status"))
             composeRule.waitUntil(90_000) {
                 runCatching {
                     composeRule.onNodeWithTag("extension-apk-status")
@@ -109,6 +109,7 @@ class MihonLiveAppUiTest {
             val installTag = "extension-install-$packageName"
             mainList.performScrollToNode(hasTestTag(installTag))
             composeRule.onNodeWithTag(installTag).performClick()
+            mainList.performScrollToNode(hasTestTag("extension-runtime-status"))
             composeRule.waitUntil(90_000) {
                 runCatching {
                     composeRule.onNodeWithTag("extension-runtime-status")
@@ -164,6 +165,7 @@ class MihonLiveAppUiTest {
             mainList.performScrollToNode(hasTestTag(uninstallTag))
             composeRule.onNodeWithTag(uninstallTag).performClick()
             composeRule.onNodeWithText("确认卸载").performClick()
+            mainList.performScrollToNode(hasTestTag("extension-runtime-status"))
             composeRule.waitUntil(60_000) {
                 !apkFile.exists() &&
                     runCatching {
