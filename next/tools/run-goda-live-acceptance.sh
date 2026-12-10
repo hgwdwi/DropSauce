@@ -7,6 +7,8 @@ ENGINE_LOG="next/acceptance/goda-live/engine-evidence.log"
 UI_LOG="next/acceptance/goda-live/app-ui-evidence.log"
 ENGINE_GRADLE_LOG="next/acceptance/goda-live/engine-gradle.log"
 UI_GRADLE_LOG="next/acceptance/goda-live/app-ui-gradle.log"
+ENGINE_RESULT="next/acceptance/goda-live/engine-test-result.xml"
+UI_RESULT="next/acceptance/goda-live/app-ui-test-result.xml"
 CURRENT_LOG="$ENGINE_LOG"
 
 capture_emulator_evidence() {
@@ -22,6 +24,29 @@ trap capture_emulator_evidence EXIT
 : "${EXPECTED_TITLE:?EXPECTED_TITLE is required}"
 : "${CHAPTER_TITLE:?CHAPTER_TITLE is required}"
 
+assert_test_result() {
+  local suffix="$1"
+  local destination="$2"
+  python3 - "$suffix" "$destination" <<'PY'
+import pathlib
+import sys
+import xml.etree.ElementTree as ET
+
+suffix, destination = sys.argv[1], sys.argv[2]
+root = pathlib.Path("next/app/build/outputs/androidTest-results/connected/debug")
+matches = []
+for path in root.rglob("TEST-*.xml"):
+    for case in ET.parse(path).iter("testcase"):
+        if case.attrib.get("classname", "").endswith(suffix):
+            matches.append((path, case))
+assert len(matches) == 1, f"Expected exactly one test for {suffix}, found {len(matches)}"
+path, case = matches[0]
+assert not any(case.find(tag) is not None for tag in ("failure", "error", "skipped")), f"{suffix} did not pass"
+pathlib.Path(destination).write_bytes(path.read_bytes())
+print(f"{suffix}: 1/1 passed")
+PY
+}
+
 adb logcat -c
 
 # Runtime/source-engine acceptance. This installs and cleans the exact approved APK.
@@ -36,11 +61,11 @@ adb logcat -c
   -Pandroid.testInstrumentationRunnerArguments.chapterTitle="$CHAPTER_TITLE" \
   2>&1 | tee "$ENGINE_GRADLE_LOG"
 
+assert_test_result ".MihonLiveExtensionTest" "$ENGINE_RESULT"
 adb logcat -d -s MangaAcceptance:I '*:S' > "$ENGINE_LOG"
 adb logcat -c
 
-# Full user-facing app UI acceptance. It re-downloads only after the UI checks the exact approved hash,
-# installs the extension into app-private storage, reads the chapter in MangaReaderScreen, and uninstalls.
+# Full user-facing app UI acceptance. The UI test installs only after the exact SHA is shown and matched.
 CURRENT_LOG="$UI_LOG"
 ./gradlew -p next --no-daemon :app:connectedDebugAndroidTest \
   -Pandroid.testInstrumentationRunnerArguments.class=io.github.hgwdwi.tsubakireader.next.MihonLiveAppUiTest \
@@ -52,36 +77,10 @@ CURRENT_LOG="$UI_LOG"
   -Pandroid.testInstrumentationRunnerArguments.chapterTitle="$CHAPTER_TITLE" \
   2>&1 | tee "$UI_GRADLE_LOG"
 
+assert_test_result ".MihonLiveAppUiTest" "$UI_RESULT"
 adb logcat -d -s MangaAcceptance:I '*:S' > "$UI_LOG"
 adb logcat -c
 cat "$ENGINE_LOG" "$UI_LOG" > "$EVIDENCE_LOG"
-
-python3 - <<'PY'
-import pathlib
-import xml.etree.ElementTree as ET
-
-root = pathlib.Path("next/app/build/outputs/androidTest-results/connected/debug")
-expected = {
-    ".MihonLiveExtensionTest": 1,
-    ".MihonLiveAppUiTest": 1,
-}
-found = {name: [] for name in expected}
-for path in root.rglob("TEST-*.xml"):
-    for case in ET.parse(path).iter("testcase"):
-        for suffix in expected:
-            if case.attrib.get("classname", "").endswith(suffix):
-                found[suffix].append(case)
-
-for suffix, count in expected.items():
-    cases = found[suffix]
-    assert len(cases) == count, f"Expected {count} test for {suffix}, found {len(cases)}"
-    assert not any(
-        case.find(tag) is not None
-        for case in cases
-        for tag in ("failure", "error", "skipped")
-    ), f"{suffix} did not pass"
-    print(f"{suffix}: {count}/{count} passed")
-PY
 
 grep -q 'LIVE_MIHON_PIPELINE_PASS pages=3 reload=PASS' "$ENGINE_LOG"
 grep -q 'LIVE_MIHON_CLEANUP_PASS uninstall=PASS private_apk_deleted=PASS prepared_apk_deleted=PASS' "$ENGINE_LOG"
