@@ -16,10 +16,10 @@ capture_emulator_evidence() {
 }
 trap capture_emulator_evidence EXIT
 
-: "$APPROVED_SHA256"
-: "$SEARCH_KEYWORD"
-: "$EXPECTED_TITLE"
-: "$CHAPTER_TITLE"
+: "${APPROVED_SHA256:?APPROVED_SHA256 is required}"
+: "${SEARCH_KEYWORD:?SEARCH_KEYWORD is required}"
+: "${EXPECTED_TITLE:?EXPECTED_TITLE is required}"
+: "${CHAPTER_TITLE:?CHAPTER_TITLE is required}"
 
 [[ "$APPROVED_SHA256" =~ ^[0-9a-f]{64}$ ]] || {
   echo "APPROVED_SHA256 must be a lowercase 64-character SHA-256"
