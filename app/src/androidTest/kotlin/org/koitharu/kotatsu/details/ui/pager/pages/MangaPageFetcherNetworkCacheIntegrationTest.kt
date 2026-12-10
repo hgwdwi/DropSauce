@@ -316,6 +316,139 @@ class MangaPageFetcherNetworkCacheIntegrationTest {
 		assertEquals("A later attempt must reach the network again instead of reusing the SVG", 2, networkRequests.get())
 	}
 
+
+	@Test
+	fun mangaPageFetcherDecodesAndCachesCommonRasterFormats() = runTest {
+		val formats = listOf(
+			Bitmap.CompressFormat.PNG to "image/png",
+			Bitmap.CompressFormat.JPEG to "image/jpeg",
+			Bitmap.CompressFormat.WEBP_LOSSY to "image/webp",
+		)
+		formats.forEachIndexed { index, (format, contentType) ->
+			val expectedBitmap = Bitmap.createBitmap(7, 5, Bitmap.Config.ARGB_8888).apply {
+				eraseColor(android.graphics.Color.rgb(45 + index * 20, 130, 210))
+			}
+			val encoded = ByteArrayOutputStream()
+			assertTrue("$contentType fixture should encode", expectedBitmap.compress(format, 100, encoded))
+			val imageBytes = encoded.toByteArray()
+			assertTrue("$contentType fixture should not be empty", imageBytes.isNotEmpty())
+
+			val pageUrl = "https://network-cache.example/manga/format-$index-${UUID.randomUUID()}"
+			val networkRequests = AtomicInteger(0)
+			val fakeHttpClient = OkHttpClient.Builder()
+				.addInterceptor { chain ->
+					networkRequests.incrementAndGet()
+					Response.Builder()
+						.request(chain.request())
+						.protocol(Protocol.HTTP_1_1)
+						.code(200)
+						.message("Synthetic $contentType response")
+						.body(imageBytes.toResponseBody(contentType.toMediaType()))
+						.build()
+				}
+				.build()
+			val page = MangaPage(
+				id = 7_710_000L + index,
+				url = pageUrl,
+				preview = null,
+				source = LocalMangaSource,
+			)
+			val networkCache = createIsolatedPageCache()
+			val networkLoader = createImageLoader(fakeHttpClient, networkCache)
+			try {
+				val result = networkLoader.execute(
+					ImageRequest.Builder(context)
+						.data(page)
+						.allowHardware(false)
+						.build(),
+				)
+				assertTrue("$contentType should decode through the production fetcher", result is SuccessResult)
+				val success = result as SuccessResult
+				assertEquals(DataSource.NETWORK, success.dataSource)
+				val decoded = success.image.toBitmap(
+					success.image.width,
+					success.image.height,
+					Bitmap.Config.ARGB_8888,
+				)
+				assertEquals("$contentType width", expectedBitmap.width, decoded.width)
+				assertEquals("$contentType height", expectedBitmap.height, decoded.height)
+			} finally {
+				networkLoader.shutdown()
+				expectedBitmap.recycle()
+			}
+			assertNotNull("$contentType should be persisted after successful decode", networkCache[pageUrl])
+
+			val reopenedCache = createIsolatedPageCache()
+			val offlineLoader = createImageLoader(fakeHttpClient, reopenedCache)
+			try {
+				val offlineResult = offlineLoader.execute(
+					ImageRequest.Builder(context)
+						.data(page)
+						.allowHardware(false)
+						.build(),
+				)
+				assertTrue("$contentType should decode after cache reopen", offlineResult is SuccessResult)
+				val success = offlineResult as SuccessResult
+				assertEquals("$contentType should use disk cache", DataSource.DISK, success.dataSource)
+				assertEquals(7, success.image.width)
+				assertEquals(5, success.image.height)
+			} finally {
+				offlineLoader.shutdown()
+			}
+			assertEquals("$contentType offline read must not hit network", 1, networkRequests.get())
+		}
+	}
+
+	@Test
+	fun mangaPageFetcherDoesNotPersistStructuredErrorPayloads() = runTest {
+		val payloads = listOf(
+			"text/html" to "<html><body>temporary challenge</body></html>",
+			"application/json" to """{"error":"temporary challenge"}""",
+			"application/problem+json" to """{"title":"temporary challenge"}""",
+			"application/xml" to "<error>temporary challenge</error>",
+		)
+		payloads.forEachIndexed { index, (contentType, payload) ->
+			val pageUrl = "https://network-cache.example/manga/error-$index-${UUID.randomUUID()}"
+			val networkRequests = AtomicInteger(0)
+			val fakeHttpClient = OkHttpClient.Builder()
+				.addInterceptor { chain ->
+					networkRequests.incrementAndGet()
+					Response.Builder()
+						.request(chain.request())
+						.protocol(Protocol.HTTP_1_1)
+						.code(200)
+						.message("Synthetic structured error response")
+						.body(payload.toResponseBody(contentType.toMediaType()))
+						.build()
+				}
+				.build()
+			val page = MangaPage(
+				id = 7_720_000L + index,
+				url = pageUrl,
+				preview = null,
+				source = LocalMangaSource,
+			)
+			val pageCache = createIsolatedPageCache()
+
+			repeat(2) {
+				val loader = createImageLoader(fakeHttpClient, pageCache)
+				try {
+					val result = loader.execute(
+						ImageRequest.Builder(context)
+							.data(page)
+							.allowHardware(false)
+							.build(),
+					)
+					assertTrue("$contentType must fail image decoding", result is ErrorResult)
+				} finally {
+					loader.shutdown()
+				}
+			}
+			assertEquals("$contentType must be requested again after a failed decode", 2, networkRequests.get())
+			assertNull("$contentType must never be persisted as a manga page", pageCache[pageUrl])
+		}
+	}
+
 	private fun createImageLoader(okHttpClient: OkHttpClient, cache: LocalStorageCache): ImageLoader {
 		return ImageLoader.Builder(context)
 			.components {
