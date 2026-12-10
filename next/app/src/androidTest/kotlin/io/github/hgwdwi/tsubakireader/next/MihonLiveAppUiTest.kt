@@ -83,7 +83,15 @@ class MihonLiveAppUiTest {
                 composeRule.onAllNodesWithText("Mihon / Keiyoushi 扩展目录")
                     .fetchSemanticsNodes().isNotEmpty()
             }
-            composeRule.onNodeWithText("读取扩展目录").performClick()
+            mainList.performScrollToNode(hasTestTag("extension-runtime-status"))
+            composeRule.waitUntil(30_000) {
+                runCatching {
+                    assertTagContains("extension-runtime-status", "未发现已安装")
+                    true
+                }.getOrDefault(false)
+            }
+            mainList.performScrollToNode(hasTestTag("extension-catalog-load"))
+            composeRule.onNodeWithTag("extension-catalog-load").performClick()
 
             // Filter by the exact package, not by a fuzzy display name.
             mainList.performScrollToNode(hasTestTag("extension-catalog-query"))
