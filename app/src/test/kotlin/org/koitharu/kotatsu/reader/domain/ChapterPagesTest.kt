@@ -196,4 +196,66 @@ class ChapterPagesTest {
 			assertEquals(chapterPages.size, pages.size(chapterId))
 		}
 	}
+
+	@Test
+	fun `long chapters preserve page order through sustained forward and backward navigation`() {
+		val pages = ChapterPages()
+		val expected = ArrayDeque<Pair<Long, List<ReaderPage>>>()
+		val pagesPerChapter = 256
+		val firstChapterId = 10_000L
+
+		fun chapterPages(chapterId: Long): List<ReaderPage> = List(pagesPerChapter) { index ->
+			ReaderPage(
+				id = chapterId * 1_000L + index,
+				url = "https://example.invalid/$chapterId/$index.jpg",
+				preview = null,
+				chapterId = chapterId,
+				index = index,
+				source = UnknownMangaSource,
+			)
+		}
+
+		fun assertRangesRemainAligned() {
+			assertEquals(expected.size, pages.chaptersSize)
+			assertEquals(expected.sumOf { it.second.size }, pages.size)
+			for ((chapterId, chapter) in expected) {
+				assertEquals(chapter, pages.subList(chapterId))
+				assertEquals(chapter.size, pages.size(chapterId))
+			}
+			val visiblePages = expected.flatMap { it.second }
+			for (index in visiblePages.indices) {
+				assertEquals(visiblePages[index], pages[index])
+			}
+		}
+
+		val first = chapterPages(firstChapterId)
+		assertTrue(pages.addLast(firstChapterId, first))
+		expected.addLast(firstChapterId to first)
+		assertRangesRemainAligned()
+
+		// Simulate hundreds of next-chapter transitions. The reader retains only the nearby
+		// chapter window once it exceeds the production trim threshold.
+		for (chapterId in firstChapterId + 1..firstChapterId + 240) {
+			if (pages.chaptersSize > 1 && pages.size > 120) {
+				pages.removeFirst()
+				expected.removeFirst()
+			}
+			val chapter = chapterPages(chapterId)
+			assertTrue(pages.addLast(chapterId, chapter))
+			expected.addLast(chapterId to chapter)
+			assertRangesRemainAligned()
+		}
+
+		// Then reverse direction for another long run, trimming the far edge while prepending.
+		for (chapterId in firstChapterId + 239 downTo firstChapterId) {
+			if (pages.chaptersSize > 1 && pages.size > 120) {
+				pages.removeLast()
+				expected.removeLast()
+			}
+			val chapter = chapterPages(chapterId)
+			assertTrue(pages.addFirst(chapterId, chapter))
+			expected.addFirst(chapterId to chapter)
+			assertRangesRemainAligned()
+		}
+	}
 }
