@@ -3,10 +3,10 @@ package org.koitharu.kotatsu.details.ui.pager.pages
 import android.content.Context
 import android.content.ContextWrapper
 import android.graphics.Bitmap
-import android.graphics.drawable.BitmapDrawable
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import coil3.ImageLoader
+import coil3.toBitmap
 import coil3.decode.DataSource
 import coil3.request.ImageRequest
 import coil3.request.SuccessResult
@@ -111,8 +111,7 @@ class MangaPageFetcherNetworkCacheIntegrationTest {
 			assertTrue("A successful synthetic HTTP response should decode", result is SuccessResult)
 			val success = result as SuccessResult
 			assertEquals(DataSource.NETWORK, success.dataSource)
-			assertTrue("Coil should return a decoded bitmap", success.drawable is BitmapDrawable)
-			val decoded = (success.drawable as BitmapDrawable).bitmap
+			val decoded = success.image.toBitmap()
 			assertEquals(expectedBitmap.width, decoded.width)
 			assertEquals(expectedBitmap.height, decoded.height)
 			assertEquals(expectedBitmap.getPixel(0, 0), decoded.getPixel(0, 0))
@@ -135,8 +134,7 @@ class MangaPageFetcherNetworkCacheIntegrationTest {
 			assertTrue("The persisted image should decode after cache reopen", result is SuccessResult)
 			val success = result as SuccessResult
 			assertEquals(DataSource.DISK, success.dataSource)
-			assertTrue("The reopened disk entry should decode to a bitmap", success.drawable is BitmapDrawable)
-			val decoded = (success.drawable as BitmapDrawable).bitmap
+			val decoded = success.image.toBitmap()
 			assertEquals(expectedBitmap.width, decoded.width)
 			assertEquals(expectedBitmap.height, decoded.height)
 			assertEquals(expectedBitmap.getPixel(0, 0), decoded.getPixel(0, 0))
