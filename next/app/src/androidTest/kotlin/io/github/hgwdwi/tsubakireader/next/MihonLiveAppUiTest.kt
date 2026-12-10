@@ -73,12 +73,16 @@ class MihonLiveAppUiTest {
 
         try {
             composeRule.waitUntil(30_000) {
-                composeRule.onAllNodesWithText("Mihon / Keiyoushi 扩展目录")
+                composeRule.onAllNodesWithText("椿阅 Next")
                     .fetchSemanticsNodes().isNotEmpty()
             }
 
             // Navigate to the actual Manga tab and load the official catalog.
             composeRule.onNodeWithText("漫画", useUnmergedTree = true).performClick()
+            composeRule.waitUntil(15_000) {
+                composeRule.onAllNodesWithText("Mihon / Keiyoushi 扩展目录")
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
             composeRule.onNodeWithText("读取扩展目录").performClick()
             waitForTag("extension-catalog-query", 90_000)
 
