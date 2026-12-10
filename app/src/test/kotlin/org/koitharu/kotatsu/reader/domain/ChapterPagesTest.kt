@@ -215,9 +215,9 @@ class ChapterPagesTest {
 	}
 
 	@Test
-	fun `accepted next chapter is appended before the old edge is trimmed`() {
+	fun `accepted next chapter trims the old edge only when the prior buffer is over threshold`() {
 		val pages = ChapterPages()
-		val first = List(2) { page(1L) }
+		val first = List(3) { page(1L) }
 		val middle = List(2) { page(2L) }
 		val next = listOf(page(3L))
 		pages.addLast(1L, first)
@@ -232,10 +232,10 @@ class ChapterPagesTest {
 	}
 
 	@Test
-	fun `accepted previous chapter is prepended before the far edge is trimmed`() {
+	fun `accepted previous chapter trims the far edge only when the prior buffer is over threshold`() {
 		val pages = ChapterPages()
 		val middle = List(2) { page(2L) }
-		val last = List(2) { page(3L) }
+		val last = List(3) { page(3L) }
 		val previous = listOf(page(1L))
 		pages.addLast(2L, middle)
 		pages.addLast(3L, last)
@@ -246,6 +246,20 @@ class ChapterPagesTest {
 		assertEquals(middle, pages.subList(2L))
 		assertFalse(3L in pages)
 		assertEquals(3, pages.size)
+	}
+
+	@Test
+	fun `adding a second chapter does not evict a single oversized current chapter`() {
+		val pages = ChapterPages()
+		val current = List(5) { page(1L) }
+		val next = listOf(page(2L))
+		pages.addLast(1L, current)
+
+		assertTrue(pages.addChapterAndTrim(2L, next, isNext = true, maxPages = 4))
+
+		assertEquals(current, pages.subList(1L))
+		assertEquals(next, pages.subList(2L))
+		assertEquals(6, pages.size)
 	}
 
 }
