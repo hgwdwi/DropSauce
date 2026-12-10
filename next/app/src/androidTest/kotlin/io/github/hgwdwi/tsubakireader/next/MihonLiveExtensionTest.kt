@@ -7,6 +7,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import io.github.hgwdwi.tsubakireader.next.runtime.*
 import io.github.hgwdwi.tsubakireader.next.source.*
 import java.security.MessageDigest
+import java.io.File
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
@@ -16,7 +17,8 @@ import org.junit.runner.RunWith
 /** Opt-in only, on a clean emulator; caller must supply independently approved APK hash. */
 @RunWith(AndroidJUnit4::class)
 class MihonLiveExtensionTest {
-    @Test fun trustedExtensionSearchChapterAndThreePages() = runBlocking {
+    @Test fun trustedExtensionSearchChapterAndThreePages() {
+        runBlocking {
         val args = InstrumentationRegistry.getArguments()
         assumeTrue("Third-party code execution not requested", args.getString("liveExtension") == "true")
         require(Build.HARDWARE.contains("ranchu", true) || Build.HARDWARE.contains("goldfish", true)) {
@@ -47,6 +49,7 @@ class MihonLiveExtensionTest {
             val hit = engine.search(source, MangaSearchRequest(keyword)).firstOrNull {
                 it.title.equals(expectedTitle, ignoreCase = true)
             } ?: error("Expected authorized title not found")
+            Log.i("MangaAcceptance", "LIVE_MIHON_SEARCH_PASS title=${hit.title}")
             val detail = engine.loadDetail(source, hit.detailUrl)
             val chapters = engine.loadChapters(source, detail)
             assertTrue("Empty chapter list", chapters.isNotEmpty())
@@ -55,6 +58,7 @@ class MihonLiveExtensionTest {
             val chapter = chapters.single { it.title == chapterTitle }
             val pages = engine.loadPages(source, chapter)
             assertTrue("Expected at least three consecutive pages", pages.size >= 3)
+            Log.i("MangaAcceptance", "LIVE_MIHON_CHAPTER_PASS chapter=${chapter.title} pages=${pages.size}")
             val digests = mutableSetOf<String>()
             for (page in pages.take(3)) {
                 val bytes = engine.fetchImage(source, page)
@@ -77,10 +81,21 @@ class MihonLiveExtensionTest {
         } finally {
             try {
                 runtime.uninstallPrivateExtension(pkg)
+                assertFalse(
+                    "Private extension APK remained after uninstall",
+                    File(ctx.filesDir, "exts/$pkg.ext").exists()
+                )
+                assertTrue(
+                    "Private extension metadata still lists the uninstalled package",
+                    runtime.getInstalledPrivateExtensions().none { it.pkgName == pkg }
+                )
             } finally {
                 prepared.file.delete()
+                assertFalse("Prepared temporary APK was not deleted", prepared.file.exists())
             }
+            Log.i("MangaAcceptance", "LIVE_MIHON_CLEANUP_PASS uninstall=PASS private_apk_deleted=PASS prepared_apk_deleted=PASS")
         }
+            }
     }
 
 }

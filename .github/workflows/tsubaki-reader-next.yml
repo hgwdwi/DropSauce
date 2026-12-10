@@ -16,12 +16,14 @@ on:
       - "gradle/**"
       - "gradlew"
       - ".github/workflows/tsubaki-reader-next.yml"
+      - ".github/workflows/goda-live-acceptance.yml"
   pull_request:
     paths:
       - "next/**"
       - "gradle/**"
       - "gradlew"
       - ".github/workflows/tsubaki-reader-next.yml"
+      - ".github/workflows/goda-live-acceptance.yml"
   workflow_dispatch:
 
 concurrency:

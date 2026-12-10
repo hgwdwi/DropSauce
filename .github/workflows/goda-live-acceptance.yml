@@ -40,6 +40,13 @@ jobs:
   isolated-live-test:
     runs-on: ubuntu-latest
     timeout-minutes: 35
+    env:
+      # The dedicated branch is the user's one-time approval signal for this isolated run.
+      CONFIRM_THIRD_PARTY_EXECUTION: ${{ inputs.confirm_third_party_execution == true }}
+      APPROVED_SHA256: ${{ inputs.approved_sha256 || 'cbb6dfb6cdd82907a425f6e4ec0c54c4bcd2927b22d3adde46b81da283eae240' }}
+      SEARCH_KEYWORD: ${{ inputs.keyword || '脑洞学生会' }}
+      EXPECTED_TITLE: ${{ inputs.expected_title || '脑洞学生会' }}
+      CHAPTER_TITLE: ${{ inputs.chapter_title || '第179话' }}
     steps:
       - name: Checkout selected branch
         uses: actions/checkout@v4
@@ -53,7 +60,7 @@ jobs:
         id: preflight
         shell: bash
         env:
-          APPROVED_SHA256: ${{ inputs.approved_sha256 }}
+          APPROVED_SHA256: ${{ env.APPROVED_SHA256 }}
         run: |
           set -Eeuo pipefail
           mkdir -p next/acceptance/goda-preflight next/acceptance/goda-live
@@ -83,14 +90,14 @@ jobs:
           echo "APK_SHA256_LOCKED=$ACTUAL_SHA"
 
       - name: Set up JDK 17
-        if: inputs.confirm_third_party_execution
+        if: ${{ env.CONFIRM_THIRD_PARTY_EXECUTION == 'true' }}
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
 
       - name: Add Android 37 SDK path alias for AGP
-        if: inputs.confirm_third_party_execution
+        if: ${{ env.CONFIRM_THIRD_PARTY_EXECUTION == 'true' }}
         shell: bash
         run: |
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT}}"
@@ -101,28 +108,28 @@ jobs:
           test -d "$SDK_ROOT/platforms/android-37"
 
       - name: Set up Gradle
-        if: inputs.confirm_third_party_execution
+        if: ${{ env.CONFIRM_THIRD_PARTY_EXECUTION == 'true' }}
         uses: gradle/actions/setup-gradle@v4
 
       - name: Build app and instrumentation APKs
-        if: inputs.confirm_third_party_execution
+        if: ${{ env.CONFIRM_THIRD_PARTY_EXECUTION == 'true' }}
         run: ./gradlew -p next --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
 
       - name: Enable KVM
-        if: inputs.confirm_third_party_execution
+        if: ${{ env.CONFIRM_THIRD_PARTY_EXECUTION == 'true' }}
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
       - name: Execute the explicitly approved extension on a disposable emulator
-        if: inputs.confirm_third_party_execution
+        if: ${{ env.CONFIRM_THIRD_PARTY_EXECUTION == 'true' }}
         uses: reactivecircus/android-emulator-runner@v2
         env:
           APPROVED_SHA256: ${{ steps.preflight.outputs.apk_sha256 }}
-          SEARCH_KEYWORD: ${{ inputs.keyword }}
-          EXPECTED_TITLE: ${{ inputs.expected_title }}
-          CHAPTER_TITLE: ${{ inputs.chapter_title }}
+          SEARCH_KEYWORD: ${{ env.SEARCH_KEYWORD }}
+          EXPECTED_TITLE: ${{ env.EXPECTED_TITLE }}
+          CHAPTER_TITLE: ${{ env.CHAPTER_TITLE }}
         with:
           api-level: 35
           arch: x86_64
@@ -130,35 +137,10 @@ jobs:
           disable-animations: true
           script: |
             set -Eeuo pipefail
-            mkdir -p next/acceptance/goda-live
-            trap 'adb logcat -d -s MangaAcceptance:I "*:S" > next/acceptance/goda-live/live-evidence.log 2>&1 || true' EXIT
-            adb logcat -c
-            ./gradlew -p next --no-daemon :app:connectedDebugAndroidTest \
-              -Pandroid.testInstrumentationRunnerArguments.class=io.github.hgwdwi.tsubakireader.next.MihonLiveExtensionTest \
-              -Pandroid.testInstrumentationRunnerArguments.liveExtension=true \
-              -Pandroid.testInstrumentationRunnerArguments.extensionPackage=eu.kanade.tachiyomi.extension.zh.baozimhorg \
-              -Pandroid.testInstrumentationRunnerArguments.extensionSha256="$APPROVED_SHA256" \
-              -Pandroid.testInstrumentationRunnerArguments.sourceName='GoDa漫画' \
-              -Pandroid.testInstrumentationRunnerArguments.keyword="$SEARCH_KEYWORD" \
-              -Pandroid.testInstrumentationRunnerArguments.expectedTitle="$EXPECTED_TITLE" \
-              -Pandroid.testInstrumentationRunnerArguments.chapterTitle="$CHAPTER_TITLE" \
-              2>&1 | tee next/acceptance/goda-live/gradle.log
-            python3 - <<'PY'
-            import pathlib, xml.etree.ElementTree as ET
-            root = pathlib.Path("next/app/build/outputs/androidTest-results/connected/debug")
-            cases = []
-            for path in root.rglob("TEST-*.xml"):
-                for case in ET.parse(path).iter("testcase"):
-                    if case.attrib.get("classname", "").endswith(".MihonLiveExtensionTest"):
-                        cases.append(case)
-            assert len(cases) == 1, f"Expected exactly one live Mihon test, found {len(cases)}"
-            assert not any(case.find(tag) is not None for case in cases for tag in ("failure", "error", "skipped")), "Live Mihon test did not pass"
-            print("MihonLiveExtensionTest: 1/1 passed")
-            PY
-            grep -q 'LIVE_MIHON_PIPELINE_PASS pages=3 reload=PASS' next/acceptance/goda-live/live-evidence.log
+            bash next/tools/run-goda-live-acceptance.sh
 
       - name: Record that no third-party code was executed
-        if: ${{ !inputs.confirm_third_party_execution }}
+        if: ${{ env.CONFIRM_THIRD_PARTY_EXECUTION != 'true' }}
         run: |
           mkdir -p next/acceptance/goda-live
           printf '%s\n' \
