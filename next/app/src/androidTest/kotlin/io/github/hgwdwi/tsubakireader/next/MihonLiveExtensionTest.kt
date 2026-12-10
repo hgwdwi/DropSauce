@@ -1,6 +1,5 @@
 package io.github.hgwdwi.tsubakireader.next
 
-import android.os.Build
 import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -21,9 +20,8 @@ class MihonLiveExtensionTest {
         runBlocking {
         val args = InstrumentationRegistry.getArguments()
         assumeTrue("Third-party code execution not requested", args.getString("liveExtension") == "true")
-        require(Build.HARDWARE.contains("ranchu", true) || Build.HARDWARE.contains("goldfish", true)) {
-            "This test is restricted to disposable emulators"
-        }
+        val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+        MihonExecutionPolicy.requireDisposableDebugEmulator(ctx)
         val pkg = requireNotNull(args.getString("extensionPackage"))
         val approvedHash = requireNotNull(args.getString("extensionSha256")).lowercase()
         val sourceName = requireNotNull(args.getString("sourceName"))
@@ -32,7 +30,6 @@ class MihonLiveExtensionTest {
         require(Regex("^[a-zA-Z][a-zA-Z0-9_]*(\\.[a-zA-Z][a-zA-Z0-9_]*)+$").matches(pkg))
         require(Regex("^[0-9a-f]{64}$").matches(approvedHash))
         require(listOf(sourceName, keyword, expectedTitle).all { it.isNotBlank() })
-        val ctx = InstrumentationRegistry.getInstrumentation().targetContext
         val runtime = MihonExtensionRuntime(ctx)
         require(runtime.getInstalledPrivateExtensions().isEmpty()) { "Use a clean emulator; refusing to touch existing extensions" }
         val catalog = MihonExtensionCatalogClient().load(MangaLiveNetworkTest.INDEX)
