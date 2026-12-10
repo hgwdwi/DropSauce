@@ -17,16 +17,17 @@ import javax.inject.Inject
 
 private const val PAGES_TRIM_THRESHOLD = 120
 
-/** Adds a chapter before trimming, so rejected duplicates can never evict valid pages. */
+/** Rejects duplicates before trimming while preserving the existing soft page-window threshold. */
 internal fun ChapterPages.addChapterAndTrim(
 	chapterId: Long,
 	newPages: List<ReaderPage>,
 	isNext: Boolean,
 	maxPages: Int,
 ): Boolean = synchronized(this) {
+	val shouldTrim = chaptersSize > 1 && size > maxPages
 	val added = if (isNext) addLast(chapterId, newPages) else addFirst(chapterId, newPages)
 	if (!added) return@synchronized false
-	if (chaptersSize > 1 && size > maxPages) {
+	if (shouldTrim) {
 		if (isNext) removeFirst() else removeLast()
 	}
 	true
