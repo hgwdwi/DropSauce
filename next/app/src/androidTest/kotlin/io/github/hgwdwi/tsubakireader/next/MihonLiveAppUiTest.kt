@@ -204,9 +204,9 @@ class MihonLiveAppUiTest {
     private fun assertTagContains(tag: String, expected: String) {
         val nodes = composeRule.onAllNodesWithTag(tag).fetchSemanticsNodes()
         assertTrue("Missing UI status node: $tag", nodes.isNotEmpty())
-        val actual = nodes.flatMap { node ->
-            node.config.getOrNull(SemanticsProperties.Text).orEmpty()
-        }.joinToString(" ") { it.text }
+        val actual = nodes.joinToString(" ") { node ->
+            node.config[SemanticsProperties.Text].joinToString(" ") { value -> value.text }
+        }
         assertTrue("Expected '$expected' in '$actual' for $tag", actual.contains(expected))
     }
 
