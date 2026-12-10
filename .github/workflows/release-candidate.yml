@@ -152,7 +152,7 @@ jobs:
             adb logcat -c
             adb install -r "$APK"
             LAUNCH_OUTPUT="$(adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p org.haziffe.dropsauce 2>&1)"
-            printf '%s\\n' "$LAUNCH_OUTPUT"
+            printf '%s\n' "$LAUNCH_OUTPUT"
             grep -q 'Status: ok' <<< "$LAUNCH_OUTPUT"
             for attempt in $(seq 1 30); do
               if adb shell pidof org.haziffe.dropsauce >/dev/null 2>&1; then
