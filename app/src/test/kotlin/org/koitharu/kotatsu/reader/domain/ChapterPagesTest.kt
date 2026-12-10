@@ -247,7 +247,7 @@ class ChapterPagesTest {
 		}
 
 		// Then reverse direction for another long run, trimming the far edge while prepending.
-		for (chapterId in firstChapterId + 239 downTo firstChapterId) {
+		for (chapterId in firstChapterId + 238 downTo firstChapterId) {
 			if (pages.chaptersSize > 1 && pages.size > 120) {
 				pages.removeLast()
 				expected.removeLast()
