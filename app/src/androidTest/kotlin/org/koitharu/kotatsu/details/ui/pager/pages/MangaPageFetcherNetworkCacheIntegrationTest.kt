@@ -8,6 +8,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import coil3.ImageLoader
 import coil3.toBitmap
 import coil3.decode.DataSource
+import coil3.request.ErrorResult
 import coil3.request.ImageRequest
 import coil3.request.SuccessResult
 import coil3.request.allowHardware
@@ -22,6 +23,7 @@ import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -153,6 +155,104 @@ class MangaPageFetcherNetworkCacheIntegrationTest {
 			offlineLoader.shutdown()
 		}
 		assertEquals("The offline cache hit must not issue a second HTTP request", 1, networkRequests.get())
+	}
+
+	@Test
+	fun mangaPageFetcherDoesNotCacheFailedResponseAndCanRetrySuccessfully() = runTest {
+		val pageUrl = "https://network-cache.example/manga/retry-${UUID.randomUUID()}.png"
+		val expectedBitmap = Bitmap.createBitmap(6, 3, Bitmap.Config.ARGB_8888).apply {
+			eraseColor(android.graphics.Color.rgb(210, 95, 35))
+		}
+		val pngOutput = ByteArrayOutputStream()
+		assertTrue("The retry PNG fixture should encode successfully", expectedBitmap.compress(Bitmap.CompressFormat.PNG, 100, pngOutput))
+		val pngBytes = pngOutput.toByteArray()
+		val networkRequests = AtomicInteger(0)
+		val fakeHttpClient = OkHttpClient.Builder()
+			.addInterceptor { chain ->
+				if (networkRequests.incrementAndGet() == 1) {
+					Response.Builder()
+						.request(chain.request())
+						.protocol(Protocol.HTTP_1_1)
+						.code(503)
+						.message("Synthetic temporary failure")
+						.body("temporarily unavailable".toResponseBody("text/plain".toMediaType()))
+						.build()
+				} else {
+					Response.Builder()
+						.request(chain.request())
+						.protocol(Protocol.HTTP_1_1)
+						.code(200)
+						.message("Synthetic retry image response")
+						.body(pngBytes.toResponseBody("image/png".toMediaType()))
+						.build()
+				}
+			}
+			.build()
+		val page = MangaPage(
+			id = 7_700_003L,
+			url = pageUrl,
+			preview = null,
+			source = LocalMangaSource,
+		)
+
+		val failedLoader = createImageLoader(fakeHttpClient, createIsolatedPageCache())
+		try {
+			val firstResult = failedLoader.execute(
+				ImageRequest.Builder(context)
+					.data(page)
+					.allowHardware(false)
+					.build(),
+			)
+			assertTrue("A 503 response must surface as an image error", firstResult is ErrorResult)
+		} finally {
+			failedLoader.shutdown()
+		}
+		assertEquals(1, networkRequests.get())
+		assertNull(
+			"A failed HTTP response must not poison the persistent page cache",
+			createIsolatedPageCache().get(pageUrl),
+		)
+
+		val retryLoader = createImageLoader(fakeHttpClient, createIsolatedPageCache())
+		try {
+			val retryResult = retryLoader.execute(
+				ImageRequest.Builder(context)
+					.data(page)
+					.allowHardware(false)
+					.build(),
+			)
+			assertTrue("A subsequent successful response should decode", retryResult is SuccessResult)
+			val success = retryResult as SuccessResult
+			assertEquals(DataSource.NETWORK, success.dataSource)
+			val decoded = success.image.toBitmap(
+				success.image.width,
+				success.image.height,
+				Bitmap.Config.ARGB_8888,
+			)
+			assertEquals(expectedBitmap.width, decoded.width)
+			assertEquals(expectedBitmap.height, decoded.height)
+			assertEquals(expectedBitmap.getPixel(0, 0), decoded.getPixel(0, 0))
+		} finally {
+			retryLoader.shutdown()
+		}
+		assertEquals("The retry should make exactly one additional HTTP request", 2, networkRequests.get())
+
+		val restoredCache = createIsolatedPageCache()
+		assertNotNull("The successful retry should now be persisted", restoredCache.get(pageUrl))
+		val offlineLoader = createImageLoader(fakeHttpClient, restoredCache)
+		try {
+			val offlineResult = offlineLoader.execute(
+				ImageRequest.Builder(context)
+					.data(page)
+					.allowHardware(false)
+					.build(),
+			)
+			assertTrue("The successful retry should be reusable after cache reopen", offlineResult is SuccessResult)
+			assertEquals(DataSource.DISK, (offlineResult as SuccessResult).dataSource)
+		} finally {
+			offlineLoader.shutdown()
+		}
+		assertEquals("The reopened cache must avoid a third HTTP request", 2, networkRequests.get())
 	}
 
 	private fun createImageLoader(okHttpClient: OkHttpClient, cache: LocalStorageCache): ImageLoader {
