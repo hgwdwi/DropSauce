@@ -11,7 +11,6 @@ on:
       - rebuild/tsubaki-reader-next-v050
       - rebuild/tsubaki-reader-next-v060
       - rebuild/tsubaki-reader-next-v061
-      - goda-approved-run-20261209
     paths:
       - "next/**"
       - "gradle/**"
