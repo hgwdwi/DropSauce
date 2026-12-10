@@ -25,6 +25,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -42,6 +43,7 @@ class MihonLiveAppUiTest {
     @Test
     fun goDaWorksThroughMainActivityAndReaderUi() {
         val args = InstrumentationRegistry.getArguments()
+        assumeTrue("Live GoDa app UI execution was not explicitly enabled", args.getString("liveAppUi") == "true")
         val packageName = requireNotNull(args.getString("extensionPackage"))
         val approvedSha = requireNotNull(args.getString("extensionSha256")).lowercase()
         val sourceName = requireNotNull(args.getString("sourceName"))
