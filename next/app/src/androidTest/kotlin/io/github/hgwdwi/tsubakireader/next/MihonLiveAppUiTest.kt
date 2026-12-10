@@ -124,6 +124,11 @@ class MihonLiveAppUiTest {
             assertEquals("1.6.40", installed.versionName)
             Log.i(TAG, "LIVE_APP_UI_EXTENSION_LOADED package=$packageName version=${installed.versionName} sha256=$approvedSha")
 
+            // Confirm the app selected the newly loaded GoDa source before searching.
+            mainList.performScrollToNode(hasTestTag("manga-source-selector"))
+            composeRule.onNodeWithTag("manga-source-selector")
+                .assertTextContains(sourceName, substring = true)
+
             // Search and open the exact title through the normal Manga tab controls.
             mainList.performScrollToNode(hasTestTag("manga-search-query"))
             composeRule.onNodeWithTag("manga-search-query").performTextInput(keyword)
