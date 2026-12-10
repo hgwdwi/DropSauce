@@ -163,4 +163,37 @@ class ChapterPagesTest {
 		assertEquals(3, pages.size)
 		assertEquals(0, pages.size(30L))
 	}
+
+	@Test
+	fun `alternating insertions and repeated edge trims preserve page ranges`() {
+		val pages = ChapterPages()
+		val expected = ArrayDeque<Pair<Long, List<ReaderPage>>>()
+
+		for (chapterId in 1L..20L) {
+			val chapterPages = List((chapterId % 4 + 1).toInt()) { page(chapterId) }
+			if (chapterId % 2L == 0L) {
+				assertTrue(pages.addFirst(chapterId, chapterPages))
+				expected.addFirst(chapterId to chapterPages)
+			} else {
+				assertTrue(pages.addLast(chapterId, chapterPages))
+				expected.addLast(chapterId to chapterPages)
+			}
+		}
+
+		repeat(7) {
+			pages.removeFirst()
+			expected.removeFirst()
+		}
+		repeat(4) {
+			pages.removeLast()
+			expected.removeLast()
+		}
+
+		assertEquals(expected.size, pages.chaptersSize)
+		assertEquals(expected.sumOf { it.second.size }, pages.size)
+		for ((chapterId, chapterPages) in expected) {
+			assertEquals(chapterPages, pages.subList(chapterId))
+			assertEquals(chapterPages.size, pages.size(chapterId))
+		}
+	}
 }
