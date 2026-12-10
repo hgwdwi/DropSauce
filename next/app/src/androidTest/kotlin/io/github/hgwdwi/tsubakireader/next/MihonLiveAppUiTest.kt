@@ -1,8 +1,6 @@
 package io.github.hgwdwi.tsubakireader.next
 
 import android.util.Log
-import androidx.compose.ui.test.assertExists
-import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -13,6 +11,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.hgwdwi.tsubakireader.next.data.ReaderDatabase
@@ -97,13 +96,11 @@ class MihonLiveAppUiTest {
             mainList.performScrollToNode(hasTestTag("extension-apk-status"))
             composeRule.waitUntil(90_000) {
                 runCatching {
-                    composeRule.onNodeWithTag("extension-apk-status")
-                        .assertTextContains("SHA-256 $approvedSha", substring = true)
+                    assertTagContains("extension-apk-status", "SHA-256 $approvedSha")
                     true
                 }.getOrDefault(false)
             }
-            composeRule.onNodeWithTag("extension-apk-status")
-                .assertTextContains("SHA-256 $approvedSha", substring = true)
+            assertTagContains("extension-apk-status", "SHA-256 $approvedSha")
             Log.i(TAG, "LIVE_APP_UI_APK_PREPARED package=$packageName sha256=$approvedSha")
 
             val installTag = "extension-install-$packageName"
@@ -112,8 +109,7 @@ class MihonLiveAppUiTest {
             mainList.performScrollToNode(hasTestTag("extension-runtime-status"))
             composeRule.waitUntil(90_000) {
                 runCatching {
-                    composeRule.onNodeWithTag("extension-runtime-status")
-                        .assertTextContains("安装并加载成功", substring = true)
+                    assertTagContains("extension-runtime-status", "安装并加载成功")
                     true
                 }.getOrDefault(false)
             }
@@ -146,8 +142,8 @@ class MihonLiveAppUiTest {
             waitForTag(chapterOpenTag, 60_000)
             composeRule.onNodeWithTag(chapterOpenTag).performClick()
             waitForReaderPage(1, 11, 90_000)
-            composeRule.onNodeWithText(expectedTitle).assertExists()
-            composeRule.onNodeWithText(chapterTitle).assertExists()
+            assertTrue(composeRule.onAllNodesWithText(expectedTitle).fetchSemanticsNodes().isNotEmpty())
+            assertTrue(composeRule.onAllNodesWithText(chapterTitle).fetchSemanticsNodes().isNotEmpty())
             Log.i(TAG, "LIVE_APP_UI_CHAPTER_OPEN_PASS title=$expectedTitle chapter=$chapterTitle pages=11")
 
             // Exercise the actual reader UI and verify the first three real images render.
@@ -175,8 +171,7 @@ class MihonLiveAppUiTest {
             composeRule.waitUntil(60_000) {
                 !apkFile.exists() &&
                     runCatching {
-                        composeRule.onNodeWithTag("extension-runtime-status")
-                            .assertTextContains("已卸载", substring = true)
+                        assertTagContains("extension-runtime-status", "已卸载")
                         true
                     }.getOrDefault(false)
             }
@@ -205,6 +200,15 @@ class MihonLiveAppUiTest {
                 ?.filter { it.isFile && it.extension == "apk" }
                 ?.forEach { it.delete() }
         }
+    }
+
+    private fun assertTagContains(tag: String, expected: String) {
+        val nodes = composeRule.onAllNodesWithTag(tag).fetchSemanticsNodes()
+        assertTrue("Missing UI status node: $tag", nodes.isNotEmpty())
+        val actual = nodes.flatMap { node ->
+            node.config.getOrNull(SemanticsProperties.Text).orEmpty()
+        }.joinToString(" ") { it.text }
+        assertTrue("Expected '$expected' in '$actual' for $tag", actual.contains(expected))
     }
 
     private fun waitForTag(tag: String, timeoutMs: Long) {
