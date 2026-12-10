@@ -7,6 +7,7 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/release-candidate.yml'
+      - '.github/scripts/release-candidate-smoke.sh'
       - 'app/src/main/**'
       - 'app/src/github/**'
       - 'app/src/release/**'
@@ -146,30 +147,7 @@ jobs:
           arch: x86_64
           target: google_apis
           disable-animations: true
-          script: |
-            set -Eeuo pipefail
-            APK="$GITHUB_WORKSPACE/app/build/outputs/apk/github/release/app-github-release.apk"
-            adb logcat -c
-            adb install -r "$APK"
-            LAUNCH_OUTPUT="$(adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p org.haziffe.dropsauce 2>&1)"
-            printf '%s\n' "$LAUNCH_OUTPUT"
-            grep -q 'Status: ok' <<< "$LAUNCH_OUTPUT"
-            for attempt in $(seq 1 30); do
-              if adb shell pidof org.haziffe.dropsauce >/dev/null 2>&1; then
-                break
-              fi
-              sleep 1
-            done
-            adb shell pidof org.haziffe.dropsauce >/dev/null
-            sleep 3
-            adb logcat -d -s AndroidRuntime:E > "$RUNNER_TEMP/release-logcat.txt"
-            if grep -E 'FATAL EXCEPTION|Process: org.haziffe.dropsauce' "$RUNNER_TEMP/release-logcat.txt"; then
-              echo "Release APK crashed during startup"
-              exit 1
-            fi
-            adb shell dumpsys activity activities > "$RUNNER_TEMP/activities.txt"
-            grep -E 'mResumedActivity|ResumedActivity' "$RUNNER_TEMP/activities.txt" || true
-            adb shell am force-stop org.haziffe.dropsauce
+          script: bash "$GITHUB_WORKSPACE/.github/scripts/release-candidate-smoke.sh"
 
       - name: Upload Release Candidate evidence
         if: always()
