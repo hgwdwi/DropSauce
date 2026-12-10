@@ -6,6 +6,7 @@ on:
     paths:
       - 'app/src/main/**'
       - 'app/src/test/**'
+      - 'app/src/androidTest/**'
       - 'app/build.gradle'
       - 'build.gradle'
       - 'settings.gradle'
@@ -35,7 +36,7 @@ jobs:
   unit-tests:
     name: Unit tests, lint, and debug APK
     runs-on: ubuntu-latest
-    timeout-minutes: 50
+    timeout-minutes: 65
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
@@ -79,7 +80,17 @@ jobs:
         run: |
           ./gradlew --no-daemon --stacktrace \
             :app:testGithubDebugUnitTest \
-            :app:assembleGithubDebug
+            :app:assembleGithubDebug \\
+            :app:assembleGithubDebugAndroidTest
+
+      - name: Run Android 15 instrumentation tests
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          script: ./gradlew --no-daemon --stacktrace :app:connectedGithubDebugAndroidTest
 
       # The repository currently has a pre-existing Android Lint backlog.
       # Keep the report visible without blocking source/test correctness or APK delivery.
@@ -107,6 +118,8 @@ jobs:
             app/build/test-results/testGithubDebugUnitTest/
             app/build/reports/tests/testGithubDebugUnitTest/
             app/build/reports/lint-results-githubDebug.html
+            app/build/outputs/androidTest-results/connected/
+            app/build/reports/androidTests/connected/
           if-no-files-found: warn
           retention-days: 14
 
