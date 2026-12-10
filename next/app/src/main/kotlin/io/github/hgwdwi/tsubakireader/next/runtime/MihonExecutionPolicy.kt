@@ -57,7 +57,7 @@ internal object MihonExecutionPolicy {
 
     fun requireExecutionAllowed(packageName: String, context: Context) {
         val reason = blockReason(packageName, currentDeviceIdentity(context))
-        check(reason == null) { reason }
+        if (reason != null) throw IllegalStateException(reason)
     }
 
     fun requireDisposableDebugEmulator(context: Context) {
