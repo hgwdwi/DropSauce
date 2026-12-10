@@ -69,6 +69,7 @@ adb logcat -c
 CURRENT_LOG="$UI_LOG"
 ./gradlew -p next --no-daemon :app:connectedDebugAndroidTest \
   -Pandroid.testInstrumentationRunnerArguments.class=io.github.hgwdwi.tsubakireader.next.MihonLiveAppUiTest \
+  -Pandroid.testInstrumentationRunnerArguments.liveAppUi=true \
   -Pandroid.testInstrumentationRunnerArguments.extensionPackage=eu.kanade.tachiyomi.extension.zh.baozimhorg \
   -Pandroid.testInstrumentationRunnerArguments.extensionSha256="$APPROVED_SHA256" \
   -Pandroid.testInstrumentationRunnerArguments.sourceName='GoDa漫画' \
