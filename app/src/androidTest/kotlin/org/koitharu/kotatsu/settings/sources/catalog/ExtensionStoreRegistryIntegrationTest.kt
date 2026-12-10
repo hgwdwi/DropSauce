@@ -67,7 +67,7 @@ class ExtensionStoreRegistryIntegrationTest {
 		val packageName = "org.example.legacy.extension"
 		val activeUrl = "https://legacy.example/repo/index.min.json"
 		PreferenceManager.getDefaultSharedPreferences(context).edit()
-			.putStringSet(KEY_MIHON_EXTENSION_REPOS, setOf("$packageName\\t$activeUrl"))
+			.putStringSet(KEY_MIHON_EXTENSION_REPOS, setOf("$packageName\t$activeUrl"))
 			.commit()
 		settings.externalExtensionsRepoUrl = activeUrl
 
