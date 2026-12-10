@@ -122,8 +122,7 @@ class MihonLiveAppUiTest {
 
             // Confirm the app selected the newly loaded GoDa source before searching.
             mainList.performScrollToNode(hasTestTag("manga-source-selector"))
-            composeRule.onNodeWithTag("manga-source-selector")
-                .assertTextContains(sourceName, substring = true)
+            assertTagContains("manga-source-selector", sourceName)
 
             // Search and open the exact title through the normal Manga tab controls.
             mainList.performScrollToNode(hasTestTag("manga-search-query"))
