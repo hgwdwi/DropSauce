@@ -12,7 +12,7 @@ on:
         description: "必须与本次实时官方目录下载并核验出的 APK SHA256 完全一致"
         required: true
         type: string
-        default: "cbb6dfb6cdd82907a425f6e4ec0c54c4bcd2927b22d3adde46b81da283eae240"
+        default: "3bb0c956910fbc33dd6f471c2eb86aaf1503b56df99bc1bbdb679429e62cf112"
       keyword:
         description: "漫画搜索关键词"
         required: true
@@ -44,7 +44,7 @@ jobs:
       - name: Checkout pinned Tsubaki Reader Next source
         uses: actions/checkout@v4
         with:
-          ref: b95d09ab1532a9d7a9015a8bd12d188b58806761
+          ref: 2e573efa7a1edfb373b3f0615601b0da2a6a9b3f
           fetch-depth: 1
 
       - name: Set up Android SDK tools
