@@ -255,6 +255,67 @@ class MangaPageFetcherNetworkCacheIntegrationTest {
 		assertEquals("The reopened cache must avoid a third HTTP request", 2, networkRequests.get())
 	}
 
+
+	@Test
+	fun mangaPageFetcherDoesNotPersistSvgPlaceholderResponse() = runTest {
+		val pageUrl = "https://network-cache.example/manga/svg-placeholder-${UUID.randomUUID()}.svg"
+		val svgBytes = """
+			<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1">
+				<rect width="1" height="1" fill="#ffffff"/>
+			</svg>
+		""".trimIndent().toByteArray(Charsets.UTF_8)
+		val networkRequests = AtomicInteger(0)
+		val fakeHttpClient = OkHttpClient.Builder()
+			.addInterceptor { chain ->
+				networkRequests.incrementAndGet()
+				Response.Builder()
+					.request(chain.request())
+					.protocol(Protocol.HTTP_1_1)
+					.code(200)
+					.message("Synthetic SVG placeholder response")
+					.body(svgBytes.toResponseBody("image/svg+xml".toMediaType()))
+					.build()
+			}
+			.build()
+		val page = MangaPage(
+			id = 7_700_004L,
+			url = pageUrl,
+			preview = null,
+			source = LocalMangaSource,
+		)
+		val pageCache = createIsolatedPageCache()
+
+		val firstLoader = createImageLoader(fakeHttpClient, pageCache)
+		try {
+			firstLoader.execute(
+				ImageRequest.Builder(context)
+					.data(page)
+					.allowHardware(false)
+					.build(),
+			)
+		} finally {
+			firstLoader.shutdown()
+		}
+		assertEquals(1, networkRequests.get())
+		assertNull(
+			"An SVG response must not be persisted as a manga page; it may be a source placeholder",
+			pageCache[pageUrl],
+		)
+
+		val retryLoader = createImageLoader(fakeHttpClient, createIsolatedPageCache())
+		try {
+			retryLoader.execute(
+				ImageRequest.Builder(context)
+					.data(page)
+					.allowHardware(false)
+					.build(),
+			)
+		} finally {
+			retryLoader.shutdown()
+		}
+		assertEquals("A later attempt must reach the network again instead of reusing the SVG", 2, networkRequests.get())
+	}
+
 	private fun createImageLoader(okHttpClient: OkHttpClient, cache: LocalStorageCache): ImageLoader {
 		return ImageLoader.Builder(context)
 			.components {

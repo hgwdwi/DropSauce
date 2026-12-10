@@ -16,7 +16,9 @@ import okhttp3.Headers
 import okhttp3.OkHttpClient
 import okhttp3.Response
 import okio.FileSystem
+import okio.ForwardingSource
 import okio.Path.Companion.toOkioPath
+import okio.buffer
 import org.koitharu.kotatsu.core.network.MangaHttpClient
 import org.koitharu.kotatsu.core.network.imageproxy.ImageProxyInterceptor
 import org.koitharu.kotatsu.core.model.isExternalSource
@@ -91,11 +93,32 @@ class MangaPageFetcher(
 	}
 
 	private suspend fun consumeResponse(response: Response, pageUrl: String): FetchResult {
+		if (!response.isSuccessful) {
+			val networkResponse = response.toNetworkResponse()
+			response.close()
+			throw HttpException(networkResponse)
+		}
+		val mimeType = response.mimeType?.toMimeTypeOrNull()
+		if (!response.shouldPersistPageResponse()) {
+			// A few sources return HTTP 200 with an HTML/JSON error page or an SVG placeholder.
+			// Let Coil inspect/decode the response, but do not make that payload a persistent
+			// page-cache entry: a transient challenge page must not poison future retries/offline reads.
+			val forwardingSource = object : ForwardingSource(response.body.source()) {
+				override fun close() {
+					try {
+						super.close()
+					} finally {
+						response.close()
+					}
+				}
+			}.buffer()
+			return SourceFetchResult(
+				source = ImageSource(forwardingSource, options.fileSystem),
+				mimeType = mimeType?.toString(),
+				dataSource = DataSource.NETWORK,
+			)
+		}
 		return response.use { r ->
-			if (!r.isSuccessful) {
-				throw HttpException(r.toNetworkResponse())
-			}
-			val mimeType = r.mimeType?.toMimeTypeOrNull()
 			val file = r.body.use {
 				pagesCache.set(pageUrl, it.source(), mimeType)
 			}
@@ -105,6 +128,16 @@ class MangaPageFetcher(
 				dataSource = DataSource.NETWORK,
 			)
 		}
+	}
+
+	private fun Response.shouldPersistPageResponse(): Boolean {
+		val contentType = body.contentType() ?: return true
+		val subtype = contentType.subtype
+		return !contentType.type.equals("text", ignoreCase = true) &&
+			!subtype.equals("json", ignoreCase = true) &&
+			!subtype.endsWith("+json", ignoreCase = true) &&
+			!subtype.equals("xml", ignoreCase = true) &&
+			!subtype.endsWith("+xml", ignoreCase = true)
 	}
 
 	private fun Response.toNetworkResponse() = NetworkResponse(
