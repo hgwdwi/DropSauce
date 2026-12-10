@@ -5,8 +5,70 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 
 class ExtensionStoreRegistryTest {
+
+	@Test
+	fun `registry state survives the same JSON round trip used by app preferences`() {
+		val state = ExtensionStoreRegistryState(
+			stores = listOf(
+				ExtensionStoreRecord(
+					id = "keiyoushi",
+					indexUrl = "https://raw.githubusercontent.com/keiyoushi/extensions/repo/index.pb",
+					name = "Keiyoushi",
+					shortName = "K",
+					fingerprint = "ABCD1234",
+					website = "https://keiyoushi.github.io/",
+					discord = "https://discord.gg/example",
+				),
+				ExtensionStoreRecord(
+					id = "community",
+					indexUrl = "https://community.example/index.min.json",
+					name = "Community",
+					enabled = false,
+				),
+			),
+			ownerships = listOf(
+				ExtensionStoreOwnership(ExtensionInstallMode.SYSTEM, PACKAGE, "keiyoushi"),
+				ExtensionStoreOwnership(ExtensionInstallMode.SANDBOX, "example.novel", "community"),
+			),
+		)
+
+		// AppSettings persists this exact model with Json { ignoreUnknownKeys = true }.
+		val json = Json { ignoreUnknownKeys = true }
+		val restored = json.decodeFromString<ExtensionStoreRegistryState>(json.encodeToString(state))
+
+		assertEquals(state, restored)
+		assertEquals(listOf("keiyoushi", "community"), restored.stores.map { it.id })
+		assertEquals(2, restored.ownerships.size)
+		assertFalse(restored.stores.last().enabled)
+	}
+
+	@Test
+	fun `registry state reads older preference payloads with omitted ownerships`() {
+		val json = Json { ignoreUnknownKeys = true }
+		val restored = json.decodeFromString<ExtensionStoreRegistryState>(
+			"""{"stores":[{"id":"legacy","indexUrl":"https://legacy.example/repo/index.min.json","name":"Legacy"}]}""",
+		)
+
+		assertEquals(listOf("legacy"), restored.stores.map { it.id })
+		assertTrue(restored.stores.single().enabled)
+		assertTrue(restored.ownerships.isEmpty())
+	}
+
+	@Test
+	fun `registry state ignores fields written by a newer app version`() {
+		val json = Json { ignoreUnknownKeys = true }
+		val restored = json.decodeFromString<ExtensionStoreRegistryState>(
+			"""{"stores":[],"ownerships":[],"futureSchemaVersion":2}""",
+		)
+
+		assertTrue(restored.stores.isEmpty())
+		assertTrue(restored.ownerships.isEmpty())
+	}
 
 	@Test
 	fun `duplicate normalized urls and fingerprints are rejected`() {
