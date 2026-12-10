@@ -18,6 +18,7 @@ on:
     paths:
       - 'app/src/main/**'
       - 'app/src/test/**'
+      - 'app/src/androidTest/**'
       - 'app/build.gradle'
       - 'build.gradle'
       - 'settings.gradle'
@@ -80,7 +81,7 @@ jobs:
         run: |
           ./gradlew --no-daemon --stacktrace \
             :app:testGithubDebugUnitTest \
-            :app:assembleGithubDebug \\
+            :app:assembleGithubDebug \
             :app:assembleGithubDebugAndroidTest
 
       - name: Run Android 15 instrumentation tests
