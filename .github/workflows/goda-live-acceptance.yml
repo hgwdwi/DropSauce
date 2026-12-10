@@ -1,6 +1,14 @@
 name: GoDa Mihon isolated live acceptance
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/goda-live-acceptance.yml
+  pull_request:
+    branches: [main]
+    paths:
+      - .github/workflows/goda-live-acceptance.yml
   workflow_dispatch:
     inputs:
       confirm_third_party_execution:
@@ -56,7 +64,7 @@ jobs:
         id: preflight
         shell: bash
         env:
-          APPROVED_SHA256: ${{ inputs.approved_sha256 }}
+          APPROVED_SHA256: ${{ inputs.approved_sha256 || '3bb0c956910fbc33dd6f471c2eb86aaf1503b56df99bc1bbdb679429e62cf112' }}
         run: |
           set -Eeuo pipefail
           mkdir -p next/acceptance/goda-preflight next/acceptance/goda-live
@@ -86,14 +94,14 @@ jobs:
           echo "APK_SHA256_LOCKED=$ACTUAL_SHA"
 
       - name: Set up JDK 17
-        if: inputs.confirm_third_party_execution
+        if: github.event_name == 'workflow_dispatch' && inputs.confirm_third_party_execution
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
 
       - name: Add Android 37 SDK path alias for AGP
-        if: inputs.confirm_third_party_execution
+        if: github.event_name == 'workflow_dispatch' && inputs.confirm_third_party_execution
         shell: bash
         run: |
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT}}"
@@ -104,22 +112,22 @@ jobs:
           test -d "$SDK_ROOT/platforms/android-37"
 
       - name: Set up Gradle
-        if: inputs.confirm_third_party_execution
+        if: github.event_name == 'workflow_dispatch' && inputs.confirm_third_party_execution
         uses: gradle/actions/setup-gradle@v4
 
       - name: Build app and instrumentation APKs
-        if: inputs.confirm_third_party_execution
+        if: github.event_name == 'workflow_dispatch' && inputs.confirm_third_party_execution
         run: ./gradlew -p next --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
 
       - name: Enable KVM
-        if: inputs.confirm_third_party_execution
+        if: github.event_name == 'workflow_dispatch' && inputs.confirm_third_party_execution
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
       - name: Execute the explicitly approved extension on a disposable emulator
-        if: inputs.confirm_third_party_execution
+        if: github.event_name == 'workflow_dispatch' && inputs.confirm_third_party_execution
         uses: reactivecircus/android-emulator-runner@v2
         env:
           APPROVED_SHA256: ${{ steps.preflight.outputs.apk_sha256 }}
@@ -134,7 +142,7 @@ jobs:
           script: bash next/tools/run-goda-live-acceptance.sh
 
       - name: Record that no third-party code was executed
-        if: ${{ !inputs.confirm_third_party_execution }}
+        if: ${{ github.event_name != 'workflow_dispatch' || !inputs.confirm_third_party_execution }}
         run: |
           mkdir -p next/acceptance/goda-live
           printf '%s\n' \
