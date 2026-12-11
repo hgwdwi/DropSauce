@@ -245,7 +245,8 @@ class MainActivity : ComponentActivity() {
                                 ReaderBackupManager.encode(
                                     database.sourceDao().getAll(),
                                     database.libraryDao().getAllOnce(),
-                                    MangaReaderStore(applicationContext).mode()
+                                    MangaReaderStore(applicationContext).mode(),
+                                    database.libraryDao().getAllChapterProgress()
                                 )
                             }
                             withContext(Dispatchers.IO) {
@@ -276,13 +277,16 @@ class MainActivity : ComponentActivity() {
                                     ReaderBackupManager.decode(it)
                                 } ?: error("无法打开完整备份文件")
                                 val data = ReaderBackupManager.mergeData(payload)
-                                val report = database.mergeBackup(data.sources, data.library)
+                                val report = database.mergeBackup(
+                                    data.sources, data.library, data.mangaChapterProgress
+                                )
                                 data to report
                             }
                         }.onSuccess { result ->
                             MangaReaderStore(applicationContext).saveMode(result.first.mangaReadingMode)
                             importStatus.value = "恢复完成：新增来源 " + result.second.sourcesAdded +
                                 " 条、书架作品 " + result.second.worksAdded +
+                                " 条、章节进度 " + result.second.chapterProgressMerged +
                                 " 条；已有记录保留，恢复来源全部停用并需重新验收"
                         }.onFailure { error ->
                             importError.value = true
@@ -378,6 +382,9 @@ private fun TsubakiNextApp(
     var libraryMessage by remember { mutableStateOf("") }
     var novelWork by remember { mutableStateOf<LibraryWork?>(null) }
     var mangaWork by remember { mutableStateOf<LibraryWork?>(null) }
+    val mangaChapterProgress by remember(mangaWork?.id) {
+        database.libraryDao().observeChapterProgress(mangaWork?.id.orEmpty())
+    }.collectAsState(initial = emptyList())
     var mangaResumePage by remember { mutableStateOf<Int?>(null) }
     val novelSources = remember(sources) { sources.filter { it.classification == "NOVEL_LEGADO" } }
     var loadedMihonSourceIds by remember { mutableStateOf<Set<String>>(emptySet()) }
@@ -431,6 +438,9 @@ private fun TsubakiNextApp(
     var mangaChapterReversed by remember { mutableStateOf(false) }
     val displayedMangaChapters = remember(mangaChapters, mangaChapterReversed) {
         if (mangaChapterReversed) mangaChapters.asReversed() else mangaChapters
+    }
+    val mangaChapterProgressByUrl = remember(mangaChapterProgress) {
+        mangaChapterProgress.associateBy { it.chapterUrl }
     }
     var mangaPages by remember { mutableStateOf(emptyList<MangaPageRef>()) }
     var mangaPreviewBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
@@ -1063,16 +1073,18 @@ private fun TsubakiNextApp(
             mangaPreviewBitmap = null
             runCatching {
                 withContext(Dispatchers.IO) {
-                    mangaEngineFor(source).loadPages(descriptor(source), chapter)
+                    val pages = mangaEngineFor(source).loadPages(descriptor(source), chapter)
+                    val progress = database.libraryDao().getChapterProgress(work.id, chapter.url)
+                    pages to progress
                 }
-            }.onSuccess { pages ->
-                val normalized = runCatching { normalizeReaderPages(pages) }.getOrElse {
+            }.onSuccess { loaded ->
+                val normalized = runCatching { normalizeReaderPages(loaded.first) }.getOrElse {
                     mangaStatusMessage = it.message ?: "页面列表无效"
                     mangaBusy = false
                     return@launch
                 }
                 mangaPages = normalized
-                mangaResumePage = null
+                mangaResumePage = loaded.second?.page
                 mangaReaderSession = MangaReaderSession(descriptor(source), source.sourcePackHash,
                     mangaEngineFor(source), detail.title, work.detailUrl,
                     chapterSnapshot, chapterIndex, normalized)
@@ -1223,7 +1235,9 @@ private fun TsubakiNextApp(
                         scope.launch {
                             try {
                                 withContext(Dispatchers.IO) {
-                                    database.libraryDao().recordRead(work, session.chapter.url, session.chapter.title, page, session.pages.size, at)
+                                    database.libraryDao().recordMangaRead(
+                                        work, session.chapter.url, session.chapter.title, page, session.pages.size, at
+                                    )
                                 }
                             } catch (e: kotlinx.coroutines.CancellationException) { throw e }
                             catch (_: Exception) { libraryMessage = "阅读进度保存失败" }
@@ -1979,6 +1993,23 @@ private fun TsubakiNextApp(
                                             if (metadata.isNotBlank()) {
                                                 Text(metadata, style = MaterialTheme.typography.bodySmall)
                                             }
+                                            val progress = mangaChapterProgressByUrl[chapter.url]
+                                            val progressLabel = when {
+                                                progress == null -> "未读"
+                                                progress.completed -> "已读 · 最近 ${progress.page + 1}/${progress.pageCount} 页"
+                                                progress.pageCount > 0 -> "阅读中 · ${progress.page + 1}/${progress.pageCount} 页"
+                                                else -> "阅读中"
+                                            }
+                                            Text(
+                                                progressLabel,
+                                                modifier = Modifier.testTag("manga-chapter-progress-${chapter.title}"),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = if (progress?.completed == true) {
+                                                    MaterialTheme.colorScheme.primary
+                                                } else {
+                                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                                }
+                                            )
                                             Text(
                                                 chapter.url,
                                                 style = MaterialTheme.typography.bodySmall,

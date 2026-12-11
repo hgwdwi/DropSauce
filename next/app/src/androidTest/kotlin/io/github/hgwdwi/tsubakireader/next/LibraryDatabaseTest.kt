@@ -61,6 +61,71 @@ class LibraryDatabaseTest {
         }
     }
 
+    @Test fun migration5To6CreatesChapterProgressTableAndCascadeDelete() {
+        val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+        val helper = FrameworkSQLiteOpenHelperFactory().create(
+            SupportSQLiteOpenHelper.Configuration.builder(ctx)
+                .name(null)
+                .callback(object : SupportSQLiteOpenHelper.Callback(5) {
+                    override fun onCreate(db: SupportSQLiteDatabase) {
+                        db.execSQL("CREATE TABLE library_works (id TEXT NOT NULL PRIMARY KEY)")
+                    }
+                    override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+                })
+                .build()
+        )
+        try {
+            val db = helper.writableDatabase
+            db.execSQL("PRAGMA foreign_keys = ON")
+            ReaderDatabase.MIGRATION_5_6.migrate(db)
+            val columns = mutableSetOf<String>()
+            db.query("PRAGMA table_info(manga_chapter_progress)").use { cursor ->
+                while (cursor.moveToNext()) columns += cursor.getString(1)
+            }
+            assertEquals(
+                setOf("workId", "chapterUrl", "chapterTitle", "page", "pageCount", "lastReadAt", "completed"),
+                columns
+            )
+            db.execSQL("INSERT INTO library_works(id) VALUES ('work-1')")
+            db.execSQL(
+                "INSERT INTO manga_chapter_progress(workId, chapterUrl, chapterTitle, page, pageCount, lastReadAt, completed) " +
+                    "VALUES ('work-1', '/chapter/1', '第一话', 0, 10, 100, 0)"
+            )
+            db.execSQL("DELETE FROM library_works WHERE id = 'work-1'")
+            db.query("SELECT COUNT(*) FROM manga_chapter_progress").use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals(0, cursor.getInt(0))
+            }
+        } finally {
+            helper.close()
+        }
+    }
+
+    @Test fun mangaChapterProgressIsIndependentMonotonicAndCascadesOnDelete() = runBlocking {
+        val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+        val db = Room.inMemoryDatabaseBuilder(ctx, ReaderDatabase::class.java).build()
+        try {
+            val dao = db.libraryDao()
+            val work = LibraryWork.create("MANGA", "chapter-progress", "Fixture", "/book", "Manga", null)
+            dao.recordMangaRead(work, "/chapter/1", "第一话", page = 0, pages = 3, at = 100L)
+            dao.recordMangaRead(work, "/chapter/1", "第一话", page = 2, pages = 3, at = 200L)
+            dao.recordMangaRead(work, "/chapter/1", "第一话", page = 0, pages = 3, at = 150L)
+            dao.recordMangaRead(work, "/chapter/2", "第二话", page = 1, pages = 5, at = 300L)
+
+            val progress = dao.getAllChapterProgress().associateBy { it.chapterUrl }
+            assertEquals(2, progress["/chapter/1"]?.page)
+            assertTrue(progress["/chapter/1"]?.completed == true)
+            assertEquals(1, progress["/chapter/2"]?.page)
+            assertFalse(progress["/chapter/2"]?.completed == true)
+            assertEquals(2, progress.size)
+
+            dao.delete(work.id)
+            assertTrue(dao.getAllChapterProgress().isEmpty())
+        } finally {
+            db.close()
+        }
+    }
+
     @Test fun favoriteHistoryAndOutOfOrderProgress() = runBlocking {
         val ctx = InstrumentationRegistry.getInstrumentation().targetContext
         val db = Room.inMemoryDatabaseBuilder(ctx, ReaderDatabase::class.java).build()

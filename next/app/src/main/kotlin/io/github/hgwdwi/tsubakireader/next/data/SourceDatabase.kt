@@ -71,25 +71,41 @@ interface SourceDao {
     suspend fun deleteById(id: String)
 }
 
-data class BackupMergeReport(val sourcesAdded: Int, val worksAdded: Int)
+data class BackupMergeReport(
+    val sourcesAdded: Int,
+    val worksAdded: Int,
+    val chapterProgressMerged: Int = 0
+)
 
 @Database(
-    entities = [SourceRecordEntity::class, LibraryWork::class],
-    version = 5,
+    entities = [SourceRecordEntity::class, LibraryWork::class, MangaChapterProgress::class],
+    version = 6,
     exportSchema = true
 )
 abstract class ReaderDatabase : RoomDatabase() {
     abstract fun sourceDao(): SourceDao
     abstract fun libraryDao(): LibraryDao
 
-    suspend fun mergeBackup(sources: List<SourceRecordEntity>, works: List<LibraryWork>): BackupMergeReport = withTransaction {
+    suspend fun mergeBackup(
+        sources: List<SourceRecordEntity>,
+        works: List<LibraryWork>,
+        chapterProgress: List<MangaChapterProgress> = emptyList()
+    ): BackupMergeReport = withTransaction {
         require(sources.all { !it.enabled && it.mangaAcceptanceJson.isBlank() &&
             it.classification in setOf("NOVEL_LEGADO", "MANGA_NATIVE_JSON", "PENDING_REVIEW") }) {
             "备份恢复只接受停用且未携带验收信任的小说、待审核或原生漫画来源"
         }
+        require(chapterProgress.all { progress ->
+            works.any { it.id == progress.workId && it.family == "MANGA" }
+        }) { "备份章节进度引用了不存在的漫画作品" }
         val sourceRows = sourceDao().insertIfAbsent(sources)
         val workRows = libraryDao().insertIfAbsent(works)
-        BackupMergeReport(sourceRows.count { it != -1L }, workRows.count { it != -1L })
+        val progressMerged = libraryDao().mergeChapterProgress(chapterProgress)
+        BackupMergeReport(
+            sourceRows.count { it != -1L },
+            workRows.count { it != -1L },
+            progressMerged
+        )
     }
 
     suspend fun reconcileMihonSources(discovered: List<SourceRecordEntity>) = withTransaction {
@@ -141,6 +157,21 @@ abstract class ReaderDatabase : RoomDatabase() {
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_library_works_sourceId ON library_works(sourceId)")
             }
         }
+        internal val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS manga_chapter_progress (" +
+                        "workId TEXT NOT NULL, chapterUrl TEXT NOT NULL, chapterTitle TEXT NOT NULL, " +
+                        "page INTEGER NOT NULL, pageCount INTEGER NOT NULL, lastReadAt INTEGER NOT NULL, " +
+                        "completed INTEGER NOT NULL, PRIMARY KEY(workId, chapterUrl), " +
+                        "FOREIGN KEY(workId) REFERENCES library_works(id) ON UPDATE NO ACTION ON DELETE CASCADE)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS index_manga_chapter_progress_workId " +
+                        "ON manga_chapter_progress(workId)"
+                )
+            }
+        }
         internal val MIGRATION_4_5 = object : Migration(4, 5) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE library_works ADD COLUMN author TEXT")
@@ -175,7 +206,7 @@ abstract class ReaderDatabase : RoomDatabase() {
                     ReaderDatabase::class.java,
                     "tsubaki-reader-next.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
                     .build()
                     .also { instance = it }
             }

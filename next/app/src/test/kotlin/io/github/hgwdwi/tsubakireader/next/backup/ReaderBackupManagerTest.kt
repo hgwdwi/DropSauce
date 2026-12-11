@@ -1,6 +1,7 @@
 package io.github.hgwdwi.tsubakireader.next.backup
 
 import io.github.hgwdwi.tsubakireader.next.data.LibraryWork
+import io.github.hgwdwi.tsubakireader.next.data.MangaChapterProgress
 import io.github.hgwdwi.tsubakireader.next.reader.MangaReadingMode
 import io.github.hgwdwi.tsubakireader.next.source.LegadoSourcePackImporter
 import io.github.hgwdwi.tsubakireader.next.source.MangaSourcePackImporter
@@ -27,13 +28,36 @@ class ReaderBackupManagerTest {
                 author = "作者", artist = "画师", genresText = "动作、奇幻",
                 description = "作品简介", publicationStatus = "连载中",
                 alternativeTitlesText = "别名一、别名二")
-        val bytes = ReaderBackupManager.encode(listOf(novel, pending, manga), listOf(work), MangaReadingMode.RTL)
+        val chapterProgress = listOf(
+            MangaChapterProgress(
+                workId = work.id,
+                chapterUrl = "https://example.org/chapter/1",
+                chapterTitle = "第一话",
+                page = 8,
+                pageCount = 24,
+                lastReadAt = 200L,
+                completed = false
+            ),
+            MangaChapterProgress(
+                workId = work.id,
+                chapterUrl = "https://example.org/chapter/2",
+                chapterTitle = "第二话",
+                page = 19,
+                pageCount = 20,
+                lastReadAt = 300L,
+                completed = true
+            )
+        )
+        val bytes = ReaderBackupManager.encode(
+            listOf(novel, pending, manga), listOf(work), MangaReadingMode.RTL, chapterProgress
+        )
         val payload = ReaderBackupManager.decode(ByteArrayInputStream(bytes))
         val merged = ReaderBackupManager.mergeData(payload)
         assertEquals(3, merged.sources.size)
         assertTrue(merged.sources.all { !it.enabled && it.mangaAcceptanceJson.isBlank() })
         assertTrue(merged.sources.all { it.verificationState == "IMPORTED_UNVERIFIED" })
         assertEquals(work, merged.library.single())
+        assertEquals(chapterProgress, merged.mangaChapterProgress)
         assertEquals("作者", merged.library.single().author)
         assertEquals("动作、奇幻", merged.library.single().genresText)
         assertEquals("连载中", merged.library.single().publicationStatus)
@@ -50,6 +74,7 @@ class ReaderBackupManagerTest {
         val encoded = bytes.decodeToString()
         assertFalse(encoded.contains("\"author\""))
         assertFalse(encoded.contains("\"genresText\""))
+        assertFalse(encoded.contains("\"mangaChapterProgress\""))
         val restored = ReaderBackupManager.decode(ByteArrayInputStream(bytes))
         assertEquals(work, restored.library.single())
     }

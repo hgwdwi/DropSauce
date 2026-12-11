@@ -79,6 +79,30 @@ data class LibraryWork(
     }
 }
 
+@Serializable
+@Entity(
+    tableName = "manga_chapter_progress",
+    primaryKeys = ["workId", "chapterUrl"],
+    foreignKeys = [
+        ForeignKey(
+            entity = LibraryWork::class,
+            parentColumns = ["id"],
+            childColumns = ["workId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
+    indices = [Index("workId")]
+)
+data class MangaChapterProgress(
+    val workId: String,
+    val chapterUrl: String,
+    val chapterTitle: String,
+    val page: Int,
+    val pageCount: Int,
+    val lastReadAt: Long,
+    val completed: Boolean
+)
+
 @Dao
 abstract class LibraryDao {
     @Query("SELECT * FROM library_works ORDER BY lastReadAt DESC, addedAt DESC")
@@ -87,6 +111,14 @@ abstract class LibraryDao {
     abstract suspend fun get(id: String): LibraryWork?
     @Query("SELECT * FROM library_works ORDER BY addedAt DESC")
     abstract suspend fun getAllOnce(): List<LibraryWork>
+    @Query("SELECT * FROM manga_chapter_progress WHERE workId = :workId ORDER BY lastReadAt DESC, chapterUrl")
+    abstract fun observeChapterProgress(workId: String): Flow<List<MangaChapterProgress>>
+    @Query("SELECT * FROM manga_chapter_progress WHERE workId = :workId AND chapterUrl = :chapterUrl")
+    abstract suspend fun getChapterProgress(workId: String, chapterUrl: String): MangaChapterProgress?
+    @Query("SELECT * FROM manga_chapter_progress ORDER BY lastReadAt DESC, workId, chapterUrl")
+    abstract suspend fun getAllChapterProgress(): List<MangaChapterProgress>
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    abstract suspend fun putChapterProgress(progress: MangaChapterProgress)
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     abstract suspend fun insertIfAbsent(works: List<LibraryWork>): List<Long>
     @Insert(onConflict = OnConflictStrategy.IGNORE)
@@ -126,6 +158,49 @@ abstract class LibraryDao {
         remember(work)
         updateProgress(work.id, chapterUrl, chapterTitle,
             if (pages > 0) page.coerceAtMost(pages - 1) else 0, pages, at)
+    }
+
+    @Transaction
+    open suspend fun recordMangaRead(
+        work: LibraryWork,
+        chapterUrl: String,
+        chapterTitle: String,
+        page: Int,
+        pages: Int,
+        at: Long
+    ) {
+        require(work.family == "MANGA") { "章节级漫画进度只能关联漫画作品" }
+        require(chapterUrl.isNotBlank() && chapterTitle.length <= 500 && page >= 0 && pages >= 0 && at >= 0)
+        val safePage = if (pages > 0) page.coerceAtMost(pages - 1) else 0
+        remember(work)
+        val previous = getChapterProgress(work.id, chapterUrl)
+        if (previous == null || previous.lastReadAt <= at) {
+            putChapterProgress(
+                MangaChapterProgress(
+                    workId = work.id,
+                    chapterUrl = chapterUrl,
+                    chapterTitle = chapterTitle.take(500),
+                    page = safePage,
+                    pageCount = pages,
+                    lastReadAt = at,
+                    completed = previous?.completed == true || (pages > 0 && safePage == pages - 1)
+                )
+            )
+        }
+        updateProgress(work.id, chapterUrl, chapterTitle, safePage, pages, at)
+    }
+
+    @Transaction
+    open suspend fun mergeChapterProgress(records: List<MangaChapterProgress>): Int {
+        var merged = 0
+        records.forEach { incoming ->
+            val current = getChapterProgress(incoming.workId, incoming.chapterUrl)
+            if (current == null || current.lastReadAt <= incoming.lastReadAt) {
+                putChapterProgress(incoming)
+                merged++
+            }
+        }
+        return merged
     }
 }
 
