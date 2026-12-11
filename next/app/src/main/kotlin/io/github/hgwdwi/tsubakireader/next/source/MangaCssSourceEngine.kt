@@ -712,6 +712,7 @@ private data class MangaSourceConfig(
 
                 val param = when (kind) {
                     MangaSourceFilterKind.SELECT,
+                    MangaSourceFilterKind.MULTI_SELECT,
                     MangaSourceFilterKind.TEXT,
                     MangaSourceFilterKind.CHECKBOX,
                     MangaSourceFilterKind.TRISTATE,
@@ -726,15 +727,12 @@ private data class MangaSourceConfig(
 
                 if (kind in setOf(
                         MangaSourceFilterKind.SELECT,
+                        MangaSourceFilterKind.MULTI_SELECT,
                         MangaSourceFilterKind.TRISTATE,
                         MangaSourceFilterKind.SORT
                     )
                 ) {
-                    if (kind == MangaSourceFilterKind.MULTI_SELECT) {
-                        require(options.isNotEmpty()) { "CONFIG: 筛选项 " + name + " 缺少 options" }
-                    } else {
-                        require(options.isNotEmpty()) { "CONFIG: 筛选项 " + name + " 缺少 options" }
-                    }
+                    require(options.isNotEmpty()) { "CONFIG: 筛选项 " + name + " 缺少 options" }
                 }
                 if (kind == MangaSourceFilterKind.TRISTATE) {
                     require(options.size == 3) {
