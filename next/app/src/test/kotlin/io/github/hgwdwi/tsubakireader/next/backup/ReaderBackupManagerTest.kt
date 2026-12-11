@@ -42,6 +42,18 @@ class ReaderBackupManagerTest {
         assertTrue(merged.sources.any { it.classification == "PENDING_REVIEW" })
     }
 
+    @Test fun legacyBackupPayloadOmitsDefaultMangaMetadataFields() {
+        val work = LibraryWork.create(
+            "MANGA", manga.id, "Manga", "https://example.org/legacy-book", "Legacy book", null
+        )
+        val bytes = ReaderBackupManager.encode(listOf(manga), listOf(work), MangaReadingMode.VERTICAL)
+        val encoded = bytes.decodeToString()
+        assertFalse(encoded.contains("\\"author\\""))
+        assertFalse(encoded.contains("\\"genresText\\""))
+        val restored = ReaderBackupManager.decode(ByteArrayInputStream(bytes))
+        assertEquals(work, restored.library.single())
+    }
+
     @Test fun checksumRejectsModifiedBackup() {
         val bytes = ReaderBackupManager.encode(listOf(novel), emptyList(), MangaReadingMode.VERTICAL)
         val corrupted = bytes.decodeToString().replace("Novel", "Other").encodeToByteArray()
