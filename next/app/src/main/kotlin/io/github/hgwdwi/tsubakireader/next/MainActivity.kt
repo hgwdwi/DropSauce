@@ -2012,6 +2012,7 @@ private fun TsubakiNextApp(
                                 }
                             }
                             items(displayedMangaChapters, key = { "manga-chapter:" + it.url }) { chapter ->
+                                val progress = mangaChapterProgressByUrl[chapter.url]
                                 Card(modifier = Modifier.fillMaxWidth().testTag("manga-chapter-${chapter.title}")) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth().padding(12.dp),
@@ -2030,7 +2031,6 @@ private fun TsubakiNextApp(
                                             if (metadata.isNotBlank()) {
                                                 Text(metadata, style = MaterialTheme.typography.bodySmall)
                                             }
-                                            val progress = mangaChapterProgressByUrl[chapter.url]
                                             val progressLabel = when {
                                                 progress == null -> "未读"
                                                 progress.completed -> if (progress.pageCount > 0) {
@@ -2039,7 +2039,7 @@ private fun TsubakiNextApp(
                                                     "已读"
                                                 }
                                                 progress.pageCount > 0 -> "阅读中 · ${progress.page + 1}/${progress.pageCount} 页"
-                                                else -> "阅读中"
+                                                else -> "未读"
                                             }
                                             Text(
                                                 progressLabel,
