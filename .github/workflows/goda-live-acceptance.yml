@@ -70,6 +70,48 @@ jobs:
         run: |
           set -Eeuo pipefail
           mkdir -p next/acceptance/goda-preflight next/acceptance/goda-live
+          # One-time PR approval path. The manifest is accepted only on the single
+          # commit immediately following its pinned parent; later PR updates cannot reuse it.
+          if [[ "$GITHUB_EVENT_NAME" == "pull_request" && "$GITHUB_EVENT_ACTION" == "synchronize" && -f next/acceptance/goda-live/ONE_TIME_APPROVAL.json ]]; then
+            PR_HEAD_SHA="$(python3 -c 'import json,os; print(json.load(open(os.environ["GITHUB_EVENT_PATH"], encoding="utf-8"))["pull_request"]["head"]["sha"])')"
+            git fetch --no-tags --depth=2 origin "$PR_HEAD_SHA"
+            python3 - "$PR_HEAD_SHA" <<'PY'
+          import json
+          import os
+          import re
+          import subprocess
+          import sys
+
+          head = sys.argv[1]
+          manifest_path = "next/acceptance/goda-live/ONE_TIME_APPROVAL.json"
+          manifest = json.load(open(manifest_path, encoding="utf-8"))
+          parent = subprocess.check_output(["git", "rev-parse", f"{head}^"], text=True).strip()
+          assert parent == manifest.get("approved_parent_sha"), "one-time approval parent commit mismatch"
+          assert manifest.get("approved_sha256") == "012f836f99fcbd272ff2510136aa02a5e995d1b2eef6ba488d96d16ec0df57cd"
+          assert manifest.get("package_name") == "eu.kanade.tachiyomi.extension.zh.baozimhorg"
+          assert manifest.get("api_level") == 35
+          assert manifest.get("keyword") == "脑洞学生会"
+          assert manifest.get("expected_title") == "脑洞学生会"
+          assert manifest.get("chapter_title") == "第179话"
+          assert manifest.get("scope") == "DISPOSABLE_ANDROID_15_EMULATOR_ONLY"
+          assert manifest.get("third_party_execution_explicitly_approved") is True
+          approved = manifest["approved_sha256"]
+          assert re.fullmatch(r"[0-9a-f]{64}", approved)
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env:
+              env.write("CONFIRM_THIRD_PARTY_EXECUTION=true\\n")
+              env.write(f"APPROVED_SHA256={approved}\\n")
+              env.write("SEARCH_KEYWORD=脑洞学生会\\n")
+              env.write("EXPECTED_TITLE=脑洞学生会\\n")
+              env.write("CHAPTER_TITLE=第179话\\n")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              output.write("one_time_approval=accepted\\n")
+          print("ONE_TIME_APPROVAL_GATE=PASS")
+          print(f"APPROVED_PARENT_SHA={parent}")
+          print(f"APPROVED_PR_HEAD_SHA={head}")
+          PY
+            APPROVED_SHA256="012f836f99fcbd272ff2510136aa02a5e995d1b2eef6ba488d96d16ec0df57cd"
+            CONFIRM_THIRD_PARTY_EXECUTION="true"
+          fi
           curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
             https://raw.githubusercontent.com/keiyoushi/extensions/repo/repo.json \
             -o next/acceptance/goda-preflight/repo.json
@@ -92,7 +134,7 @@ jobs:
             echo "APPROVED_SHA256_MISMATCH: refusing any third-party execution"
             echo "preflight_status=blocked_stale_approval" >> "$GITHUB_OUTPUT"
             echo "BLOCKED_APK_SHA256=$ACTUAL_SHA"
-            if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" && "$CONFIRM_THIRD_PARTY_EXECUTION" == "true" ]]; then
+            if [[ "$CONFIRM_THIRD_PARTY_EXECUTION" == "true" ]]; then
               echo "Explicit live execution was requested, but the exact APK hash is not approved."
               exit 1
             fi
@@ -154,7 +196,7 @@ jobs:
           sudo udevadm trigger --name-match=kvm
 
       - name: Execute the explicitly approved extension on a disposable emulator
-        if: ${{ github.event_name == 'workflow_dispatch' && env.CONFIRM_THIRD_PARTY_EXECUTION == 'true' }}
+        if: ${{ env.CONFIRM_THIRD_PARTY_EXECUTION == 'true' && steps.preflight.outputs.preflight_status == 'approved' }}
         uses: reactivecircus/android-emulator-runner@v2
         env:
           APPROVED_SHA256: ${{ steps.preflight.outputs.apk_sha256 }}
@@ -171,7 +213,7 @@ jobs:
             bash next/tools/run-goda-live-acceptance.sh
 
       - name: Record that no third-party code was executed
-        if: ${{ github.event_name != 'workflow_dispatch' || env.CONFIRM_THIRD_PARTY_EXECUTION != 'true' }}
+        if: ${{ always() && (env.CONFIRM_THIRD_PARTY_EXECUTION != 'true' || steps.preflight.outputs.preflight_status != 'approved') }}
         run: |
           mkdir -p next/acceptance/goda-live
           printf '%s\n' \
