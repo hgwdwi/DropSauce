@@ -103,7 +103,7 @@ class MangaCssSourceEngineTest {
         assertEquals("Popular Cat 2", popularSecond.hits.single().title)
         assertEquals(false, popularSecond.hasNextPage)
         assertEquals("Latest Cat", latest.hits.single().title)
-        assertNull(latest.hasNextPage)
+        assertEquals(false, latest.hasNextPage)
     }
 
     @Test
