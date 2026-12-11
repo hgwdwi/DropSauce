@@ -48,8 +48,8 @@ class ReaderBackupManagerTest {
         )
         val bytes = ReaderBackupManager.encode(listOf(manga), listOf(work), MangaReadingMode.VERTICAL)
         val encoded = bytes.decodeToString()
-        assertFalse(encoded.contains("\\"author\\""))
-        assertFalse(encoded.contains("\\"genresText\\""))
+        assertFalse(encoded.contains("\"author\""))
+        assertFalse(encoded.contains("\"genresText\""))
         val restored = ReaderBackupManager.decode(ByteArrayInputStream(bytes))
         assertEquals(work, restored.library.single())
     }
