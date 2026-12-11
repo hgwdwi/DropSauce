@@ -112,7 +112,7 @@ class MangaMainActivityUiTest {
             sourceId = source.id
 
             val mainList = composeRule.onNodeWithTag("main-list")
-            composeRule.onNodeWithText("漫画", useUnmergedTree = true).performClick()
+            composeRule.onNodeWithTag("navigation-tab-manga").performClick()
             composeRule.waitUntil(20_000) {
                 composeRule.onAllNodesWithTag("manga-source-selector").fetchSemanticsNodes().isNotEmpty()
             }
