@@ -71,7 +71,7 @@ class LocalMangaImportRepository(private val root: File) {
             .mapNotNull { directory ->
                 runCatching {
                     val manifestFile = File(directory, MANIFEST_NAME)
-                    require(manifestFile.isFile && manifestFile.length() in 1..MAX_MANIFEST_BYTES)
+                    require(manifestFile.isFile && manifestFile.length() in 1L..MAX_MANIFEST_BYTES.toLong())
                     val manifest = json.decodeFromString<LocalMangaManifest>(manifestFile.readText(Charsets.UTF_8))
                     require(manifest.id == directory.name)
                     validateManifest(directory, manifest)
@@ -98,7 +98,7 @@ class LocalMangaImportRepository(private val root: File) {
     /** Testable file entry point; the source file is not modified. */
     fun importArchiveFile(sourceFile: File, displayName: String = sourceFile.name): LocalMangaBook {
         ensureRoot()
-        require(sourceFile.isFile && sourceFile.length() in 1..MAX_ARCHIVE_BYTES) {
+        require(sourceFile.isFile && sourceFile.length() in 1L..MAX_ARCHIVE_BYTES) {
             "文件为空或超过 512 MiB 导入上限"
         }
         val kind = detectKind(sourceFile, displayName)
@@ -228,7 +228,7 @@ class LocalMangaImportRepository(private val root: File) {
             }
             candidates.sortBy { naturalSortKey(it.name) }
             candidates.forEach { entry ->
-                if (entry.size > MAX_PAGE_BYTES) error("单张图片超过 20 MiB：" + entry.name)
+                if (entry.size > MAX_PAGE_BYTES.toLong()) error("单张图片超过 20 MiB：" + entry.name)
                 val target = safeChild(staging, pageRelativePath(pages.size, extension(entry.name)))
                 val size = zip.getInputStream(entry).use { copyBounded(it, target, MAX_PAGE_BYTES) }
                 total += size
