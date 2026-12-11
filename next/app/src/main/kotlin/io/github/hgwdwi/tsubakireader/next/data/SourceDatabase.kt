@@ -95,9 +95,13 @@ abstract class ReaderDatabase : RoomDatabase() {
             it.classification in setOf("NOVEL_LEGADO", "MANGA_NATIVE_JSON", "PENDING_REVIEW") }) {
             "备份恢复只接受停用且未携带验收信任的小说、待审核或原生漫画来源"
         }
-        require(chapterProgress.all { progress ->
-            works.any { it.id == progress.workId && it.family == "MANGA" }
-        }) { "备份章节进度引用了不存在的漫画作品" }
+        val mangaWorkIds = works.asSequence()
+            .filter { it.family == "MANGA" }
+            .map { it.id }
+            .toHashSet()
+        require(chapterProgress.all { it.workId in mangaWorkIds }) {
+            "备份章节进度引用了不存在的漫画作品"
+        }
         val sourceRows = sourceDao().insertIfAbsent(sources)
         val workRows = libraryDao().insertIfAbsent(works)
         val progressMerged = libraryDao().mergeChapterProgress(chapterProgress)

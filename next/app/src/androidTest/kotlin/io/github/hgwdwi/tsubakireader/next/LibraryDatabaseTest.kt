@@ -179,7 +179,7 @@ class LibraryDatabaseTest {
         var db: ReaderDatabase? = null
         try {
             db = Room.databaseBuilder(ctx, ReaderDatabase::class.java, databaseName).build()
-            db.libraryDao().recordRead(
+            db.libraryDao().recordMangaRead(
                 work, "https://progress-test.invalid/chapter/7", "第七章",
                 page = 12, pages = 28, at = 7000L
             )
@@ -200,9 +200,15 @@ class LibraryDatabaseTest {
             assertEquals("持久化简介", restored.description)
             assertEquals("连载中", restored.publicationStatus)
             assertEquals("持久化别名", restored.alternativeTitlesText)
+            val restoredChapter = requireNotNull(
+                db.libraryDao().getChapterProgress(work.id, "https://progress-test.invalid/chapter/7")
+            )
+            assertEquals(12, restoredChapter.page)
+            assertEquals(28, restoredChapter.pageCount)
+            assertFalse(restoredChapter.completed)
 
-            // A delayed callback from an older screen must not overwrite the newer position.
-            db.libraryDao().recordRead(
+            // A delayed callback from an older screen must not overwrite the newer work position.
+            db.libraryDao().recordMangaRead(
                 work, "https://progress-test.invalid/chapter/2", "第二章",
                 page = 1, pages = 9, at = 2000L
             )
@@ -210,6 +216,12 @@ class LibraryDatabaseTest {
             assertEquals("https://progress-test.invalid/chapter/7", afterStaleWrite.lastChapterUrl)
             assertEquals(12, afterStaleWrite.page)
             assertEquals(7000L, afterStaleWrite.lastReadAt)
+            assertEquals(
+                12,
+                requireNotNull(db.libraryDao().getChapterProgress(
+                    work.id, "https://progress-test.invalid/chapter/7"
+                )).page
+            )
         } finally {
             db?.close()
             ctx.deleteDatabase(databaseName)

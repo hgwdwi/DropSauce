@@ -170,7 +170,7 @@ abstract class LibraryDao {
         at: Long
     ) {
         require(work.family == "MANGA") { "章节级漫画进度只能关联漫画作品" }
-        require(chapterUrl.isNotBlank() && chapterTitle.length <= 500 && page >= 0 && pages >= 0 && at >= 0)
+        require(chapterUrl.isNotBlank() && chapterUrl.length <= 8192 && page >= 0 && pages >= 0 && at >= 0)
         val safePage = if (pages > 0) page.coerceAtMost(pages - 1) else 0
         remember(work)
         val previous = getChapterProgress(work.id, chapterUrl)

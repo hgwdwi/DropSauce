@@ -1996,7 +1996,11 @@ private fun TsubakiNextApp(
                                             val progress = mangaChapterProgressByUrl[chapter.url]
                                             val progressLabel = when {
                                                 progress == null -> "未读"
-                                                progress.completed -> "已读 · 最近 ${progress.page + 1}/${progress.pageCount} 页"
+                                                progress.completed -> if (progress.pageCount > 0) {
+                                                    "已读 · 最近 ${progress.page + 1}/${progress.pageCount} 页"
+                                                } else {
+                                                    "已读"
+                                                }
                                                 progress.pageCount > 0 -> "阅读中 · ${progress.page + 1}/${progress.pageCount} 页"
                                                 else -> "阅读中"
                                             }
