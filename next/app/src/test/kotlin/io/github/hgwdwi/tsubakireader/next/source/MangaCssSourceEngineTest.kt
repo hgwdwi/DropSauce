@@ -2,6 +2,7 @@ package io.github.hgwdwi.tsubakireader.next.source
 
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -111,6 +112,39 @@ class MangaCssSourceEngineTest {
         assertEquals(
             "https://manga.example.test/search?q=cat+manga&page=1",
             transport.requestedUrls[1]
+        )
+    }
+
+    @Test
+    fun searchPageUsesExplicitPageAndLeavesUnknownContinuationUnclaimed() = runBlocking {
+        val html = """
+            <div class="comic-card">
+              <h2 class="title">Cat Manga Page 2</h2>
+              <a class="detail" href="/manga/2">Open</a>
+            </div>
+        """.trimIndent()
+        val transport = FakeTransport(
+            mapOf("https://manga.example.test/search?q=cat+manga&page=2" to html)
+        )
+        val source = SourceDescriptor(
+            id = "native-manga-page-2",
+            name = "Fixture Manga",
+            baseUrl = "https://manga.example.test/",
+            rawConfiguration = sourceJson,
+            enabled = false
+        )
+
+        val page = MangaCssSourceEngine(transport).searchPage(
+            source,
+            MangaSearchRequest("cat manga", page = 2)
+        )
+
+        assertEquals(2, page.page)
+        assertEquals("Cat Manga Page 2", page.hits.single().title)
+        assertNull(page.hasNextPage)
+        assertEquals(
+            "https://manga.example.test/search?q=cat+manga&page=2",
+            transport.requestedUrls.single()
         )
     }
 

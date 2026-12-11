@@ -174,7 +174,12 @@ class MihonMangaSourceEngine : MangaSourceEngine {
     override suspend fun search(
         source: SourceDescriptor,
         request: MangaSearchRequest
-    ): List<MangaSearchHit> = withContext(Dispatchers.IO) {
+    ): List<MangaSearchHit> = searchPage(source, request).hits
+
+    override suspend fun searchPage(
+        source: SourceDescriptor,
+        request: MangaSearchRequest
+    ): MangaSearchPage = withContext(Dispatchers.IO) {
         require(request.keyword.isNotBlank()) { "搜索关键词不能为空" }
         require(request.page in 1..MAX_SEARCH_PAGES) { "搜索页码超出限制" }
         val handle = requireHandle(source)
@@ -186,7 +191,7 @@ class MihonMangaSourceEngine : MangaSourceEngine {
         require(result.mangas.size <= MAX_SEARCH_RESULTS) {
             "Mihon 搜索结果超过 ${MAX_SEARCH_RESULTS} 条限制"
         }
-        result.mangas.map { manga ->
+        val hits = result.mangas.map { manga ->
             mangas[mangaKey(source.id, manga.url)] = manga
             MangaSearchHit(
                 sourceId = source.id,
@@ -197,6 +202,11 @@ class MihonMangaSourceEngine : MangaSourceEngine {
                 latestChapter = null
             )
         }
+        MangaSearchPage(
+            page = request.page,
+            hits = hits,
+            hasNextPage = result.hasNextPage
+        )
     }
 
     override suspend fun loadDetail(

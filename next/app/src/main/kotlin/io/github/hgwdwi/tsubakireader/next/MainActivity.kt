@@ -85,6 +85,7 @@ import io.github.hgwdwi.tsubakireader.next.source.MangaDetail
 import io.github.hgwdwi.tsubakireader.next.source.MangaPageRef
 import io.github.hgwdwi.tsubakireader.next.source.MangaSearchHit
 import io.github.hgwdwi.tsubakireader.next.source.MangaSearchRequest
+import io.github.hgwdwi.tsubakireader.next.source.MangaSearchPage
 import io.github.hgwdwi.tsubakireader.next.source.MihonExtensionCatalogClient
 import io.github.hgwdwi.tsubakireader.next.source.MihonExtensionCatalogSnapshot
 import io.github.hgwdwi.tsubakireader.next.source.MihonExtensionApkPreparer
@@ -98,6 +99,8 @@ import io.github.hgwdwi.tsubakireader.next.source.SourceDescriptor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+private const val MAX_MANGA_SEARCH_PAGES = 200
 
 class MainActivity : ComponentActivity() {
     private val importStatus = mutableStateOf("尚未导入来源")
@@ -412,6 +415,9 @@ private fun TsubakiNextApp(
     var mangaBusy by remember { mutableStateOf(false) }
     var mangaStatusMessage by remember { mutableStateOf("") }
     var mangaSearchResults by remember { mutableStateOf(emptyList<MangaSearchHit>()) }
+    var mangaSearchQuery by remember { mutableStateOf("") }
+    var mangaSearchPage by remember { mutableStateOf(0) }
+    var mangaSearchHasNextPage by remember { mutableStateOf<Boolean?>(null) }
     var selectedMangaDetail by remember { mutableStateOf<MangaDetail?>(null) }
     var mangaChapters by remember { mutableStateOf(emptyList<MangaChapter>()) }
     var mangaPages by remember { mutableStateOf(emptyList<MangaPageRef>()) }
@@ -490,6 +496,9 @@ private fun TsubakiNextApp(
         if (mangaSources.none { it.id == selectedMangaSourceId }) {
             selectedMangaSourceId = mangaSources.firstOrNull()?.id.orEmpty()
             mangaSearchResults = emptyList()
+            mangaSearchQuery = ""
+            mangaSearchPage = 0
+            mangaSearchHasNextPage = null
             selectedMangaDetail = null
             mangaChapters = emptyList()
             mangaPages = emptyList()
@@ -721,6 +730,9 @@ private fun TsubakiNextApp(
 
     fun clearMangaReadingState() {
         mangaSearchResults = emptyList()
+        mangaSearchQuery = ""
+        mangaSearchPage = 0
+        mangaSearchHasNextPage = null
         selectedMangaDetail = null
         mangaChapters = emptyList()
         mangaPages = emptyList()
@@ -784,8 +796,13 @@ private fun TsubakiNextApp(
     }
 
     fun runMangaSearch(source: SourceRecordEntity) {
+        val query = mangaKeyword.trim()
+        if (mangaBusy || query.isBlank()) return
         scope.launch {
             mangaBusy = true
+            mangaSearchQuery = query
+            mangaSearchPage = 0
+            mangaSearchHasNextPage = null
             mangaStatusMessage = "正在搜索漫画……"
             mangaSearchResults = emptyList()
             selectedMangaDetail = null
@@ -794,16 +811,71 @@ private fun TsubakiNextApp(
             mangaPreviewBitmap = null
             runCatching {
                 withContext(Dispatchers.IO) {
-                    mangaEngineFor(source).search(
+                    mangaEngineFor(source).searchPage(
                         descriptor(source),
-                        MangaSearchRequest(keyword = mangaKeyword.trim())
+                        MangaSearchRequest(keyword = query, page = 1)
                     )
                 }
-            }.onSuccess { results ->
-                mangaSearchResults = results
-                mangaStatusMessage = "搜索完成，找到 " + results.size + " 条漫画结果"
+            }.onSuccess { page ->
+                if (selectedMangaSource?.id == source.id && mangaSearchQuery == query) {
+                    require(page.page == 1 && page.hits.all { it.sourceId == source.id }) {
+                        "漫画来源返回了不匹配的搜索结果"
+                    }
+                    mangaSearchResults = page.hits
+                    mangaSearchPage = page.page
+                    mangaSearchHasNextPage = page.hits.isNotEmpty() &&
+                        page.page < MAX_MANGA_SEARCH_PAGES && page.hasNextPage != false
+                    mangaStatusMessage = "搜索完成，第 1 页找到 " + page.hits.size + " 条漫画结果"
+                }
             }.onFailure { error ->
                 mangaStatusMessage = error.message ?: "漫画搜索失败"
+            }
+            mangaBusy = false
+        }
+    }
+
+    fun loadMoreMangaSearch(source: SourceRecordEntity) {
+        val query = mangaSearchQuery
+        val currentPage = mangaSearchPage
+        if (
+            mangaBusy ||
+            selectedMangaSource?.id != source.id ||
+            query.isBlank() ||
+            mangaKeyword.trim() != query ||
+            currentPage !in 1 until MAX_MANGA_SEARCH_PAGES ||
+            mangaSearchHasNextPage == false
+        ) return
+
+        val nextPage = currentPage + 1
+        scope.launch {
+            mangaBusy = true
+            mangaStatusMessage = "正在加载第 ${nextPage} 页漫画结果……"
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    mangaEngineFor(source).searchPage(
+                        descriptor(source),
+                        MangaSearchRequest(keyword = query, page = nextPage)
+                    )
+                }
+            }.onSuccess { page ->
+                if (
+                    selectedMangaSource?.id == source.id &&
+                    mangaSearchQuery == query &&
+                    mangaSearchPage == currentPage
+                ) {
+                    require(page.page == nextPage && page.hits.all { it.sourceId == source.id }) {
+                        "漫画来源返回了不匹配的分页结果"
+                    }
+                    val knownUrls = mangaSearchResults.mapTo(HashSet()) { it.detailUrl }
+                    val newHits = page.hits.filter { knownUrls.add(it.detailUrl) }
+                    mangaSearchResults = mangaSearchResults + newHits
+                    mangaSearchPage = page.page
+                    mangaSearchHasNextPage = page.hits.isNotEmpty() &&
+                        page.page < MAX_MANGA_SEARCH_PAGES && page.hasNextPage != false
+                    mangaStatusMessage = "第 ${page.page} 页加载完成，本页新增 ${newHits.size} 条，累计 ${mangaSearchResults.size} 条"
+                }
+            }.onFailure { error ->
+                mangaStatusMessage = error.message ?: "漫画分页加载失败"
             }
             mangaBusy = false
         }
@@ -1513,6 +1585,9 @@ private fun TsubakiNextApp(
                                                 acceptanceChapter = ""
                                                 mangaSourceMenuExpanded = false
                                                 mangaSearchResults = emptyList()
+                                                mangaSearchQuery = ""
+                                                mangaSearchPage = 0
+                                                mangaSearchHasNextPage = null
                                                 selectedMangaDetail = null
                                                 mangaChapters = emptyList()
                                                 mangaPages = emptyList()
@@ -1596,6 +1671,42 @@ private fun TsubakiNextApp(
                                                 selectedMangaSource != null
                                         ) {
                                             Text("打开漫画")
+                                        }
+                                    }
+                                }
+                            }
+                            selectedMangaSource?.let { source ->
+                                if (mangaSearchPage > 0) {
+                                    item {
+                                        Column(
+                                            modifier = Modifier.fillMaxWidth().testTag("manga-search-pagination"),
+                                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Text(
+                                                "搜索：${mangaSearchQuery} · 第 ${mangaSearchPage} 页 · 累计 ${mangaSearchResults.size} 条",
+                                                modifier = Modifier.testTag("manga-search-page-status"),
+                                                style = MaterialTheme.typography.bodySmall
+                                            )
+                                            when {
+                                                mangaKeyword.trim() != mangaSearchQuery -> Text(
+                                                    "搜索关键词已修改，请重新搜索后再加载下一页",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                                mangaSearchHasNextPage == false || mangaSearchPage >= MAX_MANGA_SEARCH_PAGES -> Text(
+                                                    "没有更多搜索结果",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                                else -> Button(
+                                                    onClick = { loadMoreMangaSearch(source) },
+                                                    modifier = Modifier.fillMaxWidth().testTag("manga-search-load-more"),
+                                                    enabled = !mangaBusy && extensionInstallBusyPackage == null &&
+                                                        !extensionStartupBusy && mangaKeyword.trim() == mangaSearchQuery
+                                                ) {
+                                                    Text(if (mangaBusy) "正在加载……" else "加载更多漫画")
+                                                }
+                                            }
                                         }
                                     }
                                 }

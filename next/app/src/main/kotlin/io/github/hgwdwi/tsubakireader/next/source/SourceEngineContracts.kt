@@ -100,6 +100,16 @@ data class MangaSearchHit(
     val latestChapter: String?
 )
 
+/**
+ * One result page from a manga source. A null hasNextPage means that the source does not expose
+ * a reliable end-of-results flag; the UI may probe the next bounded page until it is empty.
+ */
+data class MangaSearchPage(
+    val page: Int,
+    val hits: List<MangaSearchHit>,
+    val hasNextPage: Boolean? = null
+)
+
 data class MangaDetail(
     val sourceId: String,
     val title: String,
@@ -125,6 +135,11 @@ interface MangaSourceEngine {
 
     suspend fun test(source: SourceDescriptor): SourceTestReport
     suspend fun search(source: SourceDescriptor, request: MangaSearchRequest): List<MangaSearchHit>
+
+    /** Page-aware search; unknown continuation is represented by null, not guessed as false. */
+    suspend fun searchPage(source: SourceDescriptor, request: MangaSearchRequest): MangaSearchPage =
+        MangaSearchPage(page = request.page, hits = search(source, request))
+
     suspend fun loadDetail(source: SourceDescriptor, detailUrl: String): MangaDetail
     suspend fun loadChapters(source: SourceDescriptor, detail: MangaDetail): List<MangaChapter>
     suspend fun loadPages(source: SourceDescriptor, chapter: MangaChapter): List<MangaPageRef>

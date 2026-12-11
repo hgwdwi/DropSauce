@@ -79,6 +79,30 @@ class MihonMangaSourceEngineTest {
     }
 
     @Test
+    fun `search page preserves Mihon continuation and exact page number`() = runBlocking {
+        val source = FakeCatalogueSource(
+            id = 2501L,
+            name = "Paged Manga",
+            lang = "zh",
+            isNovelSource = false
+        )
+        val engine = MihonMangaSourceEngine()
+        val descriptor = engine.replaceLoadedExtensions(
+            listOf(success("eu.demo.extension.paged", listOf(source)))
+        ).single()
+
+        val first = engine.searchPage(descriptor, MangaSearchRequest("sample", page = 1))
+        assertEquals(1, first.page)
+        assertEquals("Sample Manga", first.hits.single().title)
+        assertEquals(true, first.hasNextPage)
+
+        val second = engine.searchPage(descriptor, MangaSearchRequest("sample", page = 2))
+        assertEquals(2, second.page)
+        assertEquals("Sample Manga 2", second.hits.single().title)
+        assertEquals(false, second.hasNextPage)
+    }
+
+    @Test
     fun `extension version change creates a new disabled source identity`() {
         val source = FakeCatalogueSource(
             id = 3001L,
@@ -133,11 +157,22 @@ class MihonMangaSourceEngineTest {
         override suspend fun getLatestUpdates(page: Int): MangasPage =
             MangasPage(listOf(manga), false)
 
+        private val secondManga = SManga.create().apply {
+            url = "https://demo.example/manga/sample-2"
+            title = "Sample Manga 2"
+            author = "Sample Author"
+            thumbnail_url = "https://cdn.example/cover-2.jpg"
+        }
+
         override suspend fun getSearchManga(
             page: Int,
             query: String,
             filters: FilterList
-        ): MangasPage = MangasPage(listOf(manga), false)
+        ): MangasPage = when (page) {
+            1 -> MangasPage(listOf(manga), true)
+            2 -> MangasPage(listOf(secondManga), false)
+            else -> MangasPage(emptyList(), false)
+        }
 
         override suspend fun getMangaUpdate(
             manga: SManga,
