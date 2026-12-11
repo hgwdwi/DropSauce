@@ -18,8 +18,10 @@ import io.github.hgwdwi.tsubakireader.next.reader.MangaReaderSession
 import io.github.hgwdwi.tsubakireader.next.reader.MangaReaderStore
 import io.github.hgwdwi.tsubakireader.next.reader.MangaReadingMode
 import io.github.hgwdwi.tsubakireader.next.source.LocalMangaBookEngine
+import io.github.hgwdwi.tsubakireader.next.source.LocalMangaBackupManager
 import io.github.hgwdwi.tsubakireader.next.source.LocalMangaImportRepository
 import io.github.hgwdwi.tsubakireader.next.source.MangaImageDecoder
+import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.ByteArrayOutputStream
 import java.io.FileOutputStream
@@ -89,6 +91,60 @@ class LocalMangaImportDeviceTest {
 
             reopenedRepository.delete(book.id)
             assertTrue(reopenedRepository.list().isEmpty())
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun pdfPayloadSurvivesSeparateBackupAndRestore() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val root = File(context.cacheDir, "local-manga-pdf-backup-${UUID.randomUUID()}")
+        check(root.mkdirs())
+        try {
+            val pdf = File(root, "backup-fixture.pdf")
+            val document = PdfDocument()
+            try {
+                val pageInfo = PdfDocument.PageInfo.Builder(320, 480, 1).create()
+                val page = document.startPage(pageInfo)
+                page.canvas.drawColor(Color.WHITE)
+                val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.BLUE
+                    style = Paint.Style.FILL
+                }
+                page.canvas.drawRect(40f, 60f, 140f, 160f, paint)
+                document.finishPage(page)
+                FileOutputStream(pdf).use { document.writeTo(it) }
+            } finally {
+                document.close()
+            }
+
+            val sourceRepository = LocalMangaImportRepository(File(root, "source"))
+            val original = sourceRepository.importArchiveFile(pdf, "backup-fixture.pdf")
+            val backup = ByteArrayOutputStream()
+            val exported = LocalMangaBackupManager.export(sourceRepository, backup)
+            assertEquals(1, exported.books)
+            assertEquals(1, exported.pages)
+            assertEquals(1, exported.files)
+
+            val restoredRepository = LocalMangaImportRepository(File(root, "restored"))
+            val report = LocalMangaBackupManager.restore(
+                restoredRepository,
+                ByteArrayInputStream(backup.toByteArray())
+            )
+            assertEquals(1, report.booksImported)
+            val restored = restoredRepository.list().single()
+            assertEquals(original.id, restored.id)
+            val bytes = restoredRepository.fetchPage(restored, 0)
+            val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                ?: error("Restored PDF page could not be decoded")
+            try {
+                assertEquals(320, bitmap.width)
+                assertEquals(480, bitmap.height)
+                assertEquals(Color.BLUE, bitmap.getPixel(80, 80))
+            } finally {
+                bitmap.recycle()
+            }
         } finally {
             root.deleteRecursively()
         }
