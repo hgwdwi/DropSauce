@@ -76,9 +76,9 @@ class MangaCssSourceEngine(
                     sourceId = source.id,
                     title = title,
                     author = rules.optional("author")?.let { extract(row, it).ifBlank { null } },
-                    detailUrl = config.resolve(detailUrl),
+                    detailUrl = config.resolveFrom(url, detailUrl),
                     coverUrl = rules.optional("cover")?.let { extract(row, it) }
-                        ?.takeIf(String::isNotBlank)?.let(config::resolve),
+                        ?.takeIf(String::isNotBlank)?.let { config.resolveFrom(url, it) },
                     latestChapter = rules.optional("latestChapter")
                         ?.let { extract(row, it).ifBlank { null } }
                 )
@@ -112,7 +112,7 @@ class MangaCssSourceEngine(
 
         val chapterIndexUrl = rules.optional("chapterListUrl")
             ?.let { extract(document, it).takeIf(String::isNotBlank) }
-            ?.let(config::resolve)
+            ?.let { config.resolveFrom(absoluteUrl, it) }
             ?: absoluteUrl
 
         return MangaDetail(
@@ -120,7 +120,7 @@ class MangaCssSourceEngine(
             title = title,
             description = rules.optional("description")?.let { extract(document, it).ifBlank { null } },
             coverUrl = rules.optional("cover")?.let { extract(document, it) }
-                ?.takeIf(String::isNotBlank)?.let(config::resolve),
+                ?.takeIf(String::isNotBlank)?.let { config.resolveFrom(absoluteUrl, it) },
             chapterIndexUrl = chapterIndexUrl
         )
     }
@@ -130,23 +130,59 @@ class MangaCssSourceEngine(
         detail: MangaDetail
     ): List<MangaChapter> {
         val config = MangaSourceConfig.parse(source)
-        val document = Jsoup.parse(
-            transport.get(config.resolve(detail.chapterIndexUrl), config.headers),
-            detail.chapterIndexUrl
-        )
         val rules = config.chapters
-        val rows = document.select(rules.required("itemSelector")).take(MAX_CHAPTERS)
-        val chapters = rows.mapIndexedNotNull { index, row ->
-            val title = extract(row, rules.required("title"))
-            val url = extract(row, rules.required("url"))
-            if (title.isBlank() || url.isBlank()) null
-            else MangaChapter(title = title, url = config.resolve(url), order = index)
-        }
-        if (rows.isNotEmpty() && chapters.isEmpty()) {
-            throw MangaSourceException(
-                "CHAPTER_PARSE",
-                "找到章节节点，但无法提取章节名称和链接；请检查 chapters.title / chapters.url"
-            )
+        val itemSelector = rules.required("itemSelector")
+        val titleRule = rules.required("title")
+        val urlRule = rules.required("url")
+        val nextPageRule = rules.optional("nextPageUrl")
+        var currentUrl = config.resolve(detail.chapterIndexUrl)
+        var pagesRead = 0
+        val visitedPageUrls = HashSet<String>()
+        val seenChapterUrls = HashSet<String>()
+        val chapters = ArrayList<MangaChapter>()
+
+        while (true) {
+            require(pagesRead < MAX_HTML_PAGINATION_PAGES) {
+                "CHAPTER_PAGINATION_LIMIT: 章节目录分页超过安全上限"
+            }
+            if (!visitedPageUrls.add(currentUrl)) {
+                throw MangaSourceException("CHAPTER_PAGINATION", "章节目录分页链接形成循环")
+            }
+
+            val document = Jsoup.parse(transport.get(currentUrl, config.headers), currentUrl)
+            val rows = document.select(itemSelector)
+            val parsed = rows.mapNotNull { row ->
+                val title = extract(row, titleRule)
+                val rawUrl = extract(row, urlRule)
+                if (title.isBlank() || rawUrl.isBlank()) null
+                else title to config.resolveFrom(currentUrl, rawUrl)
+            }
+            if (rows.isNotEmpty() && parsed.isEmpty()) {
+                throw MangaSourceException(
+                    "CHAPTER_PARSE",
+                    "找到章节节点，但无法提取章节名称和链接；请检查 chapters.title / chapters.url"
+                )
+            }
+
+            parsed.forEach { (title, url) ->
+                if (seenChapterUrls.add(url)) {
+                    require(chapters.size < MAX_CHAPTERS) {
+                        "CHAPTER_LIMIT: 章节数量超过安全上限"
+                    }
+                    chapters += MangaChapter(title = title, url = url, order = chapters.size)
+                }
+            }
+
+            pagesRead += 1
+            val nextRaw = nextPageRule
+                ?.let { extract(document, it).takeIf(String::isNotBlank) }
+            if (nextRaw == null) break
+
+            val nextUrl = config.resolveFrom(currentUrl, nextRaw)
+            if (nextUrl in visitedPageUrls) {
+                throw MangaSourceException("CHAPTER_PAGINATION", "章节目录分页链接形成循环")
+            }
+            currentUrl = nextUrl
         }
         return chapters
     }
@@ -156,24 +192,60 @@ class MangaCssSourceEngine(
         chapter: MangaChapter
     ): List<MangaPageRef> {
         val config = MangaSourceConfig.parse(source)
-        val chapterUrl = config.resolve(chapter.url)
-        val document = Jsoup.parse(transport.get(chapterUrl, config.headers), chapterUrl)
         val rules = config.pages
-        val nodes = document.select(rules.required("itemSelector")).take(MAX_PAGES)
-        val images = nodes.mapNotNull { node ->
-            extract(node, rules.required("imageUrl"))
-                .takeIf(String::isNotBlank)
-                ?.let(config::resolve)
-        }.distinct()
+        val itemSelector = rules.required("itemSelector")
+        val imageRule = rules.required("imageUrl")
+        val refererRule = rules.optional("referer")
+        val nextPageRule = rules.optional("nextPageUrl")
+        var currentUrl = config.resolve(chapter.url)
+        var pagesRead = 0
+        val visitedPageUrls = HashSet<String>()
+        // Preserve first-seen order and the HTML page that must be sent as each image's referer.
+        val imageRefs = linkedMapOf<String, String>()
 
-        require(images.isNotEmpty()) {
+        while (true) {
+            require(pagesRead < MAX_HTML_PAGINATION_PAGES) {
+                "IMAGE_PAGINATION_LIMIT: 图片列表分页超过安全上限"
+            }
+            if (!visitedPageUrls.add(currentUrl)) {
+                throw MangaSourceException("IMAGE_PAGINATION", "图片列表分页链接形成循环")
+            }
+
+            val document = Jsoup.parse(transport.get(currentUrl, config.headers), currentUrl)
+            val nodes = document.select(itemSelector)
+            val referer = refererRule
+                ?.let { extract(document, it).takeIf(String::isNotBlank) }
+                ?.let { config.resolveFrom(currentUrl, it) }
+                ?: currentUrl
+            nodes.forEach { node ->
+                val rawImageUrl = extract(node, imageRule)
+                if (rawImageUrl.isNotBlank()) {
+                    val imageUrl = config.resolveFrom(currentUrl, rawImageUrl)
+                    if (!imageRefs.containsKey(imageUrl)) {
+                        require(imageRefs.size < MAX_PAGES) {
+                            "IMAGE_LIMIT: 单章图片数量超过安全上限"
+                        }
+                        imageRefs[imageUrl] = referer
+                    }
+                }
+            }
+
+            pagesRead += 1
+            val nextRaw = nextPageRule
+                ?.let { extract(document, it).takeIf(String::isNotBlank) }
+            if (nextRaw == null) break
+
+            val nextUrl = config.resolveFrom(currentUrl, nextRaw)
+            if (nextUrl in visitedPageUrls) {
+                throw MangaSourceException("IMAGE_PAGINATION", "图片列表分页链接形成循环")
+            }
+            currentUrl = nextUrl
+        }
+
+        require(imageRefs.isNotEmpty()) {
             "IMAGE_PARSE: 当前章节没有提取到图片；请检查 pages.itemSelector / pages.imageUrl"
         }
-        val referer = rules.optional("referer")
-            ?.let { extract(document, it).takeIf(String::isNotBlank) }
-            ?.let(config::resolve)
-            ?: chapterUrl
-        return images.mapIndexed { index, imageUrl ->
+        return imageRefs.entries.mapIndexed { index, (imageUrl, referer) ->
             MangaPageRef(pageNumber = index, imageUrl = imageUrl, referer = referer)
         }
     }
@@ -238,6 +310,7 @@ class MangaCssSourceEngine(
         const val MAX_SEARCH_RESULTS = 100
         const val MAX_CHAPTERS = 2_000
         const val MAX_PAGES = 500
+        const val MAX_HTML_PAGINATION_PAGES = 100
         const val MAX_IMAGE_BYTES = 20 * 1024 * 1024
     }
 }
@@ -375,14 +448,19 @@ private data class MangaSourceConfig(
         )
     }
 
-    fun resolve(value: String): String {
+    fun resolve(value: String): String = resolveFrom(baseUrl, value)
+
+    /** Resolve relative links against the HTML page that actually declared them. */
+    fun resolveFrom(referenceUrl: String, value: String): String {
         require(value.isNotBlank()) { "漫画来源 URL 不能为空" }
         return runCatching {
-            val resolved = URI(baseUrl).resolve(value.trim())
+            val resolved = URI(referenceUrl).resolve(value.trim())
             require(
                 (resolved.scheme.equals("http", true) || resolved.scheme.equals("https", true)) &&
-                    !resolved.host.isNullOrBlank()
-            ) { "仅允许 HTTP(S) 漫画来源链接" }
+                    !resolved.host.isNullOrBlank() &&
+                    resolved.rawUserInfo == null &&
+                    resolved.rawFragment == null
+            ) { "仅允许不含用户信息和片段的 HTTP(S) 漫画来源链接" }
             resolved.toString()
         }.getOrElse {
             throw MangaSourceException("URL", "无法解析或不允许的漫画来源链接")

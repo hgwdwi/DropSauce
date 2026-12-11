@@ -11,7 +11,7 @@ The native manga engine is independent of Legado. Each source entry is one JSON 
 - Selector suffixes: @text, @ownText, @html, @href, @src, or any HTML attribute such as @data-src.
 - Relative URLs are resolved against the source base URL and restricted to HTTP(S).
 - JavaScript, WebView rules, POST, XPath, JSONPath, and arbitrary code are not executed.
-- Bounds: 200 search pages, 100 results per search, 2,000 chapter rows, 500 image URLs per chapter.
+- Bounds: 200 search pages, 100 results per search, 100 HTML pages per chapter directory or image list, 2,000 chapter rows, 500 image URLs per chapter.
 
 ## Example
 
@@ -43,14 +43,24 @@ The native manga engine is independent of Legado. Each source entry is one JSON 
   "chapters": {
     "itemSelector": ".chapter-list a",
     "title": "@text",
-    "url": "@href"
+    "url": "@href",
+    "nextPageUrl": "a.next@href"
   },
   "pages": {
     "itemSelector": ".reader-page img",
-    "imageUrl": "@data-src"
+    "imageUrl": "@data-src",
+    "nextPageUrl": "a.next@href"
   }
 }
 ```
+
+## HTML pagination
+
+- `chapters.nextPageUrl` and `pages.nextPageUrl` are optional CSS extraction rules. Omit them for single-page directories or chapters.
+- When present, the rule must extract a normal HTTP(S) link from the current HTML page. Relative links are resolved against the page that contains the link, not the source root.
+- Chapter URLs and image URLs are also resolved against the HTML page that declares them.
+- Repeated chapter URLs and image URLs are deduplicated while preserving first-seen order.
+- Pagination stops when the next-link rule is absent or returns an empty value. Repeated page URLs are rejected as a loop, and exceeding 100 HTML pages is a hard failure rather than silent truncation.
 
 ## Verification semantics
 

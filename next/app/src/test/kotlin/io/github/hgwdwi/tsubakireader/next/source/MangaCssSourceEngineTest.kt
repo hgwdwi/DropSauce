@@ -149,6 +149,153 @@ class MangaCssSourceEngineTest {
     }
 
     @Test
+    fun loadsChapterDirectoryAcrossRelativeNextPagesAndDeduplicatesUrls() = runBlocking {
+        val pagedConfig = sourceJson.replace(
+            "\"url\": \"@href\"\n          },",
+            "\"url\": \"@href\",\n            \"nextPageUrl\": \"a.next@href\"\n          },"
+        )
+        val transport = FakeTransport(
+            mapOf(
+                "https://manga.example.test/manga/1/chapters" to """
+                    <div class="chapter-list">
+                      <a href="chapter/2">Chapter 2</a>
+                      <a class="next" href="page/2">Next</a>
+                    </div>
+                """.trimIndent(),
+                "https://manga.example.test/manga/1/page/2" to """
+                    <div class="chapter-list">
+                      <a href="/manga/1/chapter/1">Chapter 1</a>
+                      <a href="/manga/1/chapter/2">Duplicate Chapter 2</a>
+                    </div>
+                """.trimIndent()
+            )
+        )
+        val source = SourceDescriptor(
+            id = "native-manga-chapter-pages",
+            name = "Fixture Manga",
+            baseUrl = "https://manga.example.test/",
+            rawConfiguration = pagedConfig,
+            enabled = false
+        )
+        val detail = MangaDetail(
+            sourceId = source.id,
+            title = "Cat Manga",
+            description = null,
+            coverUrl = null,
+            chapterIndexUrl = "https://manga.example.test/manga/1/chapters"
+        )
+
+        val chapters = MangaCssSourceEngine(transport).loadChapters(source, detail)
+
+        assertEquals(listOf("Chapter 2", "Chapter 1"), chapters.map { it.title })
+        assertEquals(listOf(0, 1), chapters.map { it.order })
+        assertEquals(
+            listOf(
+                "https://manga.example.test/manga/1/chapters",
+                "https://manga.example.test/manga/1/page/2"
+            ),
+            transport.requestedUrls
+        )
+    }
+
+    @Test
+    fun loadsImagesAcrossHtmlPagesAndKeepsTheCorrectRefererPerImage() = runBlocking {
+        val pagedConfig = sourceJson.replace(
+            "\"imageUrl\": \"@data-src\"",
+            "\"imageUrl\": \"@data-src\",\n            \"nextPageUrl\": \"a.next@href\""
+        )
+        val firstPage = "https://manga.example.test/manga/1/chapter/2"
+        val secondPage = "$firstPage?page=2"
+        val transport = FakeTransport(
+            mapOf(
+                firstPage to """
+                    <div class="reader-page"><img data-src="/images/2-001.jpg"></div>
+                    <a class="next" href="?page=2">Next</a>
+                """.trimIndent(),
+                secondPage to """
+                    <div class="reader-page"><img data-src="/images/2-002.jpg"></div>
+                """.trimIndent()
+            )
+        )
+        val source = SourceDescriptor(
+            id = "native-manga-image-pages",
+            name = "Fixture Manga",
+            baseUrl = "https://manga.example.test/",
+            rawConfiguration = pagedConfig,
+            enabled = false
+        )
+
+        val pages = MangaCssSourceEngine(transport).loadPages(
+            source,
+            MangaChapter("Chapter 2", firstPage, 0)
+        )
+
+        assertEquals(listOf(0, 1), pages.map { it.pageNumber })
+        assertEquals(
+            listOf(
+                "https://manga.example.test/images/2-001.jpg",
+                "https://manga.example.test/images/2-002.jpg"
+            ),
+            pages.map { it.imageUrl }
+        )
+        assertEquals(listOf(firstPage, secondPage), pages.map { it.referer })
+        assertEquals(listOf(firstPage, secondPage), transport.requestedUrls)
+    }
+
+    @Test
+    fun rejectsChapterAndImagePaginationLoops() = runBlocking {
+        val chapterConfig = sourceJson.replace(
+            "\"url\": \"@href\"\n          },",
+            "\"url\": \"@href\",\n            \"nextPageUrl\": \"a.next@href\"\n          },"
+        )
+        val source = SourceDescriptor(
+            id = "native-manga-pagination-loop",
+            name = "Fixture Manga",
+            baseUrl = "https://manga.example.test/",
+            rawConfiguration = chapterConfig,
+            enabled = false
+        )
+        val chapterUrl = "https://manga.example.test/manga/1/chapters"
+        val chapterFailure = runCatching {
+            MangaCssSourceEngine(
+                FakeTransport(
+                    mapOf(
+                        chapterUrl to """
+                            <div class="chapter-list"><a href="/manga/1/chapter/1">Chapter 1</a></div>
+                            <a class="next" href="$chapterUrl">Next</a>
+                        """.trimIndent()
+                    )
+                )
+            ).loadChapters(
+                source,
+                MangaDetail(source.id, "Cat Manga", null, null, chapterUrl)
+            )
+        }.exceptionOrNull()
+        assertTrue(chapterFailure is MangaSourceException)
+        assertTrue(chapterFailure?.message.orEmpty().contains("循环"))
+
+        val imageConfig = sourceJson.replace(
+            "\"imageUrl\": \"@data-src\"",
+            "\"imageUrl\": \"@data-src\",\n            \"nextPageUrl\": \"a.next@href\""
+        )
+        val imageSource = source.copy(rawConfiguration = imageConfig)
+        val imageFailure = runCatching {
+            MangaCssSourceEngine(
+                FakeTransport(
+                    mapOf(
+                        chapterUrl to """
+                            <div class="reader-page"><img data-src="/images/1.jpg"></div>
+                            <a class="next" href="$chapterUrl">Next</a>
+                        """.trimIndent()
+                    )
+                )
+            ).loadPages(imageSource, MangaChapter("Chapter 1", chapterUrl, 0))
+        }.exceptionOrNull()
+        assertTrue(imageFailure is MangaSourceException)
+        assertTrue(imageFailure?.message.orEmpty().contains("循环"))
+    }
+
+    @Test
     fun refusesLegadoSourceJsonInsteadOfGuessingItsRules() = runBlocking {
         val source = SourceDescriptor(
             id = "wrong-format",
