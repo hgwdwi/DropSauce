@@ -12,6 +12,7 @@ class MihonExecutionPolicyTest {
         fingerprint = "google/sdk_gphone64_x86_64/emu64x:15/AP3A.241105.008/1234567:userdebug/dev-keys",
         model = "sdk_gphone64_x86_64",
         product = "sdk_gphone64_x86_64",
+        sdkInt = 35,
         debuggable = true,
     )
 
@@ -20,6 +21,7 @@ class MihonExecutionPolicyTest {
         fingerprint = "iQOO/PD2307/PD2307:16/BP1A.250905.003/1234567:user/release-keys",
         model = "iQOO Neo9",
         product = "PD2307",
+        sdkInt = 36,
         debuggable = true,
     )
 
@@ -42,6 +44,20 @@ class MihonExecutionPolicyTest {
             MihonExecutionPolicy.blockReason(
                 MihonExecutionPolicy.GODA_PACKAGE_NAME,
                 physicalIqooDebugBuild,
+            ),
+        )
+    }
+
+
+    @Test
+    fun `GoDa is blocked on SDK emulators that are not Android 15`() {
+        val android16Emulator = disposableEmulator.copy(sdkInt = 36)
+        assertFalse(MihonExecutionPolicy.isDisposableDebugEmulator(android16Emulator))
+        assertEquals(
+            MihonExecutionPolicy.GODA_PHYSICAL_DEVICE_BLOCK_REASON,
+            MihonExecutionPolicy.blockReason(
+                MihonExecutionPolicy.GODA_PACKAGE_NAME,
+                android16Emulator,
             ),
         )
     }
