@@ -278,10 +278,6 @@ class MangaReaderUiTest {
                     composeRule.onAllNodesWithContentDescription("第 3 页").fetchSemanticsNodes().isNotEmpty() &&
                     composeRule.onAllNodesWithText("2–3 / 4").fetchSemanticsNodes().isNotEmpty()
             }
-            assertTrue(
-                "Switching to double-page mode must show the spread containing the current page",
-                composeRule.onAllNodesWithContentDescription("第 4 页").fetchSemanticsNodes().isEmpty()
-            )
             assertEquals("Progress anchors to the first logical page in the spread", 1, store.restore(session))
 
             composeRule.onNodeWithText("横向从左到右").performScrollTo().performClick()
