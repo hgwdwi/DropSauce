@@ -8,7 +8,9 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.hgwdwi.tsubakireader.next.reader.MangaReaderScreen
@@ -128,6 +130,99 @@ class MangaReaderUiTest {
         }
     }
 
+    @Test
+    fun doublePageReaderKeepsCoverAloneAndRespectsLtrRtlPagePlacement() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val store = MangaReaderStore(context)
+        runBlocking {
+            store.clearCache()
+            store.saveMode(MangaReadingMode.VERTICAL)
+        }
+
+        val colors = listOf(Color.RED, Color.GREEN, Color.BLUE, Color.YELLOW)
+        val images = colors.mapIndexed { index, color -> index to png(color) }.toMap()
+        val engine = ReaderFixtureEngine(images, pageCount = 4)
+        val source = SourceDescriptor(
+            id = "double-page-fixture",
+            name = "Double page fixture",
+            baseUrl = "https://double-page.example/",
+            rawConfiguration = "{}",
+            enabled = false,
+        )
+        val chapter = MangaChapter("第一话", "https://double-page.example/chapter/1", 0)
+        val session = MangaReaderSession(
+            source = source,
+            revision = "double-page-v1",
+            engine = engine,
+            bookTitle = "双页测试漫画",
+            bookKey = "https://double-page.example/comic",
+            chapters = listOf(chapter),
+            chapterIndex = 0,
+            pages = engine.pagesFor(chapter),
+        )
+
+        fun centerX(description: String): Float =
+            composeRule.onNodeWithContentDescription(description).fetchSemanticsNode().boundsInRoot.center.x
+
+        try {
+            composeRule.setContent {
+                MaterialTheme {
+                    MangaReaderScreen(initialSession = session, onClose = {})
+                }
+            }
+            composeRule.waitUntil(10_000) {
+                composeRule.onAllNodesWithContentDescription("第 1 页").fetchSemanticsNodes().isNotEmpty()
+            }
+
+            composeRule.onNodeWithText("双页从左到右").performScrollTo().performClick()
+            composeRule.waitUntil(10_000) {
+                composeRule.onAllNodesWithContentDescription("第 1 页").fetchSemanticsNodes().isNotEmpty()
+            }
+            val rootCenter = composeRule.onRoot().fetchSemanticsNode().boundsInRoot.center.x
+            assertTrue("The cover must occupy the right half of the first spread", centerX("第 1 页") > rootCenter)
+
+            composeRule.onNodeWithText("下一页").performClick()
+            composeRule.waitUntil(10_000) {
+                composeRule.onAllNodesWithContentDescription("第 2 页").fetchSemanticsNodes().isNotEmpty() &&
+                    composeRule.onAllNodesWithContentDescription("第 3 页").fetchSemanticsNodes().isNotEmpty() &&
+                    composeRule.onAllNodesWithText("2–3 / 4").fetchSemanticsNodes().isNotEmpty()
+            }
+            assertTrue("LTR page 2 must be on the left of page 3", centerX("第 2 页") < centerX("第 3 页"))
+
+            composeRule.onNodeWithText("下一页").performClick()
+            composeRule.waitUntil(10_000) {
+                composeRule.onAllNodesWithContentDescription("第 4 页").fetchSemanticsNodes().isNotEmpty() &&
+                    composeRule.onAllNodesWithText("4 / 4").fetchSemanticsNodes().isNotEmpty()
+            }
+            assertTrue("The unmatched final LTR page must occupy the left half", centerX("第 4 页") < rootCenter)
+
+            composeRule.onNodeWithText("双页从右到左").performScrollTo().performClick()
+            composeRule.waitUntil(10_000) {
+                composeRule.onAllNodesWithContentDescription("第 4 页").fetchSemanticsNodes().isNotEmpty()
+            }
+            assertTrue("The unmatched final RTL page must occupy the right half", centerX("第 4 页") > rootCenter)
+
+            composeRule.onNodeWithText("上一页").performClick()
+            composeRule.waitUntil(10_000) {
+                composeRule.onAllNodesWithContentDescription("第 2 页").fetchSemanticsNodes().isNotEmpty() &&
+                    composeRule.onAllNodesWithContentDescription("第 3 页").fetchSemanticsNodes().isNotEmpty()
+            }
+            assertTrue("RTL page 3 must be on the left of page 2", centerX("第 3 页") < centerX("第 2 页"))
+
+            composeRule.onNodeWithText("上一页").performClick()
+            composeRule.waitUntil(10_000) {
+                composeRule.onAllNodesWithContentDescription("第 1 页").fetchSemanticsNodes().isNotEmpty()
+            }
+            assertTrue("The RTL cover must also occupy the right half", centerX("第 1 页") > rootCenter)
+        } finally {
+            composeRule.waitForIdle()
+            runBlocking {
+                store.saveMode(MangaReadingMode.VERTICAL)
+                store.clearCache()
+            }
+        }
+    }
+
     private fun png(color: Int): ByteArray {
         val bitmap = Bitmap.createBitmap(240, 320, Bitmap.Config.ARGB_8888)
         bitmap.eraseColor(color)
@@ -143,11 +238,12 @@ class MangaReaderUiTest {
 
     private class ReaderFixtureEngine(
         private val images: Map<Int, ByteArray>,
+        private val pageCount: Int = 3,
     ) : MangaSourceEngine {
         override val engineId: String = "reader-ui-fixture"
         val loadedChapters = CopyOnWriteArrayList<String>()
 
-        fun pagesFor(chapter: MangaChapter) = (0..2).map { index ->
+        fun pagesFor(chapter: MangaChapter) = (0 until pageCount).map { index ->
             MangaPageRef(index, "${chapter.url}/page-${index + 1}.png")
         }
 
