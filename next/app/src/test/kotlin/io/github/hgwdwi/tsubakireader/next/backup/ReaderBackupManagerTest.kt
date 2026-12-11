@@ -66,6 +66,55 @@ class ReaderBackupManagerTest {
         assertTrue(merged.sources.any { it.classification == "PENDING_REVIEW" })
     }
 
+
+    @Test fun backupKeepsMihonShelfAndProgressWithoutExportingExecutableExtension() {
+        val extensionSource = manga.copy(
+            id = "mihon:eu.kanade.tachiyomi.extension.zh.baozimhorg:106040:4242",
+            sourceKey = "mihon-goda-fixture",
+            name = "GoDa漫画",
+            sourceUrl = "https://baozimh.org",
+            declaredType = 1,
+            classification = "MANGA_MIHO_APK",
+            ruleCompatibility = "MIHON_EXTENSION_API",
+            verificationState = "MANGA_ACCEPTANCE_PASSED",
+            mangaAcceptanceJson = """{"passed":true}""",
+            enabled = true
+        )
+        val work = LibraryWork.create(
+            "MANGA", extensionSource.id, extensionSource.name,
+            "https://baozimh.org/comic/brain-student-council", "脑洞学生会", null
+        ).copy(lastChapterUrl = "https://baozimh.org/chapter/179", lastChapterTitle = "第179话",
+            page = 2, pageCount = 18, lastReadAt = 17900L)
+        val progress = MangaChapterProgress(
+            workId = work.id,
+            chapterUrl = "https://baozimh.org/chapter/179",
+            chapterTitle = "第179话",
+            page = 2,
+            pageCount = 18,
+            lastReadAt = 17900L,
+            completed = false
+        )
+
+        val bytes = ReaderBackupManager.encode(
+            listOf(extensionSource), listOf(work), MangaReadingMode.VERTICAL, listOf(progress)
+        )
+        val payload = ReaderBackupManager.decode(ByteArrayInputStream(bytes))
+        val restored = ReaderBackupManager.mergeData(payload)
+
+        // Executable Mihon APKs and their acceptance state are not embedded in portable backups.
+        assertTrue(payload.novelSources.isEmpty())
+        assertTrue(payload.pendingSources.isEmpty())
+        assertTrue(payload.mangaSources.isEmpty())
+        assertTrue(restored.sources.isEmpty())
+
+        // User-owned shelf and reading history remain portable even if the extension is absent.
+        assertEquals(work, restored.library.single())
+        assertEquals(progress, restored.mangaChapterProgress.single())
+        assertEquals("mihon:eu.kanade.tachiyomi.extension.zh.baozimhorg:106040:4242",
+            restored.library.single().sourceId)
+    }
+
+
     @Test fun legacyBackupPayloadOmitsDefaultMangaMetadataFields() {
         val work = LibraryWork.create(
             "MANGA", manga.id, "Manga", "https://example.org/legacy-book", "Legacy book", null
