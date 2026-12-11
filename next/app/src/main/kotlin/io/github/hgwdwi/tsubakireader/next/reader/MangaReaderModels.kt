@@ -4,7 +4,14 @@ import io.github.hgwdwi.tsubakireader.next.source.*
 import java.security.MessageDigest
 
 enum class MangaReadingMode(val label: String) {
-    VERTICAL("纵向长条"), LTR("横向从左到右"), RTL("横向从右到左")
+    VERTICAL("纵向长条"),
+    LTR("横向从左到右"),
+    RTL("横向从右到左"),
+    DOUBLE_LTR("双页从左到右"),
+    DOUBLE_RTL("双页从右到左");
+
+    val isDoublePage: Boolean get() = this == DOUBLE_LTR || this == DOUBLE_RTL
+    val isRightToLeft: Boolean get() = this == RTL || this == DOUBLE_RTL
 }
 
 data class MangaReaderSession(
@@ -52,3 +59,49 @@ internal fun restorePage(saved: Int, pageCount: Int): Int =
 /** Bounded forward prefetch in logical page order, independent of reading direction. */
 internal fun prefetchPositions(position: Int, count: Int): List<Int> =
     listOf(position + 1, position + 2).filter { it in 0 until count }
+
+/** A double-page reader keeps the cover alone, then pairs subsequent logical pages. */
+internal fun spreadCount(pageCount: Int): Int {
+    require(pageCount >= 0)
+    return if (pageCount == 0) 0 else 1 + pageCount / 2
+}
+
+internal fun spreadIndexForPage(pageIndex: Int, pageCount: Int): Int {
+    require(pageCount >= 0)
+    if (pageCount == 0) return 0
+    val safe = pageIndex.coerceIn(0, pageCount - 1)
+    return if (safe == 0) 0 else 1 + (safe - 1) / 2
+}
+
+internal fun firstPageIndexForSpread(spreadIndex: Int, pageCount: Int): Int {
+    val count = spreadCount(pageCount)
+    if (count == 0) return 0
+    val safe = spreadIndex.coerceIn(0, count - 1)
+    return if (safe == 0) 0 else 1 + (safe - 1) * 2
+}
+
+internal fun spreadPageIndices(spreadIndex: Int, pageCount: Int): List<Int> {
+    val count = spreadCount(pageCount)
+    if (count == 0) return emptyList()
+    val safeSpread = spreadIndex.coerceIn(0, count - 1)
+    // The cover is always a single right-hand page.
+    if (safeSpread == 0) return listOf(0)
+    val first = firstPageIndexForSpread(safeSpread, pageCount)
+    if (first !in 0 until pageCount) return emptyList()
+    return if (first + 1 < pageCount) listOf(first, first + 1) else listOf(first)
+}
+
+/** Visual order is left-to-right, while the returned indices remain logical source order. */
+internal fun visualSpreadPageIndices(spreadIndex: Int, pageCount: Int, rightToLeft: Boolean): List<Int> {
+    val logical = spreadPageIndices(spreadIndex, pageCount)
+    return if (rightToLeft && logical.size == 2) logical.reversed() else logical
+}
+
+internal fun pageCounterLabel(position: Int, pageCount: Int, doublePage: Boolean): String {
+    if (pageCount <= 0) return "0 / 0"
+    val safe = restorePage(position, pageCount)
+    if (!doublePage) return "${safe + 1} / $pageCount"
+    val pages = spreadPageIndices(spreadIndexForPage(safe, pageCount), pageCount)
+    return if (pages.size < 2) "${pages.firstOrNull()?.plus(1) ?: 0} / $pageCount"
+    else "${pages.first() + 1}–${pages.last() + 1} / $pageCount"
+}
