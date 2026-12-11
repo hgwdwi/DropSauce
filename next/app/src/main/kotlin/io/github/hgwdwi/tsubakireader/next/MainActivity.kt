@@ -94,6 +94,9 @@ import io.github.hgwdwi.tsubakireader.next.source.NovelDetail
 import io.github.hgwdwi.tsubakireader.next.source.NovelSearchHit
 import io.github.hgwdwi.tsubakireader.next.source.NovelSearchRequest
 import io.github.hgwdwi.tsubakireader.next.source.NovelContent
+import io.github.hgwdwi.tsubakireader.next.source.LocalMangaBook
+import io.github.hgwdwi.tsubakireader.next.source.LocalMangaBookEngine
+import io.github.hgwdwi.tsubakireader.next.source.LocalMangaImportRepository
 import io.github.hgwdwi.tsubakireader.next.source.SourceDescriptor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -116,6 +119,8 @@ class MainActivity : ComponentActivity() {
         val mihonExtensionRuntime = MihonExtensionRuntime(applicationContext)
         val mihonMangaEngine = MihonMangaSourceEngine()
         val remoteNovelSourceImporter = RemoteNovelSourceImporter()
+        val localMangaRepository = LocalMangaImportRepository(applicationContext)
+        val localMangaBooksState = mutableStateOf(localMangaRepository.list())
 
         setContent {
             val picker = rememberLauncherForActivityResult(
@@ -197,6 +202,52 @@ class MainActivity : ComponentActivity() {
                         }.onFailure { error ->
                             importError.value = true
                             importStatus.value = error.message ?: "漫画来源导入失败"
+                        }
+                    }
+                }
+            }
+
+            val localMangaArchivePicker = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.OpenDocument()
+            ) { uri ->
+                if (uri != null) {
+                    lifecycleScope.launch {
+                        importStatus.value = "正在导入本地漫画文件……"
+                        importError.value = false
+                        runCatching {
+                            withContext(Dispatchers.IO) {
+                                localMangaRepository.importArchive(uri, contentResolver)
+                            }
+                        }.onSuccess { book ->
+                            localMangaBooksState.value = localMangaRepository.list()
+                            importStatus.value = "本地漫画已导入：" + book.title + " · " + book.kind +
+                                " · " + book.pageCount + " 页；文件已复制到应用私有目录。"
+                        }.onFailure { error ->
+                            importError.value = true
+                            importStatus.value = error.message ?: "本地漫画导入失败"
+                        }
+                    }
+                }
+            }
+
+            val localMangaFolderPicker = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.OpenDocumentTree()
+            ) { uri ->
+                if (uri != null) {
+                    lifecycleScope.launch {
+                        importStatus.value = "正在扫描并导入图片目录……"
+                        importError.value = false
+                        runCatching {
+                            withContext(Dispatchers.IO) {
+                                localMangaRepository.importImageTree(uri, contentResolver, applicationContext)
+                            }
+                        }.onSuccess { book ->
+                            localMangaBooksState.value = localMangaRepository.list()
+                            importStatus.value = "图片目录已导入：" + book.title + " · " +
+                                book.pageCount + " 页；文件已复制到应用私有目录。"
+                        }.onFailure { error ->
+                            importError.value = true
+                            importStatus.value = error.message ?: "图片目录导入失败"
                         }
                     }
                 }
@@ -293,6 +344,8 @@ class MainActivity : ComponentActivity() {
                 extensionApkPreparer = extensionApkPreparer,
                 mihonExtensionRuntime = mihonExtensionRuntime,
                 mihonMangaEngine = mihonMangaEngine,
+                localMangaRepository = localMangaRepository,
+                localMangaBooks = localMangaBooksState.value,
                 importStatus = importStatus.value,
                 importError = importError.value,
                 onImportNovelSources = {
@@ -303,6 +356,26 @@ class MainActivity : ComponentActivity() {
                 },
                 onImportMangaSources = {
                     mangaPicker.launch(arrayOf("application/json", "text/plain", "*/*"))
+                },
+                onImportLocalMangaArchive = {
+                    localMangaArchivePicker.launch(arrayOf("*/*"))
+                },
+                onImportLocalMangaFolder = {
+                    localMangaFolderPicker.launch(null)
+                },
+                onDeleteLocalMangaBook = { id ->
+                    lifecycleScope.launch {
+                        runCatching {
+                            withContext(Dispatchers.IO) { localMangaRepository.delete(id) }
+                        }.onSuccess {
+                            localMangaBooksState.value = localMangaRepository.list()
+                            importStatus.value = "已删除本地漫画文件"
+                            importError.value = false
+                        }.onFailure { error ->
+                            importStatus.value = error.message ?: "删除本地漫画失败"
+                            importError.value = true
+                        }
+                    }
                 },
                 onExportMangaSources = {
                     mangaExporter.launch("tsubaki-next-manga-sources.json")
@@ -350,11 +423,16 @@ private fun TsubakiNextApp(
     extensionApkPreparer: MihonExtensionApkPreparer,
     mihonExtensionRuntime: MihonExtensionRuntime,
     mihonMangaEngine: MihonMangaSourceEngine,
+    localMangaRepository: LocalMangaImportRepository,
+    localMangaBooks: List<LocalMangaBook>,
     importStatus: String,
     importError: Boolean,
     onImportNovelSources: () -> Unit,
     onExportNovelSources: () -> Unit,
     onImportMangaSources: () -> Unit,
+    onImportLocalMangaArchive: () -> Unit,
+    onImportLocalMangaFolder: () -> Unit,
+    onDeleteLocalMangaBook: (String) -> Unit,
     onExportMangaSources: () -> Unit,
     onImportRemoteNovelSource: (RemoteNovelSourcePreset) -> Unit,
     onExportFullBackup: () -> Unit,
@@ -909,8 +987,75 @@ private fun TsubakiNextApp(
     fun workSource(work: LibraryWork): SourceRecordEntity? =
         (if (work.family == "MANGA") mangaSources else novelSources).firstOrNull { it.id == work.sourceId }
 
+    fun openLocalMangaBook(
+        book: LocalMangaBook,
+        existingWork: LibraryWork? = null,
+        resumePage: Int? = null,
+        checkOnly: Boolean = false
+    ) {
+        if (mangaBusy || libraryBusy) return
+        scope.launch {
+            if (existingWork == null) mangaBusy = true else libraryBusy = true
+            try {
+                val engine = LocalMangaBookEngine(localMangaRepository, book)
+                val source = book.descriptor()
+                val detailAndChapters = withContext(Dispatchers.IO) {
+                    val detail = engine.loadDetail(source, book.detailUrl)
+                    detail to engine.loadChapters(source, detail)
+                }
+                val detail = detailAndChapters.first
+                val toc = detailAndChapters.second
+                val work = existingWork ?: LibraryWork.create(
+                    "MANGA", book.sourceId, "本地导入", book.detailUrl, book.title, null
+                )
+                withContext(Dispatchers.IO) {
+                    database.libraryDao().remember(work)
+                    database.libraryDao().updateDirectory(
+                        work.id, toc.size, chapterFingerprint(toc.map { it.url }), System.currentTimeMillis()
+                    )
+                }
+                if (checkOnly) {
+                    libraryMessage = "本地漫画文件可读取；共 " + book.pageCount + " 页"
+                } else {
+                    clearMangaReadingState()
+                    mangaWork = work
+                    selectedMangaDetail = detail
+                    mangaChapters = toc
+                    selectedTab = AppTab.Manga
+                    if (existingWork == null || resumePage != null) {
+                        val pages = withContext(Dispatchers.IO) {
+                            normalizeReaderPages(engine.loadPages(source, toc.single()))
+                        }
+                        mangaResumePage = resumePage
+                        mangaReaderSession = MangaReaderSession(
+                            source, book.manifest.sha256, engine, book.title, work.detailUrl, toc, 0, pages
+                        )
+                        mangaStatusMessage = "本地漫画已打开 · " + book.kind + " · " + pages.size + " 页"
+                    } else {
+                        mangaResumePage = null
+                        mangaStatusMessage = "已打开本地漫画详情；选择章节开始阅读"
+                    }
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (error: Throwable) {
+                val message = error.message ?: "本地漫画打开失败"
+                if (existingWork == null) mangaStatusMessage = message else libraryMessage = message
+            } finally {
+                if (existingWork == null) mangaBusy = false else libraryBusy = false
+            }
+        }
+    }
+
     fun loadLibraryWork(work: LibraryWork, resume: Boolean, checkOnly: Boolean = false) {
         if (libraryBusy || busy || mangaBusy || extensionInstallBusyPackage != null || extensionStartupBusy) return
+        val localBook = if (work.family == "MANGA") {
+            localMangaBooks.firstOrNull { it.sourceId == work.sourceId }
+        } else null
+        if (localBook != null) {
+            openLocalMangaBook(localBook, work, if (resume) work.page else null, checkOnly)
+            return
+        }
         val source = workSource(work)
         if (source == null) { libraryMessage = "原来源不可用，保留书架记录"; return }
         libraryBusy = true
@@ -1096,7 +1241,9 @@ private fun TsubakiNextApp(
                             }
                             if (visible.isEmpty()) item { Text("没有匹配作品。打开小说或漫画详情即可收藏，阅读后自动记录。") }
                             items(visible, key = { "library:" + it.id }) { work ->
-                                LibraryWorkCard(work, workSource(work) != null, locked,
+                                val available = workSource(work) != null ||
+                                    (work.family == "MANGA" && localMangaBooks.any { it.sourceId == work.sourceId })
+                                LibraryWorkCard(work, available, locked,
                                     onOpen = { resume -> loadLibraryWork(work, resume) },
                                     onFavorite = { saveFavorite(work, !work.favorite) },
                                     onCheck = { loadLibraryWork(work, false, true) },
@@ -1488,6 +1635,62 @@ private fun TsubakiNextApp(
                             }
                             item {
                                 SectionCard(
+                                    title = "本地漫画库",
+                                    detail = "支持 CBZ、ZIP、CBR/RAR、PDF 与图片目录。导入内容复制到应用私有目录；页数、单页大小和解压总量均有上限。"
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Button(
+                                        onClick = onImportLocalMangaArchive,
+                                        modifier = Modifier.weight(1f),
+                                        enabled = !mangaBusy && !libraryBusy
+                                    ) { Text("导入漫画文件") }
+                                    TextButton(
+                                        onClick = onImportLocalMangaFolder,
+                                        enabled = !mangaBusy && !libraryBusy
+                                    ) { Text("导入图片目录") }
+                                }
+                            }
+                            items(localMangaBooks, key = { "local-manga:" + it.id }) { book ->
+                                Card(modifier = Modifier.fillMaxWidth()) {
+                                    Column(
+                                        modifier = Modifier.padding(12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Text(book.title, style = MaterialTheme.typography.titleMedium)
+                                        Text(
+                                            book.kind + " · " + book.pageCount + " 页 · " +
+                                                android.text.format.Formatter.formatFileSize(
+                                                    androidx.compose.ui.platform.LocalContext.current, book.manifest.sizeBytes
+                                                ),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            Button(
+                                                onClick = { openLocalMangaBook(book) },
+                                                enabled = !mangaBusy && !libraryBusy
+                                            ) { Text("开始阅读") }
+                                            TextButton(
+                                                onClick = {
+                                                    val work = LibraryWork.create(
+                                                        "MANGA", book.sourceId, "本地导入", book.detailUrl, book.title, null
+                                                    )
+                                                    scope.launch {
+                                                        withContext(Dispatchers.IO) { database.libraryDao().delete(work.id) }
+                                                        onDeleteLocalMangaBook(book.id)
+                                                    }
+                                                },
+                                                enabled = !mangaBusy && !libraryBusy
+                                            ) { Text("删除") }
+                                        }
+                                    }
+                                }
+                            }
+                            item {
+                                SectionCard(
                                     title = "漫画来源 · 原生 CSS / Mihon 双引擎",
                                     detail = "原生 JSON/CSS 来源与 Mihon CatalogueSource 分开执行；搜索、详情、章节、图片地址、图片下载与解码逐级验收。"
                                 )
@@ -1629,10 +1832,18 @@ private fun TsubakiNextApp(
                                         TextButton(
                                             modifier = Modifier.testTag("manga-chapter-open-${chapter.title}"),
                                             onClick = {
-                                                selectedMangaSource?.let { openMangaChapter(it, chapter) }
+                                                val localBook = localMangaBooks.firstOrNull {
+                                                    it.sourceId == mangaWork?.sourceId
+                                                }
+                                                if (localBook != null) {
+                                                    openLocalMangaBook(localBook, mangaWork, 0)
+                                                } else {
+                                                    selectedMangaSource?.let { openMangaChapter(it, chapter) }
+                                                }
                                             },
                                             enabled = !mangaBusy && extensionInstallBusyPackage == null &&
-                                                selectedMangaSource != null
+                                                (selectedMangaSource != null ||
+                                                    localMangaBooks.any { it.sourceId == mangaWork?.sourceId })
                                         ) {
                                             Text("开始阅读")
                                         }
