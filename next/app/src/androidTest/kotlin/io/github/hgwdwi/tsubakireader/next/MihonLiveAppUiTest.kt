@@ -149,10 +149,11 @@ class MihonLiveAppUiTest {
             mainList.performScrollToNode(hasTestTag("manga-status-message"))
             composeRule.waitUntil(60_000) {
                 runCatching {
-                    assertTagContains("manga-status-message", "搜索完成，找到")
+                    assertTagContains("manga-status-message", "搜索完成，第 1 页找到")
                     true
                 }.getOrDefault(false)
             }
+            Log.i(TAG, "LIVE_APP_UI_SEARCH_PASS title=$expectedTitle")
             mainList.performScrollToNode(hasTestTag(resultTag))
             waitForTag(resultTag, 30_000)
             mainList.performScrollToNode(hasTestTag(openResultTag))
