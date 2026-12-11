@@ -114,6 +114,27 @@ internal fun MangaSourceFilterDialog(
                                 }
                             }
                         }
+                        MangaSourceFilterKind.MULTI_SELECT -> {
+                            val selected = current.split(',')
+                                .mapNotNull { it.trim().toIntOrNull() }
+                                .toSet()
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(filter.name, style = MaterialTheme.typography.labelLarge)
+                                filter.options.forEachIndexed { index, option ->
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Checkbox(
+                                            checked = index in selected,
+                                            onCheckedChange = { checked ->
+                                                val next = if (checked) selected + index else selected - index
+                                                onValueChange(filter.index, next.sorted().joinToString(","))
+                                            },
+                                            modifier = Modifier.testTag("manga-filter-multi-${filter.index}-$index")
+                                        )
+                                        Text(option)
+                                    }
+                                }
+                            }
+                        }
                         MangaSourceFilterKind.TEXT -> TextField(
                             value = current,
                             onValueChange = { onValueChange(filter.index, it) },

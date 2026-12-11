@@ -122,18 +122,26 @@ class MangaCssSourceEngineTest {
     ]},
     {"id":"sort","name":"排序","type":"sort","param":"sort","directionParam":"direction","options":[
       {"label":"更新时间","value":"updated"},{"label":"人气","value":"popular"}
+    ]},
+    {"id":"tags","name":"标签","type":"multi_select","param":"tags","separator":",","options":[
+      {"label":"热血","value":"action"},{"label":"奇幻","value":"fantasy"}
     ]}
   ],
   "detail": {
             """.trimIndent()
         )
         val expectedUrl = "https://manga.example.test/search?q=cat+manga&page=1" +
-            "&category=action&author=%E6%A4%BF&complete=1&status=completed&sort=popular&direction=desc"
+            "&category=action&author=%E6%A4%BF&complete=1&status=completed&sort=popular&direction=desc&tags=action%2Cfantasy"
+        val expectedPageTwoUrl = expectedUrl.replace("page=1", "page=2")
         val transport = FakeTransport(
             mapOf(
                 expectedUrl to """
                     <div class="comic-card"><span class="title">Filtered Cat</span>
                     <a class="detail" href="/manga/filtered-cat">Open</a></div>
+                """.trimIndent(),
+                expectedPageTwoUrl to """
+                    <div class="comic-card"><span class="title">Filtered Cat 2</span>
+                    <a class="detail" href="/manga/filtered-cat-2">Open</a></div>
                 """.trimIndent()
             )
         )
@@ -153,30 +161,37 @@ class MangaCssSourceEngineTest {
                 MangaSourceFilterKind.TEXT,
                 MangaSourceFilterKind.CHECKBOX,
                 MangaSourceFilterKind.TRISTATE,
-                MangaSourceFilterKind.SORT
+                MangaSourceFilterKind.SORT,
+                MangaSourceFilterKind.MULTI_SELECT
             ),
             descriptors.map { it.kind }
         )
         assertEquals(listOf("全部", "动作", "恋爱"), descriptors[0].options)
         assertEquals("0", descriptors[0].initialValue)
         assertEquals("false", descriptors[2].initialValue)
+        assertEquals(listOf("热血", "奇幻"), descriptors[5].options)
+        assertEquals("", descriptors[5].initialValue)
 
-        val result = engine.searchPage(
-            source,
-            MangaSearchRequest(
-                keyword = "cat manga",
-                filters = listOf(
+        val filterValues = listOf(
                     MangaSourceFilterValue(0, "1"),
                     MangaSourceFilterValue(1, "椿"),
                     MangaSourceFilterValue(2, "true"),
                     MangaSourceFilterValue(3, "2"),
-                    MangaSourceFilterValue(4, "1|false")
+                    MangaSourceFilterValue(4, "1|false"),
+                    MangaSourceFilterValue(5, "0,1")
                 )
-            )
+        val result = engine.searchPage(
+            source,
+            MangaSearchRequest(keyword = "cat manga", page = 1, filters = filterValues)
+        )
+        val secondPage = engine.searchPage(
+            source,
+            MangaSearchRequest(keyword = "cat manga", page = 2, filters = filterValues)
         )
 
         assertEquals("Filtered Cat", result.hits.single().title)
-        assertEquals(listOf(expectedUrl), transport.requestedUrls)
+        assertEquals("Filtered Cat 2", secondPage.hits.single().title)
+        assertEquals(listOf(expectedUrl, expectedPageTwoUrl), transport.requestedUrls)
     }
 
     @Test
@@ -246,6 +261,46 @@ class MangaCssSourceEngineTest {
         }.exceptionOrNull()
 
         assertTrue(failure is IllegalArgumentException)
+    }
+
+    @Test
+    fun `native CSS popular feed does not receive search-only filter parameters`() = runBlocking {
+        val config = sourceJson.replace(
+            "  \"detail\": {",
+            """
+  "popular": {
+    "url": "/popular?page={{page}}",
+    "itemSelector": ".comic-card",
+    "title": ".title@text",
+    "detailUrl": "a.detail@href"
+  },
+  "filters": [
+    {"id":"sort","name":"排序","type":"sort","param":"sort","directionParam":"direction",
+     "options":[{"label":"更新时间","value":"updated"},{"label":"人气","value":"popular"}]}
+  ],
+  "detail": {
+            """.trimIndent()
+        )
+        val url = "https://manga.example.test/popular?page=1"
+        val transport = FakeTransport(
+            mapOf(url to """
+                <div class="comic-card"><span class="title">Popular Cat</span>
+                <a class="detail" href="/manga/popular-cat">Open</a></div>
+            """.trimIndent())
+        )
+        val source = SourceDescriptor(
+            id = "native-manga-popular-filter-isolation",
+            name = "Popular filter isolation",
+            baseUrl = "https://manga.example.test/",
+            rawConfiguration = config,
+            enabled = false
+        )
+
+        val page = MangaCssSourceEngine(transport)
+            .browsePage(source, MangaBrowseRequest(MangaDiscoveryMode.POPULAR))
+
+        assertEquals("Popular Cat", page.hits.single().title)
+        assertEquals(listOf(url), transport.requestedUrls)
     }
 
     @Test

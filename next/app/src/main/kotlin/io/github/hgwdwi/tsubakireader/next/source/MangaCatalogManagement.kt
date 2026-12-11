@@ -86,6 +86,7 @@ object MangaCatalogManagement {
           "filters":[
             {"id":"category","name":"分类","type":"select","param":"category","options":[{"label":"全部","value":""},{"label":"动作","value":"action"},{"label":"恋爱","value":"romance"}]},
             {"id":"author","name":"作者","type":"text","param":"author"},
+            {"id":"tags","name":"标签","type":"multi_select","param":"tags","separator":",","options":[{"label":"热血","value":"action"},{"label":"奇幻","value":"fantasy"},{"label":"日常","value":"slice-of-life"}]},
             {"id":"status","name":"状态","type":"select","param":"status","options":[{"label":"全部","value":""},{"label":"连载","value":"ongoing"},{"label":"完结","value":"completed"}]},
             {"id":"sort","name":"排序","type":"sort","param":"sort","directionParam":"direction","options":[{"label":"更新时间","value":"updated"},{"label":"人气","value":"popular"}]}
           ],

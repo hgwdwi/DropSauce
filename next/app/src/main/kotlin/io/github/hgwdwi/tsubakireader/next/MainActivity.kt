@@ -917,6 +917,7 @@ private fun TsubakiNextApp(
                     val usable = filters.any {
                         it.kind in setOf(
                             MangaSourceFilterKind.SELECT,
+                            MangaSourceFilterKind.MULTI_SELECT,
                             MangaSourceFilterKind.TEXT,
                             MangaSourceFilterKind.CHECKBOX,
                             MangaSourceFilterKind.TRISTATE,

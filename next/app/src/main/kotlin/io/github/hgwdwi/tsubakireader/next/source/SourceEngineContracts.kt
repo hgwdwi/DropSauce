@@ -96,6 +96,7 @@ enum class MangaSourceFilterKind {
     HEADER,
     SEPARATOR,
     SELECT,
+    MULTI_SELECT,
     TEXT,
     CHECKBOX,
     TRISTATE,

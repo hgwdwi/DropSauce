@@ -87,7 +87,9 @@ class MangaCssSourceEngine(
             if (request.mode == MangaDiscoveryMode.POPULAR) "该原生漫画来源未配置热门列表"
             else "该原生漫画来源未配置最新更新列表"
         )
-        return loadListPage(source, config, rules, null, request.page, request.mode.name)
+        return loadListPage(
+            source, config, rules, null, request.page, request.mode.name, applyFilters = false
+        )
     }
 
     private suspend fun loadListPage(
@@ -97,9 +99,10 @@ class MangaCssSourceEngine(
         keyword: String?,
         page: Int,
         stage: String,
-        filters: List<MangaSourceFilterValue> = emptyList()
+        filters: List<MangaSourceFilterValue> = emptyList(),
+        applyFilters: Boolean = true
     ): MangaSearchPage {
-        val url = config.expandUrl(rules.required("url"), keyword.orEmpty(), page, filters)
+        val url = config.expandUrl(rules.required("url"), keyword.orEmpty(), page, filters, applyFilters)
         val document = Jsoup.parse(transport.get(url, config.headers), url)
         val rows = document.select(rules.required("itemSelector"))
         require(rows.size <= MAX_SEARCH_RESULTS) {
@@ -494,6 +497,7 @@ private data class MangaCssFilterRule(
     val param: String?,
     val directionParam: String?,
     val optionValues: List<String>,
+    val valueSeparator: String = ",",
     val checkedValue: String = "1",
     val uncheckedValue: String = "",
     val ascendingValue: String = "asc",
@@ -515,7 +519,8 @@ private data class MangaSourceConfig(
         template: String,
         keyword: String,
         page: Int,
-        selectedFilters: List<MangaSourceFilterValue> = emptyList()
+        selectedFilters: List<MangaSourceFilterValue> = emptyList(),
+        applyFilters: Boolean = true
     ): String {
         require(
             !template.contains("@js:", ignoreCase = true) &&
@@ -535,9 +540,10 @@ private data class MangaSourceConfig(
             if (name != null && value.isNotEmpty()) parameters += name to value
         }
 
-        filters.forEach { rule ->
-            val raw = selectedByIndex[rule.descriptor.index] ?: rule.descriptor.initialValue
-            when (rule.descriptor.kind) {
+        if (applyFilters) {
+            filters.forEach { rule ->
+                val raw = selectedByIndex[rule.descriptor.index] ?: rule.descriptor.initialValue
+                when (rule.descriptor.kind) {
                 MangaSourceFilterKind.SELECT,
                 MangaSourceFilterKind.TRISTATE -> {
                     val index = raw.toIntOrNull()
@@ -545,6 +551,20 @@ private data class MangaSourceConfig(
                     val value = rule.optionValues.getOrNull(index)
                         ?: throw IllegalArgumentException("筛选项 " + rule.descriptor.name + " 的选项超出范围")
                     addParameter(rule.param, value)
+                }
+                MangaSourceFilterKind.MULTI_SELECT -> {
+                    val indexes = if (raw.isBlank()) emptyList() else raw.split(',').map { token ->
+                        token.trim().toIntOrNull()
+                            ?: throw IllegalArgumentException("多选项 " + rule.descriptor.name + " 的索引无效")
+                    }
+                    require(indexes.distinct().size == indexes.size) {
+                        "多选项 " + rule.descriptor.name + " 包含重复选项"
+                    }
+                    val values = indexes.map { index ->
+                        rule.optionValues.getOrNull(index)
+                            ?: throw IllegalArgumentException("多选项 " + rule.descriptor.name + " 的选项超出范围")
+                    }
+                    addParameter(rule.param, values.joinToString(rule.valueSeparator))
                 }
                 MangaSourceFilterKind.TEXT -> {
                     val value = raw.trim()
@@ -579,6 +599,7 @@ private data class MangaSourceConfig(
                     require(raw.isBlank()) {
                         "筛选项 " + rule.descriptor.name + " 的类型暂不支持"
                     }
+                }
                 }
             }
         }
@@ -651,6 +672,7 @@ private data class MangaSourceConfig(
                     "header" -> MangaSourceFilterKind.HEADER
                     "separator" -> MangaSourceFilterKind.SEPARATOR
                     "select" -> MangaSourceFilterKind.SELECT
+                    "multi_select", "tags" -> MangaSourceFilterKind.MULTI_SELECT
                     "text" -> MangaSourceFilterKind.TEXT
                     "checkbox" -> MangaSourceFilterKind.CHECKBOX
                     "tristate" -> MangaSourceFilterKind.TRISTATE
@@ -708,7 +730,11 @@ private data class MangaSourceConfig(
                         MangaSourceFilterKind.SORT
                     )
                 ) {
-                    require(options.isNotEmpty()) { "CONFIG: 筛选项 " + name + " 缺少 options" }
+                    if (kind == MangaSourceFilterKind.MULTI_SELECT) {
+                        require(options.isNotEmpty()) { "CONFIG: 筛选项 " + name + " 缺少 options" }
+                    } else {
+                        require(options.isNotEmpty()) { "CONFIG: 筛选项 " + name + " 缺少 options" }
+                    }
                 }
                 if (kind == MangaSourceFilterKind.TRISTATE) {
                     require(options.size == 3) {
@@ -732,6 +758,17 @@ private data class MangaSourceConfig(
                 val initialValue = when (kind) {
                     MangaSourceFilterKind.SELECT,
                     MangaSourceFilterKind.TRISTATE -> defaultIndex.toString()
+                    MangaSourceFilterKind.MULTI_SELECT -> {
+                        val rawDefaults = obj.string("defaultIndices").trim()
+                        val indexes = if (rawDefaults.isBlank()) emptyList() else rawDefaults.split(',').map { token ->
+                            token.trim().toIntOrNull()
+                                ?: throw MangaSourceException("CONFIG", "筛选项 " + name + " 的 defaultIndices 无效")
+                        }
+                        require(indexes.distinct().size == indexes.size && indexes.all { it in options.indices }) {
+                            "CONFIG: 筛选项 " + name + " 的 defaultIndices 超出范围或包含重复项"
+                        }
+                        indexes.joinToString(",")
+                    }
                     MangaSourceFilterKind.TEXT -> obj.string("default").also {
                         require(it.length <= MAX_FILTER_TEXT_LENGTH) {
                             "CONFIG: 筛选项 " + name + " 的默认文本过长"
@@ -744,6 +781,12 @@ private data class MangaSourceConfig(
                         "$defaultIndex|$ascending"
                     }
                     else -> ""
+                }
+                val valueSeparator = obj.string("separator").ifBlank { "," }
+                if (kind == MangaSourceFilterKind.MULTI_SELECT) {
+                    require(valueSeparator.length in 1..8) {
+                        "CONFIG: 多选筛选项 " + name + " 的 separator 长度无效"
+                    }
                 }
                 val checkedValue = obj.string("checkedValue").ifBlank { "1" }
                 val uncheckedValue = obj.string("uncheckedValue")
@@ -761,6 +804,7 @@ private data class MangaSourceConfig(
                     param = param,
                     directionParam = directionParam,
                     optionValues = options.map { it.value },
+                    valueSeparator = valueSeparator,
                     checkedValue = checkedValue,
                     uncheckedValue = uncheckedValue,
                     ascendingValue = ascendingValue,
