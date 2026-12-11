@@ -6,6 +6,8 @@ import java.nio.charset.StandardCharsets
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
@@ -65,7 +67,9 @@ class MangaCssSourceEngine(
         require(request.keyword.isNotBlank()) { "搜索关键词不能为空" }
         require(request.page in 1..MAX_SEARCH_PAGES) { "搜索页码超出限制" }
         val config = MangaSourceConfig.parse(source)
-        return loadListPage(source, config, config.search, request.keyword, request.page, "SEARCH")
+        return loadListPage(
+            source, config, config.search, request.keyword, request.page, "SEARCH", request.filters
+        )
     }
 
     override suspend fun browsePage(
@@ -92,9 +96,10 @@ class MangaCssSourceEngine(
         rules: JsonObject,
         keyword: String?,
         page: Int,
-        stage: String
+        stage: String,
+        filters: List<MangaSourceFilterValue> = emptyList()
     ): MangaSearchPage {
-        val url = config.expandUrl(rules.required("url"), keyword.orEmpty(), page)
+        val url = config.expandUrl(rules.required("url"), keyword.orEmpty(), page, filters)
         val document = Jsoup.parse(transport.get(url, config.headers), url)
         val rows = document.select(rules.required("itemSelector"))
         require(rows.size <= MAX_SEARCH_RESULTS) {
@@ -133,6 +138,11 @@ class MangaCssSourceEngine(
             hasNextPage = if (rules.optional("nextPageUrl") == null) null else nextPageUrl != null
         )
     }
+
+    override suspend fun loadFilters(
+        source: SourceDescriptor
+    ): List<MangaSourceFilterDescriptor> =
+        MangaSourceConfig.parse(source).filters.map { it.descriptor }
 
     override suspend fun loadDetail(
         source: SourceDescriptor,
@@ -354,6 +364,8 @@ class MangaCssSourceEngine(
     private companion object {
         const val MAX_SEARCH_PAGES = 200
         const val MAX_SEARCH_RESULTS = 100
+        const val MAX_NATIVE_FILTERS = 64
+        const val MAX_FILTER_TEXT_LENGTH = 200
         const val MAX_CHAPTERS = 2_000
         const val MAX_PAGES = 500
         const val MAX_HTML_PAGINATION_PAGES = 100
@@ -471,29 +483,130 @@ class OkHttpMangaImageTransport(
     }
 }
 
+private data class MangaCssFilterOption(
+    val label: String,
+    val value: String
+)
+
+private data class MangaCssFilterRule(
+    val descriptor: MangaSourceFilterDescriptor,
+    val param: String?,
+    val directionParam: String?,
+    val optionValues: List<String>,
+    val checkedValue: String = "1",
+    val uncheckedValue: String = "",
+    val ascendingValue: String = "asc",
+    val descendingValue: String = "desc"
+)
+
 private data class MangaSourceConfig(
     val baseUrl: String,
     val headers: Map<String, String>,
     val search: JsonObject,
+    val filters: List<MangaCssFilterRule>,
     val popular: JsonObject?,
     val latest: JsonObject?,
     val detail: JsonObject,
     val chapters: JsonObject,
     val pages: JsonObject
 ) {
-    fun expandUrl(template: String, keyword: String, page: Int): String {
+    fun expandUrl(
+        template: String,
+        keyword: String,
+        page: Int,
+        selectedFilters: List<MangaSourceFilterValue> = emptyList()
+    ): String {
         require(
             !template.contains("@js:", ignoreCase = true) &&
                 !template.contains("<js>", ignoreCase = true) &&
                 !template.contains("@post:", ignoreCase = true)
         ) { "UNSUPPORTED_RULE: 漫画来源只支持 HTTP GET 模板，不执行脚本或 POST" }
-        val encoded = URLEncoder.encode(keyword, StandardCharsets.UTF_8.name())
-        return resolve(
-            template
-                .replace("{{keyword}}", encoded, ignoreCase = true)
-                .replace("{{page}}", page.toString(), ignoreCase = true)
-                .replace("{{baseUrl}}", baseUrl, ignoreCase = true)
-        )
+        require(selectedFilters.map { it.index }.distinct().size == selectedFilters.size) {
+            "原生漫画筛选条件包含重复索引"
+        }
+        val selectedByIndex = selectedFilters.associate { it.index to it.value }
+        require(selectedByIndex.keys.all { index -> index in filters.indices }) {
+            "原生漫画筛选条件索引无效，请重新打开筛选面板"
+        }
+
+        val parameters = ArrayList<Pair<String, String>>()
+        fun addParameter(name: String?, value: String) {
+            if (name != null && value.isNotEmpty()) parameters += name to value
+        }
+
+        filters.forEach { rule ->
+            val raw = selectedByIndex[rule.descriptor.index] ?: rule.descriptor.initialValue
+            when (rule.descriptor.kind) {
+                MangaSourceFilterKind.SELECT,
+                MangaSourceFilterKind.TRISTATE -> {
+                    val index = raw.toIntOrNull()
+                        ?: throw IllegalArgumentException("筛选项 " + rule.descriptor.name + " 的选项索引无效")
+                    val value = rule.optionValues.getOrNull(index)
+                        ?: throw IllegalArgumentException("筛选项 " + rule.descriptor.name + " 的选项超出范围")
+                    addParameter(rule.param, value)
+                }
+                MangaSourceFilterKind.TEXT -> {
+                    val value = raw.trim()
+                    require(value.length <= MAX_FILTER_TEXT_LENGTH) {
+                        "筛选项 " + rule.descriptor.name + " 的文本超过 " +
+                            MAX_FILTER_TEXT_LENGTH + " 个字符"
+                    }
+                    addParameter(rule.param, value)
+                }
+                MangaSourceFilterKind.CHECKBOX -> {
+                    val checked = raw.toBooleanStrictOrNull()
+                        ?: throw IllegalArgumentException("筛选项 " + rule.descriptor.name + " 的布尔值无效")
+                    addParameter(rule.param, if (checked) rule.checkedValue else rule.uncheckedValue)
+                }
+                MangaSourceFilterKind.SORT -> {
+                    val parts = raw.split('|', limit = 2)
+                    val index = parts.firstOrNull()?.toIntOrNull()
+                        ?: throw IllegalArgumentException("排序项 " + rule.descriptor.name + " 的选项索引无效")
+                    val ascending = parts.getOrNull(1)?.toBooleanStrictOrNull()
+                        ?: throw IllegalArgumentException("排序项 " + rule.descriptor.name + " 的方向无效")
+                    val value = rule.optionValues.getOrNull(index)
+                        ?: throw IllegalArgumentException("排序项 " + rule.descriptor.name + " 的选项超出范围")
+                    addParameter(rule.param, value)
+                    addParameter(
+                        rule.directionParam,
+                        if (ascending) rule.ascendingValue else rule.descendingValue
+                    )
+                }
+                MangaSourceFilterKind.HEADER,
+                MangaSourceFilterKind.SEPARATOR -> Unit
+                MangaSourceFilterKind.UNSUPPORTED -> {
+                    require(raw.isBlank()) {
+                        "筛选项 " + rule.descriptor.name + " 的类型暂不支持"
+                    }
+                }
+            }
+        }
+
+        val encodedKeyword = URLEncoder.encode(keyword, StandardCharsets.UTF_8.name())
+        val expanded = template
+            .replace("{{keyword}}", encodedKeyword, ignoreCase = true)
+            .replace("{{page}}", page.toString(), ignoreCase = true)
+            .replace("{{baseUrl}}", baseUrl, ignoreCase = true)
+        val withFilters = appendQueryParameters(expanded, parameters)
+        return resolve(withFilters)
+    }
+
+    private fun appendQueryParameters(
+        url: String,
+        parameters: List<Pair<String, String>>
+    ): String {
+        if (parameters.isEmpty()) return url
+        val base = url.substringBefore('#')
+        val separator = when {
+            '?' !in base -> "?"
+            base.endsWith('?') || base.endsWith('&') -> ""
+            else -> "&"
+        }
+        val query = parameters.joinToString("&") { (name, value) ->
+            URLEncoder.encode(name, StandardCharsets.UTF_8.name()) + "=" +
+                URLEncoder.encode(value, StandardCharsets.UTF_8.name())
+        }
+        return base + separator + query
     }
 
     fun resolve(value: String): String = resolveFrom(baseUrl, value)
@@ -516,6 +629,145 @@ private data class MangaSourceConfig(
     }
 
     companion object {
+        private fun parseFilters(element: JsonElement?): List<MangaCssFilterRule> {
+            if (element == null) return emptyList()
+            val array = element as? JsonArray
+                ?: throw MangaSourceException("CONFIG", "filters 必须是 JSON 数组")
+            require(array.size <= MAX_NATIVE_FILTERS) {
+                "CONFIG: 漫画筛选条件超过 " + MAX_NATIVE_FILTERS + " 项"
+            }
+            val usedParameters = HashSet<String>()
+            return array.mapIndexed { index, value ->
+                val obj = value as? JsonObject
+                    ?: throw MangaSourceException("CONFIG", "第 " + (index + 1) + " 个筛选条件必须是 JSON 对象")
+                val id = obj.string("id").ifBlank { "filter_$index" }
+                require(id.matches(Regex("[A-Za-z][A-Za-z0-9_-]{0,63}"))) {
+                    "CONFIG: 筛选条件 id 格式无效"
+                }
+                val name = obj.string("name").ifBlank { id }
+                val type = obj.string("type").lowercase()
+                val kind = when (type) {
+                    "header" -> MangaSourceFilterKind.HEADER
+                    "separator" -> MangaSourceFilterKind.SEPARATOR
+                    "select" -> MangaSourceFilterKind.SELECT
+                    "text" -> MangaSourceFilterKind.TEXT
+                    "checkbox" -> MangaSourceFilterKind.CHECKBOX
+                    "tristate" -> MangaSourceFilterKind.TRISTATE
+                    "sort" -> MangaSourceFilterKind.SORT
+                    else -> MangaSourceFilterKind.UNSUPPORTED
+                }
+                val options = (obj["options"] as? JsonArray)?.map { option ->
+                    when (option) {
+                        is JsonPrimitive -> {
+                            val text = option.contentOrNull.orEmpty()
+                            MangaCssFilterOption(text, text)
+                        }
+                        is JsonObject -> {
+                            val label = option.string("label")
+                            val optionValue = option.string("value")
+                            require(label.isNotBlank()) { "CONFIG: 筛选项 " + name + " 存在空选项名称" }
+                            MangaCssFilterOption(label, optionValue)
+                        }
+                        else -> throw MangaSourceException("CONFIG", "筛选项 " + name + " 的 options 格式无效")
+                    }
+                }.orEmpty()
+
+                fun parameter(key: String, required: Boolean): String? {
+                    val raw = obj.string(key).trim()
+                    if (raw.isEmpty()) {
+                        require(!required) { "CONFIG: 筛选项 " + name + " 缺少 " + key }
+                        return null
+                    }
+                    require(raw.matches(Regex("[A-Za-z][A-Za-z0-9_.-]{0,63}"))) {
+                        "CONFIG: 筛选项 " + name + " 的 " + key + " 格式无效"
+                    }
+                    require(usedParameters.add(raw)) {
+                        "CONFIG: 筛选项 " + name + " 的查询参数 " + raw + " 重复"
+                    }
+                    return raw
+                }
+
+                val param = when (kind) {
+                    MangaSourceFilterKind.SELECT,
+                    MangaSourceFilterKind.TEXT,
+                    MangaSourceFilterKind.CHECKBOX,
+                    MangaSourceFilterKind.TRISTATE,
+                    MangaSourceFilterKind.SORT -> parameter("param", true)
+                    else -> null
+                }
+                val directionParam = if (kind == MangaSourceFilterKind.SORT) {
+                    parameter("directionParam", true)
+                } else {
+                    null
+                }
+
+                if (kind in setOf(
+                        MangaSourceFilterKind.SELECT,
+                        MangaSourceFilterKind.TRISTATE,
+                        MangaSourceFilterKind.SORT
+                    )
+                ) {
+                    require(options.isNotEmpty()) { "CONFIG: 筛选项 " + name + " 缺少 options" }
+                }
+                if (kind == MangaSourceFilterKind.TRISTATE) {
+                    require(options.size == 3) {
+                        "CONFIG: 三态筛选项 " + name + " 必须恰好提供三个选项"
+                    }
+                }
+
+                val defaultIndex = obj.string("defaultIndex").ifBlank { "0" }.toIntOrNull()
+                    ?: throw MangaSourceException("CONFIG", "筛选项 " + name + " 的 defaultIndex 无效")
+                if (kind in setOf(
+                        MangaSourceFilterKind.SELECT,
+                        MangaSourceFilterKind.TRISTATE,
+                        MangaSourceFilterKind.SORT
+                    )
+                ) {
+                    require(defaultIndex in options.indices) {
+                        "CONFIG: 筛选项 " + name + " 的 defaultIndex 超出 options 范围"
+                    }
+                }
+
+                val initialValue = when (kind) {
+                    MangaSourceFilterKind.SELECT,
+                    MangaSourceFilterKind.TRISTATE -> defaultIndex.toString()
+                    MangaSourceFilterKind.TEXT -> obj.string("default").also {
+                        require(it.length <= MAX_FILTER_TEXT_LENGTH) {
+                            "CONFIG: 筛选项 " + name + " 的默认文本过长"
+                        }
+                    }
+                    MangaSourceFilterKind.CHECKBOX ->
+                        (obj.string("default").toBooleanStrictOrNull() ?: false).toString()
+                    MangaSourceFilterKind.SORT -> {
+                        val ascending = obj.string("ascending").toBooleanStrictOrNull() ?: true
+                        "$defaultIndex|$ascending"
+                    }
+                    else -> ""
+                }
+                val checkedValue = obj.string("checkedValue").ifBlank { "1" }
+                val uncheckedValue = obj.string("uncheckedValue")
+                val ascendingValue = obj.string("ascendingValue").ifBlank { "asc" }
+                val descendingValue = obj.string("descendingValue").ifBlank { "desc" }
+
+                MangaCssFilterRule(
+                    descriptor = MangaSourceFilterDescriptor(
+                        index = index,
+                        name = name,
+                        kind = kind,
+                        options = options.map { it.label },
+                        initialValue = initialValue
+                    ),
+                    param = param,
+                    directionParam = directionParam,
+                    optionValues = options.map { it.value },
+                    checkedValue = checkedValue,
+                    uncheckedValue = uncheckedValue,
+                    ascendingValue = ascendingValue,
+                    descendingValue = descendingValue
+                )
+            }
+        }
+
         fun parse(source: SourceDescriptor): MangaSourceConfig {
             val root = runCatching {
                 Json.parseToJsonElement(source.rawConfiguration) as? JsonObject
@@ -546,6 +798,7 @@ private data class MangaSourceConfig(
                 baseUrl = baseUrl,
                 headers = headers,
                 search = root.objectValue("search"),
+                filters = parseFilters(root["filters"]),
                 popular = root.optionalObjectValue("popular"),
                 latest = root.optionalObjectValue("latest"),
                 detail = root.objectValue("detail"),

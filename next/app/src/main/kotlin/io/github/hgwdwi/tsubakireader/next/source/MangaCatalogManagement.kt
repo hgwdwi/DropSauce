@@ -83,6 +83,12 @@ object MangaCatalogManagement {
           "name":"自定义漫画源",
           "baseUrl":"https://example.org/",
           "search":{"url":"/search?q={{keyword}}&page={{page}}","itemSelector":"a.result","title":"@text","detailUrl":"@href"},
+          "filters":[
+            {"id":"category","name":"分类","type":"select","param":"category","options":[{"label":"全部","value":""},{"label":"动作","value":"action"},{"label":"恋爱","value":"romance"}]},
+            {"id":"author","name":"作者","type":"text","param":"author"},
+            {"id":"status","name":"状态","type":"select","param":"status","options":[{"label":"全部","value":""},{"label":"连载","value":"ongoing"},{"label":"完结","value":"completed"}]},
+            {"id":"sort","name":"排序","type":"sort","param":"sort","directionParam":"direction","options":[{"label":"更新时间","value":"updated"},{"label":"人气","value":"popular"}]}
+          ],
           "detail":{"title":"h1@text"},
           "chapters":{"itemSelector":"a.chapter","title":"@text","url":"@href"},
           "pages":{"itemSelector":"img.page","imageUrl":"@src"}

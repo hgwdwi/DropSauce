@@ -107,6 +107,148 @@ class MangaCssSourceEngineTest {
     }
 
     @Test
+    fun `native CSS search exposes category author status checkbox and sort filters`() = runBlocking {
+        val filteredConfig = sourceJson.replace(
+            "  \"detail\": {",
+            """
+  "filters": [
+    {"id":"category","name":"分类","type":"select","param":"category","options":[
+      {"label":"全部","value":""},{"label":"动作","value":"action"},{"label":"恋爱","value":"romance"}
+    ]},
+    {"id":"author","name":"作者","type":"text","param":"author"},
+    {"id":"complete","name":"只看完结","type":"checkbox","param":"complete","checkedValue":"1"},
+    {"id":"status","name":"状态","type":"tristate","param":"status","options":[
+      {"label":"不限","value":""},{"label":"连载","value":"ongoing"},{"label":"完结","value":"completed"}
+    ]},
+    {"id":"sort","name":"排序","type":"sort","param":"sort","directionParam":"direction","options":[
+      {"label":"更新时间","value":"updated"},{"label":"人气","value":"popular"}
+    ]}
+  ],
+  "detail": {
+            """.trimIndent()
+        )
+        val expectedUrl = "https://manga.example.test/search?q=cat+manga&page=1" +
+            "&category=action&author=%E6%A4%BF&complete=1&status=completed&sort=popular&direction=desc"
+        val transport = FakeTransport(
+            mapOf(
+                expectedUrl to """
+                    <div class="comic-card"><span class="title">Filtered Cat</span>
+                    <a class="detail" href="/manga/filtered-cat">Open</a></div>
+                """.trimIndent()
+            )
+        )
+        val source = SourceDescriptor(
+            id = "native-manga-filtered",
+            name = "Filtered fixture",
+            baseUrl = "https://manga.example.test/",
+            rawConfiguration = filteredConfig,
+            enabled = false
+        )
+        val engine = MangaCssSourceEngine(transport)
+
+        val descriptors = engine.loadFilters(source)
+        assertEquals(
+            listOf(
+                MangaSourceFilterKind.SELECT,
+                MangaSourceFilterKind.TEXT,
+                MangaSourceFilterKind.CHECKBOX,
+                MangaSourceFilterKind.TRISTATE,
+                MangaSourceFilterKind.SORT
+            ),
+            descriptors.map { it.kind }
+        )
+        assertEquals(listOf("全部", "动作", "恋爱"), descriptors[0].options)
+        assertEquals("0", descriptors[0].initialValue)
+        assertEquals("false", descriptors[2].initialValue)
+
+        val result = engine.searchPage(
+            source,
+            MangaSearchRequest(
+                keyword = "cat manga",
+                filters = listOf(
+                    MangaSourceFilterValue(0, "1"),
+                    MangaSourceFilterValue(1, "椿"),
+                    MangaSourceFilterValue(2, "true"),
+                    MangaSourceFilterValue(3, "2"),
+                    MangaSourceFilterValue(4, "1|false")
+                )
+            )
+        )
+
+        assertEquals("Filtered Cat", result.hits.single().title)
+        assertEquals(listOf(expectedUrl), transport.requestedUrls)
+    }
+
+    @Test
+    fun `native CSS filters reject unknown indexes invalid values and duplicate query parameters`() = runBlocking {
+        val filteredConfig = sourceJson.replace(
+            "  \"detail\": {",
+            """
+  "filters": [
+    {"id":"category","name":"分类","type":"select","param":"category","options":[
+      {"label":"全部","value":""},{"label":"动作","value":"action"}
+    ]}
+  ],
+  "detail": {
+            """.trimIndent()
+        )
+        val source = SourceDescriptor(
+            id = "native-manga-invalid-filter",
+            name = "Invalid filter fixture",
+            baseUrl = "https://manga.example.test/",
+            rawConfiguration = filteredConfig,
+            enabled = false
+        )
+        val transport = FakeTransport(emptyMap())
+        val engine = MangaCssSourceEngine(transport)
+
+        val invalidIndex = runCatching {
+            engine.searchPage(source, MangaSearchRequest("cat", filters = listOf(MangaSourceFilterValue(9, "0"))))
+        }.exceptionOrNull()
+        val invalidOption = runCatching {
+            engine.searchPage(source, MangaSearchRequest("cat", filters = listOf(MangaSourceFilterValue(0, "9"))))
+        }.exceptionOrNull()
+        val duplicate = runCatching {
+            engine.searchPage(
+                source,
+                MangaSearchRequest("cat", filters = listOf(
+                    MangaSourceFilterValue(0, "0"), MangaSourceFilterValue(0, "1")
+                ))
+            )
+        }.exceptionOrNull()
+
+        assertTrue(invalidIndex is IllegalArgumentException)
+        assertTrue(invalidOption is IllegalArgumentException)
+        assertTrue(duplicate is IllegalArgumentException)
+        assertTrue(transport.requestedUrls.isEmpty())
+    }
+
+    @Test
+    fun `native CSS filter schema rejects unsafe or duplicate query parameter names`() = runBlocking {
+        val unsafeConfig = sourceJson.replace(
+            "  \"detail\": {",
+            """
+  "filters": [
+    {"id":"category","name":"分类","type":"select","param":"x&admin=true","options":["全部","动作"]}
+  ],
+  "detail": {
+            """.trimIndent()
+        )
+        val source = SourceDescriptor(
+            id = "native-manga-unsafe-filter",
+            name = "Unsafe filter fixture",
+            baseUrl = "https://manga.example.test/",
+            rawConfiguration = unsafeConfig,
+            enabled = false
+        )
+        val failure = runCatching {
+            MangaCssSourceEngine(FakeTransport(emptyMap())).loadFilters(source)
+        }.exceptionOrNull()
+
+        assertTrue(failure is IllegalArgumentException)
+    }
+
+    @Test
     fun `native CSS source without a popular feed reports unsupported explicitly`() = runBlocking {
         val source = SourceDescriptor(
             id = "native-manga-no-popular",
