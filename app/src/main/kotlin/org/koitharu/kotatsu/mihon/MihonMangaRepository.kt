@@ -24,6 +24,8 @@ import kotlinx.coroutines.withContext
 import org.koitharu.kotatsu.core.cache.MemoryContentCache
 import org.koitharu.kotatsu.core.logs.breadcrumb
 import org.koitharu.kotatsu.core.parser.CachingMangaRepository
+import org.koitharu.kotatsu.core.parser.MangaRepositoryPage
+import org.koitharu.kotatsu.core.parser.PagedMangaRepository
 import org.koitharu.kotatsu.core.util.MultiMutex
 import org.koitharu.kotatsu.core.prefs.AppSettings
 import org.koitharu.kotatsu.core.prefs.SourceSettings
@@ -51,7 +53,7 @@ class MihonMangaRepository(
 	override val source: MihonMangaSource,
 	cache: MemoryContentCache,
 	context: Context,
-) : CachingMangaRepository(cache), MihonFilterHost {
+) : CachingMangaRepository(cache), MihonFilterHost, PagedMangaRepository {
 
 	private val sourceSettings = SourceSettings(context, source)
 	private val appSettings = AppSettings(context)
@@ -65,6 +67,7 @@ class MihonMangaRepository(
 		private const val QUERY_PAGE_URL = "page_url"
 		private const val QUERY_IMAGE_URL = "image_url"
 		private const val QUERY_INDEX = "index"
+		private const val MAX_EXPLICIT_PAGE_NUMBER = 10_000
 
 		// Shared by every repository instance: two instances can wrap the same loaded extension.
 		private val mangaUpdateLocks = MultiMutex<String>()
@@ -133,41 +136,55 @@ class MihonMangaRepository(
 			state.currentPage
 		}
 
-		// Source told us on the last page that there are no more results — skip the request.
 		if (offset > 0 && !state.hasMorePages) return@withContext emptyList()
+		val result = loadListPage(page, order, filter)
+		state.hasMorePages = result.hasNextPage
+		result.mangas
+	}
 
+	/**
+	 * Stateless page access for the independent Comic Source Engine. The normal browse API above
+	 * retains its legacy offset-counter behavior; comic continuation tokens can request exact
+	 * Mihon pages without sharing or resetting that mutable counter.
+	 */
+	override suspend fun getListPage(
+		pageNumber: Int,
+		order: SortOrder?,
+		filter: MangaListFilter?,
+	): MangaRepositoryPage = withContext(Dispatchers.IO) {
+		require(pageNumber in 1..MAX_EXPLICIT_PAGE_NUMBER) { "Invalid Mihon page number" }
+		loadListPage(pageNumber, order, filter)
+	}
+
+	private suspend fun loadListPage(
+		pageNumber: Int,
+		order: SortOrder?,
+		filter: MangaListFilter?,
+	): MangaRepositoryPage {
 		val query = filter?.query?.trim().orEmpty()
-
 		val hasFilters = filter?.let {
 			it.query?.isNotBlank() == true || it.tags.isNotEmpty() || it.tagsExclude.isNotEmpty()
 		} ?: false
 
 		val mangasPage = try {
 			when {
-				// Mihon's three listings: a search/filter request, or one of the two dedicated
-				// endpoints. A chosen server-side sort is encoded as a filter tag, so it lands in the
-				// first branch and the endpoints only serve an otherwise-untouched browse.
-				hasFilters -> mihonSource.getSearchManga(page, query, filter.toMihonFilterList())
-				order == SortOrder.UPDATED && source.supportsLatest -> mihonSource.getLatestUpdates(page)
-				else -> mihonSource.getPopularManga(page)
+				hasFilters -> mihonSource.getSearchManga(pageNumber, query, filter.toMihonFilterList())
+				order == SortOrder.UPDATED && source.supportsLatest -> mihonSource.getLatestUpdates(pageNumber)
+				else -> mihonSource.getPopularManga(pageNumber)
 			}
 		} catch (e: Exception) {
 			throw translateExtensionException(e)
 		}
 
-		// Remember whether the source has more pages for the next getList() call with this key.
-		state.hasMorePages = mangasPage.hasNextPage
-
 		val httpSource = mihonSource as? HttpSource
-		// New-API extensions stash the manga id in memo and require it back in getMangaUpdate.
-		// Kotatsu's Manga model can't carry it, so sidecar it now — details restores it.
 		sourceMetadata.saveMemos(source.sourceId, mangasPage.mangas)
-		mangasPage.mangas.map { sManga ->
+		val mangas = mangasPage.mangas.map { sManga ->
 			sManga.toManga(
 				source = source,
 				publicUrl = httpSource?.getMangaUrl(sManga).orEmpty(),
 			)
 		}
+		return MangaRepositoryPage(mangas, mangasPage.hasNextPage)
 	}
 
 	override suspend fun getDetailsImpl(manga: Manga): Manga = withContext(Dispatchers.IO) {

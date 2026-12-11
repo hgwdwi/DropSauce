@@ -198,3 +198,27 @@ interface FreshMangaDetailsRepository {
 
 	suspend fun getFreshDetails(manga: Manga): Manga
 }
+
+
+/**
+ * A stateless, one-based page request for repositories backed by sources that expose real
+ * continuation semantics. Unlike [MangaRepository.getList], this API does not depend on a
+ * mutable offset counter and is safe for independent comic search sessions.
+ */
+data class MangaRepositoryPage(
+	val mangas: List<Manga>,
+	val hasNextPage: Boolean,
+)
+
+interface PagedMangaRepository {
+
+	/**
+	 * Loads exactly [pageNumber] (one-based) for the supplied order and filters.
+	 * Implementations must not infer the page from previous calls.
+	 */
+	suspend fun getListPage(
+		pageNumber: Int,
+		order: SortOrder?,
+		filter: MangaListFilter?,
+	): MangaRepositoryPage
+}
