@@ -28,12 +28,15 @@ class LocalMangaImportRepositoryTest {
             val repository = LocalMangaImportRepository(storage)
             val book = repository.importArchiveFile(archive)
             assertEquals("CBZ", book.kind)
-            assertEquals(3, book.pageCount)
-            assertEquals(listOf("pages/page-0000.jpg", "pages/page-0001.jpg", "pages/page-0002.jpg"),
-                book.manifest.pageEntries)
-            assertEquals("one", repository.fetchPage(book, 0).decodeToString())
-            assertEquals("two", repository.fetchPage(book, 1).decodeToString())
-            assertEquals("ten", repository.fetchPage(book, 2).decodeToString())
+            assertEquals(4, book.pageCount)
+            assertEquals(
+                listOf("pages/page-0000.jpg", "pages/page-0001.jpg", "pages/page-0002.jpg", "pages/page-0003.jpg"),
+                book.manifest.pageEntries
+            )
+            assertEquals("outside", repository.fetchPage(book, 0).decodeToString())
+            assertEquals("one", repository.fetchPage(book, 1).decodeToString())
+            assertEquals("two", repository.fetchPage(book, 2).decodeToString())
+            assertEquals("ten", repository.fetchPage(book, 3).decodeToString())
             assertTrue(!File(root, "escape.jpg").exists())
 
             val repeated = repository.importArchiveFile(archive)
