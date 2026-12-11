@@ -183,11 +183,38 @@ abstract class LibraryDao {
                     page = safePage,
                     pageCount = pages,
                     lastReadAt = at,
-                    completed = previous?.completed == true || (pages > 0 && safePage == pages - 1)
+                    completed = pages > 0 && safePage == pages - 1
                 )
             )
         }
         updateProgress(work.id, chapterUrl, chapterTitle, safePage, pages, at)
+    }
+
+    @Transaction
+    open suspend fun setMangaChapterReadState(
+        workId: String,
+        chapterUrl: String,
+        chapterTitle: String,
+        completed: Boolean,
+        at: Long
+    ) {
+        require(workId.isNotBlank() && chapterUrl.isNotBlank() && chapterUrl.length <= 8192 &&
+            chapterTitle.length <= 500 && at >= 0)
+        require(get(workId)?.family == "MANGA") { "章节状态只能关联已保存的漫画作品" }
+        val previous = getChapterProgress(workId, chapterUrl)
+        if (previous == null || previous.lastReadAt <= at) {
+            putChapterProgress(
+                MangaChapterProgress(
+                    workId = workId,
+                    chapterUrl = chapterUrl,
+                    chapterTitle = chapterTitle,
+                    page = 0,
+                    pageCount = 0,
+                    lastReadAt = at,
+                    completed = completed
+                )
+            )
+        }
     }
 
     @Transaction

@@ -435,12 +435,26 @@ private fun TsubakiNextApp(
     var mangaFilterDialogOpen by remember { mutableStateOf(false) }
     var selectedMangaDetail by remember { mutableStateOf<MangaDetail?>(null) }
     var mangaChapters by remember { mutableStateOf(emptyList<MangaChapter>()) }
-    var mangaChapterReversed by remember { mutableStateOf(false) }
-    val displayedMangaChapters = remember(mangaChapters, mangaChapterReversed) {
-        if (mangaChapterReversed) mangaChapters.asReversed() else mangaChapters
+    var mangaChapterReversed by remember(mangaWork?.id) { mutableStateOf(false) }
+    var mangaChapterQuery by remember(mangaWork?.id) { mutableStateOf("") }
+    var mangaChapterReadFilter by remember(mangaWork?.id) {
+        mutableStateOf(MangaChapterReadFilter.ALL)
     }
     val mangaChapterProgressByUrl = remember(mangaChapterProgress) {
         mangaChapterProgress.associateBy { it.chapterUrl }
+    }
+    val mangaChapterReadCounts = remember(mangaChapters, mangaChapterProgressByUrl) {
+        countMangaChapterReadFilters(mangaChapters, mangaChapterProgressByUrl)
+    }
+    val filteredMangaChapters = remember(
+        mangaChapters, mangaChapterProgressByUrl, mangaChapterQuery, mangaChapterReadFilter
+    ) {
+        filterMangaChapters(
+            mangaChapters, mangaChapterProgressByUrl, mangaChapterQuery, mangaChapterReadFilter
+        )
+    }
+    val displayedMangaChapters = remember(filteredMangaChapters, mangaChapterReversed) {
+        if (mangaChapterReversed) filteredMangaChapters.asReversed() else filteredMangaChapters
     }
     var mangaPages by remember { mutableStateOf(emptyList<MangaPageRef>()) }
     var mangaPreviewBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
@@ -1960,18 +1974,41 @@ private fun TsubakiNextApp(
                             }
                             if (mangaChapters.isNotEmpty()) {
                                 item {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween
-                                    ) {
-                                        Text("章节目录 · ${mangaChapters.size} 章", style = MaterialTheme.typography.titleLarge)
-                                        TextButton(
-                                            modifier = Modifier.testTag("manga-chapter-order"),
-                                            onClick = { mangaChapterReversed = !mangaChapterReversed }
+                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween
                                         ) {
-                                            Text(if (mangaChapterReversed) "恢复源顺序" else "倒序显示")
+                                            Text(
+                                                "章节目录 · ${displayedMangaChapters.size}/${mangaChapters.size} 章",
+                                                style = MaterialTheme.typography.titleLarge
+                                            )
+                                            TextButton(
+                                                modifier = Modifier.testTag("manga-chapter-order"),
+                                                onClick = { mangaChapterReversed = !mangaChapterReversed }
+                                            ) {
+                                                Text(if (mangaChapterReversed) "恢复源顺序" else "倒序显示")
+                                            }
                                         }
+                                        MangaChapterListControls(
+                                            query = mangaChapterQuery,
+                                            onQueryChange = { mangaChapterQuery = it },
+                                            selectedFilter = mangaChapterReadFilter,
+                                            onFilterChange = { mangaChapterReadFilter = it },
+                                            counts = mangaChapterReadCounts,
+                                            totalCount = mangaChapters.size,
+                                            visibleCount = displayedMangaChapters.size
+                                        )
                                     }
+                                }
+                            }
+                            if (mangaChapters.isNotEmpty() && displayedMangaChapters.isEmpty()) {
+                                item {
+                                    Text(
+                                        "没有符合条件的章节",
+                                        modifier = Modifier.fillMaxWidth().testTag("manga-chapter-empty"),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
                                 }
                             }
                             items(displayedMangaChapters, key = { "manga-chapter:" + it.url }) { chapter ->
@@ -2020,15 +2057,42 @@ private fun TsubakiNextApp(
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
                                         }
-                                        TextButton(
-                                            modifier = Modifier.testTag("manga-chapter-open-${chapter.title}"),
-                                            onClick = {
-                                                selectedMangaSource?.let { openMangaChapter(it, chapter) }
-                                            },
-                                            enabled = !mangaBusy && extensionInstallBusyPackage == null &&
-                                                selectedMangaSource != null
-                                        ) {
-                                            Text("开始阅读")
+                                        Column {
+                                            TextButton(
+                                                modifier = Modifier.testTag("manga-chapter-read-state-${chapter.title}"),
+                                                onClick = {
+                                                    val work = mangaWork?.takeIf {
+                                                        it.family == "MANGA" && it.sourceId == selectedMangaSource?.id
+                                                    } ?: return@TextButton
+                                                    val completed = progress?.completed != true
+                                                    val at = System.currentTimeMillis()
+                                                    scope.launch {
+                                                        try {
+                                                            withContext(Dispatchers.IO) {
+                                                                database.libraryDao().setMangaChapterReadState(
+                                                                    work.id, chapter.url, chapter.title, completed, at
+                                                                )
+                                                            }
+                                                            mangaStatusMessage = if (completed) "已标记为已读" else "已标记为未读"
+                                                        } catch (_: Exception) {
+                                                            mangaStatusMessage = "章节状态保存失败，请重试"
+                                                        }
+                                                    }
+                                                },
+                                                enabled = !mangaBusy && mangaWork?.sourceId == selectedMangaSource?.id
+                                            ) {
+                                                Text(if (progress?.completed == true) "标为未读" else "标为已读")
+                                            }
+                                            TextButton(
+                                                modifier = Modifier.testTag("manga-chapter-open-${chapter.title}"),
+                                                onClick = {
+                                                    selectedMangaSource?.let { openMangaChapter(it, chapter) }
+                                                },
+                                                enabled = !mangaBusy && extensionInstallBusyPackage == null &&
+                                                    selectedMangaSource != null
+                                            ) {
+                                                Text("开始阅读")
+                                            }
                                         }
                                     }
                                 }

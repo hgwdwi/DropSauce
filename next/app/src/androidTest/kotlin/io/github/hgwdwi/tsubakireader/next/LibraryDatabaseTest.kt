@@ -126,6 +126,46 @@ class LibraryDatabaseTest {
         }
     }
 
+    @Test fun manualChapterReadStateCanBeToggledAndStaleCallbacksAreIgnored() = runBlocking {
+        val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+        val db = Room.inMemoryDatabaseBuilder(ctx, ReaderDatabase::class.java).build()
+        try {
+            val dao = db.libraryDao()
+            val work = LibraryWork.create("MANGA", "manual-state", "Fixture", "/book", "Manga", null)
+            dao.remember(work)
+
+            dao.setMangaChapterReadState(work.id, "/chapter/1", "第一话", completed = true, at = 100L)
+            val markedRead = requireNotNull(dao.getChapterProgress(work.id, "/chapter/1"))
+            assertTrue(markedRead.completed)
+            assertEquals(0, markedRead.pageCount)
+
+            dao.setMangaChapterReadState(work.id, "/chapter/1", "第一话", completed = false, at = 200L)
+            val markedUnread = requireNotNull(dao.getChapterProgress(work.id, "/chapter/1"))
+            assertFalse(markedUnread.completed)
+            assertEquals(0, markedUnread.pageCount)
+
+            // A late callback from the previous reader session must not undo the explicit unread action.
+            dao.recordMangaRead(work, "/chapter/1", "第一话", page = 2, pages = 5, at = 150L)
+            val afterStaleCallback = requireNotNull(dao.getChapterProgress(work.id, "/chapter/1"))
+            assertFalse(afterStaleCallback.completed)
+            assertEquals(0, afterStaleCallback.pageCount)
+
+            // Opening the chapter again restores an in-progress state; reaching the final page marks it read.
+            dao.recordMangaRead(work, "/chapter/1", "第一话", page = 0, pages = 5, at = 300L)
+            assertFalse(requireNotNull(dao.getChapterProgress(work.id, "/chapter/1")).completed)
+            dao.recordMangaRead(work, "/chapter/1", "第一话", page = 4, pages = 5, at = 400L)
+            assertTrue(requireNotNull(dao.getChapterProgress(work.id, "/chapter/1")).completed)
+
+            // Re-reading from an earlier page returns the chapter to in-progress.
+            dao.recordMangaRead(work, "/chapter/1", "第一话", page = 1, pages = 5, at = 500L)
+            val reopened = requireNotNull(dao.getChapterProgress(work.id, "/chapter/1"))
+            assertFalse(reopened.completed)
+            assertEquals(1, reopened.page)
+        } finally {
+            db.close()
+        }
+    }
+
     @Test fun favoriteHistoryAndOutOfOrderProgress() = runBlocking {
         val ctx = InstrumentationRegistry.getInstrumentation().targetContext
         val db = Room.inMemoryDatabaseBuilder(ctx, ReaderDatabase::class.java).build()
