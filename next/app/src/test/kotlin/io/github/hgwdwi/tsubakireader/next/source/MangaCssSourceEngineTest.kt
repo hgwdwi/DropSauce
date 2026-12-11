@@ -151,7 +151,7 @@ class MangaCssSourceEngineTest {
     @Test
     fun loadsChapterDirectoryAcrossRelativeNextPagesAndDeduplicatesUrls() = runBlocking {
         val pagedConfig = sourceJson.replace(
-            "\"url\": \"@href\",\n            \"nextPageUrl\": \"a.next@href\"\n          },",
+            "\"url\": \"@href\"\n  },",
             "\"url\": \"@href\",\n            \"nextPageUrl\": \"a.next@href\"\n          },"
         )
         val transport = FakeTransport(
@@ -245,7 +245,7 @@ class MangaCssSourceEngineTest {
     @Test
     fun rejectsChapterAndImagePaginationLoops() = runBlocking {
         val chapterConfig = sourceJson.replace(
-            "\"url\": \"@href\",\n            \"nextPageUrl\": \"a.next@href\"\n          },",
+            "\"url\": \"@href\"\n  },",
             "\"url\": \"@href\",\n            \"nextPageUrl\": \"a.next@href\"\n          },"
         )
         val source = SourceDescriptor(
