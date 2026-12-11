@@ -19,6 +19,7 @@ import io.github.hgwdwi.tsubakireader.next.reader.MangaReaderStore
 import io.github.hgwdwi.tsubakireader.next.reader.MangaReadingMode
 import io.github.hgwdwi.tsubakireader.next.source.LocalMangaBookEngine
 import io.github.hgwdwi.tsubakireader.next.source.LocalMangaImportRepository
+import io.github.hgwdwi.tsubakireader.next.source.MangaImageDecoder
 import java.io.File
 import java.io.ByteArrayOutputStream
 import java.io.FileOutputStream
@@ -127,9 +128,20 @@ class LocalMangaImportDeviceTest {
                 )
             }
             val progress = CopyOnWriteArrayList<Int>()
+            val firstPageBytes = runBlocking { engine.fetchImage(source, session.pages.first()) }
+            val firstPageBitmap = MangaImageDecoder.decode(firstPageBytes)
+            try {
+                assertEquals(Color.RED, firstPageBitmap.getPixel(0, 0))
+            } finally {
+                firstPageBitmap.recycle()
+            }
             runBlocking {
                 store.clearCache()
                 store.saveMode(MangaReadingMode.VERTICAL)
+                // The content-addressed fixture is stable across runs; reset its saved position
+                // so this test always verifies the first page rather than stale reader progress.
+                store.save(session, 0)
+                assertEquals(0, store.restore(session))
             }
 
             composeRule.setContent {
@@ -142,9 +154,13 @@ class LocalMangaImportDeviceTest {
                 }
             }
             composeRule.waitUntil(10_000) {
-                composeRule.onAllNodesWithContentDescription("第 1 页")
-                    .fetchSemanticsNodes().isNotEmpty()
+                composeRule.onAllNodesWithContentDescription("第 1 页").fetchSemanticsNodes().isNotEmpty() ||
+                    composeRule.onAllNodesWithText("第 1 页加载失败").fetchSemanticsNodes().isNotEmpty()
             }
+            assertTrue(
+                "Local manga page failed to load in the unified reader",
+                composeRule.onAllNodesWithContentDescription("第 1 页").fetchSemanticsNodes().isNotEmpty()
+            )
             assertTrue(composeRule.onAllNodesWithText("本地阅读测试").fetchSemanticsNodes().isNotEmpty())
 
             composeRule.onNodeWithText("横向从左到右").performClick()
@@ -159,6 +175,7 @@ class LocalMangaImportDeviceTest {
         } finally {
             composeRule.waitForIdle()
             runBlocking {
+                store.save(session, 0)
                 store.saveMode(MangaReadingMode.VERTICAL)
                 store.clearCache()
             }
