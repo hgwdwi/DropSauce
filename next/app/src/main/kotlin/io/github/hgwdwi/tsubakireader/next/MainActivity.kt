@@ -2012,7 +2012,7 @@ private fun TsubakiNextApp(
                                 }
                             }
                             items(displayedMangaChapters, key = { "manga-chapter:" + it.url }) { chapter ->
-                                val progress = mangaChapterProgressByUrl[chapter.url]
+                                val chapterProgress = mangaChapterProgressByUrl[chapter.url]
                                 Card(modifier = Modifier.fillMaxWidth().testTag("manga-chapter-${chapter.title}")) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth().padding(12.dp),
@@ -2032,20 +2032,20 @@ private fun TsubakiNextApp(
                                                 Text(metadata, style = MaterialTheme.typography.bodySmall)
                                             }
                                             val progressLabel = when {
-                                                progress == null -> "未读"
-                                                progress.completed -> if (progress.pageCount > 0) {
-                                                    "已读 · 最近 ${progress.page + 1}/${progress.pageCount} 页"
+                                                chapterProgress == null -> "未读"
+                                                chapterProgress.completed -> if (chapterProgress.pageCount > 0) {
+                                                    "已读 · 最近 ${chapterProgress.page + 1}/${chapterProgress.pageCount} 页"
                                                 } else {
                                                     "已读"
                                                 }
-                                                progress.pageCount > 0 -> "阅读中 · ${progress.page + 1}/${progress.pageCount} 页"
+                                                chapterProgress.pageCount > 0 -> "阅读中 · ${chapterProgress.page + 1}/${chapterProgress.pageCount} 页"
                                                 else -> "未读"
                                             }
                                             Text(
                                                 progressLabel,
-                                                modifier = Modifier.testTag("manga-chapter-progress-${chapter.title}"),
+                                                modifier = Modifier.testTag("manga-chapter-chapterProgress-${chapter.title}"),
                                                 style = MaterialTheme.typography.labelSmall,
-                                                color = if (progress?.completed == true) {
+                                                color = if (chapterProgress?.completed == true) {
                                                     MaterialTheme.colorScheme.primary
                                                 } else {
                                                     MaterialTheme.colorScheme.onSurfaceVariant
@@ -2064,7 +2064,7 @@ private fun TsubakiNextApp(
                                                     val work = mangaWork?.takeIf {
                                                         it.family == "MANGA" && it.sourceId == selectedMangaSource?.id
                                                     } ?: return@TextButton
-                                                    val completed = progress?.completed != true
+                                                    val completed = chapterProgress?.completed != true
                                                     val at = System.currentTimeMillis()
                                                     scope.launch {
                                                         try {
@@ -2083,7 +2083,7 @@ private fun TsubakiNextApp(
                                                     selectedMangaSource != null &&
                                                     mangaWork?.sourceId == selectedMangaSource?.id
                                             ) {
-                                                Text(if (progress?.completed == true) "标为未读" else "标为已读")
+                                                Text(if (chapterProgress?.completed == true) "标为未读" else "标为已读")
                                             }
                                             TextButton(
                                                 modifier = Modifier.testTag("manga-chapter-open-${chapter.title}"),
