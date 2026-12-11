@@ -159,8 +159,8 @@ class MangaCssSourceEngineTest {
                 "https://manga.example.test/manga/1/chapters" to """
                     <div class="chapter-list">
                       <a href="chapter/2">Chapter 2</a>
-                      <a class="next" href="page/2">Next</a>
                     </div>
+                    <a class="next" href="page/2">Next</a>
                 """.trimIndent(),
                 "https://manga.example.test/manga/1/page/2" to """
                     <div class="chapter-list">
