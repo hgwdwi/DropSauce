@@ -228,6 +228,77 @@ class MangaReaderUiTest {
         }
     }
 
+    @Test
+    fun switchingIntoDoublePageKeepsTheCurrentLogicalPageInItsSpread() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val store = MangaReaderStore(context)
+        runBlocking {
+            store.clearCache()
+            store.saveMode(MangaReadingMode.LTR)
+        }
+
+        val colors = listOf(Color.RED, Color.GREEN, Color.BLUE, Color.YELLOW)
+        val images = colors.mapIndexed { index, color -> index to png(color) }.toMap()
+        val engine = ReaderFixtureEngine(images, pageCount = 4)
+        val source = SourceDescriptor(
+            id = "double-page-switch-fixture",
+            name = "Double page switch fixture",
+            baseUrl = "https://double-page-switch.example/",
+            rawConfiguration = "{}",
+            enabled = false,
+        )
+        val chapter = MangaChapter("第一话", "https://double-page-switch.example/chapter/1", 0)
+        val session = MangaReaderSession(
+            source = source,
+            revision = "double-page-switch-v1",
+            engine = engine,
+            bookTitle = "双页切换测试漫画",
+            bookKey = "https://double-page-switch.example/comic",
+            chapters = listOf(chapter),
+            chapterIndex = 0,
+            pages = engine.pagesFor(chapter),
+        )
+
+        try {
+            composeRule.setContent {
+                MaterialTheme {
+                    MangaReaderScreen(initialSession = session, onClose = {}, initialPage = 2)
+                }
+            }
+            composeRule.waitUntil(10_000) {
+                composeRule.onAllNodesWithContentDescription("第 3 页").fetchSemanticsNodes().isNotEmpty() &&
+                    composeRule.onAllNodesWithText("3 / 4").fetchSemanticsNodes().isNotEmpty()
+            }
+
+            // Page 3 (zero-based index 2) belongs to the 2–3 spread. Changing pageCount
+            // must not leave the pager on spread index 2 and accidentally jump to page 4.
+            composeRule.onNodeWithText("双页从左到右").performScrollTo().performClick()
+            composeRule.waitUntil(10_000) {
+                composeRule.onAllNodesWithContentDescription("第 2 页").fetchSemanticsNodes().isNotEmpty() &&
+                    composeRule.onAllNodesWithContentDescription("第 3 页").fetchSemanticsNodes().isNotEmpty() &&
+                    composeRule.onAllNodesWithText("2–3 / 4").fetchSemanticsNodes().isNotEmpty()
+            }
+            assertTrue(
+                "Switching to double-page mode must show the spread containing the current page",
+                composeRule.onAllNodesWithContentDescription("第 4 页").fetchSemanticsNodes().isEmpty()
+            )
+            assertEquals("Progress anchors to the first logical page in the spread", 1, store.restore(session))
+
+            composeRule.onNodeWithText("横向从左到右").performScrollTo().performClick()
+            composeRule.waitUntil(10_000) {
+                composeRule.onAllNodesWithContentDescription("第 2 页").fetchSemanticsNodes().isNotEmpty() &&
+                    composeRule.onAllNodesWithText("2 / 4").fetchSemanticsNodes().isNotEmpty()
+            }
+            assertEquals("Returning to single-page mode must preserve the spread anchor", 1, store.restore(session))
+        } finally {
+            composeRule.waitForIdle()
+            runBlocking {
+                store.saveMode(MangaReadingMode.VERTICAL)
+                store.clearCache()
+            }
+        }
+    }
+
     private fun png(color: Int): ByteArray {
         val bitmap = Bitmap.createBitmap(240, 320, Bitmap.Config.ARGB_8888)
         bitmap.eraseColor(color)
