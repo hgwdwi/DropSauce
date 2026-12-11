@@ -1346,6 +1346,7 @@ private fun TsubakiNextApp(
                 NavigationBar {
                     AppTab.entries.forEach { tab ->
                         NavigationBarItem(
+                            modifier = Modifier.testTag("navigation-tab-${tab.name.lowercase()}"),
                             selected = selectedTab == tab,
                             onClick = { if (!libraryBusy) selectedTab = tab },
                             enabled = !libraryBusy,
