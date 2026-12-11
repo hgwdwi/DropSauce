@@ -2185,7 +2185,7 @@ private fun TsubakiNextApp(
                             }
                             item {
                                 Text(
-                                    mangaStatusMessage,
+                                    mangaStatusMessage.ifBlank { "选择漫画来源后搜索" },
                                     modifier = Modifier.testTag("manga-status-message"),
                                     color = MaterialTheme.colorScheme.primary,
                                     style = MaterialTheme.typography.bodySmall
