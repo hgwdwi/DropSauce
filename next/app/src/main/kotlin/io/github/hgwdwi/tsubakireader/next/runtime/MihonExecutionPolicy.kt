@@ -16,6 +16,7 @@ internal data class MihonDeviceIdentity(
     val fingerprint: String,
     val model: String,
     val product: String,
+    val sdkInt: Int,
     val debuggable: Boolean,
 )
 
@@ -31,13 +32,14 @@ internal object MihonExecutionPolicy {
             fingerprint = Build.FINGERPRINT.orEmpty(),
             model = Build.MODEL.orEmpty(),
             product = Build.PRODUCT.orEmpty(),
+            sdkInt = Build.VERSION.SDK_INT,
             debuggable = context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0,
         )
 
     fun isDisposableDebugEmulator(identity: MihonDeviceIdentity): Boolean {
         val hardware = identity.hardware.lowercase()
         val emulatorHardware = hardware.contains("ranchu") || hardware.contains("goldfish")
-        if (!emulatorHardware || !identity.debuggable) return false
+        if (identity.sdkInt != 35 || !emulatorHardware || !identity.debuggable) return false
 
         val markers = listOf(identity.fingerprint, identity.model, identity.product)
             .map(String::lowercase)
