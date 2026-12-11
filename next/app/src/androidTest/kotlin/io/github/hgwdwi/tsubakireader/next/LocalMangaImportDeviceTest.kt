@@ -154,6 +154,7 @@ class LocalMangaImportDeviceTest {
                     .fetchSemanticsNodes().isNotEmpty() &&
                     composeRule.onAllNodesWithText("2 / 3").fetchSemanticsNodes().isNotEmpty()
             }
+            composeRule.waitUntil(5_000) { progress.any { it >= 1 } }
             assertTrue("Local engine did not report page progress", progress.any { it >= 1 })
         } finally {
             composeRule.waitForIdle()
