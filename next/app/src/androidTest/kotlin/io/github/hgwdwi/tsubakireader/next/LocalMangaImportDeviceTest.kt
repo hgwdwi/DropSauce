@@ -1,22 +1,42 @@
 package io.github.hgwdwi.tsubakireader.next
 
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.pdf.PdfDocument
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import io.github.hgwdwi.tsubakireader.next.reader.MangaReaderScreen
+import io.github.hgwdwi.tsubakireader.next.reader.MangaReaderSession
+import io.github.hgwdwi.tsubakireader.next.reader.MangaReaderStore
+import io.github.hgwdwi.tsubakireader.next.reader.MangaReadingMode
+import io.github.hgwdwi.tsubakireader.next.source.LocalMangaBookEngine
 import io.github.hgwdwi.tsubakireader.next.source.LocalMangaImportRepository
 import java.io.File
+import java.io.ByteArrayOutputStream
 import java.io.FileOutputStream
 import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class LocalMangaImportDeviceTest {
+    @get:Rule
+    val composeRule = createComposeRule()
+
     @Test
     fun pdfImportPersistsRendersAndDeletesOnDevice() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
@@ -69,6 +89,97 @@ class LocalMangaImportDeviceTest {
             assertTrue(reopenedRepository.list().isEmpty())
         } finally {
             root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun importedArchivePagesRenderThroughTheUnifiedMangaReader() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val root = File(context.cacheDir, "local-manga-reader-${UUID.randomUUID()}")
+        check(root.mkdirs())
+        val store = MangaReaderStore(context)
+        try {
+            val archive = File(root, "reader-fixture.cbz")
+            ZipOutputStream(FileOutputStream(archive)).use { zip ->
+                addImage(zip, "chapter/page1.png", png(Color.RED))
+                addImage(zip, "chapter/page2.png", png(Color.GREEN))
+                addImage(zip, "chapter/page3.png", png(Color.BLUE))
+            }
+
+            val repository = LocalMangaImportRepository(File(root, "library"))
+            val book = repository.importArchiveFile(archive, "本地阅读测试.cbz")
+            val engine = LocalMangaBookEngine(repository, book)
+            val source = book.descriptor()
+            val session = runBlocking {
+                val detail = engine.loadDetail(source, book.detailUrl)
+                val chapters = engine.loadChapters(source, detail)
+                val pages = engine.loadPages(source, chapters.single())
+                MangaReaderSession(
+                    source = source,
+                    revision = book.manifest.sha256,
+                    engine = engine,
+                    bookTitle = book.title,
+                    bookKey = book.detailUrl,
+                    chapters = chapters,
+                    chapterIndex = 0,
+                    pages = pages
+                )
+            }
+            val progress = CopyOnWriteArrayList<Int>()
+            runBlocking {
+                store.clearCache()
+                store.saveMode(MangaReadingMode.VERTICAL)
+            }
+
+            composeRule.setContent {
+                MaterialTheme {
+                    MangaReaderScreen(
+                        initialSession = session,
+                        onClose = {},
+                        onProgress = { _, page -> progress += page }
+                    )
+                }
+            }
+            composeRule.waitUntil(10_000) {
+                composeRule.onAllNodesWithContentDescription("第 1 页")
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            assertTrue(composeRule.onAllNodesWithText("本地阅读测试").fetchSemanticsNodes().isNotEmpty())
+
+            composeRule.onNodeWithText("横向从左到右").performClick()
+            composeRule.onNodeWithText("下一页").performClick()
+            composeRule.waitUntil(10_000) {
+                composeRule.onAllNodesWithContentDescription("第 2 页")
+                    .fetchSemanticsNodes().isNotEmpty() &&
+                    composeRule.onAllNodesWithText("2 / 3").fetchSemanticsNodes().isNotEmpty()
+            }
+            assertTrue("Local engine did not report page progress", progress.any { it >= 1 })
+        } finally {
+            composeRule.waitForIdle()
+            runBlocking {
+                store.saveMode(MangaReadingMode.VERTICAL)
+                store.clearCache()
+            }
+            root.deleteRecursively()
+        }
+    }
+
+    private fun addImage(zip: ZipOutputStream, name: String, bytes: ByteArray) {
+        zip.putNextEntry(ZipEntry(name))
+        zip.write(bytes)
+        zip.closeEntry()
+    }
+
+    private fun png(color: Int): ByteArray {
+        val bitmap = Bitmap.createBitmap(160, 220, Bitmap.Config.ARGB_8888)
+        bitmap.eraseColor(color)
+        return ByteArrayOutputStream().use { output ->
+            try {
+                check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, output))
+                output.toByteArray()
+            } finally {
+                bitmap.recycle()
+            }
         }
     }
 }
