@@ -276,9 +276,7 @@ class MihonLiveAppUiTest {
         val nodes = composeRule.onAllNodesWithTag(tag).fetchSemanticsNodes()
         if (nodes.isEmpty()) return "<missing:$tag>"
         return nodes.joinToString(" ") { node ->
-            node.config.getOrNull(SemanticsProperties.Text)
-                ?.joinToString(" ") { value -> value.text }
-                .orEmpty()
+            node.config[SemanticsProperties.Text].joinToString(" ") { value -> value.text }
         }
     }
 
