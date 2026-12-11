@@ -3,6 +3,7 @@ package io.github.hgwdwi.tsubakireader.next.data
 import androidx.room.*
 import io.github.hgwdwi.tsubakireader.next.reader.readerKey
 import kotlinx.coroutines.flow.Flow
+import kotlinx.serialization.EncodeDefault
 import kotlinx.serialization.Serializable
 
 /** Identity is scoped to the exact source and original work URL, never just a title. */
@@ -28,11 +29,13 @@ data class LibraryWork(
     val hasUpdate: Boolean = false,
     val chapterFingerprint: String = "",
     val addedAt: Long = System.currentTimeMillis(),
-    val author: String? = null,
-    val artist: String? = null,
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val author: String? = null,
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val artist: String? = null,
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
     @ColumnInfo(defaultValue = "''") val genresText: String = "",
-    val description: String? = null,
-    val publicationStatus: String? = null,
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val description: String? = null,
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val publicationStatus: String? = null,
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
     @ColumnInfo(defaultValue = "''") val alternativeTitlesText: String = ""
 ) {
     companion object {
