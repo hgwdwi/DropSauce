@@ -216,7 +216,28 @@ class MihonLiveAppUiTest {
             assertEquals(sourceName, retained.name)
             assertFalse("Uninstalled source must be disabled", retained.enabled)
             assertEquals("EXTENSION_UNAVAILABLE", retained.verificationState)
-            Log.i(TAG, "LIVE_APP_UI_UNINSTALL_PASS apk_deleted=PASS history_retained=PASS disabled=PASS")
+
+            // Verify the user-owned shelf row and chapter progress, not merely the source record.
+            val retainedReading = runBlocking {
+                val db = ReaderDatabase.get(context)
+                val work = db.libraryDao().getAllOnce().single {
+                    it.sourceId == retained.id && it.title == expectedTitle
+                }
+                val progress = requireNotNull(
+                    db.libraryDao().getChapterProgress(work.id, work.lastChapterUrl)
+                )
+                work to progress
+            }
+            val retainedWork = retainedReading.first
+            val retainedProgress = retainedReading.second
+            assertEquals(chapterTitle, retainedWork.lastChapterTitle)
+            assertEquals(2, retainedWork.page) // zero-based third page
+            assertEquals(11, retainedWork.pageCount)
+            assertEquals(chapterTitle, retainedProgress.chapterTitle)
+            assertEquals(2, retainedProgress.page)
+            assertEquals(11, retainedProgress.pageCount)
+            assertFalse(retainedProgress.completed)
+            Log.i(TAG, "LIVE_APP_UI_UNINSTALL_PASS apk_deleted=PASS history_retained=PASS page=3 disabled=PASS")
         } finally {
             // Safety cleanup also runs if an assertion or UI interaction fails.
             composeRule.waitForIdle()
