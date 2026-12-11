@@ -113,10 +113,12 @@ class MangaMainActivityUiTest {
 
             val mainList = composeRule.onNodeWithTag("main-list")
             composeRule.onNodeWithTag("navigation-tab-manga").performClick()
+            // LazyColumn composes distant items only after the list scrolls to them.
+            // Do not wait for the selector node before making it visible.
+            mainList.performScrollToNode(hasTestTag("manga-source-selector"))
             composeRule.waitUntil(20_000) {
                 composeRule.onAllNodesWithTag("manga-source-selector").fetchSemanticsNodes().isNotEmpty()
             }
-            mainList.performScrollToNode(hasTestTag("manga-source-selector"))
             composeRule.waitUntil(30_000) {
                 runCatching {
                     composeRule.onNodeWithTag("manga-source-selector").assertIsEnabled()
