@@ -96,11 +96,33 @@ class ReaderDataPersistenceTest {
 			database.getHistoryDao().upsert(history)
 			database.getBookmarksDao().upsert(listOf(bookmark))
 			database.getFavouritesDao().upsert(favorite)
+
+			// An in-chapter autosave changes position but must not rewrite the history entry's identity.
+			val positionUpdatedAt = createdAt + 4_000L
+			val updatedEpubOffset = ReaderState.encodeEpubOffset(654_321)
+			assertEquals(
+				1,
+				database.getHistoryDao().updatePosition(
+					mangaId = mangaId,
+					chapterId = chapterId,
+					page = 41,
+					scroll = updatedEpubOffset.toFloat(),
+					percent = 0.421f,
+					updatedAt = positionUpdatedAt,
+				),
+			)
+			val updatedHistory = history.copy(
+				updatedAt = positionUpdatedAt,
+				page = 41,
+				scroll = updatedEpubOffset.toFloat(),
+				percent = 0.421f,
+			)
+			assertEquals(updatedHistory, database.getHistoryDao().find(mangaId))
 			database.close()
 
 			// Reopening the same on-disk database models process recreation, not an in-memory DAO round trip.
 			database = openDatabase(databaseName)
-			assertEquals(history, database.getHistoryDao().find(mangaId))
+			assertEquals(updatedHistory, database.getHistoryDao().find(mangaId))
 			assertEquals(bookmark, database.getBookmarksDao().find(pageId))
 			assertEquals(listOf(favorite), database.getFavouritesDao().findAllRaw(mangaId))
 
@@ -110,7 +132,38 @@ class ReaderDataPersistenceTest {
 			assertEquals(category.order, restoredCategory.order)
 
 			// The negative encoding distinguishes exact EPUB character offsets from legacy permille progress.
-			assertEquals(encodedEpubOffset, database.getHistoryDao().find(mangaId)!!.scroll.toInt())
+			assertEquals(updatedEpubOffset, database.getHistoryDao().find(mangaId)!!.scroll.toInt())
+
+			// Incremental progress is scoped to the chapter already stored in history.
+			assertEquals(
+				0,
+				database.getHistoryDao().updatePosition(
+					mangaId = mangaId,
+					chapterId = chapterId + 1,
+					page = 99,
+					scroll = 99f,
+					percent = 0.99f,
+					updatedAt = positionUpdatedAt + 1_000L,
+				),
+			)
+			assertEquals(updatedHistory, database.getHistoryDao().find(mangaId))
+
+			// A late autosave must not revive a soft-deleted history entry.
+			database.getHistoryDao().delete(mangaId)
+			val deletedHistory = database.getHistoryDao().findIncludingDeleted(mangaId)
+			assertNotNull(deletedHistory)
+			assertEquals(
+				0,
+				database.getHistoryDao().updatePosition(
+					mangaId = mangaId,
+					chapterId = chapterId,
+					page = 100,
+					scroll = 100f,
+					percent = 1f,
+					updatedAt = positionUpdatedAt + 2_000L,
+				),
+			)
+			assertEquals(deletedHistory, database.getHistoryDao().findIncludingDeleted(mangaId))
 		} finally {
 			database.close()
 			context.deleteDatabase(databaseName)

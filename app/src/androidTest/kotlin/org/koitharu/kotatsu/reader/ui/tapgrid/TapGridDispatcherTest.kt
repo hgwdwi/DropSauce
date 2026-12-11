@@ -1,6 +1,8 @@
 package org.koitharu.kotatsu.reader.ui.tapgrid
 
+import android.os.SystemClock
 import android.view.MotionEvent
+import android.view.ViewConfiguration
 import android.view.View
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -180,6 +182,83 @@ class TapGridDispatcherTest {
 
 			assertEquals(0, listener.gridTapCount)
 			assertEquals(0, listener.contentTapCount)
+		}
+	}
+
+
+	@Test
+	fun gestureDetectorConfirmsSingleTapFromRealMotionEvents() {
+		instrumentation.runOnMainSync {
+			val root = View(context).apply { layout(0, 0, 300, 600) }
+			val listener = RecordingListener()
+			val dispatcher = TapGridDispatcher(root, listener)
+			dispatchTap(dispatcher, 30f, 30f)
+			SystemClock.sleep((ViewConfiguration.getDoubleTapTimeout() + 100).toLong())
+			instrumentation.waitForIdleSync()
+			assertEquals(TapGridArea.TOP_LEFT, listener.lastArea)
+			assertEquals(1, listener.gridTapCount)
+		}
+	}
+
+	@Test
+	fun gestureDetectorSuppressesSingleTapWhenTwoRealTapsFormDoubleTap() {
+		instrumentation.runOnMainSync {
+			val root = View(context).apply { layout(0, 0, 300, 600) }
+			val listener = RecordingListener()
+			val dispatcher = TapGridDispatcher(root, listener)
+			dispatchTap(dispatcher, 150f, 300f)
+			SystemClock.sleep(60)
+			dispatchTap(dispatcher, 150f, 300f)
+			SystemClock.sleep((ViewConfiguration.getDoubleTapTimeout() + 100).toLong())
+			instrumentation.waitForIdleSync()
+			assertEquals(0, listener.gridTapCount)
+			assertEquals(0, listener.contentTapCount)
+		}
+	}
+
+	@Test
+	fun gestureDetectorRecognizesRealLongPressWithoutDispatchingTap() {
+		instrumentation.runOnMainSync {
+			val root = View(context).apply { layout(0, 0, 300, 600) }
+			val listener = RecordingListener()
+			val dispatcher = TapGridDispatcher(root, listener)
+			val downTime = SystemClock.uptimeMillis()
+			dispatchMotionEvent(dispatcher, MotionEvent.ACTION_DOWN, downTime, 270f, 30f)
+			SystemClock.sleep((ViewConfiguration.getTapTimeout() + ViewConfiguration.getLongPressTimeout() + 150).toLong())
+			instrumentation.waitForIdleSync()
+			assertEquals(TapGridArea.TOP_RIGHT, listener.lastLongArea)
+			assertEquals(1, listener.gridLongTouchCount)
+			dispatchMotionEvent(dispatcher, MotionEvent.ACTION_UP, downTime, 270f, 30f)
+			assertEquals(0, listener.gridTapCount)
+		}
+	}
+
+	private fun dispatchTap(dispatcher: TapGridDispatcher, x: Float, y: Float) {
+		val downTime = SystemClock.uptimeMillis()
+		dispatchMotionEvent(dispatcher, MotionEvent.ACTION_DOWN, downTime, x, y)
+		SystemClock.sleep(40)
+		dispatchMotionEvent(dispatcher, MotionEvent.ACTION_UP, downTime, x, y)
+	}
+
+	private fun dispatchMotionEvent(
+		dispatcher: TapGridDispatcher,
+		action: Int,
+		downTime: Long,
+		x: Float,
+		y: Float,
+	) {
+		val event = MotionEvent.obtain(
+			downTime,
+			SystemClock.uptimeMillis(),
+			action,
+			x,
+			y,
+			0,
+		)
+		try {
+			dispatcher.dispatchTouchEvent(event)
+		} finally {
+			event.recycle()
 		}
 	}
 
