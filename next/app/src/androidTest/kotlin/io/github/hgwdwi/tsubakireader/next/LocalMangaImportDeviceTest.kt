@@ -175,7 +175,6 @@ class LocalMangaImportDeviceTest {
         } finally {
             composeRule.waitForIdle()
             runBlocking {
-                store.save(session, 0)
                 store.saveMode(MangaReadingMode.VERTICAL)
                 store.clearCache()
             }
