@@ -424,10 +424,16 @@ class LocalMangaImportRepository(private val root: File) {
     }
 
     private fun safeChild(parent: File, relative: String): File {
-        require(relative.isNotBlank() && !relative.startsWith("/") && !relative.contains(".."))
+        require(relative.isNotBlank()) { "本地漫画相对路径为空" }
+        val normalized = relative.replace('\\', '/')
+        require(!normalized.startsWith("/") && normalized.split('/').none { it.isBlank() || it == "." || it == ".." }) {
+            "拒绝不安全的本地漫画相对路径：$relative"
+        }
         val rootPath = parent.canonicalFile
-        val child = File(parent, relative).canonicalFile
-        require(child.path.startsWith(rootPath.path + File.separator)) { "拒绝访问漫画目录外的文件" }
+        val child = File(rootPath, normalized).canonicalFile
+        require(child.path.startsWith(rootPath.path + File.separator)) {
+            "拒绝访问漫画目录外的文件：relative=$relative child=$child root=$rootPath"
+        }
         return child
     }
 
