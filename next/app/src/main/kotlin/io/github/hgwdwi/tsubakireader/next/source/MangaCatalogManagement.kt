@@ -83,8 +83,15 @@ object MangaCatalogManagement {
           "name":"自定义漫画源",
           "baseUrl":"https://example.org/",
           "search":{"url":"/search?q={{keyword}}&page={{page}}","itemSelector":"a.result","title":"@text","detailUrl":"@href"},
-          "detail":{"title":"h1@text"},
-          "chapters":{"itemSelector":"a.chapter","title":"@text","url":"@href"},
+          "filters":[
+            {"id":"category","name":"分类","type":"select","param":"category","options":[{"label":"全部","value":""},{"label":"动作","value":"action"},{"label":"恋爱","value":"romance"}]},
+            {"id":"author","name":"作者","type":"text","param":"author"},
+            {"id":"tags","name":"标签","type":"multi_select","param":"tags","separator":",","options":[{"label":"热血","value":"action"},{"label":"奇幻","value":"fantasy"},{"label":"日常","value":"slice-of-life"}]},
+            {"id":"status","name":"状态","type":"select","param":"status","options":[{"label":"全部","value":""},{"label":"连载","value":"ongoing"},{"label":"完结","value":"completed"}]},
+            {"id":"sort","name":"排序","type":"sort","param":"sort","directionParam":"direction","options":[{"label":"更新时间","value":"updated"},{"label":"人气","value":"popular"}]}
+          ],
+          "detail":{"title":"h1@text","description":".summary@text","cover":"img.cover@src","author":".author@text","artist":".artist@text","genres":".genres .genre@text","status":".status@text","alternativeTitles":".alternative-titles .title@text"},
+          "chapters":{"itemSelector":"a.chapter","title":"@text","url":"@href","chapterNumber":".number@text","dateUpload":".date@data-timestamp","scanlator":".scanlator@text","locked":".locked@text"},
           "pages":{"itemSelector":"img.page","imageUrl":"@src"}
         }
     """.trimIndent()

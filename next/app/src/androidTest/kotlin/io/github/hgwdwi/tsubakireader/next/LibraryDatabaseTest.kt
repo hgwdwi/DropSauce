@@ -1,6 +1,9 @@
 package io.github.hgwdwi.tsubakireader.next
 
 import androidx.room.Room
+import androidx.sqlite.db.SupportSQLiteDatabase
+import androidx.sqlite.db.SupportSQLiteOpenHelper
+import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.hgwdwi.tsubakireader.next.data.*
@@ -11,6 +14,156 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class LibraryDatabaseTest {
+    @Test fun migration4To5AddsNullableAndDefaultedMangaMetadataColumns() {
+        val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+        val helper = FrameworkSQLiteOpenHelperFactory().create(
+            SupportSQLiteOpenHelper.Configuration.builder(ctx)
+                .name(null)
+                .callback(object : SupportSQLiteOpenHelper.Callback(4) {
+                    override fun onCreate(db: SupportSQLiteDatabase) {
+                        db.execSQL(
+                            "CREATE TABLE library_works (" +
+                                "id TEXT NOT NULL PRIMARY KEY, family TEXT NOT NULL, sourceId TEXT NOT NULL, " +
+                                "sourceName TEXT NOT NULL, detailUrl TEXT NOT NULL, title TEXT NOT NULL, coverUrl TEXT, " +
+                                "favorite INTEGER NOT NULL, category TEXT NOT NULL, lastChapterUrl TEXT NOT NULL, " +
+                                "lastChapterTitle TEXT NOT NULL, page INTEGER NOT NULL, pageCount INTEGER NOT NULL, " +
+                                "chapterCount INTEGER NOT NULL, lastReadAt INTEGER NOT NULL, lastCheckedAt INTEGER NOT NULL, " +
+                                "hasUpdate INTEGER NOT NULL, chapterFingerprint TEXT NOT NULL, addedAt INTEGER NOT NULL)"
+                        )
+                        db.execSQL("CREATE INDEX IF NOT EXISTS index_library_works_sourceId ON library_works(sourceId)")
+                    }
+                    override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+                })
+                .build()
+        )
+        try {
+            val db = helper.writableDatabase
+            ReaderDatabase.MIGRATION_4_5.migrate(db)
+            val defaults = mutableMapOf<String, String?>()
+            db.query("PRAGMA table_info(library_works)").use { cursor ->
+                while (cursor.moveToNext()) {
+                    defaults[cursor.getString(1)] =
+                        if (cursor.isNull(4)) null else cursor.getString(4)
+                }
+            }
+            assertTrue(defaults.keys.containsAll(listOf(
+                "author", "artist", "genresText", "description",
+                "publicationStatus", "alternativeTitlesText"
+            )))
+            assertNull(defaults["author"])
+            assertNull(defaults["artist"])
+            assertEquals("''", defaults["genresText"])
+            assertNull(defaults["description"])
+            assertNull(defaults["publicationStatus"])
+            assertEquals("''", defaults["alternativeTitlesText"])
+        } finally {
+            helper.close()
+        }
+    }
+
+    @Test fun migration5To6CreatesChapterProgressTableAndCascadeDelete() {
+        val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+        val helper = FrameworkSQLiteOpenHelperFactory().create(
+            SupportSQLiteOpenHelper.Configuration.builder(ctx)
+                .name(null)
+                .callback(object : SupportSQLiteOpenHelper.Callback(5) {
+                    override fun onCreate(db: SupportSQLiteDatabase) {
+                        db.execSQL("CREATE TABLE library_works (id TEXT NOT NULL PRIMARY KEY)")
+                    }
+                    override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+                })
+                .build()
+        )
+        try {
+            val db = helper.writableDatabase
+            db.execSQL("PRAGMA foreign_keys = ON")
+            ReaderDatabase.MIGRATION_5_6.migrate(db)
+            val columns = mutableSetOf<String>()
+            db.query("PRAGMA table_info(manga_chapter_progress)").use { cursor ->
+                while (cursor.moveToNext()) columns += cursor.getString(1)
+            }
+            assertEquals(
+                setOf("workId", "chapterUrl", "chapterTitle", "page", "pageCount", "lastReadAt", "completed"),
+                columns
+            )
+            db.execSQL("INSERT INTO library_works(id) VALUES ('work-1')")
+            db.execSQL(
+                "INSERT INTO manga_chapter_progress(workId, chapterUrl, chapterTitle, page, pageCount, lastReadAt, completed) " +
+                    "VALUES ('work-1', '/chapter/1', '第一话', 0, 10, 100, 0)"
+            )
+            db.execSQL("DELETE FROM library_works WHERE id = 'work-1'")
+            db.query("SELECT COUNT(*) FROM manga_chapter_progress").use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals(0, cursor.getInt(0))
+            }
+        } finally {
+            helper.close()
+        }
+    }
+
+    @Test fun mangaChapterProgressIsIndependentMonotonicAndCascadesOnDelete() = runBlocking {
+        val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+        val db = Room.inMemoryDatabaseBuilder(ctx, ReaderDatabase::class.java).build()
+        try {
+            val dao = db.libraryDao()
+            val work = LibraryWork.create("MANGA", "chapter-progress", "Fixture", "/book", "Manga", null)
+            dao.recordMangaRead(work, "/chapter/1", "第一话", page = 0, pages = 3, at = 100L)
+            dao.recordMangaRead(work, "/chapter/1", "第一话", page = 2, pages = 3, at = 200L)
+            dao.recordMangaRead(work, "/chapter/1", "第一话", page = 0, pages = 3, at = 150L)
+            dao.recordMangaRead(work, "/chapter/2", "第二话", page = 1, pages = 5, at = 300L)
+
+            val progress = dao.getAllChapterProgress().associateBy { it.chapterUrl }
+            assertEquals(2, progress["/chapter/1"]?.page)
+            assertTrue(progress["/chapter/1"]?.completed == true)
+            assertEquals(1, progress["/chapter/2"]?.page)
+            assertFalse(progress["/chapter/2"]?.completed == true)
+            assertEquals(2, progress.size)
+
+            dao.delete(work.id)
+            assertTrue(dao.getAllChapterProgress().isEmpty())
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test fun manualChapterReadStateCanBeToggledAndStaleCallbacksAreIgnored() = runBlocking {
+        val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+        val db = Room.inMemoryDatabaseBuilder(ctx, ReaderDatabase::class.java).build()
+        try {
+            val dao = db.libraryDao()
+            val work = LibraryWork.create("MANGA", "manual-state", "Fixture", "/book", "Manga", null)
+            dao.setMangaChapterReadState(work, "/chapter/1", "第一话", completed = true, at = 100L)
+            val markedRead = requireNotNull(dao.getChapterProgress(work.id, "/chapter/1"))
+            assertTrue(markedRead.completed)
+            assertEquals(0, markedRead.pageCount)
+
+            dao.setMangaChapterReadState(work, "/chapter/1", "第一话", completed = false, at = 200L)
+            val markedUnread = requireNotNull(dao.getChapterProgress(work.id, "/chapter/1"))
+            assertFalse(markedUnread.completed)
+            assertEquals(0, markedUnread.pageCount)
+
+            // A late callback from the previous reader session must not undo the explicit unread action.
+            dao.recordMangaRead(work, "/chapter/1", "第一话", page = 2, pages = 5, at = 150L)
+            val afterStaleCallback = requireNotNull(dao.getChapterProgress(work.id, "/chapter/1"))
+            assertFalse(afterStaleCallback.completed)
+            assertEquals(0, afterStaleCallback.pageCount)
+
+            // Opening the chapter again restores an in-progress state; reaching the final page marks it read.
+            dao.recordMangaRead(work, "/chapter/1", "第一话", page = 0, pages = 5, at = 300L)
+            assertFalse(requireNotNull(dao.getChapterProgress(work.id, "/chapter/1")).completed)
+            dao.recordMangaRead(work, "/chapter/1", "第一话", page = 4, pages = 5, at = 400L)
+            assertTrue(requireNotNull(dao.getChapterProgress(work.id, "/chapter/1")).completed)
+
+            // Re-reading from an earlier page returns the chapter to in-progress.
+            dao.recordMangaRead(work, "/chapter/1", "第一话", page = 1, pages = 5, at = 500L)
+            val reopened = requireNotNull(dao.getChapterProgress(work.id, "/chapter/1"))
+            assertFalse(reopened.completed)
+            assertEquals(1, reopened.page)
+        } finally {
+            db.close()
+        }
+    }
+
     @Test fun favoriteHistoryAndOutOfOrderProgress() = runBlocking {
         val ctx = InstrumentationRegistry.getInstrumentation().targetContext
         val db = Room.inMemoryDatabaseBuilder(ctx, ReaderDatabase::class.java).build()
@@ -56,12 +209,15 @@ class LibraryDatabaseTest {
         val databaseName = "manga-progress-reopen-${System.currentTimeMillis()}.db"
         val work = LibraryWork.create(
             "MANGA", "progress-reopen-fixture", "Fixture",
-            "https://progress-test.invalid/book", "Progress persistence fixture", null
+            "https://progress-test.invalid/book", "Progress persistence fixture", null,
+            author = "持久化作者", artist = "持久化画师",
+            genres = listOf("动作", "悬疑"), description = "持久化简介",
+            publicationStatus = "连载中", alternativeTitles = listOf("持久化别名")
         )
         var db: ReaderDatabase? = null
         try {
             db = Room.databaseBuilder(ctx, ReaderDatabase::class.java, databaseName).build()
-            db.libraryDao().recordRead(
+            db.libraryDao().recordMangaRead(
                 work, "https://progress-test.invalid/chapter/7", "第七章",
                 page = 12, pages = 28, at = 7000L
             )
@@ -76,9 +232,21 @@ class LibraryDatabaseTest {
             assertEquals(12, restored.page)
             assertEquals(28, restored.pageCount)
             assertEquals(7000L, restored.lastReadAt)
+            assertEquals("持久化作者", restored.author)
+            assertEquals("持久化画师", restored.artist)
+            assertEquals("动作、悬疑", restored.genresText)
+            assertEquals("持久化简介", restored.description)
+            assertEquals("连载中", restored.publicationStatus)
+            assertEquals("持久化别名", restored.alternativeTitlesText)
+            val restoredChapter = requireNotNull(
+                db.libraryDao().getChapterProgress(work.id, "https://progress-test.invalid/chapter/7")
+            )
+            assertEquals(12, restoredChapter.page)
+            assertEquals(28, restoredChapter.pageCount)
+            assertFalse(restoredChapter.completed)
 
-            // A delayed callback from an older screen must not overwrite the newer position.
-            db.libraryDao().recordRead(
+            // A delayed callback from an older screen must not overwrite the newer work position.
+            db.libraryDao().recordMangaRead(
                 work, "https://progress-test.invalid/chapter/2", "第二章",
                 page = 1, pages = 9, at = 2000L
             )
@@ -86,6 +254,94 @@ class LibraryDatabaseTest {
             assertEquals("https://progress-test.invalid/chapter/7", afterStaleWrite.lastChapterUrl)
             assertEquals(12, afterStaleWrite.page)
             assertEquals(7000L, afterStaleWrite.lastReadAt)
+            assertEquals(
+                12,
+                requireNotNull(db.libraryDao().getChapterProgress(
+                    work.id, "https://progress-test.invalid/chapter/7"
+                )).page
+            )
+        } finally {
+            db?.close()
+            ctx.deleteDatabase(databaseName)
+        }
+    }
+
+
+    @Test fun mihonExtensionRemovalPreservesShelfAndChapterProgressAcrossReinstall() = runBlocking {
+        val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+        val databaseName = "mihon-uninstall-preserve-${System.currentTimeMillis()}.db"
+        val sourceId = "mihon:eu.kanade.tachiyomi.extension.zh.baozimhorg:106040:4242"
+        val chapterUrl = "https://baozimh.org/chapter/179"
+        val source = SourceRecordEntity(
+            id = sourceId,
+            sourceKey = "mihon-goda-preserve-fixture",
+            name = "GoDa漫画",
+            sourceUrl = "https://baozimh.org",
+            declaredType = 1,
+            originalEnabled = false,
+            enabled = false,
+            classification = "MANGA_MIHO_APK",
+            ruleCompatibility = "MIHON_EXTENSION_API",
+            verificationState = "IMPORTED_UNVERIFIED",
+            rawJson = """{"engine":"mihon-apk","packageName":"eu.kanade.tachiyomi.extension.zh.baozimhorg"}""",
+            sourcePackHash = "fixture-goda-apk-hash-v1",
+            sourceIndex = 0,
+            importedAtEpochMs = 100L
+        )
+        val work = LibraryWork.create(
+            family = "MANGA",
+            sourceId = sourceId,
+            sourceName = "GoDa漫画",
+            detailUrl = "https://baozimh.org/comic/brain-student-council",
+            title = "脑洞学生会",
+            coverUrl = null
+        )
+        var db: ReaderDatabase? = null
+        try {
+            db = Room.databaseBuilder(ctx, ReaderDatabase::class.java, databaseName).build()
+            db.reconcileMihonSources(listOf(source))
+            db.libraryDao().recordMangaRead(
+                work, chapterUrl, "第179话", page = 2, pages = 18, at = 17900L
+            )
+
+            // Simulate extension uninstall: reconciliation marks its source unavailable,
+            // but must not delete user-owned library records or reading history.
+            db.reconcileMihonSources(emptyList())
+            val unavailable = requireNotNull(db.sourceDao().getAll().single { it.id == sourceId })
+            assertEquals("EXTENSION_UNAVAILABLE", unavailable.verificationState)
+            assertFalse(unavailable.enabled)
+            db.close()
+            db = null
+
+            // Reopen the same file-backed database after the extension has disappeared.
+            db = Room.databaseBuilder(ctx, ReaderDatabase::class.java, databaseName).build()
+            val preservedWork = requireNotNull(db.libraryDao().get(work.id))
+            assertEquals("脑洞学生会", preservedWork.title)
+            assertEquals(sourceId, preservedWork.sourceId)
+            assertEquals(chapterUrl, preservedWork.lastChapterUrl)
+            assertEquals("第179话", preservedWork.lastChapterTitle)
+            assertEquals(2, preservedWork.page)
+            assertEquals(18, preservedWork.pageCount)
+            val preservedProgress = requireNotNull(db.libraryDao().getChapterProgress(work.id, chapterUrl))
+            assertEquals(2, preservedProgress.page)
+            assertEquals(18, preservedProgress.pageCount)
+            assertFalse(preservedProgress.completed)
+
+            // Reinstalling the same extension makes the source visible again, but never
+            // restores a previous trust/acceptance state automatically.
+            db.reconcileMihonSources(listOf(source))
+            val reinstalled = requireNotNull(db.sourceDao().getAll().single { it.id == sourceId })
+            assertEquals("IMPORTED_UNVERIFIED", reinstalled.verificationState)
+            assertFalse(reinstalled.enabled)
+            assertTrue(reinstalled.mangaAcceptanceJson.isBlank())
+            assertNotNull(db.libraryDao().get(work.id))
+            assertNotNull(db.libraryDao().getChapterProgress(work.id, chapterUrl))
+
+            db.close()
+            db = null
+            db = Room.databaseBuilder(ctx, ReaderDatabase::class.java, databaseName).build()
+            assertEquals("脑洞学生会", requireNotNull(db.libraryDao().get(work.id)).title)
+            assertEquals(2, requireNotNull(db.libraryDao().getChapterProgress(work.id, chapterUrl)).page)
         } finally {
             db?.close()
             ctx.deleteDatabase(databaseName)

@@ -17,9 +17,10 @@ class MihonExecutionPolicyDeviceTest {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val identity = MihonExecutionPolicy.currentDeviceIdentity(context)
 
+        assertTrue("GoDa live acceptance is restricted to Android 15 (API 35)", android.os.Build.VERSION.SDK_INT == 35)
         assertTrue(
-            "CI device must be a debuggable disposable SDK emulator; " +
-                "hardware=${identity.hardware}, model=${identity.model}, debuggable=${identity.debuggable}",
+            "CI device must be a debuggable disposable Android 15 SDK emulator; " +
+                "hardware=${identity.hardware}, model=${identity.model}, sdk=${identity.sdkInt}, debuggable=${identity.debuggable}",
             MihonExecutionPolicy.isDisposableDebugEmulator(identity),
         )
         assertNull(
@@ -28,7 +29,7 @@ class MihonExecutionPolicyDeviceTest {
         Log.i(
             "MangaAcceptance",
             "GODA_DEVICE_POLICY_PASS hardware=${identity.hardware} model=${identity.model} " +
-                "debuggable=${identity.debuggable} third_party_executed=NO",
+                "sdk=${identity.sdkInt} debuggable=${identity.debuggable} third_party_executed=NO",
         )
     }
 }

@@ -9,9 +9,9 @@ The native manga engine is independent of Legado. Each source entry is one JSON 
 - Search URL placeholders: {{keyword}} (UTF-8 URL-encoded), {{page}}, and {{baseUrl}}.
 - CSS selectors are evaluated with Jsoup.
 - Selector suffixes: @text, @ownText, @html, @href, @src, or any HTML attribute such as @data-src.
-- Relative URLs are resolved against the source base URL and restricted to HTTP(S).
+- Relative URL templates are resolved against the source base URL; links extracted from HTML are resolved against the declaring page. All resolved URLs must use HTTP(S).
 - JavaScript, WebView rules, POST, XPath, JSONPath, and arbitrary code are not executed.
-- Bounds: 200 search pages, 100 results per search, 2,000 chapter rows, 500 image URLs per chapter.
+- Bounds: 200 search pages, 100 results per search, 100 HTML pages per chapter directory or image list, 2,000 chapter rows, 500 image URLs per chapter.
 
 ## Example
 
@@ -38,19 +38,40 @@ The native manga engine is independent of Legado. Each source entry is one JSON 
     "title": "h1@text",
     "description": ".summary@text",
     "cover": "img.cover@src",
+    "author": ".author@text",
+    "artist": ".artist@text",
+    "genres": ".genres .genre@text",
+    "status": ".status@text",
+    "alternativeTitles": ".alternative-titles .title@text",
     "chapterListUrl": "a.chapter-index@href"
   },
   "chapters": {
     "itemSelector": ".chapter-list a",
-    "title": "@text",
-    "url": "@href"
+    "title": ".title@text",
+    "url": "@href",
+    "chapterNumber": ".number@text",
+    "dateUpload": ".date@data-timestamp",
+    "scanlator": ".scanlator@text",
+    "locked": ".locked@text",
+    "nextPageUrl": "a.next@href"
   },
   "pages": {
     "itemSelector": ".reader-page img",
-    "imageUrl": "@data-src"
+    "imageUrl": "@data-src",
+    "nextPageUrl": "a.next@href"
   }
 }
 ```
+
+## HTML pagination
+
+- `chapters.nextPageUrl` and `pages.nextPageUrl` are optional CSS extraction rules. Omit them for single-page directories or chapters.
+- When present, the rule must extract a normal HTTP(S) link from the current HTML page. Relative links are resolved against the page that contains the link, not the source root.
+- Chapter URLs and image URLs are also resolved against the HTML page that declares them.
+- Repeated chapter URLs and image URLs are deduplicated while preserving first-seen order.
+- Optional detail selectors: `author`, `artist`, `genres`, `status`, and `alternativeTitles`. List selectors return all matching elements; comma-like separators inside a matched value are split into individual labels.
+- Optional chapter selectors: `chapterNumber` (numeric), `dateUpload` (Unix seconds, Unix milliseconds, or ISO date/time), `scanlator`, and `locked`. Missing metadata is left blank rather than guessed.
+- Pagination stops when the next-link rule is absent or returns an empty value. Repeated page URLs are rejected as a loop, and exceeding 100 HTML pages is a hard failure rather than silent truncation.
 
 ## Verification semantics
 

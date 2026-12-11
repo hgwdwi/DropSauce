@@ -2,6 +2,8 @@ package io.github.hgwdwi.tsubakireader.next
 
 import android.util.Log
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -142,17 +144,56 @@ class MihonLiveAppUiTest {
 
             // Search and open the exact title through the normal Manga tab controls.
             mainList.performScrollToNode(hasTestTag("manga-search-query"))
-            composeRule.onNodeWithTag("manga-search-query").performTextInput(keyword)
-            composeRule.onNodeWithTag("manga-search-submit").performClick()
+            val searchField = composeRule.onNodeWithTag("manga-search-query")
+            searchField.performTextInput(keyword)
+            searchField.assertTextContains(keyword)
+            val searchButton = composeRule.onNodeWithTag("manga-search-submit")
+            runCatching {
+                composeRule.waitUntil(30_000) {
+                    runCatching {
+                        searchButton.assertIsEnabled()
+                        true
+                    }.getOrDefault(false)
+                }
+            }.onFailure { error ->
+                throw AssertionError(
+                    "GoDa search button never became enabled after extension load",
+                    error
+                )
+            }
+            searchButton.assertIsEnabled()
+            Log.i(TAG, "LIVE_APP_UI_SEARCH_BUTTON_READY")
+            mainList.performScrollToNode(hasTestTag("manga-status-message"))
+            val statusBeforeSearch = textForTag("manga-status-message")
+            assertTrue(
+                "Manga status message is missing from the UI semantics tree",
+                statusBeforeSearch != "<missing:manga-status-message>"
+            )
+            mainList.performScrollToNode(hasTestTag("manga-search-submit"))
+            searchButton.performClick()
             val resultTag = "manga-result-$expectedTitle"
             val openResultTag = "manga-result-open-$expectedTitle"
             mainList.performScrollToNode(hasTestTag("manga-status-message"))
-            composeRule.waitUntil(60_000) {
-                runCatching {
-                    assertTagContains("manga-status-message", "搜索完成，找到")
-                    true
-                }.getOrDefault(false)
+            runCatching {
+                composeRule.waitUntil(60_000) {
+                    val current = textForTag("manga-status-message")
+                    current.isNotBlank() &&
+                        current != statusBeforeSearch &&
+                        current != "正在搜索漫画……"
+                }
+            }.onFailure { error ->
+                throw AssertionError(
+                    "Search did not reach a terminal UI status; before='$statusBeforeSearch', after='${textForTag("manga-status-message")}'",
+                    error
+                )
             }
+            val terminalSearchStatus = textForTag("manga-status-message")
+            Log.i(TAG, "LIVE_APP_UI_SEARCH_STATUS=$terminalSearchStatus")
+            assertTrue(
+                "Unexpected terminal manga search status: '$terminalSearchStatus'",
+                terminalSearchStatus.startsWith("搜索完成，第 1 页找到")
+            )
+            Log.i(TAG, "LIVE_APP_UI_SEARCH_PASS title=$expectedTitle")
             mainList.performScrollToNode(hasTestTag(resultTag))
             waitForTag(resultTag, 30_000)
             mainList.performScrollToNode(hasTestTag(openResultTag))
@@ -216,7 +257,28 @@ class MihonLiveAppUiTest {
             assertEquals(sourceName, retained.name)
             assertFalse("Uninstalled source must be disabled", retained.enabled)
             assertEquals("EXTENSION_UNAVAILABLE", retained.verificationState)
-            Log.i(TAG, "LIVE_APP_UI_UNINSTALL_PASS apk_deleted=PASS history_retained=PASS disabled=PASS")
+
+            // Verify the user-owned shelf row and chapter progress, not merely the source record.
+            val retainedReading = runBlocking {
+                val db = ReaderDatabase.get(context)
+                val work = db.libraryDao().getAllOnce().single {
+                    it.sourceId == retained.id && it.title == expectedTitle
+                }
+                val progress = requireNotNull(
+                    db.libraryDao().getChapterProgress(work.id, work.lastChapterUrl)
+                )
+                work to progress
+            }
+            val retainedWork = retainedReading.first
+            val retainedProgress = retainedReading.second
+            assertEquals(chapterTitle, retainedWork.lastChapterTitle)
+            assertEquals(2, retainedWork.page) // zero-based third page
+            assertEquals(11, retainedWork.pageCount)
+            assertEquals(chapterTitle, retainedProgress.chapterTitle)
+            assertEquals(2, retainedProgress.page)
+            assertEquals(11, retainedProgress.pageCount)
+            assertFalse(retainedProgress.completed)
+            Log.i(TAG, "LIVE_APP_UI_UNINSTALL_PASS apk_deleted=PASS history_retained=PASS page=3 disabled=PASS")
         } finally {
             // Safety cleanup also runs if an assertion or UI interaction fails.
             composeRule.waitForIdle()
@@ -230,6 +292,14 @@ class MihonLiveAppUiTest {
             context.cacheDir.listFiles()
                 ?.filter { it.isFile && it.extension == "apk" }
                 ?.forEach { it.delete() }
+        }
+    }
+
+    private fun textForTag(tag: String): String {
+        val nodes = composeRule.onAllNodesWithTag(tag).fetchSemanticsNodes()
+        if (nodes.isEmpty()) return "<missing:$tag>"
+        return nodes.joinToString(" ") { node ->
+            node.config[SemanticsProperties.Text].joinToString(" ") { value -> value.text }
         }
     }
 

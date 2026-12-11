@@ -65,6 +65,14 @@ fun LibraryWorkCard(work: LibraryWork, available: Boolean, busy: Boolean,
             Text(work.title, style = MaterialTheme.typography.titleMedium)
             Text((if (work.family == "MANGA") "漫画" else "小说") + " · " + work.sourceName +
                 " · " + work.category.ifBlank { "未分类" }, style = MaterialTheme.typography.bodySmall)
+            if (work.family == "MANGA") {
+                listOfNotNull(work.author, work.artist).filter(String::isNotBlank)
+                    .joinToString(" · ").takeIf(String::isNotBlank)?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                if (work.genresText.isNotBlank() || !work.publicationStatus.isNullOrBlank()) {
+                    Text(listOfNotNull(work.publicationStatus, work.genresText.takeIf(String::isNotBlank))
+                        .joinToString(" · "), style = MaterialTheme.typography.bodySmall)
+                }
+            }
             if (work.lastChapterTitle.isNotBlank()) {
                 Text("上次：" + work.lastChapterTitle +
                     if (work.pageCount > 0) " · ${work.page + 1}/${work.pageCount} 页" else "")

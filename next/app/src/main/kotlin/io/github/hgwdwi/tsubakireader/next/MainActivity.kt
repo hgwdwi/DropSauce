@@ -1,6 +1,7 @@
 package io.github.hgwdwi.tsubakireader.next
 
 import android.os.Bundle
+import android.util.Log
 import io.github.hgwdwi.tsubakireader.next.backup.ReaderBackupManager
 import io.github.hgwdwi.tsubakireader.next.data.LibraryWork
 import io.github.hgwdwi.tsubakireader.next.data.LibraryFilter
@@ -85,6 +86,11 @@ import io.github.hgwdwi.tsubakireader.next.source.MangaDetail
 import io.github.hgwdwi.tsubakireader.next.source.MangaPageRef
 import io.github.hgwdwi.tsubakireader.next.source.MangaSearchHit
 import io.github.hgwdwi.tsubakireader.next.source.MangaSearchRequest
+import io.github.hgwdwi.tsubakireader.next.source.MangaBrowseRequest
+import io.github.hgwdwi.tsubakireader.next.source.MangaDiscoveryMode
+import io.github.hgwdwi.tsubakireader.next.source.MangaSourceFilterDescriptor
+import io.github.hgwdwi.tsubakireader.next.source.MangaSourceFilterKind
+import io.github.hgwdwi.tsubakireader.next.source.MangaSourceFilterValue
 import io.github.hgwdwi.tsubakireader.next.source.MihonExtensionCatalogClient
 import io.github.hgwdwi.tsubakireader.next.source.MihonExtensionCatalogSnapshot
 import io.github.hgwdwi.tsubakireader.next.source.MihonExtensionApkPreparer
@@ -98,6 +104,8 @@ import io.github.hgwdwi.tsubakireader.next.source.SourceDescriptor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+private const val MAX_MANGA_SEARCH_PAGES = 200
 
 class MainActivity : ComponentActivity() {
     private val importStatus = mutableStateOf("尚未导入来源")
@@ -238,7 +246,8 @@ class MainActivity : ComponentActivity() {
                                 ReaderBackupManager.encode(
                                     database.sourceDao().getAll(),
                                     database.libraryDao().getAllOnce(),
-                                    MangaReaderStore(applicationContext).mode()
+                                    MangaReaderStore(applicationContext).mode(),
+                                    database.libraryDao().getAllChapterProgress()
                                 )
                             }
                             withContext(Dispatchers.IO) {
@@ -269,13 +278,16 @@ class MainActivity : ComponentActivity() {
                                     ReaderBackupManager.decode(it)
                                 } ?: error("无法打开完整备份文件")
                                 val data = ReaderBackupManager.mergeData(payload)
-                                val report = database.mergeBackup(data.sources, data.library)
+                                val report = database.mergeBackup(
+                                    data.sources, data.library, data.mangaChapterProgress
+                                )
                                 data to report
                             }
                         }.onSuccess { result ->
                             MangaReaderStore(applicationContext).saveMode(result.first.mangaReadingMode)
                             importStatus.value = "恢复完成：新增来源 " + result.second.sourcesAdded +
                                 " 条、书架作品 " + result.second.worksAdded +
+                                " 条、章节进度 " + result.second.chapterProgressMerged +
                                 " 条；已有记录保留，恢复来源全部停用并需重新验收"
                         }.onFailure { error ->
                             importError.value = true
@@ -371,6 +383,9 @@ private fun TsubakiNextApp(
     var libraryMessage by remember { mutableStateOf("") }
     var novelWork by remember { mutableStateOf<LibraryWork?>(null) }
     var mangaWork by remember { mutableStateOf<LibraryWork?>(null) }
+    val mangaChapterProgress by remember(mangaWork?.id) {
+        database.libraryDao().observeChapterProgress(mangaWork?.id.orEmpty())
+    }.collectAsState(initial = emptyList())
     var mangaResumePage by remember { mutableStateOf<Int?>(null) }
     val novelSources = remember(sources) { sources.filter { it.classification == "NOVEL_LEGADO" } }
     var loadedMihonSourceIds by remember { mutableStateOf<Set<String>>(emptySet()) }
@@ -412,8 +427,36 @@ private fun TsubakiNextApp(
     var mangaBusy by remember { mutableStateOf(false) }
     var mangaStatusMessage by remember { mutableStateOf("") }
     var mangaSearchResults by remember { mutableStateOf(emptyList<MangaSearchHit>()) }
+    var mangaSearchQuery by remember { mutableStateOf("") }
+    var mangaSearchPage by remember { mutableStateOf(0) }
+    var mangaSearchHasNextPage by remember { mutableStateOf<Boolean?>(null) }
+    var mangaDiscoveryMode by remember { mutableStateOf(MangaDiscoveryMode.SEARCH) }
+    var mangaSourceFilters by remember { mutableStateOf(emptyList<MangaSourceFilterDescriptor>()) }
+    var mangaFilterValues by remember { mutableStateOf(emptyMap<Int, String>()) }
+    var mangaFilterDialogOpen by remember { mutableStateOf(false) }
     var selectedMangaDetail by remember { mutableStateOf<MangaDetail?>(null) }
     var mangaChapters by remember { mutableStateOf(emptyList<MangaChapter>()) }
+    var mangaChapterReversed by remember(mangaWork?.id, selectedMangaDetail?.chapterIndexUrl) { mutableStateOf(false) }
+    var mangaChapterQuery by remember(mangaWork?.id, selectedMangaDetail?.chapterIndexUrl) { mutableStateOf("") }
+    var mangaChapterReadFilter by remember(mangaWork?.id, selectedMangaDetail?.chapterIndexUrl) {
+        mutableStateOf(MangaChapterReadFilter.ALL)
+    }
+    val mangaChapterProgressByUrl = remember(mangaChapterProgress) {
+        mangaChapterProgress.associateBy { it.chapterUrl }
+    }
+    val mangaChapterReadCounts = remember(mangaChapters, mangaChapterProgressByUrl) {
+        countMangaChapterReadFilters(mangaChapters, mangaChapterProgressByUrl)
+    }
+    val filteredMangaChapters = remember(
+        mangaChapters, mangaChapterProgressByUrl, mangaChapterQuery, mangaChapterReadFilter
+    ) {
+        filterMangaChapters(
+            mangaChapters, mangaChapterProgressByUrl, mangaChapterQuery, mangaChapterReadFilter
+        )
+    }
+    val displayedMangaChapters = remember(filteredMangaChapters, mangaChapterReversed) {
+        if (mangaChapterReversed) filteredMangaChapters.asReversed() else filteredMangaChapters
+    }
     var mangaPages by remember { mutableStateOf(emptyList<MangaPageRef>()) }
     var mangaPreviewBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
     var mangaReaderSession by remember { mutableStateOf<MangaReaderSession?>(null) }
@@ -490,6 +533,13 @@ private fun TsubakiNextApp(
         if (mangaSources.none { it.id == selectedMangaSourceId }) {
             selectedMangaSourceId = mangaSources.firstOrNull()?.id.orEmpty()
             mangaSearchResults = emptyList()
+            mangaSearchQuery = ""
+            mangaSearchPage = 0
+            mangaSearchHasNextPage = null
+            mangaDiscoveryMode = MangaDiscoveryMode.SEARCH
+            mangaSourceFilters = emptyList()
+            mangaFilterValues = emptyMap()
+            mangaFilterDialogOpen = false
             selectedMangaDetail = null
             mangaChapters = emptyList()
             mangaPages = emptyList()
@@ -721,6 +771,13 @@ private fun TsubakiNextApp(
 
     fun clearMangaReadingState() {
         mangaSearchResults = emptyList()
+        mangaSearchQuery = ""
+        mangaSearchPage = 0
+        mangaSearchHasNextPage = null
+        mangaDiscoveryMode = MangaDiscoveryMode.SEARCH
+        mangaSourceFilters = emptyList()
+        mangaFilterValues = emptyMap()
+        mangaFilterDialogOpen = false
         selectedMangaDetail = null
         mangaChapters = emptyList()
         mangaPages = emptyList()
@@ -784,8 +841,27 @@ private fun TsubakiNextApp(
     }
 
     fun runMangaSearch(source: SourceRecordEntity) {
+        val query = mangaKeyword.trim()
+        if (mangaBusy) {
+            mangaStatusMessage = "已有漫画任务正在执行，请稍后重试"
+            Log.w("MangaUiSearch", "REJECTED reason=busy source=${source.id}")
+            return
+        }
+        if (query.isBlank()) {
+            mangaStatusMessage = "请输入漫画名称后再搜索"
+            Log.w("MangaUiSearch", "REJECTED reason=blank_query source=${source.id}")
+            return
+        }
+        mangaDiscoveryMode = MangaDiscoveryMode.SEARCH
+        val filters = mangaFilterValues.map { (index, value) ->
+            MangaSourceFilterValue(index, value)
+        }
+        Log.i("MangaUiSearch", "REQUEST source=${source.id} queryLength=${query.length} filters=${filters.size}")
         scope.launch {
             mangaBusy = true
+            mangaSearchQuery = query
+            mangaSearchPage = 0
+            mangaSearchHasNextPage = null
             mangaStatusMessage = "正在搜索漫画……"
             mangaSearchResults = emptyList()
             selectedMangaDetail = null
@@ -794,16 +870,177 @@ private fun TsubakiNextApp(
             mangaPreviewBitmap = null
             runCatching {
                 withContext(Dispatchers.IO) {
-                    mangaEngineFor(source).search(
+                    val page = mangaEngineFor(source).searchPage(
                         descriptor(source),
-                        MangaSearchRequest(keyword = mangaKeyword.trim())
+                        MangaSearchRequest(keyword = query, page = 1, filters = filters)
                     )
+                    require(page.page == 1 && page.hits.all { it.sourceId == source.id }) {
+                        "漫画来源返回了不匹配的搜索结果"
+                    }
+                    page
                 }
-            }.onSuccess { results ->
-                mangaSearchResults = results
-                mangaStatusMessage = "搜索完成，找到 " + results.size + " 条漫画结果"
+            }.onSuccess { page ->
+                if (selectedMangaSource?.id == source.id && mangaSearchQuery == query) {
+                    mangaSearchResults = page.hits
+                    mangaSearchPage = page.page
+                    mangaSearchHasNextPage = page.hits.isNotEmpty() &&
+                        page.page < MAX_MANGA_SEARCH_PAGES && page.hasNextPage != false
+                    mangaStatusMessage = "搜索完成，第 1 页找到 " + page.hits.size + " 条漫画结果"
+                    Log.i("MangaUiSearch", "PASS source=${source.id} count=${page.hits.size} hasNext=${page.hasNextPage}")
+                } else {
+                    mangaStatusMessage = "搜索已返回，但当前来源或关键词已改变；结果未覆盖当前页面"
+                    Log.w("MangaUiSearch", "STALE_RESULT requestSource=${source.id} currentSource=${selectedMangaSource?.id} queryStillCurrent=${mangaSearchQuery == query}")
+                }
             }.onFailure { error ->
                 mangaStatusMessage = error.message ?: "漫画搜索失败"
+                Log.e("MangaUiSearch", "FAILED source=${source.id} error=${error.javaClass.simpleName}: ${error.message}", error)
+            }
+            mangaBusy = false
+        }
+    }
+
+    fun runMangaBrowse(source: SourceRecordEntity, mode: MangaDiscoveryMode) {
+        if (mode == MangaDiscoveryMode.SEARCH || mangaBusy) return
+        mangaDiscoveryMode = mode
+        mangaSearchQuery = ""
+        mangaSearchPage = 0
+        mangaSearchHasNextPage = null
+        mangaSearchResults = emptyList()
+        selectedMangaDetail = null
+        mangaChapters = emptyList()
+        mangaPages = emptyList()
+        mangaPreviewBitmap = null
+        scope.launch {
+            mangaBusy = true
+            mangaStatusMessage = if (mode == MangaDiscoveryMode.POPULAR) {
+                "正在加载热门漫画……"
+            } else {
+                "正在加载最新更新……"
+            }
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    val page = mangaEngineFor(source).browsePage(
+                        descriptor(source),
+                        MangaBrowseRequest(mode = mode, page = 1)
+                    )
+                    require(page.page == 1 && page.hits.all { it.sourceId == source.id }) {
+                        "漫画来源返回了不匹配的浏览结果"
+                    }
+                    page
+                }
+            }.onSuccess { page ->
+                if (selectedMangaSource?.id == source.id && mangaDiscoveryMode == mode) {
+                    mangaSearchResults = page.hits
+                    mangaSearchPage = page.page
+                    mangaSearchHasNextPage = page.hits.isNotEmpty() &&
+                        page.page < MAX_MANGA_SEARCH_PAGES && page.hasNextPage != false
+                    mangaStatusMessage = (if (mode == MangaDiscoveryMode.POPULAR) "热门漫画" else "最新更新") +
+                        "加载完成，第 1 页找到 ${page.hits.size} 条"
+                }
+            }.onFailure { error ->
+                if (selectedMangaSource?.id == source.id && mangaDiscoveryMode == mode) {
+                    mangaStatusMessage = error.message ?: "漫画列表加载失败"
+                }
+            }
+            mangaBusy = false
+        }
+    }
+
+    fun loadMangaSourceFilters(source: SourceRecordEntity) {
+        if (mangaBusy || mangaDiscoveryMode != MangaDiscoveryMode.SEARCH) return
+        scope.launch {
+            mangaBusy = true
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    mangaEngineFor(source).loadFilters(descriptor(source))
+                }
+            }.onSuccess { filters ->
+                if (selectedMangaSource?.id == source.id && mangaDiscoveryMode == MangaDiscoveryMode.SEARCH) {
+                    mangaSourceFilters = filters
+                    mangaFilterValues = filters.associate { it.index to it.initialValue }
+                    val usable = filters.any {
+                        it.kind in setOf(
+                            MangaSourceFilterKind.SELECT,
+                            MangaSourceFilterKind.MULTI_SELECT,
+                            MangaSourceFilterKind.TEXT,
+                            MangaSourceFilterKind.CHECKBOX,
+                            MangaSourceFilterKind.TRISTATE,
+                            MangaSourceFilterKind.SORT
+                        )
+                    }
+                    if (usable) {
+                        mangaFilterDialogOpen = true
+                    } else {
+                        mangaStatusMessage = "当前来源没有可用的分类或标签筛选条件"
+                    }
+                }
+            }.onFailure { error ->
+                mangaStatusMessage = error.message ?: "读取来源筛选条件失败"
+            }
+            mangaBusy = false
+        }
+    }
+
+    fun loadMoreMangaSearch(source: SourceRecordEntity) {
+        val mode = mangaDiscoveryMode
+        val query = mangaSearchQuery
+        val currentPage = mangaSearchPage
+        val searchQueryStillCurrent = mode != MangaDiscoveryMode.SEARCH ||
+            (query.isNotBlank() && mangaKeyword.trim() == query)
+        if (
+            mangaBusy ||
+            selectedMangaSource?.id != source.id ||
+            !searchQueryStillCurrent ||
+            currentPage !in 1 until MAX_MANGA_SEARCH_PAGES ||
+            mangaSearchHasNextPage == false
+        ) return
+
+        val nextPage = currentPage + 1
+        scope.launch {
+            mangaBusy = true
+            mangaStatusMessage = "正在加载第 ${nextPage} 页漫画结果……"
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    val engine = mangaEngineFor(source)
+                    val page = if (mode == MangaDiscoveryMode.SEARCH) {
+                        engine.searchPage(
+                            descriptor(source),
+                            MangaSearchRequest(
+                                keyword = query,
+                                page = nextPage,
+                                filters = mangaFilterValues.map { (index, value) ->
+                                    MangaSourceFilterValue(index, value)
+                                }
+                            )
+                        )
+                    } else {
+                        engine.browsePage(
+                            descriptor(source),
+                            MangaBrowseRequest(mode = mode, page = nextPage)
+                        )
+                    }
+                    require(page.page == nextPage && page.hits.all { it.sourceId == source.id }) {
+                        "漫画来源返回了不匹配的分页结果"
+                    }
+                    page
+                }
+            }.onSuccess { page ->
+                if (
+                    selectedMangaSource?.id == source.id &&
+                    mangaDiscoveryMode == mode &&
+                    mangaSearchQuery == query &&
+                    mangaSearchPage == currentPage
+                ) {
+                    val knownUrls = mangaSearchResults.mapTo(HashSet()) { it.detailUrl }
+                    val newHits = page.hits.filter { knownUrls.add(it.detailUrl) }
+                    mangaSearchResults = mangaSearchResults + newHits
+                    mangaSearchPage = page.page
+                    mangaSearchHasNextPage = page.hits.isNotEmpty() &&
+                        page.page < MAX_MANGA_SEARCH_PAGES && page.hasNextPage != false
+                    mangaStatusMessage = "第 ${page.page} 页加载完成，本页新增 ${newHits.size} 条，累计 ${mangaSearchResults.size} 条"
+                }
+            }.onFailure { error ->
+                mangaStatusMessage = error.message ?: "漫画分页加载失败"
             }
             mangaBusy = false
         }
@@ -829,7 +1066,21 @@ private fun TsubakiNextApp(
             }.onSuccess { result ->
                 selectedMangaDetail = result.first
                 mangaChapters = result.second
-                mangaWork = LibraryWork.create("MANGA", source.id, source.name, hit.detailUrl, result.first.title, result.first.coverUrl)
+                mangaChapterReversed = false
+                mangaWork = LibraryWork.create(
+                    family = "MANGA",
+                    sourceId = source.id,
+                    sourceName = source.name,
+                    detailUrl = hit.detailUrl,
+                    title = result.first.title,
+                    coverUrl = result.first.coverUrl,
+                    author = result.first.author,
+                    artist = result.first.artist,
+                    genres = result.first.genres,
+                    description = result.first.description,
+                    publicationStatus = result.first.status,
+                    alternativeTitles = result.first.alternativeTitles
+                )
                 mangaStatusMessage = "章节加载完成，共 " + result.second.size + " 章"
             }.onFailure { error ->
                 mangaStatusMessage = error.message ?: "漫画详情或章节加载失败"
@@ -852,16 +1103,18 @@ private fun TsubakiNextApp(
             mangaPreviewBitmap = null
             runCatching {
                 withContext(Dispatchers.IO) {
-                    mangaEngineFor(source).loadPages(descriptor(source), chapter)
+                    val pages = mangaEngineFor(source).loadPages(descriptor(source), chapter)
+                    val progress = database.libraryDao().getChapterProgress(work.id, chapter.url)
+                    pages to progress
                 }
-            }.onSuccess { pages ->
-                val normalized = runCatching { normalizeReaderPages(pages) }.getOrElse {
+            }.onSuccess { loaded ->
+                val normalized = runCatching { normalizeReaderPages(loaded.first) }.getOrElse {
                     mangaStatusMessage = it.message ?: "页面列表无效"
                     mangaBusy = false
                     return@launch
                 }
                 mangaPages = normalized
-                mangaResumePage = null
+                mangaResumePage = loaded.second?.page
                 mangaReaderSession = MangaReaderSession(descriptor(source), source.sourcePackHash,
                     mangaEngineFor(source), detail.title, work.detailUrl,
                     chapterSnapshot, chapterIndex, normalized)
@@ -952,13 +1205,31 @@ private fun TsubakiNextApp(
                         d to engine.loadChapters(descriptor(source), d)
                     }
                     require(detail.sourceId == source.id)
-                    withContext(Dispatchers.IO) { dao.updateDirectory(work.id, toc.size, chapterFingerprint(toc.map { it.url }), System.currentTimeMillis()) }
+                    val refreshedWork = work.copy(
+                        title = detail.title,
+                        coverUrl = detail.coverUrl,
+                        author = detail.author?.trim()?.takeIf(String::isNotBlank)?.take(500),
+                        artist = detail.artist?.trim()?.takeIf(String::isNotBlank)?.take(500),
+                        genresText = detail.genres.asSequence().map(String::trim)
+                            .filter(String::isNotBlank).distinct().take(50)
+                            .joinToString("、") { it.take(160) },
+                        description = detail.description?.trim()?.takeIf(String::isNotBlank)?.take(8_000),
+                        publicationStatus = detail.status?.trim()?.takeIf(String::isNotBlank)?.take(120),
+                        alternativeTitlesText = detail.alternativeTitles.asSequence().map(String::trim)
+                            .filter(String::isNotBlank).distinct().take(50)
+                            .joinToString("、") { it.take(160) }
+                    )
+                    withContext(Dispatchers.IO) {
+                        dao.remember(refreshedWork)
+                        dao.updateDirectory(work.id, toc.size, chapterFingerprint(toc.map { it.url }), System.currentTimeMillis())
+                    }
                     if (!checkOnly) {
                         clearMangaReadingState()
                         selectedMangaSourceId = source.id
                         selectedMangaDetail = detail
-                        mangaWork = work
+                        mangaWork = refreshedWork
                         mangaChapters = toc
+                        mangaChapterReversed = false
                         selectedTab = AppTab.Manga
                         if (resume) {
                             val index = toc.indexOfFirst { it.url == work.lastChapterUrl }
@@ -994,7 +1265,9 @@ private fun TsubakiNextApp(
                         scope.launch {
                             try {
                                 withContext(Dispatchers.IO) {
-                                    database.libraryDao().recordRead(work, session.chapter.url, session.chapter.title, page, session.pages.size, at)
+                                    database.libraryDao().recordMangaRead(
+                                        work, session.chapter.url, session.chapter.title, page, session.pages.size, at
+                                    )
                                 }
                             } catch (e: kotlinx.coroutines.CancellationException) { throw e }
                             catch (_: Exception) { libraryMessage = "阅读进度保存失败" }
@@ -1013,6 +1286,27 @@ private fun TsubakiNextApp(
                 text = { Text(extension.appName + " · " + extension.versionName + "；只删除椿阅私有 APK，保留停用的历史记录。") },
                 confirmButton = { TextButton(onClick = { removeExtension(extension) }) { Text("确认卸载") } },
                 dismissButton = { TextButton(onClick = { uninstallCandidate = null }) { Text("取消") } }
+            )
+        }
+        if (mangaFilterDialogOpen) {
+            MangaSourceFilterDialog(
+                filters = mangaSourceFilters,
+                values = mangaFilterValues,
+                onValueChange = { index, value ->
+                    mangaFilterValues = mangaFilterValues + (index to value)
+                },
+                onReset = {
+                    mangaFilterValues = mangaSourceFilters.associate { it.index to it.initialValue }
+                },
+                onDismiss = { mangaFilterDialogOpen = false },
+                onApply = {
+                    if (mangaKeyword.isBlank()) {
+                        mangaStatusMessage = "请先输入漫画名称，再应用分类或标签筛选"
+                    } else {
+                        mangaFilterDialogOpen = false
+                        selectedMangaSource?.let { runMangaSearch(it) }
+                    }
+                }
             )
         }
         if (editorOpen) {
@@ -1513,6 +1807,13 @@ private fun TsubakiNextApp(
                                                 acceptanceChapter = ""
                                                 mangaSourceMenuExpanded = false
                                                 mangaSearchResults = emptyList()
+                                                mangaSearchQuery = ""
+                                                mangaSearchPage = 0
+                                                mangaSearchHasNextPage = null
+                                                mangaDiscoveryMode = MangaDiscoveryMode.SEARCH
+                                                mangaSourceFilters = emptyList()
+                                                mangaFilterValues = emptyMap()
+                                                mangaFilterDialogOpen = false
                                                 selectedMangaDetail = null
                                                 mangaChapters = emptyList()
                                                 mangaPages = emptyList()
@@ -1521,22 +1822,55 @@ private fun TsubakiNextApp(
                                         )
                                     }
                                 }
-                                TextField(
-                                    value = mangaKeyword,
-                                    onValueChange = { mangaKeyword = it },
-                                    modifier = Modifier.fillMaxWidth().testTag("manga-search-query"),
-                                    label = { Text("漫画名称") },
-                                    singleLine = true
+                                MangaDiscoveryModeSelector(
+                                    mode = mangaDiscoveryMode,
+                                    onModeChange = { mode ->
+                                        when (mode) {
+                                            MangaDiscoveryMode.SEARCH -> {
+                                                mangaDiscoveryMode = mode
+                                                mangaSearchResults = emptyList()
+                                                mangaSearchQuery = ""
+                                                mangaSearchPage = 0
+                                                mangaSearchHasNextPage = null
+                                            }
+                                            MangaDiscoveryMode.POPULAR,
+                                            MangaDiscoveryMode.LATEST -> selectedMangaSource?.let {
+                                                runMangaBrowse(it, mode)
+                                            }
+                                        }
+                                    }
                                 )
-                                Button(
-                                    onClick = {
-                                        selectedMangaSource?.let { runMangaSearch(it) }
-                                    },
-                                    modifier = Modifier.fillMaxWidth().testTag("manga-search-submit"),
-                                    enabled = !mangaBusy && extensionInstallBusyPackage == null &&
-                                        selectedMangaSource != null && mangaKeyword.isNotBlank()
-                                ) {
-                                    Text("搜索漫画")
+                                if (mangaDiscoveryMode == MangaDiscoveryMode.SEARCH) {
+                                    TextField(
+                                        value = mangaKeyword,
+                                        onValueChange = { mangaKeyword = it },
+                                        modifier = Modifier.fillMaxWidth().testTag("manga-search-query"),
+                                        label = { Text("漫画名称") },
+                                        singleLine = true
+                                    )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Button(
+                                            onClick = { selectedMangaSource?.let { runMangaSearch(it) } },
+                                            modifier = Modifier.weight(1f).testTag("manga-search-submit"),
+                                            enabled = !mangaBusy && extensionInstallBusyPackage == null &&
+                                                selectedMangaSource != null && mangaKeyword.isNotBlank()
+                                        ) {
+                                            Text("搜索漫画")
+                                        }
+                                        TextButton(
+                                            onClick = { selectedMangaSource?.let { loadMangaSourceFilters(it) } },
+                                            modifier = Modifier.testTag("manga-search-filters"),
+                                            enabled = !mangaBusy && extensionInstallBusyPackage == null &&
+                                                selectedMangaSource != null && !extensionStartupBusy
+                                        ) {
+                                            Text("分类 / 标签")
+                                        }
+                                    }
+                                } else {
+                                    Text(
+                                        if (mangaDiscoveryMode == MangaDiscoveryMode.POPULAR) "热门漫画" else "最新更新",
+                                        style = MaterialTheme.typography.titleSmall
+                                    )
                                 }
                             }
                             selectedMangaSource?.let { source ->
@@ -1600,41 +1934,183 @@ private fun TsubakiNextApp(
                                     }
                                 }
                             }
-                            selectedMangaDetail?.let { detail ->
-                                item {
-                                    SectionCard(
-                                        title = detail.title,
-                                        detail = detail.description ?: "已加载详情；选择章节继续读取图片"
-                                    )
-                                    mangaWork?.let { work ->
-                                        val favorite = library.any { it.id == work.id && it.favorite }
-                                        TextButton(onClick = { saveFavorite(work, !favorite) }, enabled = !mangaBusy && !libraryBusy) { Text(if (favorite) "取消收藏" else "加入书架") }
+                            selectedMangaSource?.let { source ->
+                                if (mangaSearchPage > 0) {
+                                    item {
+                                        Column(
+                                            modifier = Modifier.fillMaxWidth().testTag("manga-search-pagination"),
+                                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Text(
+                                                (when (mangaDiscoveryMode) {
+                                                    MangaDiscoveryMode.SEARCH -> "搜索：${mangaSearchQuery}"
+                                                    MangaDiscoveryMode.POPULAR -> "热门漫画"
+                                                    MangaDiscoveryMode.LATEST -> "最新更新"
+                                                }) + " · 第 ${mangaSearchPage} 页 · 累计 ${mangaSearchResults.size} 条",
+                                                modifier = Modifier.testTag("manga-search-page-status"),
+                                                style = MaterialTheme.typography.bodySmall
+                                            )
+                                            when {
+                                                mangaDiscoveryMode == MangaDiscoveryMode.SEARCH &&
+                                                    mangaKeyword.trim() != mangaSearchQuery -> Text(
+                                                        "搜索关键词已修改，请重新搜索后再加载下一页",
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
+                                                mangaSearchHasNextPage == false || mangaSearchPage >= MAX_MANGA_SEARCH_PAGES -> Text(
+                                                    "没有更多结果",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                                else -> Button(
+                                                    onClick = { loadMoreMangaSearch(source) },
+                                                    modifier = Modifier.fillMaxWidth().testTag("manga-search-load-more"),
+                                                    enabled = !mangaBusy && extensionInstallBusyPackage == null &&
+                                                        !extensionStartupBusy &&
+                                                        (mangaDiscoveryMode != MangaDiscoveryMode.SEARCH ||
+                                                            mangaKeyword.trim() == mangaSearchQuery)
+                                                ) {
+                                                    Text(if (mangaBusy) "正在加载……" else "加载更多")
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                             }
-                            items(mangaChapters) { chapter ->
+                            selectedMangaDetail?.let { detail ->
+                                item {
+                                    val work = mangaWork
+                                    val favorite = work?.let { saved -> library.any { it.id == saved.id && it.favorite } } == true
+                                    MangaDetailPanel(
+                                        detail = detail,
+                                        isFavorite = favorite,
+                                        onFavorite = { work?.let { saveFavorite(it, !favorite) } }
+                                    )
+                                }
+                            }
+                            if (mangaChapters.isNotEmpty()) {
+                                item {
+                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Text(
+                                                "章节目录 · ${displayedMangaChapters.size}/${mangaChapters.size} 章",
+                                                style = MaterialTheme.typography.titleLarge
+                                            )
+                                            TextButton(
+                                                modifier = Modifier.testTag("manga-chapter-order"),
+                                                onClick = { mangaChapterReversed = !mangaChapterReversed }
+                                            ) {
+                                                Text(if (mangaChapterReversed) "恢复源顺序" else "倒序显示")
+                                            }
+                                        }
+                                        MangaChapterListControls(
+                                            query = mangaChapterQuery,
+                                            onQueryChange = { mangaChapterQuery = it },
+                                            selectedFilter = mangaChapterReadFilter,
+                                            onFilterChange = { mangaChapterReadFilter = it },
+                                            counts = mangaChapterReadCounts,
+                                            totalCount = mangaChapters.size,
+                                            visibleCount = displayedMangaChapters.size
+                                        )
+                                    }
+                                }
+                            }
+                            if (mangaChapters.isNotEmpty() && displayedMangaChapters.isEmpty()) {
+                                item {
+                                    Text(
+                                        "没有符合条件的章节",
+                                        modifier = Modifier.fillMaxWidth().testTag("manga-chapter-empty"),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            items(displayedMangaChapters, key = { "manga-chapter:" + it.url }) { chapter ->
+                                val chapterProgress = mangaChapterProgressByUrl[chapter.url]
                                 Card(modifier = Modifier.fillMaxWidth().testTag("manga-chapter-${chapter.title}")) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth().padding(12.dp),
                                         horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
-                                        Column(modifier = Modifier.weight(1f)) {
+                                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                             Text(chapter.title)
+                                            val metadata = buildList {
+                                                chapter.chapterNumber?.let { add("第" + it.toString().removeSuffix(".0") + "话") }
+                                                chapter.scanlator?.takeIf(String::isNotBlank)?.let(::add)
+                                                chapter.uploadedAtEpochMs?.takeIf { it > 0L }?.let {
+                                                    add(java.text.DateFormat.getDateInstance().format(java.util.Date(it)))
+                                                }
+                                                if (chapter.locked) add("锁定")
+                                            }.joinToString(" · ")
+                                            if (metadata.isNotBlank()) {
+                                                Text(metadata, style = MaterialTheme.typography.bodySmall)
+                                            }
+                                            val progressLabel = when {
+                                                chapterProgress == null -> "未读"
+                                                chapterProgress.completed -> if (chapterProgress.pageCount > 0) {
+                                                    "已读 · 最近 ${chapterProgress.page + 1}/${chapterProgress.pageCount} 页"
+                                                } else {
+                                                    "已读"
+                                                }
+                                                chapterProgress.pageCount > 0 -> "阅读中 · ${chapterProgress.page + 1}/${chapterProgress.pageCount} 页"
+                                                else -> "未读"
+                                            }
+                                            Text(
+                                                progressLabel,
+                                                modifier = Modifier.testTag("manga-chapter-progress-${chapter.title}"),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = if (chapterProgress?.completed == true) {
+                                                    MaterialTheme.colorScheme.primary
+                                                } else {
+                                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                                }
+                                            )
                                             Text(
                                                 chapter.url,
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
                                         }
-                                        TextButton(
-                                            modifier = Modifier.testTag("manga-chapter-open-${chapter.title}"),
-                                            onClick = {
-                                                selectedMangaSource?.let { openMangaChapter(it, chapter) }
-                                            },
-                                            enabled = !mangaBusy && extensionInstallBusyPackage == null &&
-                                                selectedMangaSource != null
-                                        ) {
-                                            Text("开始阅读")
+                                        Column {
+                                            TextButton(
+                                                modifier = Modifier.testTag("manga-chapter-read-state-${chapter.title}"),
+                                                onClick = {
+                                                    val work = mangaWork?.takeIf {
+                                                        it.family == "MANGA" && it.sourceId == selectedMangaSource?.id
+                                                    } ?: return@TextButton
+                                                    val completed = chapterProgress?.completed != true
+                                                    val at = System.currentTimeMillis()
+                                                    scope.launch {
+                                                        try {
+                                                            withContext(Dispatchers.IO) {
+                                                                database.libraryDao().setMangaChapterReadState(
+                                                                    work, chapter.url, chapter.title, completed, at
+                                                                )
+                                                            }
+                                                            mangaStatusMessage = if (completed) "已标记为已读" else "已标记为未读"
+                                                        } catch (_: Exception) {
+                                                            mangaStatusMessage = "章节状态保存失败，请重试"
+                                                        }
+                                                    }
+                                                },
+                                                enabled = !mangaBusy && mangaWork != null &&
+                                                    selectedMangaSource != null &&
+                                                    mangaWork?.sourceId == selectedMangaSource?.id
+                                            ) {
+                                                Text(if (chapterProgress?.completed == true) "标为未读" else "标为已读")
+                                            }
+                                            TextButton(
+                                                modifier = Modifier.testTag("manga-chapter-open-${chapter.title}"),
+                                                onClick = {
+                                                    selectedMangaSource?.let { openMangaChapter(it, chapter) }
+                                                },
+                                                enabled = !mangaBusy && extensionInstallBusyPackage == null &&
+                                                    selectedMangaSource != null
+                                            ) {
+                                                Text("开始阅读")
+                                            }
                                         }
                                     }
                                 }
@@ -1709,7 +2185,7 @@ private fun TsubakiNextApp(
                             }
                             item {
                                 Text(
-                                    mangaStatusMessage,
+                                    mangaStatusMessage.ifBlank { "选择漫画来源后搜索" },
                                     modifier = Modifier.testTag("manga-status-message"),
                                     color = MaterialTheme.colorScheme.primary,
                                     style = MaterialTheme.typography.bodySmall

@@ -84,6 +84,7 @@ dependencies {
     implementation(libs.okhttp.zstd)
     implementation(libs.jsoup)
     implementation(libs.coil.compose)
+    implementation(libs.coil.network)
     ksp(libs.androidx.room.compiler)
 
     testImplementation(libs.junit)

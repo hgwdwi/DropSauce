@@ -1,6 +1,7 @@
 package io.github.hgwdwi.tsubakireader.next.backup
 
 import io.github.hgwdwi.tsubakireader.next.data.LibraryWork
+import io.github.hgwdwi.tsubakireader.next.data.MangaChapterProgress
 import io.github.hgwdwi.tsubakireader.next.data.SourceRecordEntity
 import io.github.hgwdwi.tsubakireader.next.reader.MangaReadingMode
 import io.github.hgwdwi.tsubakireader.next.source.LegadoSourcePackExporter
@@ -10,6 +11,7 @@ import io.github.hgwdwi.tsubakireader.next.source.MangaSourcePackImporter
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.security.MessageDigest
+import kotlinx.serialization.EncodeDefault
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.decodeFromString
@@ -26,7 +28,9 @@ data class ReaderBackupPayload(
     val pendingSources: JsonArray,
     val mangaSources: JsonArray,
     val library: List<LibraryWork>,
-    val mangaReadingMode: String
+    val mangaReadingMode: String,
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val mangaChapterProgress: List<MangaChapterProgress> = emptyList()
 )
 
 @Serializable
@@ -40,7 +44,8 @@ private data class ReaderBackupEnvelope(
 data class ReaderBackupMergeData(
     val sources: List<SourceRecordEntity>,
     val library: List<LibraryWork>,
-    val mangaReadingMode: MangaReadingMode
+    val mangaReadingMode: MangaReadingMode,
+    val mangaChapterProgress: List<MangaChapterProgress> = emptyList()
 )
 
 object ReaderBackupManager {
@@ -48,6 +53,7 @@ object ReaderBackupManager {
     private const val VERSION = 1
     const val MAX_BACKUP_BYTES = 20 * 1024 * 1024
     const val MAX_LIBRARY_RECORDS = 10_000
+    const val MAX_MANGA_CHAPTER_PROGRESS = 100_000
 
     private val json = Json {
         prettyPrint = true
@@ -59,9 +65,13 @@ object ReaderBackupManager {
     fun encode(
         sources: List<SourceRecordEntity>,
         library: List<LibraryWork>,
-        mangaReadingMode: MangaReadingMode
+        mangaReadingMode: MangaReadingMode,
+        mangaChapterProgress: List<MangaChapterProgress> = emptyList()
     ): ByteArray {
         require(library.size <= MAX_LIBRARY_RECORDS) { "书架记录超过 10000 条限制" }
+        require(mangaChapterProgress.size <= MAX_MANGA_CHAPTER_PROGRESS) {
+            "漫画章节进度超过 100000 条限制"
+        }
         val novel = sources.filter { it.classification == "NOVEL_LEGADO" }
         val pending = sources.filter { it.classification == "PENDING_REVIEW" }
         val manga = sources.filter { it.classification == "MANGA_NATIVE_JSON" }
@@ -76,7 +86,8 @@ object ReaderBackupManager {
             pendingSources = pendingArray,
             mangaSources = mangaArray,
             library = library,
-            mangaReadingMode = mangaReadingMode.name
+            mangaReadingMode = mangaReadingMode.name,
+            mangaChapterProgress = mangaChapterProgress
         )
         validatePayload(payload)
         val payloadBytes = json.encodeToString(payload).encodeToByteArray()
@@ -123,7 +134,8 @@ object ReaderBackupManager {
         ReaderBackupMergeData(
             sources = sourceRecords(payload),
             library = payload.library,
-            mangaReadingMode = MangaReadingMode.valueOf(payload.mangaReadingMode)
+            mangaReadingMode = MangaReadingMode.valueOf(payload.mangaReadingMode),
+            mangaChapterProgress = payload.mangaChapterProgress
         )
 
     private fun validatePayload(payload: ReaderBackupPayload) {
@@ -141,6 +153,9 @@ object ReaderBackupManager {
             "备份漫画源数量超过限制"
         }
         require(payload.library.size <= MAX_LIBRARY_RECORDS) { "书架记录超过 10000 条限制" }
+        require(payload.mangaChapterProgress.size <= MAX_MANGA_CHAPTER_PROGRESS) {
+            "备份漫画章节进度超过 100000 条限制"
+        }
         require(runCatching { MangaReadingMode.valueOf(payload.mangaReadingMode) }.isSuccess) {
             "备份中的漫画阅读模式无效"
         }
@@ -150,6 +165,18 @@ object ReaderBackupManager {
         }
         require(payload.library.map { it.id }.distinct().size == payload.library.size) {
             "备份中存在重复书架记录"
+        }
+        val worksById = payload.library.associateBy { it.id }
+        require(payload.mangaChapterProgress.map { it.workId to it.chapterUrl }.distinct().size ==
+            payload.mangaChapterProgress.size) { "备份中存在重复章节进度" }
+        payload.mangaChapterProgress.forEach { progress ->
+            val work = worksById[progress.workId]
+            require(work?.family == "MANGA") { "章节进度只能引用备份中的漫画作品" }
+            require(progress.chapterUrl.isNotBlank() && progress.chapterUrl.length <= 8192 &&
+                progress.chapterTitle.length <= 500 && progress.page >= 0 && progress.pageCount >= 0 &&
+                (progress.pageCount == 0 || progress.page < progress.pageCount) && progress.lastReadAt >= 0) {
+                "备份中的漫画章节进度无效"
+            }
         }
         payload.library.forEach { work ->
             require(work.family == "NOVEL" || work.family == "MANGA") { "书架作品类型无效" }
@@ -166,7 +193,11 @@ object ReaderBackupManager {
             }
             require(work.title.length <= 500 && work.sourceName.length <= 300 &&
                 work.detailUrl.length <= 8192 && work.lastChapterUrl.length <= 8192 &&
-                work.lastChapterTitle.length <= 500 && work.category.length <= 100) {
+                work.lastChapterTitle.length <= 500 && work.category.length <= 100 &&
+                (work.author?.length ?: 0) <= 500 && (work.artist?.length ?: 0) <= 500 &&
+                work.genresText.length <= 8_000 && (work.description?.length ?: 0) <= 8_000 &&
+                (work.publicationStatus?.length ?: 0) <= 120 &&
+                work.alternativeTitlesText.length <= 8_000) {
                 "书架记录字段长度超过限制"
             }
         }

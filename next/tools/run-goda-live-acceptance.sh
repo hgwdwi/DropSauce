@@ -13,7 +13,7 @@ CURRENT_LOG="$ENGINE_LOG"
 
 capture_emulator_evidence() {
   local rc=$?
-  adb logcat -d -s MangaAcceptance:I '*:S' > "$CURRENT_LOG" 2>&1 || true
+  adb logcat -d -s MangaAcceptance:I MangaUiSearch:I '*:S' > "$CURRENT_LOG" 2>&1 || true
   cat "$ENGINE_LOG" "$UI_LOG" > "$EVIDENCE_LOG" 2>/dev/null || true
   printf 'LIVE_RUNNER_EXIT=%s\n' "$rc" >> "$EVIDENCE_LOG"
 }
@@ -62,7 +62,7 @@ adb logcat -c
   2>&1 | tee "$ENGINE_GRADLE_LOG"
 
 assert_test_result ".MihonLiveExtensionTest" "$ENGINE_RESULT"
-adb logcat -d -s MangaAcceptance:I '*:S' > "$ENGINE_LOG"
+adb logcat -d -s MangaAcceptance:I MangaUiSearch:I '*:S' > "$ENGINE_LOG"
 adb logcat -c
 
 # Full user-facing app UI acceptance. The UI test installs only after the exact SHA is shown and matched.
@@ -79,7 +79,7 @@ CURRENT_LOG="$UI_LOG"
   2>&1 | tee "$UI_GRADLE_LOG"
 
 assert_test_result ".MihonLiveAppUiTest" "$UI_RESULT"
-adb logcat -d -s MangaAcceptance:I '*:S' > "$UI_LOG"
+adb logcat -d -s MangaAcceptance:I MangaUiSearch:I '*:S' > "$UI_LOG"
 adb logcat -c
 cat "$ENGINE_LOG" "$UI_LOG" > "$EVIDENCE_LOG"
 trap - EXIT
