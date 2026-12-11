@@ -117,12 +117,19 @@ class MangaMainActivityUiTest {
             }
             mainList.performScrollToNode(hasTestTag("manga-source-selector"))
             composeRule.onNodeWithTag("manga-source-selector").performClick()
+            composeRule.waitUntil(20_000) {
+                composeRule.onAllNodesWithTag("manga-source-option-${source.id}")
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
             composeRule.onNodeWithTag("manga-source-option-${source.id}").performClick()
 
             mainList.performScrollToNode(hasTestTag("manga-search-query"))
             composeRule.onNodeWithTag("manga-search-query").performTextInput("Fixture")
             mainList.performScrollToNode(hasTestTag("manga-search-submit"))
             composeRule.onNodeWithTag("manga-search-submit").performClick()
+            composeRule.waitUntil(10_000) {
+                composeRule.onAllNodesWithTag("manga-status-message").fetchSemanticsNodes().isNotEmpty()
+            }
 
             mainList.performScrollToNode(hasTestTag("manga-status-message"))
             composeRule.waitUntil(30_000) {
