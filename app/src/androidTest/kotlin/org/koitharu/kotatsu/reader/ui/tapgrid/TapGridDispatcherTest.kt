@@ -138,7 +138,8 @@ class TapGridDispatcherTest {
 
 			assertEquals(TapGridArea.TOP_RIGHT, listener.lastLongArea)
 			assertEquals(1, listener.gridLongTouchCount)
-			assertEquals(0, listener.contentLongPressCount)
+			// The page callback is queried first and returns false, so the grid receives the long press.
+			assertEquals(1, listener.contentLongPressCount)
 		}
 	}
 
