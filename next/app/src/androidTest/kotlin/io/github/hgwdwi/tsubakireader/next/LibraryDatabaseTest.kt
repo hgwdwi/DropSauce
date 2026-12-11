@@ -266,4 +266,86 @@ class LibraryDatabaseTest {
         }
     }
 
+
+    @Test fun mihonExtensionRemovalPreservesShelfAndChapterProgressAcrossReinstall() = runBlocking {
+        val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+        val databaseName = "mihon-uninstall-preserve-${System.currentTimeMillis()}.db"
+        val sourceId = "mihon:eu.kanade.tachiyomi.extension.zh.baozimhorg:106040:4242"
+        val chapterUrl = "https://baozimh.org/chapter/179"
+        val source = SourceRecordEntity(
+            id = sourceId,
+            sourceKey = "mihon-goda-preserve-fixture",
+            name = "GoDa漫画",
+            sourceUrl = "https://baozimh.org",
+            declaredType = 1,
+            originalEnabled = false,
+            enabled = false,
+            classification = "MANGA_MIHO_APK",
+            ruleCompatibility = "MIHON_EXTENSION_API",
+            verificationState = "IMPORTED_UNVERIFIED",
+            rawJson = """{"engine":"mihon-apk","packageName":"eu.kanade.tachiyomi.extension.zh.baozimhorg"}""",
+            sourcePackHash = "fixture-goda-apk-hash-v1",
+            sourceIndex = 0,
+            importedAtEpochMs = 100L
+        )
+        val work = LibraryWork.create(
+            family = "MANGA",
+            sourceId = sourceId,
+            sourceName = "GoDa漫画",
+            detailUrl = "https://baozimh.org/comic/brain-student-council",
+            title = "脑洞学生会",
+            coverUrl = null
+        )
+        var db: ReaderDatabase? = null
+        try {
+            db = Room.databaseBuilder(ctx, ReaderDatabase::class.java, databaseName).build()
+            db.reconcileMihonSources(listOf(source))
+            db.libraryDao().recordMangaRead(
+                work, chapterUrl, "第179话", page = 2, pages = 18, at = 17900L
+            )
+
+            // Simulate extension uninstall: reconciliation marks its source unavailable,
+            // but must not delete user-owned library records or reading history.
+            db.reconcileMihonSources(emptyList())
+            val unavailable = requireNotNull(db.sourceDao().getAll().single { it.id == sourceId })
+            assertEquals("EXTENSION_UNAVAILABLE", unavailable.verificationState)
+            assertFalse(unavailable.enabled)
+            db.close()
+            db = null
+
+            // Reopen the same file-backed database after the extension has disappeared.
+            db = Room.databaseBuilder(ctx, ReaderDatabase::class.java, databaseName).build()
+            val preservedWork = requireNotNull(db.libraryDao().get(work.id))
+            assertEquals("脑洞学生会", preservedWork.title)
+            assertEquals(sourceId, preservedWork.sourceId)
+            assertEquals(chapterUrl, preservedWork.lastChapterUrl)
+            assertEquals("第179话", preservedWork.lastChapterTitle)
+            assertEquals(2, preservedWork.page)
+            assertEquals(18, preservedWork.pageCount)
+            val preservedProgress = requireNotNull(db.libraryDao().getChapterProgress(work.id, chapterUrl))
+            assertEquals(2, preservedProgress.page)
+            assertEquals(18, preservedProgress.pageCount)
+            assertFalse(preservedProgress.completed)
+
+            // Reinstalling the same extension makes the source visible again, but never
+            // restores a previous trust/acceptance state automatically.
+            db.reconcileMihonSources(listOf(source))
+            val reinstalled = requireNotNull(db.sourceDao().getAll().single { it.id == sourceId })
+            assertEquals("IMPORTED_UNVERIFIED", reinstalled.verificationState)
+            assertFalse(reinstalled.enabled)
+            assertTrue(reinstalled.mangaAcceptanceJson.isBlank())
+            assertNotNull(db.libraryDao().get(work.id))
+            assertNotNull(db.libraryDao().getChapterProgress(work.id, chapterUrl))
+
+            db.close()
+            db = null
+            db = Room.databaseBuilder(ctx, ReaderDatabase::class.java, databaseName).build()
+            assertEquals("脑洞学生会", requireNotNull(db.libraryDao().get(work.id)).title)
+            assertEquals(2, requireNotNull(db.libraryDao().getChapterProgress(work.id, chapterUrl)).page)
+        } finally {
+            db?.close()
+            ctx.deleteDatabase(databaseName)
+        }
+    }
+
 }
