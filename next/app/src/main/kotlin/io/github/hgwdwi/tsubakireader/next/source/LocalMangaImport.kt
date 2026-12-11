@@ -165,7 +165,7 @@ class LocalMangaImportRepository(private val root: File) {
                 val target = safeChild(staging, relative)
                 val input = resolver.openInputStream(item.second.uri)
                     ?: error("无法读取图片：" + item.first)
-                val copied = input.use { copyBounded(it, target, MAX_PAGE_BYTES) }
+                val copied = input.use { copyBounded(it, target, MAX_PAGE_BYTES.toLong()) }
                 total += copied
                 require(total <= MAX_TOTAL_IMAGE_BYTES) { "图片目录解压总量超过 1 GiB 上限" }
                 digest.update(target.readBytes())
@@ -230,7 +230,7 @@ class LocalMangaImportRepository(private val root: File) {
             candidates.forEach { entry ->
                 if (entry.size > MAX_PAGE_BYTES.toLong()) error("单张图片超过 20 MiB：" + entry.name)
                 val target = safeChild(staging, pageRelativePath(pages.size, extension(entry.name)))
-                val size = zip.getInputStream(entry).use { copyBounded(it, target, MAX_PAGE_BYTES) }
+                val size = zip.getInputStream(entry).use { copyBounded(it, target, MAX_PAGE_BYTES.toLong()) }
                 total += size
                 require(total <= MAX_TOTAL_IMAGE_BYTES) { "压缩包解压总量超过 1 GiB 上限" }
                 pages += target.relativeTo(staging).invariantSeparatorsPath
@@ -252,7 +252,7 @@ class LocalMangaImportRepository(private val root: File) {
                     "RAR 图片声明大小无效或超过 20 MiB：" + header.fileName
                 }
                 val target = safeChild(staging, pageRelativePath(pages.size, extension(header.fileName)))
-                val size = archive.getInputStream(header).use { copyBounded(it, target, MAX_PAGE_BYTES) }
+                val size = archive.getInputStream(header).use { copyBounded(it, target, MAX_PAGE_BYTES.toLong()) }
                 total += size
                 require(total <= MAX_TOTAL_IMAGE_BYTES) { "RAR 解压总量超过 1 GiB 上限" }
                 pages += target.relativeTo(staging).invariantSeparatorsPath
