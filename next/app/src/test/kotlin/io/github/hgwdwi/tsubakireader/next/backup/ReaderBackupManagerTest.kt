@@ -23,7 +23,10 @@ class ReaderBackupManagerTest {
     @Test fun roundTripPreservesLibraryButInvalidatesSourceTrust() {
         val work = LibraryWork.create("MANGA", manga.id, "Manga", "https://example.org/book", "Book", null)
             .copy(favorite = true, category = "日漫", lastChapterUrl = "https://example.org/ch1",
-                lastChapterTitle = "Chapter 1", page = 3, pageCount = 12, lastReadAt = 100)
+                lastChapterTitle = "Chapter 1", page = 3, pageCount = 12, lastReadAt = 100,
+                author = "作者", artist = "画师", genresText = "动作、奇幻",
+                description = "作品简介", publicationStatus = "连载中",
+                alternativeTitlesText = "别名一、别名二")
         val bytes = ReaderBackupManager.encode(listOf(novel, pending, manga), listOf(work), MangaReadingMode.RTL)
         val payload = ReaderBackupManager.decode(ByteArrayInputStream(bytes))
         val merged = ReaderBackupManager.mergeData(payload)
@@ -31,6 +34,9 @@ class ReaderBackupManagerTest {
         assertTrue(merged.sources.all { !it.enabled && it.mangaAcceptanceJson.isBlank() })
         assertTrue(merged.sources.all { it.verificationState == "IMPORTED_UNVERIFIED" })
         assertEquals(work, merged.library.single())
+        assertEquals("作者", merged.library.single().author)
+        assertEquals("动作、奇幻", merged.library.single().genresText)
+        assertEquals("连载中", merged.library.single().publicationStatus)
         assertEquals(MangaReadingMode.RTL, merged.mangaReadingMode)
         assertTrue(merged.sources.any { it.id == manga.id })
         assertTrue(merged.sources.any { it.classification == "PENDING_REVIEW" })

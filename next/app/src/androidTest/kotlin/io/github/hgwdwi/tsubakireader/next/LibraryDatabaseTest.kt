@@ -56,7 +56,10 @@ class LibraryDatabaseTest {
         val databaseName = "manga-progress-reopen-${System.currentTimeMillis()}.db"
         val work = LibraryWork.create(
             "MANGA", "progress-reopen-fixture", "Fixture",
-            "https://progress-test.invalid/book", "Progress persistence fixture", null
+            "https://progress-test.invalid/book", "Progress persistence fixture", null,
+            author = "持久化作者", artist = "持久化画师",
+            genres = listOf("动作", "悬疑"), description = "持久化简介",
+            publicationStatus = "连载中", alternativeTitles = listOf("持久化别名")
         )
         var db: ReaderDatabase? = null
         try {
@@ -76,6 +79,12 @@ class LibraryDatabaseTest {
             assertEquals(12, restored.page)
             assertEquals(28, restored.pageCount)
             assertEquals(7000L, restored.lastReadAt)
+            assertEquals("持久化作者", restored.author)
+            assertEquals("持久化画师", restored.artist)
+            assertEquals("动作、悬疑", restored.genresText)
+            assertEquals("持久化简介", restored.description)
+            assertEquals("连载中", restored.publicationStatus)
+            assertEquals("持久化别名", restored.alternativeTitlesText)
 
             // A delayed callback from an older screen must not overwrite the newer position.
             db.libraryDao().recordRead(

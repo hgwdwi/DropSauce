@@ -43,6 +43,80 @@ class MangaCssSourceEngineTest {
     """.trimIndent()
 
     @Test
+    fun nativeCssDetailAndChapterRulesExposeOptionalMetadata() = runBlocking {
+        val metadataConfig = sourceJson
+            .replace(
+                "\"detail\": {",
+                "\"detail\": {\n" +
+                    "    \"author\": \".author@text\",\n" +
+                    "    \"artist\": \".artist@text\",\n" +
+                    "    \"genres\": \".genres .genre@text\",\n" +
+                    "    \"status\": \".status@text\",\n" +
+                    "    \"alternativeTitles\": \".alternative-titles .title@text\","
+            )
+            .replace(
+                "\"chapters\": {",
+                "\"chapters\": {\n" +
+                    "    \"chapterNumber\": \".number@text\",\n" +
+                    "    \"dateUpload\": \".date@data-timestamp\",\n" +
+                    "    \"scanlator\": \".scanlator@text\",\n" +
+                    "    \"locked\": \".locked@text\","
+            )
+            .replace("\"title\": \"@text\"", "\"title\": \".title@text\"")
+        val detailUrl = "https://manga.example.test/manga/metadata"
+        val chapterIndexUrl = "https://manga.example.test/manga/metadata/chapters"
+        val transport = FakeTransport(
+            mapOf(
+                detailUrl to """
+                    <h1>Metadata Manga</h1>
+                    <div class="summary">A fixture description.</div>
+                    <img class="cover" src="/images/metadata-cover.jpg">
+                    <span class="author">椿作者</span>
+                    <span class="artist">椿画师</span>
+                    <div class="genres"><span class="genre">动作</span><span class="genre">奇幻</span></div>
+                    <span class="status">连载中</span>
+                    <div class="alternative-titles"><span class="title">别名一</span><span class="title">别名二</span></div>
+                    <a class="chapter-index" href="/manga/metadata/chapters">目录</a>
+                """.trimIndent(),
+                chapterIndexUrl to """
+                    <div class="chapter-list">
+                      <a href="/manga/metadata/chapter/1">
+                        <span class="title">第1话</span><span class="number">1</span>
+                        <span class="date" data-timestamp="1700000000"></span>
+                        <span class="scanlator">测试汉化组</span><span class="locked">锁定</span>
+                      </a>
+                    </div>
+                """.trimIndent()
+            )
+        )
+        val source = SourceDescriptor(
+            id = "native-manga-metadata",
+            name = "Metadata fixture",
+            baseUrl = "https://manga.example.test/",
+            rawConfiguration = metadataConfig,
+            enabled = false
+        )
+        val engine = MangaCssSourceEngine(transport)
+
+        val detail = engine.loadDetail(source, detailUrl)
+        assertEquals("Metadata Manga", detail.title)
+        assertEquals("椿作者", detail.author)
+        assertEquals("椿画师", detail.artist)
+        assertEquals(listOf("动作", "奇幻"), detail.genres)
+        assertEquals("连载中", detail.status)
+        assertEquals(listOf("别名一", "别名二"), detail.alternativeTitles)
+        assertEquals("https://manga.example.test/images/metadata-cover.jpg", detail.coverUrl)
+
+        val chapters = engine.loadChapters(source, detail)
+        assertEquals(1, chapters.size)
+        assertEquals("第1话", chapters.single().title)
+        assertEquals(1f, chapters.single().chapterNumber ?: -1f, 0.001f)
+        assertEquals(1_700_000_000_000L, chapters.single().uploadedAtEpochMs)
+        assertEquals("测试汉化组", chapters.single().scanlator)
+        assertTrue(chapters.single().locked)
+    }
+
+    @Test
     fun `popular and latest native CSS feeds use explicit rules and continuation metadata`() = runBlocking {
         val browseConfig = sourceJson.replace(
             "  \"detail\": {",

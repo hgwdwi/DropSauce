@@ -69,10 +69,19 @@ class MihonMangaSourceEngineTest {
 
         val detail = engine.loadDetail(descriptor, hits.single().detailUrl)
         assertEquals("Sample Manga", detail.title)
+        assertEquals("Sample Author", detail.author)
+        assertEquals("Sample Artist", detail.artist)
+        assertEquals(listOf("动作", "奇幻"), detail.genres)
+        assertEquals("连载中", detail.status)
+        assertEquals(listOf("样本别名"), detail.alternativeTitles)
 
         val chapters = engine.loadChapters(descriptor, detail)
         assertEquals(1, chapters.size)
         assertEquals("Chapter 1", chapters.single().title)
+        assertEquals(1f, chapters.single().chapterNumber ?: -1f, 0.001f)
+        assertEquals(1_700_000_000_000L, chapters.single().uploadedAtEpochMs)
+        assertEquals("Fixture Scanlator", chapters.single().scanlator)
+        assertTrue(chapters.single().locked)
 
         val pages = engine.loadPages(descriptor, chapters.single())
         assertEquals(1, pages.size)
@@ -262,6 +271,10 @@ class MihonMangaSourceEngineTest {
             url = "https://demo.example/manga/sample"
             title = "Sample Manga"
             author = "Sample Author"
+            artist = "Sample Artist"
+            genre = "动作, 奇幻"
+            status = SManga.ONGOING
+            altTitles = listOf("样本别名")
             thumbnail_url = "https://cdn.example/cover.jpg"
         }
 
@@ -314,6 +327,10 @@ class MihonMangaSourceEngineTest {
                     url = manga.url
                     title = manga.title
                     author = manga.author
+                    artist = manga.artist
+                    genre = manga.genre
+                    status = manga.status
+                    altTitles = manga.altTitles
                     thumbnail_url = manga.thumbnail_url
                     description = "Demo description"
                     initialized = true
@@ -327,6 +344,9 @@ class MihonMangaSourceEngineTest {
                         url = "https://demo.example/chapter/1"
                         name = "Chapter 1"
                         chapter_number = 1f
+                        date_upload = 1_700_000_000_000L
+                        scanlator = "Fixture Scanlator"
+                        locked = true
                     }
                 )
             } else {
