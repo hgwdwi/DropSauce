@@ -81,7 +81,12 @@ internal fun firstPageIndexForSpread(spreadIndex: Int, pageCount: Int): Int {
 }
 
 internal fun spreadPageIndices(spreadIndex: Int, pageCount: Int): List<Int> {
-    val first = firstPageIndexForSpread(spreadIndex, pageCount)
+    val count = spreadCount(pageCount)
+    if (count == 0) return emptyList()
+    val safeSpread = spreadIndex.coerceIn(0, count - 1)
+    // The cover is always a single right-hand page.
+    if (safeSpread == 0) return listOf(0)
+    val first = firstPageIndexForSpread(safeSpread, pageCount)
     if (first !in 0 until pageCount) return emptyList()
     return if (first + 1 < pageCount) listOf(first, first + 1) else listOf(first)
 }
