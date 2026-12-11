@@ -148,7 +148,7 @@ class ReaderDataPersistenceTest {
 			)
 			assertEquals(updatedHistory, database.getHistoryDao().find(mangaId))
 
-			// A late autosave must not revive a soft-deleted history entry.
+			// The DAO's position-only update must not write through a soft-deleted row. The repository's fallback policy is separate.
 			database.getHistoryDao().delete(mangaId)
 			val deletedHistory = database.getHistoryDao().findIncludingDeleted(mangaId)
 			assertNotNull(deletedHistory)
