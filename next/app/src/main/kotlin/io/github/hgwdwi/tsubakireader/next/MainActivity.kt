@@ -1241,7 +1241,9 @@ private fun TsubakiNextApp(
                             }
                             if (visible.isEmpty()) item { Text("没有匹配作品。打开小说或漫画详情即可收藏，阅读后自动记录。") }
                             items(visible, key = { "library:" + it.id }) { work ->
-                                LibraryWorkCard(work, workSource(work) != null, locked,
+                                val available = workSource(work) != null ||
+                                    (work.family == "MANGA" && localMangaBooks.any { it.sourceId == work.sourceId })
+                                LibraryWorkCard(work, available, locked,
                                     onOpen = { resume -> loadLibraryWork(work, resume) },
                                     onFavorite = { saveFavorite(work, !work.favorite) },
                                     onCheck = { loadLibraryWork(work, false, true) },
