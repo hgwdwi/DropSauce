@@ -163,11 +163,13 @@ class MihonLiveAppUiTest {
             }
             searchButton.assertIsEnabled()
             Log.i(TAG, "LIVE_APP_UI_SEARCH_BUTTON_READY")
+            mainList.performScrollToNode(hasTestTag("manga-status-message"))
             val statusBeforeSearch = textForTag("manga-status-message")
             assertTrue(
                 "Manga status message is missing from the UI semantics tree",
                 statusBeforeSearch != "<missing:manga-status-message>"
             )
+            mainList.performScrollToNode(hasTestTag("manga-search-submit"))
             searchButton.performClick()
             val resultTag = "manga-result-$expectedTitle"
             val openResultTag = "manga-result-open-$expectedTitle"
