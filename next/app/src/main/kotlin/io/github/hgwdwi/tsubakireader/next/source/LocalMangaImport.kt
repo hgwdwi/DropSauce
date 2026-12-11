@@ -294,6 +294,7 @@ class LocalMangaImportRepository(private val root: File) {
     }
 
     private fun commit(staging: File, manifest: LocalMangaManifest): LocalMangaBook {
+        validateManifest(staging, manifest)
         val manifestFile = File(staging, MANIFEST_NAME)
         manifestFile.writeText(json.encodeToString(manifest), Charsets.UTF_8)
         val target = File(root, manifest.id)
@@ -306,16 +307,124 @@ class LocalMangaImportRepository(private val root: File) {
         return LocalMangaBook(manifest, target)
     }
 
-    private fun validateManifest(directory: File, manifest: LocalMangaManifest) {
-        require(manifest.pageEntries.isNotEmpty() && manifest.pageEntries.size <= MAX_PAGES)
-        require(manifest.kind in setOf("CBZ", "ZIP", "CBR", "PDF", "IMAGE_FOLDER"))
-        if (manifest.kind == "PDF") {
-            require(manifest.documentFile == PDF_FILE_NAME)
-            require(safeChild(directory, PDF_FILE_NAME).isFile)
-            require(manifest.pageEntries.indices.all { manifest.pageEntries[it] == "pdf:$it" })
+    internal fun backupPayloadFiles(book: LocalMangaBook): List<Pair<String, File>> {
+        val current = findBookById(book.id) ?: error("本地漫画已不存在：${book.id}")
+        require(current.manifest == book.manifest) { "本地漫画清单已变化：${book.title}" }
+        val paths = if (current.kind == "PDF") {
+            listOf(current.manifest.documentFile ?: error("PDF 文档文件缺失"))
         } else {
+            current.manifest.pageEntries
+        }
+        return paths.map { relative ->
+            val file = safeChild(current.directory, relative)
+            val limit = if (current.kind == "PDF") MAX_ARCHIVE_BYTES else MAX_PAGE_BYTES.toLong()
+            require(file.isFile && file.length() in 1L..limit) {
+                "本地漫画备份文件缺失或大小无效：$relative"
+            }
+            relative to file
+        }
+    }
+
+    internal fun createBackupRestoreStagingRoot(): File {
+        ensureRoot()
+        val staging = File(root, ".restore-" + UUID.randomUUID().toString())
+        check(staging.mkdirs()) { "无法创建本地漫画恢复暂存目录" }
+        return staging
+    }
+
+    internal fun findBookById(id: String): LocalMangaBook? {
+        require(id.matches(Regex("[0-9a-f]{24}"))) { "本地漫画 ID 无效" }
+        return list().firstOrNull { it.id == id }
+    }
+
+    internal fun bookDirectoryExists(id: String): Boolean {
+        require(id.matches(Regex("[0-9a-f]{24}"))) { "本地漫画 ID 无效" }
+        return File(root, id).exists()
+    }
+
+    internal fun validateBackupManifest(manifest: LocalMangaManifest) {
+        require(manifest.id.matches(Regex("[0-9a-f]{24}"))) { "本地漫画 ID 格式无效" }
+        require(manifest.sha256.matches(Regex("[0-9a-f]{64}")) && manifest.id == manifest.sha256.take(24)) {
+            "本地漫画 SHA-256 或 ID 无效"
+        }
+        require(manifest.title.isNotBlank() && manifest.title.length <= 120) { "本地漫画标题无效" }
+        require(manifest.originalName.isNotBlank() && manifest.originalName.length <= 240) {
+            "本地漫画原始文件名无效"
+        }
+        require(manifest.importedAtEpochMs > 0) { "本地漫画导入时间无效" }
+        require(manifest.kind in setOf("CBZ", "ZIP", "CBR", "PDF", "IMAGE_FOLDER")) {
+            "本地漫画格式不受支持"
+        }
+        val maximumSourceBytes = if (manifest.kind == "IMAGE_FOLDER") {
+            MAX_TOTAL_IMAGE_BYTES
+        } else {
+            MAX_ARCHIVE_BYTES
+        }
+        require(manifest.sizeBytes in 1L..maximumSourceBytes) { "本地漫画原始大小无效" }
+        require(manifest.pageEntries.isNotEmpty() && manifest.pageEntries.size <= MAX_PAGES) {
+            "本地漫画页数无效"
+        }
+        require(manifest.pageEntries.distinct().size == manifest.pageEntries.size) {
+            "本地漫画页路径重复"
+        }
+
+        if (manifest.kind == "PDF") {
+            require(manifest.documentFile == PDF_FILE_NAME) { "PDF 文档文件名无效" }
+            require(manifest.pageEntries.indices.all { manifest.pageEntries[it] == "pdf:$it" }) {
+                "PDF 页面索引无效"
+            }
+        } else {
+            require(manifest.documentFile == null) { "非 PDF 漫画不应包含文档文件" }
+            manifest.pageEntries.forEachIndexed { index, entry ->
+                val prefix = "pages/page-" + index.toString().padStart(4, '0') + "."
+                require(entry.startsWith(prefix) && extension(entry) in IMAGE_EXTENSIONS) {
+                    "本地漫画页路径无效：$entry"
+                }
+            }
+        }
+    }
+
+    internal fun validateRestoredBook(directory: File, manifest: LocalMangaManifest) {
+        require(directory.isDirectory) { "恢复漫画目录缺失：${manifest.title}" }
+        validateManifest(directory, manifest)
+    }
+
+    internal fun commitRestoredBook(directory: File, manifest: LocalMangaManifest): LocalMangaBook {
+        ensureRoot()
+        validateRestoredBook(directory, manifest)
+        val rootCanonical = root.canonicalFile
+        val staged = directory.canonicalFile
+        require(directory.name == manifest.id &&
+            staged.path.startsWith(rootCanonical.path + File.separator)) {
+            "拒绝提交应用私有目录之外的漫画恢复文件"
+        }
+        val target = File(root, manifest.id).canonicalFile
+        require(target.parentFile == rootCanonical && !target.exists()) {
+            "本地漫画目标目录已存在，拒绝覆盖"
+        }
+        File(staged, MANIFEST_NAME).writeText(json.encodeToString(manifest), Charsets.UTF_8)
+        check(staged.renameTo(target)) { "无法提交恢复的本地漫画" }
+        return LocalMangaBook(manifest, target)
+    }
+
+    private fun validateManifest(directory: File, manifest: LocalMangaManifest) {
+        validateBackupManifest(manifest)
+        if (manifest.kind == "PDF") {
+            val document = safeChild(directory, PDF_FILE_NAME)
+            require(document.isFile && document.length() in 1L..MAX_ARCHIVE_BYTES)
+            require(document.length() == manifest.sizeBytes) { "PDF 文件大小与清单不一致" }
+        } else {
+            var totalBytes = 0L
             manifest.pageEntries.forEach { entry ->
-                require(entry.startsWith("pages/page-") && safeChild(directory, entry).isFile)
+                val page = safeChild(directory, entry)
+                require(page.isFile && page.length() in 1L..MAX_PAGE_BYTES.toLong()) {
+                    "本地漫画页文件缺失或大小无效：$entry"
+                }
+                totalBytes += page.length()
+                require(totalBytes <= MAX_TOTAL_IMAGE_BYTES) { "漫画图片总量超过限制" }
+            }
+            if (manifest.kind == "IMAGE_FOLDER") {
+                require(totalBytes == manifest.sizeBytes) { "图片目录总大小与清单不一致" }
             }
         }
     }
