@@ -49,7 +49,7 @@ class DownloadSourceThrottlerIntegrationTest {
 		}
 
 		try {
-			withTimeout(5_000) { fiveEntered.await() }
+			withContext(Dispatchers.Default) { withTimeout(5_000) { fiveEntered.await() } }
 			// Give any incorrectly admitted sixth request a chance to enter while the first five hold the gate.
 			withContext(Dispatchers.Default) { delay(100) }
 			assertEquals("Only five requests for one source may be in flight", 5, active.get())
@@ -71,13 +71,15 @@ class DownloadSourceThrottlerIntegrationTest {
 			}
 		}
 
-		withTimeout(5_000) { entered.await() }
+		withContext(Dispatchers.Default) { withTimeout(5_000) { entered.await() } }
 		blockedRequest.cancelAndJoin()
 
 		var nextRequestCompleted = false
-		withTimeout(5_000) {
-			throttler.withRequestPermit(LocalMangaSource) {
-				nextRequestCompleted = true
+		withContext(Dispatchers.Default) {
+			withTimeout(5_000) {
+				throttler.withRequestPermit(LocalMangaSource) {
+					nextRequestCompleted = true
+				}
 			}
 		}
 		assertTrue("A cancelled request must not leak a semaphore permit", nextRequestCompleted)
