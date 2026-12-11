@@ -72,7 +72,8 @@ jobs:
           mkdir -p next/acceptance/goda-preflight next/acceptance/goda-live
           # One-time PR approval path. The manifest is accepted only on the single
           # commit immediately following its pinned parent; later PR updates cannot reuse it.
-          if [[ "$GITHUB_EVENT_NAME" == "pull_request" && "$GITHUB_EVENT_ACTION" == "synchronize" && -f next/acceptance/goda-live/ONE_TIME_APPROVAL.json ]]; then
+          PR_EVENT_ACTION="$(python3 -c 'import json,os; print(json.load(open(os.environ["GITHUB_EVENT_PATH"], encoding="utf-8")).get("action", ""))')"
+          if [[ "$GITHUB_EVENT_NAME" == "pull_request" && "$PR_EVENT_ACTION" == "synchronize" && -f next/acceptance/goda-live/ONE_TIME_APPROVAL.json ]]; then
             PR_HEAD_SHA="$(python3 -c 'import json,os; print(json.load(open(os.environ["GITHUB_EVENT_PATH"], encoding="utf-8"))["pull_request"]["head"]["sha"])')"
             git fetch --no-tags --depth=2 origin "$PR_HEAD_SHA"
             python3 - "$PR_HEAD_SHA" <<'PY'
@@ -98,13 +99,13 @@ jobs:
           approved = manifest["approved_sha256"]
           assert re.fullmatch(r"[0-9a-f]{64}", approved)
           with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env:
-              env.write("CONFIRM_THIRD_PARTY_EXECUTION=true\\n")
-              env.write(f"APPROVED_SHA256={approved}\\n")
-              env.write("SEARCH_KEYWORD=脑洞学生会\\n")
-              env.write("EXPECTED_TITLE=脑洞学生会\\n")
-              env.write("CHAPTER_TITLE=第179话\\n")
+              env.write("CONFIRM_THIRD_PARTY_EXECUTION=true\n")
+              env.write(f"APPROVED_SHA256={approved}\n")
+              env.write("SEARCH_KEYWORD=脑洞学生会\n")
+              env.write("EXPECTED_TITLE=脑洞学生会\n")
+              env.write("CHAPTER_TITLE=第179话\n")
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
-              output.write("one_time_approval=accepted\\n")
+              output.write("one_time_approval=accepted\n")
           print("ONE_TIME_APPROVAL_GATE=PASS")
           print(f"APPROVED_PARENT_SHA={parent}")
           print(f"APPROVED_PR_HEAD_SHA={head}")
@@ -189,7 +190,7 @@ jobs:
           script: ./gradlew -p next --no-daemon :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=io.github.hgwdwi.tsubakireader.next.MangaReaderUiTest
 
       - name: Enable KVM
-        if: ${{ github.event_name == 'workflow_dispatch' && env.CONFIRM_THIRD_PARTY_EXECUTION == 'true' }}
+        if: ${{ env.CONFIRM_THIRD_PARTY_EXECUTION == 'true' && steps.preflight.outputs.preflight_status == 'approved' }}
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
