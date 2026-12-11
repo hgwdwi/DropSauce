@@ -3,6 +3,7 @@ package io.github.hgwdwi.tsubakireader.next
 import android.graphics.Bitmap
 import android.graphics.Color
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -116,6 +117,12 @@ class MangaMainActivityUiTest {
                 composeRule.onAllNodesWithTag("manga-source-selector").fetchSemanticsNodes().isNotEmpty()
             }
             mainList.performScrollToNode(hasTestTag("manga-source-selector"))
+            composeRule.waitUntil(30_000) {
+                runCatching {
+                    composeRule.onNodeWithTag("manga-source-selector").assertIsEnabled()
+                    true
+                }.getOrDefault(false)
+            }
             composeRule.onNodeWithTag("manga-source-selector").performClick()
             composeRule.waitUntil(20_000) {
                 composeRule.onAllNodesWithTag("manga-source-option-${source.id}")
