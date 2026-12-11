@@ -1219,8 +1219,12 @@ private fun TsubakiNextApp(
                 },
                 onDismiss = { mangaFilterDialogOpen = false },
                 onApply = {
-                    mangaFilterDialogOpen = false
-                    selectedMangaSource?.let { runMangaSearch(it) }
+                    if (mangaKeyword.isBlank()) {
+                        mangaStatusMessage = "请先输入漫画名称，再应用分类或标签筛选"
+                    } else {
+                        mangaFilterDialogOpen = false
+                        selectedMangaSource?.let { runMangaSearch(it) }
+                    }
                 }
             )
         }

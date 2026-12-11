@@ -120,7 +120,7 @@ class MangaCssSourceEngine(
         }
         if (rows.isNotEmpty() && results.isEmpty()) {
             throw MangaSourceException(
-                "$stage_PARSE",
+                "${stage}_PARSE",
                 "找到候选条目，但无法同时提取漫画名称和详情链接；请检查 itemSelector / title / detailUrl"
             )
         }

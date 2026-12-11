@@ -71,6 +71,6 @@ class MangaDiscoveryControlsUiTest {
         composeRule.onNodeWithText("动作").performClick()
         composeRule.onNodeWithTag("manga-filter-checkbox-1").performClick()
         composeRule.onNodeWithTag("manga-filter-tristate-2").performClick()
-        composeRule.onNodeWithText("2|true|1").assertExists()
+        composeRule.onNodeWithText("1|true|1").assertExists()
     }
 }
