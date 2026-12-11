@@ -169,6 +169,9 @@ fun MangaReaderScreen(initialSession: MangaReaderSession, onClose: () -> Unit,
                 } else {
                     val pager = rememberPagerState(initialPage = readerPageIndex) { readerPageCount }
                     LaunchedEffect(pager, mode, session.pages.size) {
+                        // Re-map the current logical page when switching between single pages and spreads.
+                        // rememberPagerState keeps its old page index when only pageCount changes.
+                        pager.scrollToPage(readerPageIndex)
                         snapshotFlow { pager.settledPage }.distinctUntilChanged().collect { page ->
                             setPosition(if (mode.isDoublePage) {
                                 firstPageIndexForSpread(page, session.pages.size)
