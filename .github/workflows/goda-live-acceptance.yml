@@ -6,6 +6,7 @@ on:
     paths:
       - next/app/**
       - next/tools/run-goda-live-acceptance.sh
+      - next/acceptance/goda-live/ONE_TIME_APPROVAL.json
       - .github/workflows/goda-live-acceptance.yml
   workflow_dispatch:
     inputs:
