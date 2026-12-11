@@ -75,7 +75,7 @@ data class BackupMergeReport(val sourcesAdded: Int, val worksAdded: Int)
 
 @Database(
     entities = [SourceRecordEntity::class, LibraryWork::class],
-    version = 4,
+    version = 5,
     exportSchema = true
 )
 abstract class ReaderDatabase : RoomDatabase() {
@@ -141,6 +141,16 @@ abstract class ReaderDatabase : RoomDatabase() {
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_library_works_sourceId ON library_works(sourceId)")
             }
         }
+        internal val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE library_works ADD COLUMN author TEXT")
+                db.execSQL("ALTER TABLE library_works ADD COLUMN artist TEXT")
+                db.execSQL("ALTER TABLE library_works ADD COLUMN genresText TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE library_works ADD COLUMN description TEXT")
+                db.execSQL("ALTER TABLE library_works ADD COLUMN publicationStatus TEXT")
+                db.execSQL("ALTER TABLE library_works ADD COLUMN alternativeTitlesText TEXT NOT NULL DEFAULT ''")
+            }
+        }
         private val MIGRATION_2_3 = object : Migration(2, 3) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE source_records ADD COLUMN mangaAcceptanceJson TEXT NOT NULL DEFAULT ''")
@@ -165,7 +175,7 @@ abstract class ReaderDatabase : RoomDatabase() {
                     ReaderDatabase::class.java,
                     "tsubaki-reader-next.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                     .build()
                     .also { instance = it }
             }

@@ -27,15 +27,49 @@ data class LibraryWork(
     val lastCheckedAt: Long = 0,
     val hasUpdate: Boolean = false,
     val chapterFingerprint: String = "",
-    val addedAt: Long = System.currentTimeMillis()
+    val addedAt: Long = System.currentTimeMillis(),
+    val author: String? = null,
+    val artist: String? = null,
+    @ColumnInfo(defaultValue = "''") val genresText: String = "",
+    val description: String? = null,
+    val publicationStatus: String? = null,
+    @ColumnInfo(defaultValue = "''") val alternativeTitlesText: String = ""
 ) {
     companion object {
-        fun create(family: String, sourceId: String, sourceName: String, detailUrl: String,
-                   title: String, coverUrl: String?): LibraryWork {
+        fun create(
+            family: String,
+            sourceId: String,
+            sourceName: String,
+            detailUrl: String,
+            title: String,
+            coverUrl: String?,
+            author: String? = null,
+            artist: String? = null,
+            genres: List<String> = emptyList(),
+            description: String? = null,
+            publicationStatus: String? = null,
+            alternativeTitles: List<String> = emptyList()
+        ): LibraryWork {
             require(family == "NOVEL" || family == "MANGA")
             require(sourceId.isNotBlank() && detailUrl.isNotBlank() && title.isNotBlank())
-            return LibraryWork(readerKey(family, sourceId, detailUrl), family, sourceId,
-                sourceName, detailUrl, title, coverUrl)
+            fun compact(values: List<String>) = values.asSequence()
+                .map(String::trim).filter(String::isNotBlank).distinct().take(50)
+                .joinToString("、") { it.take(160) }
+            return LibraryWork(
+                id = readerKey(family, sourceId, detailUrl),
+                family = family,
+                sourceId = sourceId,
+                sourceName = sourceName,
+                detailUrl = detailUrl,
+                title = title,
+                coverUrl = coverUrl,
+                author = author?.trim()?.takeIf(String::isNotBlank)?.take(500),
+                artist = artist?.trim()?.takeIf(String::isNotBlank)?.take(500),
+                genresText = compact(genres),
+                description = description?.trim()?.takeIf(String::isNotBlank)?.take(8_000),
+                publicationStatus = publicationStatus?.trim()?.takeIf(String::isNotBlank)?.take(120),
+                alternativeTitlesText = compact(alternativeTitles)
+            )
         }
     }
 }
@@ -52,8 +86,12 @@ abstract class LibraryDao {
     abstract suspend fun insertIfAbsent(works: List<LibraryWork>): List<Long>
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     abstract suspend fun insert(work: LibraryWork): Long
-    @Query("UPDATE library_works SET title = :title, coverUrl = :cover, sourceName = :source WHERE id = :id")
-    abstract suspend fun updateMetadata(id: String, title: String, cover: String?, source: String)
+    @Query("UPDATE library_works SET title = :title, coverUrl = :cover, sourceName = :source, author = :author, artist = :artist, genresText = :genres, description = :description, publicationStatus = :status, alternativeTitlesText = :alternativeTitles WHERE id = :id")
+    abstract suspend fun updateMetadata(
+        id: String, title: String, cover: String?, source: String,
+        author: String?, artist: String?, genres: String, description: String?,
+        status: String?, alternativeTitles: String
+    )
     @Query("UPDATE library_works SET favorite = :favorite WHERE id = :id")
     abstract suspend fun favorite(id: String, favorite: Boolean)
     @Query("UPDATE library_works SET category = :category WHERE id = :id")
@@ -70,7 +108,11 @@ abstract class LibraryDao {
     @Transaction
     open suspend fun remember(work: LibraryWork) {
         insert(work)
-        updateMetadata(work.id, work.title, work.coverUrl, work.sourceName)
+        updateMetadata(
+            work.id, work.title, work.coverUrl, work.sourceName,
+            work.author, work.artist, work.genresText, work.description,
+            work.publicationStatus, work.alternativeTitlesText
+        )
     }
     @Transaction
     open suspend fun recordRead(work: LibraryWork, chapterUrl: String, chapterTitle: String,

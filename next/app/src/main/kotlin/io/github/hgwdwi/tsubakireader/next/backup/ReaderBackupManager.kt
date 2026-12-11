@@ -166,7 +166,11 @@ object ReaderBackupManager {
             }
             require(work.title.length <= 500 && work.sourceName.length <= 300 &&
                 work.detailUrl.length <= 8192 && work.lastChapterUrl.length <= 8192 &&
-                work.lastChapterTitle.length <= 500 && work.category.length <= 100) {
+                work.lastChapterTitle.length <= 500 && work.category.length <= 100 &&
+                (work.author?.length ?: 0) <= 500 && (work.artist?.length ?: 0) <= 500 &&
+                work.genresText.length <= 8_000 && (work.description?.length ?: 0) <= 8_000 &&
+                (work.publicationStatus?.length ?: 0) <= 120 &&
+                work.alternativeTitlesText.length <= 8_000) {
                 "书架记录字段长度超过限制"
             }
         }
