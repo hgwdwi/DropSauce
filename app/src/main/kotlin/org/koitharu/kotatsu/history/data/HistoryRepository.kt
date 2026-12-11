@@ -189,21 +189,30 @@ class HistoryRepository @Inject constructor(
 		if (shouldSkip(manga)) {
 			return
 		}
-		val updated = writeMutex.withLock {
+		writeMutex.withLock {
 			currentCoroutineContext().ensureActive()
 			withContext(NonCancellable) {
-				db.getHistoryDao().updatePosition(
-					mangaId = manga.id,
-					chapterId = chapterId,
-					page = page,
-					scroll = scroll.toFloat(),
-					percent = percent,
-					updatedAt = System.currentTimeMillis(),
-				)
+				db.withTransaction {
+					val dao = db.getHistoryDao()
+					val updated = dao.updatePosition(
+						mangaId = manga.id,
+						chapterId = chapterId,
+						page = page,
+						scroll = scroll.toFloat(),
+						percent = percent,
+						updatedAt = System.currentTimeMillis(),
+					)
+					if (updated == 0) {
+						// A zero-row update means either a missing entry, a chapter transition, or a
+						// soft-deleted tombstone. Only the first two may create/update history.
+						val existing = dao.findIncludingDeleted(manga.id)
+						// Keep the tombstone check and fallback in one transaction to avoid a delete race.
+						if (shouldFallbackFromPositionUpdate(existing)) {
+							addOrUpdateLocked(manga, chapterId, page, scroll, percent)
+						}
+					}
+				}
 			}
-		}
-		if (updated == 0) {
-			addOrUpdate(manga, chapterId, page, scroll, percent, force = false, notify = false)
 		}
 	}
 
@@ -400,6 +409,9 @@ suspend fun MangaDatabase.markFeedReadUpTo(mangaId: Long, chapterId: Long) {
 		}
 	}
 }
+
+internal fun shouldFallbackFromPositionUpdate(existing: HistoryEntity?): Boolean =
+	existing == null || existing.deletedAt == 0L
 
 internal fun canAdvanceFromTracking(
 	history: HistoryEntity?,
