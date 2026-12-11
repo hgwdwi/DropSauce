@@ -9,7 +9,7 @@ The native manga engine is independent of Legado. Each source entry is one JSON 
 - Search URL placeholders: {{keyword}} (UTF-8 URL-encoded), {{page}}, and {{baseUrl}}.
 - CSS selectors are evaluated with Jsoup.
 - Selector suffixes: @text, @ownText, @html, @href, @src, or any HTML attribute such as @data-src.
-- Relative URLs are resolved against the source base URL and restricted to HTTP(S).
+- Relative URL templates are resolved against the source base URL; links extracted from HTML are resolved against the declaring page. All resolved URLs must use HTTP(S).
 - JavaScript, WebView rules, POST, XPath, JSONPath, and arbitrary code are not executed.
 - Bounds: 200 search pages, 100 results per search, 100 HTML pages per chapter directory or image list, 2,000 chapter rows, 500 image URLs per chapter.
 

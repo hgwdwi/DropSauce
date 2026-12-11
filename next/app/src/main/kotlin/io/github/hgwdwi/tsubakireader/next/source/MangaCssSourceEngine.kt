@@ -151,6 +151,9 @@ class MangaCssSourceEngine(
 
             val document = Jsoup.parse(transport.get(currentUrl, config.headers), currentUrl)
             val rows = document.select(itemSelector)
+            require(rows.size <= MAX_CHAPTERS) {
+                "CHAPTER_LIMIT: 单页章节节点数量超过安全上限"
+            }
             val parsed = rows.mapNotNull { row ->
                 val title = extract(row, titleRule)
                 val rawUrl = extract(row, urlRule)
@@ -213,6 +216,9 @@ class MangaCssSourceEngine(
 
             val document = Jsoup.parse(transport.get(currentUrl, config.headers), currentUrl)
             val nodes = document.select(itemSelector)
+            require(nodes.size <= MAX_PAGES) {
+                "IMAGE_LIMIT: 单页图片节点数量超过安全上限"
+            }
             val referer = refererRule
                 ?.let { extract(document, it).takeIf(String::isNotBlank) }
                 ?.let { config.resolveFrom(currentUrl, it) }
@@ -458,10 +464,10 @@ private data class MangaSourceConfig(
             require(
                 (resolved.scheme.equals("http", true) || resolved.scheme.equals("https", true)) &&
                     !resolved.host.isNullOrBlank() &&
-                    resolved.rawUserInfo == null &&
-                    resolved.rawFragment == null
-            ) { "仅允许不含用户信息和片段的 HTTP(S) 漫画来源链接" }
-            resolved.toString()
+                    resolved.rawUserInfo == null
+            ) { "仅允许不含用户信息的 HTTP(S) 漫画来源链接" }
+            // URL fragments are client-side only; strip them so they cannot bypass page-loop checks.
+            resolved.toString().substringBefore('#')
         }.getOrElse {
             throw MangaSourceException("URL", "无法解析或不允许的漫画来源链接")
         }
