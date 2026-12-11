@@ -1412,7 +1412,6 @@ private fun TsubakiNextApp(
                                 ) {
                                     novelSources.forEach { source ->
                                         DropdownMenuItem(
-                                            modifier = Modifier.testTag("manga-source-option-${source.id}"),
                                             text = { Text(source.name) },
                                             onClick = {
                                                 selectedSourceId = source.id
@@ -1801,6 +1800,7 @@ private fun TsubakiNextApp(
                                 ) {
                                     mangaSources.forEach { source ->
                                         DropdownMenuItem(
+                                            modifier = Modifier.testTag("manga-source-option-${source.id}"),
                                             text = { Text(source.name) },
                                             onClick = {
                                                 selectedMangaSourceId = source.id
