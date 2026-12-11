@@ -2043,7 +2043,7 @@ private fun TsubakiNextApp(
                                             }
                                             Text(
                                                 progressLabel,
-                                                modifier = Modifier.testTag("manga-chapter-chapterProgress-${chapter.title}"),
+                                                modifier = Modifier.testTag("manga-chapter-progress-${chapter.title}"),
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = if (chapterProgress?.completed == true) {
                                                     MaterialTheme.colorScheme.primary
