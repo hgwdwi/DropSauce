@@ -18,7 +18,7 @@ on:
         description: "必须与本次实时官方目录下载并核验出的 APK SHA256 完全一致"
         required: true
         type: string
-        default: "3bb0c956910fbc33dd6f471c2eb86aaf1503b56df99bc1bbdb679429e62cf112"
+        default: ""
       keyword:
         description: "漫画搜索关键词"
         required: true
@@ -47,9 +47,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 35
     env:
-      # The dedicated branch is the user's one-time approval signal for this isolated run.
+      # Both the explicit dispatch confirmation and exact current APK hash are required.
       CONFIRM_THIRD_PARTY_EXECUTION: ${{ inputs.confirm_third_party_execution == true }}
-      APPROVED_SHA256: ${{ inputs.approved_sha256 || '3bb0c956910fbc33dd6f471c2eb86aaf1503b56df99bc1bbdb679429e62cf112' }}
+      APPROVED_SHA256: ${{ inputs.approved_sha256 || '0000000000000000000000000000000000000000000000000000000000000000' }}
       SEARCH_KEYWORD: ${{ inputs.keyword || '脑洞学生会' }}
       EXPECTED_TITLE: ${{ inputs.expected_title || '脑洞学生会' }}
       CHAPTER_TITLE: ${{ inputs.chapter_title || '第179话' }}
