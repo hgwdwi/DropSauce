@@ -79,6 +79,30 @@ class LocalMangaImportRepositoryTest {
     }
 
     @Test
+    fun rejectsArchiveWithTooManyEntriesAndCleansStaging() {
+        val root = Files.createTempDirectory("local-manga-entry-limit-test-").toFile()
+        try {
+            val archive = File(root, "many-entries.zip")
+            ZipOutputStream(FileOutputStream(archive)).use { zip ->
+                repeat(LocalMangaImportRepository.MAX_ARCHIVE_ENTRIES + 1) { index ->
+                    zip.putNextEntry(ZipEntry("metadata/$index.txt"))
+                    zip.closeEntry()
+                }
+            }
+            val storage = File(root, "library")
+            val repository = LocalMangaImportRepository(storage)
+
+            assertTrue(runCatching { repository.importArchiveFile(archive) }.isFailure)
+            assertTrue(repository.list().isEmpty())
+            assertTrue(storage.listFiles().orEmpty().none {
+                it.isDirectory && it.name.startsWith(".import-")
+            })
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun rejectsCorruptZipAndDoesNotLeavePartialLibraryEntry() {
         val root = Files.createTempDirectory("local-manga-corrupt-test-").toFile()
         try {
