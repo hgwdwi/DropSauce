@@ -11,11 +11,18 @@ class LibraryRecordsTest {
         assertEquals(row("MANGA", "a").id, row("MANGA", "a").id)
     }
     @Test fun filterAndSortAndDirectoryFingerprint() {
-        val a = LibraryWork.create("MANGA", "a", "A", "/1", "Z", null).copy(favorite = true, category = "Japan", lastReadAt = 100)
+        val a = LibraryWork.create(
+            "MANGA", "a", "A", "/1", "Z", null,
+            author = "椿作者", artist = "椿画师", genres = listOf("动作"),
+            alternativeTitles = listOf("别名")
+        ).copy(favorite = true, category = "Japan", lastReadAt = 100)
         val b = LibraryWork.create("NOVEL", "b", "B", "/1", "A", null).copy(lastReadAt = 200)
         assertEquals(listOf(b, a), filterLibrary(listOf(a,b), LibraryFilter.ALL, LibrarySort.RECENT, "", null))
         assertEquals(listOf(a), filterLibrary(listOf(a,b), LibraryFilter.FAVORITES, LibrarySort.TITLE, "", "Japan"))
         assertEquals(listOf(b), filterLibrary(listOf(a,b), LibraryFilter.NOVELS, LibrarySort.TITLE, "A", null))
+        assertEquals(listOf(a), filterLibrary(listOf(a,b), LibraryFilter.ALL, LibrarySort.TITLE, "椿作者", null))
+        assertEquals(listOf(a), filterLibrary(listOf(a,b), LibraryFilter.ALL, LibrarySort.TITLE, "动作", null))
+        assertEquals(listOf(a), filterLibrary(listOf(a,b), LibraryFilter.ALL, LibrarySort.TITLE, "别名", null))
         assertEquals(chapterFingerprint(listOf("/1","/2")), chapterFingerprint(listOf("/2","/1","/1")))
         assertNotEquals(chapterFingerprint(listOf("/1","/2")), chapterFingerprint(listOf("/1","/3")))
     }

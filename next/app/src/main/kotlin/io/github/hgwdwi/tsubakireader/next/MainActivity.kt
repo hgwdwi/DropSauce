@@ -1166,12 +1166,16 @@ private fun TsubakiNextApp(
                     val refreshedWork = work.copy(
                         title = detail.title,
                         coverUrl = detail.coverUrl,
-                        author = detail.author,
-                        artist = detail.artist,
-                        genresText = detail.genres.joinToString("、"),
-                        description = detail.description,
-                        publicationStatus = detail.status,
-                        alternativeTitlesText = detail.alternativeTitles.joinToString("、")
+                        author = detail.author?.trim()?.takeIf(String::isNotBlank)?.take(500),
+                        artist = detail.artist?.trim()?.takeIf(String::isNotBlank)?.take(500),
+                        genresText = detail.genres.asSequence().map(String::trim)
+                            .filter(String::isNotBlank).distinct().take(50)
+                            .joinToString("、") { it.take(160) },
+                        description = detail.description?.trim()?.takeIf(String::isNotBlank)?.take(8_000),
+                        publicationStatus = detail.status?.trim()?.takeIf(String::isNotBlank)?.take(120),
+                        alternativeTitlesText = detail.alternativeTitles.asSequence().map(String::trim)
+                            .filter(String::isNotBlank).distinct().take(50)
+                            .joinToString("、") { it.take(160) }
                     )
                     withContext(Dispatchers.IO) {
                         dao.remember(refreshedWork)

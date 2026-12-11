@@ -142,7 +142,10 @@ fun filterLibrary(works: List<LibraryWork>, filter: LibraryFilter, sort: Library
     val q = query.trim()
     val rows = works.filter {
         (category == null || it.category == category) &&
-        (q.isBlank() || it.title.contains(q, true) || it.sourceName.contains(q, true) || it.category.contains(q, true)) &&
+        (q.isBlank() || it.title.contains(q, true) || it.sourceName.contains(q, true) ||
+            it.category.contains(q, true) || it.author.orEmpty().contains(q, true) ||
+            it.artist.orEmpty().contains(q, true) || it.genresText.contains(q, true) ||
+            it.alternativeTitlesText.contains(q, true)) &&
         when (filter) {
             LibraryFilter.ALL -> true
             LibraryFilter.FAVORITES -> it.favorite
