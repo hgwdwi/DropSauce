@@ -93,7 +93,7 @@ fun MangaReaderScreen(initialSession: MangaReaderSession, onClose: () -> Unit,
     LaunchedEffect(session.chapterKey, position, mode) {
         // In spread mode both pages in the current spread are visible; prefetch the next spread.
         kotlinx.coroutines.delay(350)
-        store.prefetch(session, if (mode.isDoublePage) position + 1 else position)
+        store.prefetch(session, if (mode.isDoublePage && position > 0) position + 1 else position)
     }
 
     if (jumpDialog) {
