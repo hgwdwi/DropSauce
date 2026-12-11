@@ -97,6 +97,7 @@ import io.github.hgwdwi.tsubakireader.next.source.NovelContent
 import io.github.hgwdwi.tsubakireader.next.source.LocalMangaBook
 import io.github.hgwdwi.tsubakireader.next.source.LocalMangaBookEngine
 import io.github.hgwdwi.tsubakireader.next.source.LocalMangaImportRepository
+import io.github.hgwdwi.tsubakireader.next.source.LocalMangaBackupManager
 import io.github.hgwdwi.tsubakireader.next.source.SourceDescriptor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -336,6 +337,58 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
+            val localMangaBackupExporter = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.CreateDocument("application/zip")
+            ) { uri ->
+                if (uri != null) {
+                    lifecycleScope.launch {
+                        importStatus.value = "正在流式导出本地漫画内容……"
+                        importError.value = false
+                        runCatching {
+                            withContext(Dispatchers.IO) {
+                                contentResolver.openOutputStream(uri)?.use { output ->
+                                    LocalMangaBackupManager.export(localMangaRepository, output)
+                                } ?: error("无法创建本地漫画 ZIP 备份文件")
+                            }
+                        }.onSuccess { report ->
+                            importStatus.value = "本地漫画备份已导出：" + report.books + " 本、" +
+                                report.pages + " 页、" + report.files + " 个文件、" +
+                                report.bytes + " 字节；文件 SHA-256 已写入清单。"
+                        }.onFailure { error ->
+                            importError.value = true
+                            importStatus.value = error.message ?: "本地漫画备份导出失败"
+                        }
+                    }
+                }
+            }
+
+            val localMangaBackupPicker = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.OpenDocument()
+            ) { uri ->
+                if (uri != null) {
+                    lifecycleScope.launch {
+                        importStatus.value = "正在校验并恢复本地漫画 ZIP……"
+                        importError.value = false
+                        runCatching {
+                            withContext(Dispatchers.IO) {
+                                contentResolver.openInputStream(uri)?.use { input ->
+                                    LocalMangaBackupManager.restore(localMangaRepository, input)
+                                } ?: error("无法打开本地漫画 ZIP 备份文件")
+                            }
+                        }.onSuccess { report ->
+                            localMangaBooksState.value = localMangaRepository.list()
+                            importStatus.value = "本地漫画恢复完成：新增 " + report.booksImported +
+                                " 本、跳过重复 " + report.booksSkipped + " 本、恢复 " +
+                                report.pagesImported + " 页；校验 " + report.filesVerified +
+                                " 个文件，写入 " + report.bytesImported + " 字节。"
+                        }.onFailure { error ->
+                            importError.value = true
+                            importStatus.value = error.message ?: "本地漫画备份恢复失败"
+                        }
+                    }
+                }
+            }
+
             TsubakiNextApp(
                 database = database,
                 novelEngine = novelEngine,
@@ -400,7 +453,13 @@ class MainActivity : ComponentActivity() {
                     }
                 },
                 onExportFullBackup = { fullBackupExporter.launch("tsubaki-reader-full-backup-v1.json") },
-                onImportFullBackup = { fullBackupPicker.launch(arrayOf("application/json", "text/plain", "*/*")) }
+                onImportFullBackup = { fullBackupPicker.launch(arrayOf("application/json", "text/plain", "*/*")) },
+                onExportLocalMangaBackup = {
+                    localMangaBackupExporter.launch("tsubaki-local-manga-content-v1.zip")
+                },
+                onImportLocalMangaBackup = {
+                    localMangaBackupPicker.launch(arrayOf("application/zip", "application/octet-stream", "*/*"))
+                }
             )
         }
     }
@@ -436,7 +495,9 @@ private fun TsubakiNextApp(
     onExportMangaSources: () -> Unit,
     onImportRemoteNovelSource: (RemoteNovelSourcePreset) -> Unit,
     onExportFullBackup: () -> Unit,
-    onImportFullBackup: () -> Unit
+    onImportFullBackup: () -> Unit,
+    onExportLocalMangaBackup: () -> Unit,
+    onImportLocalMangaBackup: () -> Unit
 ) {
     var selectedTab by remember { mutableStateOf(AppTab.Library) }
     val sources by database.sourceDao().observeAll().collectAsState(initial = emptyList())
@@ -2146,14 +2207,36 @@ private fun TsubakiNextApp(
                         AppTab.Settings -> {
                             item {
                                 SectionCard(
+                                    title = "本地漫画内容备份",
+                                    detail = "单独备份已导入的 CBZ/ZIP、CBR、PDF 和图片目录。采用流式 ZIP，不把整本漫画载入内存；每个文件校验 SHA-256，恢复先暂存并完整校验，再统一提交。重复内容跳过，冲突或损坏内容拒绝覆盖。"
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Button(onClick = onExportLocalMangaBackup, modifier = Modifier.weight(1f)) {
+                                        Text("导出漫画文件")
+                                    }
+                                    TextButton(onClick = onImportLocalMangaBackup) { Text("恢复漫画文件") }
+                                }
+                                Text(
+                                    "这是漫画文件本体备份，与下方 JSON 书架/书源备份分开；请将 ZIP 保存到应用外部位置。",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                if (importStatus.isNotBlank()) Text(
+                                    importStatus,
+                                    color = if (importError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            }
+                            item {
+                                SectionCard(
                                     title = "完整备份 v1",
-                                    detail = "包括小说、待审核来源与原生漫画来源定义、统一书架、收藏、分类、阅读进度和漫画阅读模式。恢复采用合并策略，不覆盖现有记录；恢复的来源全部停用并清除旧验收信任。"
+                                    detail = "包括小说、待审核来源与原生漫画来源定义、统一书架、收藏、分类、阅读进度和漫画阅读模式；不包含本地漫画文件本体。本地漫画文件请使用上方独立 ZIP 内容备份。恢复采用合并策略，不覆盖现有记录；恢复的来源全部停用并清除旧验收信任。"
                                 )
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Button(onClick = onExportFullBackup, modifier = Modifier.weight(1f)) { Text("导出完整备份") }
                                     TextButton(onClick = onImportFullBackup) { Text("合并恢复") }
                                 }
-                                Text("不包含 Mihon 扩展 APK、扩展私有运行目录及图片缓存；恢复后需要重新下载扩展并重新验收来源。",
+                                Text("不包含本地漫画文件、Mihon 扩展 APK、扩展私有运行目录及图片缓存；恢复后需要重新下载扩展并重新验收来源。",
                                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 if (importStatus.isNotBlank()) Text(importStatus,
                                     color = if (importError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
