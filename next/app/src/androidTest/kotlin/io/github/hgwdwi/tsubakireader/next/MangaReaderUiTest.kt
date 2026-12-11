@@ -3,12 +3,16 @@ package io.github.hgwdwi.tsubakireader.next
 import android.graphics.Bitmap
 import android.graphics.Color
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.hgwdwi.tsubakireader.next.reader.MangaReaderScreen
@@ -26,6 +30,7 @@ import io.github.hgwdwi.tsubakireader.next.source.SourceTestReport
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -120,6 +125,119 @@ class MangaReaderUiTest {
             }
         } finally {
             // Let reader effects finish before clearing their shared on-disk cache.
+            composeRule.waitForIdle()
+            runBlocking {
+                store.saveMode(MangaReadingMode.VERTICAL)
+                store.clearCache()
+            }
+        }
+    }
+
+
+    @Test
+    fun readerSupportsRtlPageJumpAndZoomReset() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val store = MangaReaderStore(context)
+        runBlocking {
+            store.clearCache()
+            store.saveMode(MangaReadingMode.VERTICAL)
+        }
+
+        val engine = ReaderFixtureEngine(
+            mapOf(
+                0 to png(Color.RED),
+                1 to png(Color.GREEN),
+                2 to png(Color.BLUE),
+            )
+        )
+        val source = SourceDescriptor(
+            id = "reader-rtl-jump-zoom-fixture",
+            name = "RTL / jump / zoom fixture",
+            baseUrl = "https://reader-rtl.example/",
+            rawConfiguration = "{}",
+            enabled = false,
+        )
+        val chapter = MangaChapter("唯一章节", "https://reader-rtl.example/chapter/1", 0)
+        val session = MangaReaderSession(
+            source = source,
+            revision = "rtl-jump-zoom-v1",
+            engine = engine,
+            bookTitle = "阅读器交互回归",
+            bookKey = "https://reader-rtl.example/comic",
+            chapters = listOf(chapter),
+            chapterIndex = 0,
+            pages = engine.pagesFor(chapter),
+        )
+
+        try {
+            composeRule.setContent {
+                MaterialTheme {
+                    MangaReaderScreen(
+                        initialSession = session,
+                        onClose = {},
+                    )
+                }
+            }
+
+            composeRule.waitUntil(10_000) {
+                composeRule.onAllNodesWithContentDescription("第 1 页")
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+
+            // Enter paged reading and jump directly to the last page.
+            composeRule.onNodeWithText("横向从左到右").performClick()
+            composeRule.waitUntil(10_000) {
+                composeRule.onAllNodesWithText("缩放 1×").fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithText("1 / 3").performClick()
+            composeRule.onNode(hasSetTextAction()).performTextClearance()
+            composeRule.onNode(hasSetTextAction()).performTextInput("3")
+            composeRule.onNodeWithText("跳转").performClick()
+            composeRule.waitUntil(10_000) {
+                composeRule.onAllNodesWithContentDescription("第 3 页")
+                    .fetchSemanticsNodes().isNotEmpty() &&
+                    composeRule.onAllNodesWithText("3 / 3").fetchSemanticsNodes().isNotEmpty()
+            }
+
+            // Zoom is bounded to 1x–3x and resets to 1x after page navigation.
+            composeRule.onNodeWithText("上一页").performClick()
+            composeRule.waitUntil(10_000) {
+                composeRule.onAllNodesWithContentDescription("第 2 页")
+                    .fetchSemanticsNodes().isNotEmpty() &&
+                    composeRule.onAllNodesWithText("2 / 3").fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithText("缩放 1×").performClick()
+            composeRule.onNodeWithText("缩放 2×").performClick()
+            composeRule.onNodeWithText("缩放 3×").performClick()
+            composeRule.onNodeWithText("缩放 1×").performClick()
+            composeRule.waitUntil(5_000) {
+                composeRule.onAllNodesWithText("缩放 2×").fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithText("下一页").performClick()
+            composeRule.waitUntil(10_000) {
+                composeRule.onAllNodesWithContentDescription("第 3 页")
+                    .fetchSemanticsNodes().isNotEmpty() &&
+                    composeRule.onAllNodesWithText("3 / 3").fetchSemanticsNodes().isNotEmpty() &&
+                    composeRule.onAllNodesWithText("缩放 1×").fetchSemanticsNodes().isNotEmpty()
+            }
+
+            // RTL mode is persisted and keeps the logical page index stable.
+            composeRule.onNodeWithText("横向从右到左").performClick()
+            composeRule.onNodeWithText("横向从右到左").assertIsNotEnabled()
+            composeRule.waitUntil(10_000) {
+                composeRule.onAllNodesWithContentDescription("第 3 页")
+                    .fetchSemanticsNodes().isNotEmpty() &&
+                    composeRule.onAllNodesWithText("3 / 3").fetchSemanticsNodes().isNotEmpty()
+            }
+            assertEquals(MangaReadingMode.RTL, store.mode())
+
+            composeRule.onNodeWithText("上一页").performClick()
+            composeRule.waitUntil(10_000) {
+                composeRule.onAllNodesWithContentDescription("第 2 页")
+                    .fetchSemanticsNodes().isNotEmpty() &&
+                    composeRule.onAllNodesWithText("2 / 3").fetchSemanticsNodes().isNotEmpty()
+            }
+        } finally {
             composeRule.waitForIdle()
             runBlocking {
                 store.saveMode(MangaReadingMode.VERTICAL)
