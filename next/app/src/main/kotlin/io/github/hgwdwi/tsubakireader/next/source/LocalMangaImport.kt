@@ -235,11 +235,12 @@ class LocalMangaImportRepository(private val root: File) {
             candidates.sortBy { naturalSortKey(it.name) }
             candidates.forEach { entry ->
                 if (entry.size > MAX_PAGE_BYTES.toLong()) error("单张图片超过 20 MiB：" + entry.name)
-                val target = safeChild(staging, pageRelativePath(pages.size, extension(entry.name)))
+                val relative = pageRelativePath(pages.size, extension(entry.name))
+                val target = safeChild(staging, relative)
                 val size = zip.getInputStream(entry).use { copyBounded(it, target, MAX_PAGE_BYTES.toLong()) }
                 total += size
                 require(total <= MAX_TOTAL_IMAGE_BYTES) { "压缩包解压总量超过 1 GiB 上限" }
-                pages += target.relativeTo(staging).invariantSeparatorsPath
+                pages += relative
             }
         }
         return pages
@@ -261,11 +262,12 @@ class LocalMangaImportRepository(private val root: File) {
                 require(header.fullUnpackSize in 1L..MAX_PAGE_BYTES.toLong()) {
                     "RAR 图片声明大小无效或超过 20 MiB：" + header.fileName
                 }
-                val target = safeChild(staging, pageRelativePath(pages.size, extension(header.fileName)))
+                val relative = pageRelativePath(pages.size, extension(header.fileName))
+                val target = safeChild(staging, relative)
                 val size = archive.getInputStream(header).use { copyBounded(it, target, MAX_PAGE_BYTES.toLong()) }
                 total += size
                 require(total <= MAX_TOTAL_IMAGE_BYTES) { "RAR 解压总量超过 1 GiB 上限" }
-                pages += target.relativeTo(staging).invariantSeparatorsPath
+                pages += relative
             }
         }
         return pages
