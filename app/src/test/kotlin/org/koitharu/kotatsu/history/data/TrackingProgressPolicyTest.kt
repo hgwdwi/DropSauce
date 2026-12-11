@@ -42,6 +42,21 @@ class TrackingProgressPolicyTest {
 		assertTrue(canAdvanceFromTracking(history(chapterId = 99), chapters, targetIndex = 1))
 	}
 
+	@Test
+	fun `position autosave does not fall back through a soft deleted history row`() {
+		assertFalse(shouldFallbackFromPositionUpdate(history(chapterId = 1, deletedAt = 1)))
+	}
+
+	@Test
+	fun `position autosave falls back when no history row exists`() {
+		assertTrue(shouldFallbackFromPositionUpdate(null))
+	}
+
+	@Test
+	fun `position autosave may fall back for an active history row on another chapter`() {
+		assertTrue(shouldFallbackFromPositionUpdate(history(chapterId = 1)))
+	}
+
 	private fun history(chapterId: Long, deletedAt: Long = 0) = HistoryEntity(
 		mangaId = 1,
 		createdAt = 1,
