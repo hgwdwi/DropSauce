@@ -74,6 +74,8 @@ dependencies {
     implementation(libs.quickJs)
     implementation(libs.injekt.core)
     implementation(libs.androidx.preference)
+    implementation(libs.androidx.documentfile)
+    implementation(libs.junrar)
     implementation(libs.xmlutil.core)
     implementation(libs.xmlutil.serialization)
     implementation(libs.androidx.room.runtime)
