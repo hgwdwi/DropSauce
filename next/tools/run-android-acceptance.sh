@@ -37,7 +37,7 @@ PY
     if [[ "$cls" == "MihonSourcePersistenceDeviceTest" ]]; then
         grep -q 'LIVE_MIHON_SOURCE_PERSISTENCE_PASS reopen=PASS disabled=PASS' "$out/live-evidence.log" || rc=1
     fi
-    printf '%s_EXIT=%s\\n' "$cls" "$rc" | tee -a next/acceptance/RESULT.txt
+    printf '%s_EXIT=%s\n' "$cls" "$rc" | tee -a next/acceptance/RESULT.txt
     if [[ "$rc" != 0 ]]; then overall=1; fi
 }
 : > next/acceptance/RESULT.txt
@@ -52,5 +52,5 @@ run_class MangaChapterListControlsUiTest 1
 run_class LibraryDatabaseTest 7
 run_class MangaLiveNetworkTest 2
 run_class NovelCatalogLiveTest 1
-printf 'OVERALL_EXIT=%s\\n' "$overall" | tee -a next/acceptance/RESULT.txt
+printf 'OVERALL_EXIT=%s\n' "$overall" | tee -a next/acceptance/RESULT.txt
 exit "$overall"
