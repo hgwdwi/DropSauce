@@ -110,6 +110,10 @@ class LocalMangaImportDeviceTest {
 
             val repository = LocalMangaImportRepository(File(root, "library"))
             val book = repository.importArchiveFile(archive, "本地阅读测试.cbz")
+            assertEquals(
+                listOf("pages/page-0000.png", "pages/page-0001.png", "pages/page-0002.png"),
+                book.manifest.pageEntries
+            )
             val engine = LocalMangaBookEngine(repository, book)
             val source = book.descriptor()
             val session = runBlocking {
