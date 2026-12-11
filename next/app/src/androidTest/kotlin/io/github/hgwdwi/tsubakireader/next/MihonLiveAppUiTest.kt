@@ -3,6 +3,7 @@ package io.github.hgwdwi.tsubakireader.next
 import android.util.Log
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -146,8 +147,28 @@ class MihonLiveAppUiTest {
             val searchField = composeRule.onNodeWithTag("manga-search-query")
             searchField.performTextInput(keyword)
             searchField.assertTextContains(keyword)
+            val searchButton = composeRule.onNodeWithTag("manga-search-submit")
+            runCatching {
+                composeRule.waitUntil(30_000) {
+                    runCatching {
+                        searchButton.assertIsEnabled()
+                        true
+                    }.getOrDefault(false)
+                }
+            }.onFailure { error ->
+                throw AssertionError(
+                    "GoDa search button never became enabled after extension load",
+                    error
+                )
+            }
+            searchButton.assertIsEnabled()
+            Log.i(TAG, "LIVE_APP_UI_SEARCH_BUTTON_READY")
             val statusBeforeSearch = textForTag("manga-status-message")
-            composeRule.onNodeWithTag("manga-search-submit").performClick()
+            assertTrue(
+                "Manga status message is missing from the UI semantics tree",
+                statusBeforeSearch != "<missing:manga-status-message>"
+            )
+            searchButton.performClick()
             val resultTag = "manga-result-$expectedTitle"
             val openResultTag = "manga-result-open-$expectedTitle"
             mainList.performScrollToNode(hasTestTag("manga-status-message"))
