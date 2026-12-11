@@ -209,7 +209,7 @@ class LocalMangaImportRepository(private val root: File) {
             return renderPdfPage(pdf, entry.substringAfter(':').toInt())
         }
         val pageFile = safeChild(book.directory, entry)
-        require(pageFile.isFile && pageFile.length() in 1..MAX_PAGE_BYTES.toLong()) {
+        require(pageFile.isFile && pageFile.length() in 1L..MAX_PAGE_BYTES.toLong()) {
             "本地图片文件缺失或大小无效"
         }
         return pageFile.readBytes()
@@ -248,7 +248,7 @@ class LocalMangaImportRepository(private val root: File) {
                 .sortedBy { naturalSortKey(it.fileName) }
             require(candidates.size <= MAX_PAGES) { "RAR 图片数量超过 $MAX_PAGES 页上限" }
             candidates.forEach { header ->
-                require(header.fullUnpackSize in 1..MAX_PAGE_BYTES.toLong()) {
+                require(header.fullUnpackSize in 1L..MAX_PAGE_BYTES.toLong()) {
                     "RAR 图片声明大小无效或超过 20 MiB：" + header.fileName
                 }
                 val target = safeChild(staging, pageRelativePath(pages.size, extension(header.fileName)))
