@@ -1017,19 +1017,24 @@ private fun TsubakiNextApp(
                 if (checkOnly) {
                     libraryMessage = "本地漫画文件可读取；共 " + book.pageCount + " 页"
                 } else {
-                    val pages = withContext(Dispatchers.IO) {
-                        normalizeReaderPages(engine.loadPages(source, toc.single()))
-                    }
                     clearMangaReadingState()
                     mangaWork = work
                     selectedMangaDetail = detail
                     mangaChapters = toc
-                    mangaResumePage = resumePage
-                    mangaReaderSession = MangaReaderSession(
-                        source, book.manifest.sha256, engine, book.title, work.detailUrl, toc, 0, pages
-                    )
                     selectedTab = AppTab.Manga
-                    mangaStatusMessage = "本地漫画已打开 · " + book.kind + " · " + pages.size + " 页"
+                    if (existingWork == null || resumePage != null) {
+                        val pages = withContext(Dispatchers.IO) {
+                            normalizeReaderPages(engine.loadPages(source, toc.single()))
+                        }
+                        mangaResumePage = resumePage
+                        mangaReaderSession = MangaReaderSession(
+                            source, book.manifest.sha256, engine, book.title, work.detailUrl, toc, 0, pages
+                        )
+                        mangaStatusMessage = "本地漫画已打开 · " + book.kind + " · " + pages.size + " 页"
+                    } else {
+                        mangaResumePage = null
+                        mangaStatusMessage = "已打开本地漫画详情；选择章节开始阅读"
+                    }
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
