@@ -3,10 +3,12 @@ package io.github.hgwdwi.tsubakireader.next.reader
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.*
@@ -49,11 +51,27 @@ fun MangaReaderScreen(initialSession: MangaReaderSession, onClose: () -> Unit,
     BackHandler { if (!busy) onClose() }
 
     fun setPosition(index: Int) {
-        val next = restorePage(index, session.pages.size)
+        val requested = restorePage(index, session.pages.size)
+        val next = if (mode.isDoublePage) {
+            firstPageIndexForSpread(spreadIndexForPage(requested, session.pages.size), session.pages.size)
+        } else requested
         if (position != next) { position = next; zoom = 1f }
         store.save(session, next)
         onProgress(session, next)
     }
+
+    fun movePage(direction: Int) {
+        val target = if (mode.isDoublePage) {
+            val currentSpread = spreadIndexForPage(position, session.pages.size)
+            firstPageIndexForSpread(currentSpread + direction, session.pages.size)
+        } else {
+            (position + direction).coerceIn(0, session.pages.lastIndex)
+        }
+        jump = target
+    }
+
+    val readerPageCount = if (mode.isDoublePage) spreadCount(session.pages.size) else session.pages.size
+    val readerPageIndex = if (mode.isDoublePage) spreadIndexForPage(position, session.pages.size) else position
 
     fun switchChapter(index: Int) {
         if (busy || index !in session.chapters.indices) return
@@ -72,10 +90,10 @@ fun MangaReaderScreen(initialSession: MangaReaderSession, onClose: () -> Unit,
         }
     }
 
-    LaunchedEffect(session.chapterKey, position) {
-        // Visible-page composition starts first; prefetch remains cancellable when scrolling.
+    LaunchedEffect(session.chapterKey, position, mode) {
+        // In spread mode both pages in the current spread are visible; prefetch the next spread.
         kotlinx.coroutines.delay(350)
-        store.prefetch(session, position)
+        store.prefetch(session, if (mode.isDoublePage) position + 1 else position)
     }
 
     if (jumpDialog) {
@@ -108,21 +126,26 @@ fun MangaReaderScreen(initialSession: MangaReaderSession, onClose: () -> Unit,
             Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     TextButton(onClick = { switchChapter(session.chapterIndex - 1) }, enabled = !busy && session.chapterIndex > 0) { Text("前一列表章") }
-                    TextButton(onClick = { jumpText = (position + 1).toString(); jumpDialog = true }, enabled = !busy) { Text("${position + 1} / ${session.pages.size}") }
+                    TextButton(onClick = { jumpText = (position + 1).toString(); jumpDialog = true }, enabled = !busy) {
+                        Text(pageCounterLabel(position, session.pages.size, mode.isDoublePage))
+                    }
                     TextButton(onClick = { switchChapter(session.chapterIndex + 1) }, enabled = !busy && session.chapterIndex < session.chapters.lastIndex) { Text("后一列表章") }
                 }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
                     MangaReadingMode.entries.forEach { option ->
                         TextButton(onClick = { mode = option; store.saveMode(option); zoom = 1f }, enabled = !busy && mode != option) {
-                            Text(option.label)
+                            Text(option.label, maxLines = 1)
                         }
                     }
                 }
                 if (mode != MangaReadingMode.VERTICAL) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                        TextButton(onClick = { jump = (position - 1).coerceAtLeast(0); zoom = 1f }, enabled = position > 0 && !busy) { Text("上一页") }
+                        TextButton(onClick = { movePage(-1); zoom = 1f }, enabled = readerPageIndex > 0 && !busy) { Text("上一页") }
                         TextButton(onClick = { zoom = if (zoom >= 3f) 1f else zoom + 1f }) { Text("缩放 ${zoom.toInt()}×") }
-                        TextButton(onClick = { jump = (position + 1).coerceAtMost(session.pages.lastIndex); zoom = 1f }, enabled = position < session.pages.lastIndex && !busy) { Text("下一页") }
+                        TextButton(onClick = { movePage(1); zoom = 1f }, enabled = readerPageIndex < readerPageCount - 1 && !busy) { Text("下一页") }
                     }
                 }
             }
@@ -144,14 +167,29 @@ fun MangaReaderScreen(initialSession: MangaReaderSession, onClose: () -> Unit,
                         }
                     }
                 } else {
-                    val pager = rememberPagerState(initialPage = position) { session.pages.size }
-                    LaunchedEffect(pager) {
-                        snapshotFlow { pager.settledPage }.distinctUntilChanged().collect { setPosition(it) }
+                    val pager = rememberPagerState(initialPage = readerPageIndex) { readerPageCount }
+                    LaunchedEffect(pager, mode, session.pages.size) {
+                        snapshotFlow { pager.settledPage }.distinctUntilChanged().collect { page ->
+                            setPosition(if (mode.isDoublePage) {
+                                firstPageIndexForSpread(page, session.pages.size)
+                            } else page)
+                        }
                     }
-                    LaunchedEffect(jump) { jump?.let { pager.scrollToPage(it); jump = null } }
+                    LaunchedEffect(jump, mode, session.pages.size) {
+                        jump?.let { target ->
+                            pager.scrollToPage(if (mode.isDoublePage) {
+                                spreadIndexForPage(target, session.pages.size)
+                            } else target)
+                            jump = null
+                        }
+                    }
                     HorizontalPager(state = pager, modifier = Modifier.fillMaxSize(),
-                        reverseLayout = mode == MangaReadingMode.RTL, userScrollEnabled = !busy && zoom == 1f) { index ->
-                        ReaderImage(store, session, index, vertical = false, zoom = if (index == position) zoom else 1f)
+                        reverseLayout = mode.isRightToLeft, userScrollEnabled = !busy && zoom == 1f) { index ->
+                        if (mode.isDoublePage) {
+                            MangaDoublePageSpread(store, session, index, mode, zoom)
+                        } else {
+                            ReaderImage(store, session, index, vertical = false, zoom = if (index == position) zoom else 1f)
+                        }
                     }
                 }
             }
@@ -160,7 +198,40 @@ fun MangaReaderScreen(initialSession: MangaReaderSession, onClose: () -> Unit,
 }
 
 @Composable
-private fun ReaderImage(store: MangaReaderStore, session: MangaReaderSession, index: Int, vertical: Boolean, zoom: Float) {
+private fun MangaDoublePageSpread(
+    store: MangaReaderStore,
+    session: MangaReaderSession,
+    spreadIndex: Int,
+    mode: MangaReadingMode,
+    zoom: Float
+) {
+    val pages = visualSpreadPageIndices(spreadIndex, session.pages.size, mode.isRightToLeft)
+    if (pages.size == 1) {
+        // The cover always sits on the right; an unmatched final page follows reading direction.
+        val placeOnRight = spreadIndex == 0 || mode.isRightToLeft
+        Row(Modifier.fillMaxSize()) {
+            if (placeOnRight) Spacer(Modifier.weight(1f))
+            ReaderImage(store, session, pages.single(), vertical = false, zoom = zoom, modifier = Modifier.weight(1f))
+            if (!placeOnRight) Spacer(Modifier.weight(1f))
+        }
+    } else {
+        Row(Modifier.fillMaxSize()) {
+            pages.forEach { page ->
+                ReaderImage(store, session, page, vertical = false, zoom = zoom, modifier = Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReaderImage(
+    store: MangaReaderStore,
+    session: MangaReaderSession,
+    index: Int,
+    vertical: Boolean,
+    zoom: Float,
+    modifier: Modifier = Modifier
+) {
     var image by remember(session.chapterKey, index) { mutableStateOf<ImageBitmap?>(null) }
     var failed by remember(session.chapterKey, index) { mutableStateOf(false) }
     var retry by remember(session.chapterKey, index) { mutableStateOf(0) }
@@ -176,10 +247,10 @@ private fun ReaderImage(store: MangaReaderStore, session: MangaReaderSession, in
     if (bitmap != null) {
         if (vertical) {
             Image(bitmap, contentDescription = "第 ${index + 1} 页",
-                modifier = Modifier.fillMaxWidth().aspectRatio(bitmap.width.toFloat() / bitmap.height),
+                modifier = modifier.fillMaxWidth().aspectRatio(bitmap.width.toFloat() / bitmap.height),
                 contentScale = ContentScale.FillWidth)
         } else {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Image(bitmap, contentDescription = "第 ${index + 1} 页",
                     modifier = Modifier.fillMaxSize().graphicsLayer {
                         scaleX = zoom; scaleY = zoom
@@ -197,7 +268,7 @@ private fun ReaderImage(store: MangaReaderStore, session: MangaReaderSession, in
             }
         }
     } else {
-        Box(if (vertical) Modifier.fillMaxWidth().height(320.dp) else Modifier.fillMaxSize(),
+        Box(if (vertical) modifier.fillMaxWidth().height(320.dp) else modifier.fillMaxSize(),
             contentAlignment = Alignment.Center) {
             if (failed) Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("第 ${index + 1} 页加载失败")
