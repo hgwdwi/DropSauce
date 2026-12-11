@@ -88,12 +88,20 @@ jobs:
             --aapt "$AAPT"
           ACTUAL_SHA="$(python3 -c 'import json; print(json.load(open("next/acceptance/goda-preflight/GODA_APK_STATIC_PREFLIGHT.json", encoding="utf-8"))["apk_sha256"])')"
           [[ "$APPROVED_SHA256" =~ ^[0-9a-fA-F]{64}$ ]]
-          [[ "$ACTUAL_SHA" == "${APPROVED_SHA256,,}" ]] || {
+          if [[ "$ACTUAL_SHA" != "${APPROVED_SHA256,,}" ]]; then
             echo "APPROVED_SHA256_MISMATCH: refusing any third-party execution"
-            exit 1
-          }
-          echo "apk_sha256=$ACTUAL_SHA" >> "$GITHUB_OUTPUT"
-          echo "APK_SHA256_LOCKED=$ACTUAL_SHA"
+            echo "preflight_status=blocked_stale_approval" >> "$GITHUB_OUTPUT"
+            echo "BLOCKED_APK_SHA256=$ACTUAL_SHA"
+            if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" && "$CONFIRM_THIRD_PARTY_EXECUTION" == "true" ]]; then
+              echo "Explicit live execution was requested, but the exact APK hash is not approved."
+              exit 1
+            fi
+            echo "SAFE_BLOCK: no third-party code will execute; fixture-only checks may continue"
+          else
+            echo "apk_sha256=$ACTUAL_SHA" >> "$GITHUB_OUTPUT"
+            echo "preflight_status=approved" >> "$GITHUB_OUTPUT"
+            echo "APK_SHA256_LOCKED=$ACTUAL_SHA"
+          fi
 
       - name: Set up JDK 17
         if: ${{ github.event_name == 'pull_request' || env.CONFIRM_THIRD_PARTY_EXECUTION == 'true' }}
