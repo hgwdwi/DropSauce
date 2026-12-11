@@ -2,6 +2,7 @@ package io.github.hgwdwi.tsubakireader.next
 
 import android.util.Log
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -142,17 +143,33 @@ class MihonLiveAppUiTest {
 
             // Search and open the exact title through the normal Manga tab controls.
             mainList.performScrollToNode(hasTestTag("manga-search-query"))
-            composeRule.onNodeWithTag("manga-search-query").performTextInput(keyword)
+            val searchField = composeRule.onNodeWithTag("manga-search-query")
+            searchField.performTextInput(keyword)
+            searchField.assertTextContains(keyword)
+            val statusBeforeSearch = textForTag("manga-status-message")
             composeRule.onNodeWithTag("manga-search-submit").performClick()
             val resultTag = "manga-result-$expectedTitle"
             val openResultTag = "manga-result-open-$expectedTitle"
             mainList.performScrollToNode(hasTestTag("manga-status-message"))
-            composeRule.waitUntil(60_000) {
-                runCatching {
-                    assertTagContains("manga-status-message", "搜索完成，第 1 页找到")
-                    true
-                }.getOrDefault(false)
+            runCatching {
+                composeRule.waitUntil(60_000) {
+                    val current = textForTag("manga-status-message")
+                    current.isNotBlank() &&
+                        current != statusBeforeSearch &&
+                        current != "正在搜索漫画……"
+                }
+            }.onFailure { error ->
+                throw AssertionError(
+                    "Search did not reach a terminal UI status; before='$statusBeforeSearch', after='${textForTag("manga-status-message")}'",
+                    error
+                )
             }
+            val terminalSearchStatus = textForTag("manga-status-message")
+            Log.i(TAG, "LIVE_APP_UI_SEARCH_STATUS=$terminalSearchStatus")
+            assertTrue(
+                "Unexpected terminal manga search status: '$terminalSearchStatus'",
+                terminalSearchStatus.startsWith("搜索完成，第 1 页找到")
+            )
             Log.i(TAG, "LIVE_APP_UI_SEARCH_PASS title=$expectedTitle")
             mainList.performScrollToNode(hasTestTag(resultTag))
             waitForTag(resultTag, 30_000)
@@ -252,6 +269,16 @@ class MihonLiveAppUiTest {
             context.cacheDir.listFiles()
                 ?.filter { it.isFile && it.extension == "apk" }
                 ?.forEach { it.delete() }
+        }
+    }
+
+    private fun textForTag(tag: String): String {
+        val nodes = composeRule.onAllNodesWithTag(tag).fetchSemanticsNodes()
+        if (nodes.isEmpty()) return "<missing:$tag>"
+        return nodes.joinToString(" ") { node ->
+            node.config.getOrNull(SemanticsProperties.Text)
+                ?.joinToString(" ") { value -> value.text }
+                .orEmpty()
         }
     }
 
