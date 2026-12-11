@@ -43,6 +43,77 @@ class MangaCssSourceEngineTest {
     """.trimIndent()
 
     @Test
+    fun `popular and latest native CSS feeds use explicit rules and continuation metadata`() = runBlocking {
+        val browseConfig = sourceJson.replace(
+            "  \"detail\": {",
+            """
+  "popular": {
+    "url": "/popular?page={{page}}",
+    "itemSelector": ".comic-card",
+    "title": ".title@text",
+    "detailUrl": "a.detail@href",
+    "nextPageUrl": "a.next@href"
+  },
+  "latest": {
+    "url": "/latest?page={{page}}",
+    "itemSelector": ".comic-card",
+    "title": ".title@text",
+    "detailUrl": "a.detail@href"
+  },
+  "detail": {
+            """.trimIndent()
+        )
+        val popularUrl = "https://manga.example.test/popular?page=1"
+        val latestUrl = "https://manga.example.test/latest?page=1"
+        val transport = FakeTransport(
+            mapOf(
+                popularUrl to """
+                    <div class="comic-card"><span class="title">Popular Cat</span><a class="detail" href="/manga/popular-cat">Open</a></div>
+                    <a class="next" href="/popular?page=2">Next</a>
+                """.trimIndent(),
+                latestUrl to """
+                    <div class="comic-card"><span class="title">Latest Cat</span><a class="detail" href="/manga/latest-cat">Open</a></div>
+                """.trimIndent()
+            )
+        )
+        val source = SourceDescriptor(
+            id = "native-manga-discovery",
+            name = "Fixture Manga",
+            baseUrl = "https://manga.example.test/",
+            rawConfiguration = browseConfig,
+            enabled = false
+        )
+        val engine = MangaCssSourceEngine(transport)
+
+        val popular = engine.browsePage(source, MangaBrowseRequest(MangaDiscoveryMode.POPULAR))
+        val latest = engine.browsePage(source, MangaBrowseRequest(MangaDiscoveryMode.LATEST))
+
+        assertEquals("Popular Cat", popular.hits.single().title)
+        assertEquals("https://manga.example.test/manga/popular-cat", popular.hits.single().detailUrl)
+        assertEquals(true, popular.hasNextPage)
+        assertEquals("Latest Cat", latest.hits.single().title)
+        assertEquals(false, latest.hasNextPage)
+    }
+
+    @Test
+    fun `native CSS source without a popular feed reports unsupported explicitly`() = runBlocking {
+        val source = SourceDescriptor(
+            id = "native-manga-no-popular",
+            name = "Fixture Manga",
+            baseUrl = "https://manga.example.test/",
+            rawConfiguration = sourceJson,
+            enabled = false
+        )
+        val failure = runCatching {
+            MangaCssSourceEngine(FakeTransport(emptyMap()))
+                .browsePage(source, MangaBrowseRequest(MangaDiscoveryMode.POPULAR))
+        }.exceptionOrNull()
+
+        assertTrue(failure is UnsupportedOperationException)
+        assertTrue(failure?.message.orEmpty().contains("未配置热门列表"))
+    }
+
+    @Test
     fun supportsIndependentSearchDetailChapterAndImageUrlFlow() = runBlocking {
         val pages = mapOf(
             "https://manga.example.test/" to "<html>home</html>",

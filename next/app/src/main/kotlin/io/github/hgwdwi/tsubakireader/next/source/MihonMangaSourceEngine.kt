@@ -1,6 +1,8 @@
 package io.github.hgwdwi.tsubakireader.next.source
 
 import eu.kanade.tachiyomi.source.CatalogueSource
+import eu.kanade.tachiyomi.source.model.Filter
+import eu.kanade.tachiyomi.source.model.FilterList
 import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.source.model.SChapter
 import eu.kanade.tachiyomi.source.model.SManga
@@ -183,18 +185,51 @@ class MihonMangaSourceEngine : MangaSourceEngine {
         require(request.keyword.isNotBlank()) { "搜索关键词不能为空" }
         require(request.page in 1..MAX_SEARCH_PAGES) { "搜索页码超出限制" }
         val handle = requireHandle(source)
-        val result = handle.source.getSearchManga(
-            request.page,
-            request.keyword,
-            handle.source.getFilterList()
-        )
+        val filters = applyFilterValues(handle.source.getFilterList(), request.filters)
+        val result = handle.source.getSearchManga(request.page, request.keyword, filters)
         require(result.mangas.size <= MAX_SEARCH_RESULTS) {
             "Mihon 搜索结果超过 ${MAX_SEARCH_RESULTS} 条限制"
         }
-        val hits = result.mangas.map { manga ->
-            mangas[mangaKey(source.id, manga.url)] = manga
+        MangaSearchPage(
+            page = request.page,
+            hits = toHits(source.id, result.mangas),
+            hasNextPage = result.hasNextPage
+        )
+    }
+
+    override suspend fun browsePage(
+        source: SourceDescriptor,
+        request: MangaBrowseRequest
+    ): MangaSearchPage = withContext(Dispatchers.IO) {
+        require(request.mode != MangaDiscoveryMode.SEARCH) { "搜索模式必须使用 searchPage" }
+        require(request.page in 1..MAX_SEARCH_PAGES) { "浏览页码超出限制" }
+        val handle = requireHandle(source)
+        val result = when (request.mode) {
+            MangaDiscoveryMode.POPULAR -> handle.source.getPopularManga(request.page)
+            MangaDiscoveryMode.LATEST -> handle.source.getLatestUpdates(request.page)
+            MangaDiscoveryMode.SEARCH -> error("unreachable")
+        }
+        require(result.mangas.size <= MAX_SEARCH_RESULTS) {
+            "Mihon 浏览结果超过 ${MAX_SEARCH_RESULTS} 条限制"
+        }
+        MangaSearchPage(
+            page = request.page,
+            hits = toHits(source.id, result.mangas),
+            hasNextPage = result.hasNextPage
+        )
+    }
+
+    override suspend fun loadFilters(
+        source: SourceDescriptor
+    ): List<MangaSourceFilterDescriptor> = withContext(Dispatchers.IO) {
+        describeFilters(requireHandle(source).source.getFilterList())
+    }
+
+    private fun toHits(sourceId: String, items: List<SManga>): List<MangaSearchHit> =
+        items.map { manga ->
+            mangas[mangaKey(sourceId, manga.url)] = manga
             MangaSearchHit(
-                sourceId = source.id,
+                sourceId = sourceId,
                 title = manga.title,
                 author = manga.author ?: manga.artist,
                 detailUrl = manga.url,
@@ -202,11 +237,108 @@ class MihonMangaSourceEngine : MangaSourceEngine {
                 latestChapter = null
             )
         }
-        MangaSearchPage(
-            page = request.page,
-            hits = hits,
-            hasNextPage = result.hasNextPage
-        )
+
+    private fun describeFilters(filters: FilterList): List<MangaSourceFilterDescriptor> =
+        filters.mapIndexed { index, filter ->
+            val kind: MangaSourceFilterKind
+            val options: List<String>
+            val initialValue: String
+            when (filter) {
+                is Filter.Header -> {
+                    kind = MangaSourceFilterKind.HEADER
+                    options = emptyList()
+                    initialValue = ""
+                }
+                is Filter.Separator -> {
+                    kind = MangaSourceFilterKind.SEPARATOR
+                    options = emptyList()
+                    initialValue = ""
+                }
+                is Filter.Select<*> -> {
+                    kind = MangaSourceFilterKind.SELECT
+                    options = filter.values.map { it.toString() }
+                    initialValue = filter.state.toString()
+                }
+                is Filter.Text -> {
+                    kind = MangaSourceFilterKind.TEXT
+                    options = emptyList()
+                    initialValue = filter.state
+                }
+                is Filter.CheckBox -> {
+                    kind = MangaSourceFilterKind.CHECKBOX
+                    options = emptyList()
+                    initialValue = filter.state.toString()
+                }
+                is Filter.TriState -> {
+                    kind = MangaSourceFilterKind.TRISTATE
+                    options = listOf("不限", "包含", "排除")
+                    initialValue = filter.state.toString()
+                }
+                is Filter.Sort -> {
+                    kind = MangaSourceFilterKind.SORT
+                    options = filter.values.toList()
+                    initialValue = filter.state?.let { "${it.index}|${it.ascending}" }.orEmpty()
+                }
+                else -> {
+                    kind = MangaSourceFilterKind.UNSUPPORTED
+                    options = emptyList()
+                    initialValue = ""
+                }
+            }
+            MangaSourceFilterDescriptor(index, filter.name, kind, options, initialValue)
+        }
+
+    private fun applyFilterValues(
+        filters: FilterList,
+        selected: List<MangaSourceFilterValue>
+    ): FilterList {
+        require(selected.map { it.index }.distinct().size == selected.size) {
+            "Mihon 筛选条件包含重复索引"
+        }
+        selected.forEach { require(it.index in filters.indices) { "筛选条件索引已失效，请重新打开筛选面板" } }
+        filters.forEachIndexed { index, filter ->
+            val raw = selected.firstOrNull { it.index == index }?.value ?: return@forEachIndexed
+            when (filter) {
+                is Filter.Select<*> -> {
+                    val value = raw.toIntOrNull()
+                        ?: throw IllegalArgumentException("筛选项 ${filter.name} 的选项索引无效")
+                    require(value in filter.values.indices) { "筛选项 ${filter.name} 的选项超出范围" }
+                    setFilterState(filter, value)
+                }
+                is Filter.Text -> setFilterState(filter, raw)
+                is Filter.CheckBox -> {
+                    val value = raw.toBooleanStrictOrNull()
+                        ?: throw IllegalArgumentException("筛选项 ${filter.name} 的布尔值无效")
+                    setFilterState(filter, value)
+                }
+                is Filter.TriState -> {
+                    val value = raw.toIntOrNull()
+                        ?: throw IllegalArgumentException("筛选项 ${filter.name} 的状态无效")
+                    require(value in 0..2) { "筛选项 ${filter.name} 的状态超出范围" }
+                    setFilterState(filter, value)
+                }
+                is Filter.Sort -> {
+                    val parts = raw.split('|', limit = 2)
+                    val sortIndex = parts.firstOrNull()?.toIntOrNull() ?: -1
+                    val selection = if (sortIndex < 0) null else {
+                        require(sortIndex in filter.values.indices) { "排序项 ${filter.name} 的选项超出范围" }
+                        val ascending = parts.getOrNull(1)?.toBooleanStrictOrNull() ?: true
+                        Filter.Sort.Selection(sortIndex, ascending)
+                    }
+                    setFilterState(filter, selection)
+                }
+                is Filter.Header, is Filter.Separator -> Unit
+                else -> if (raw.isNotBlank()) {
+                    throw UnsupportedOperationException("筛选项 ${filter.name} 的类型暂不支持")
+                }
+            }
+        }
+        return filters
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun setFilterState(filter: Filter<*>, value: Any?) {
+        (filter as Filter<Any?>).state = value
     }
 
     override suspend fun loadDetail(

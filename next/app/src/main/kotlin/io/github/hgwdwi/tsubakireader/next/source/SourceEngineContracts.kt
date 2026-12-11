@@ -86,8 +86,44 @@ interface NovelSourceEngine {
     suspend fun loadContent(source: SourceDescriptor, chapter: NovelChapter): NovelContent
 }
 
+enum class MangaDiscoveryMode {
+    SEARCH,
+    POPULAR,
+    LATEST
+}
+
+enum class MangaSourceFilterKind {
+    HEADER,
+    SEPARATOR,
+    SELECT,
+    TEXT,
+    CHECKBOX,
+    TRISTATE,
+    SORT,
+    UNSUPPORTED
+}
+
+data class MangaSourceFilterDescriptor(
+    val index: Int,
+    val name: String,
+    val kind: MangaSourceFilterKind,
+    val options: List<String> = emptyList(),
+    val initialValue: String = ""
+)
+
+data class MangaSourceFilterValue(
+    val index: Int,
+    val value: String
+)
+
 data class MangaSearchRequest(
     val keyword: String,
+    val page: Int = 1,
+    val filters: List<MangaSourceFilterValue> = emptyList()
+)
+
+data class MangaBrowseRequest(
+    val mode: MangaDiscoveryMode,
     val page: Int = 1
 )
 
@@ -139,6 +175,13 @@ interface MangaSourceEngine {
     /** Page-aware search; unknown continuation is represented by null, not guessed as false. */
     suspend fun searchPage(source: SourceDescriptor, request: MangaSearchRequest): MangaSearchPage =
         MangaSearchPage(page = request.page, hits = search(source, request))
+
+    /** Popular/latest feeds are optional per source; unsupported feeds must be reported explicitly. */
+    suspend fun browsePage(source: SourceDescriptor, request: MangaBrowseRequest): MangaSearchPage =
+        throw UnsupportedOperationException("该漫画来源未配置热门或最新更新列表")
+
+    /** Dynamic catalogue filters are source-defined. An empty list means no filter UI is exposed. */
+    suspend fun loadFilters(source: SourceDescriptor): List<MangaSourceFilterDescriptor> = emptyList()
 
     suspend fun loadDetail(source: SourceDescriptor, detailUrl: String): MangaDetail
     suspend fun loadChapters(source: SourceDescriptor, detail: MangaDetail): List<MangaChapter>

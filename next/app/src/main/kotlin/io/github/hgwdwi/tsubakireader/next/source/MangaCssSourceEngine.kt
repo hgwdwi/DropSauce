@@ -56,16 +56,50 @@ class MangaCssSourceEngine(
     override suspend fun search(
         source: SourceDescriptor,
         request: MangaSearchRequest
-    ): List<MangaSearchHit> {
+    ): List<MangaSearchHit> = searchPage(source, request).hits
+
+    override suspend fun searchPage(
+        source: SourceDescriptor,
+        request: MangaSearchRequest
+    ): MangaSearchPage {
         require(request.keyword.isNotBlank()) { "搜索关键词不能为空" }
         require(request.page in 1..MAX_SEARCH_PAGES) { "搜索页码超出限制" }
-
         val config = MangaSourceConfig.parse(source)
-        val rules = config.search
-        val url = config.expandUrl(rules.required("url"), request.keyword, request.page)
-        val document = Jsoup.parse(transport.get(url, config.headers), url)
-        val rows = document.select(rules.required("itemSelector")).take(MAX_SEARCH_RESULTS)
+        return loadListPage(source, config, config.search, request.keyword, request.page, "SEARCH")
+    }
 
+    override suspend fun browsePage(
+        source: SourceDescriptor,
+        request: MangaBrowseRequest
+    ): MangaSearchPage {
+        require(request.mode != MangaDiscoveryMode.SEARCH) { "搜索模式必须使用 searchPage" }
+        require(request.page in 1..MAX_SEARCH_PAGES) { "浏览页码超出限制" }
+        val config = MangaSourceConfig.parse(source)
+        val rules = when (request.mode) {
+            MangaDiscoveryMode.POPULAR -> config.popular
+            MangaDiscoveryMode.LATEST -> config.latest
+            MangaDiscoveryMode.SEARCH -> null
+        } ?: throw UnsupportedOperationException(
+            if (request.mode == MangaDiscoveryMode.POPULAR) "该原生漫画来源未配置热门列表"
+            else "该原生漫画来源未配置最新更新列表"
+        )
+        return loadListPage(source, config, rules, null, request.page, request.mode.name)
+    }
+
+    private suspend fun loadListPage(
+        source: SourceDescriptor,
+        config: MangaSourceConfig,
+        rules: JsonObject,
+        keyword: String?,
+        page: Int,
+        stage: String
+    ): MangaSearchPage {
+        val url = config.expandUrl(rules.required("url"), keyword.orEmpty(), page)
+        val document = Jsoup.parse(transport.get(url, config.headers), url)
+        val rows = document.select(rules.required("itemSelector"))
+        require(rows.size <= MAX_SEARCH_RESULTS) {
+            "$stage 列表超过 $MAX_SEARCH_RESULTS 条安全上限"
+        }
         val results = rows.mapNotNull { row ->
             val title = extract(row, rules.required("title"))
             val detailUrl = extract(row, rules.required("detailUrl"))
@@ -84,14 +118,20 @@ class MangaCssSourceEngine(
                 )
             }
         }
-
         if (rows.isNotEmpty() && results.isEmpty()) {
             throw MangaSourceException(
-                "SEARCH_PARSE",
-                "找到候选条目，但无法同时提取漫画名称和详情链接；请检查 search.title / search.detailUrl"
+                "$stage_PARSE",
+                "找到候选条目，但无法同时提取漫画名称和详情链接；请检查 itemSelector / title / detailUrl"
             )
         }
-        return results
+        val nextPageUrl = rules.optional("nextPageUrl")
+            ?.let { extract(document, it).takeIf(String::isNotBlank) }
+        nextPageUrl?.let { config.resolveFrom(url, it) }
+        return MangaSearchPage(
+            page = page,
+            hits = results,
+            hasNextPage = if (rules.optional("nextPageUrl") == null) null else nextPageUrl != null
+        )
     }
 
     override suspend fun loadDetail(
@@ -435,6 +475,8 @@ private data class MangaSourceConfig(
     val baseUrl: String,
     val headers: Map<String, String>,
     val search: JsonObject,
+    val popular: JsonObject?,
+    val latest: JsonObject?,
     val detail: JsonObject,
     val chapters: JsonObject,
     val pages: JsonObject
@@ -504,6 +546,8 @@ private data class MangaSourceConfig(
                 baseUrl = baseUrl,
                 headers = headers,
                 search = root.objectValue("search"),
+                popular = root.optionalObjectValue("popular"),
+                latest = root.optionalObjectValue("latest"),
                 detail = root.objectValue("detail"),
                 chapters = root.objectValue("chapters"),
                 pages = root.objectValue("pages")
@@ -517,6 +561,12 @@ private fun JsonObject.string(key: String): String =
 
 private fun JsonObject.objectValue(key: String): JsonObject =
     this[key] as? JsonObject ?: throw MangaSourceException("CONFIG", "缺少 $key 配置对象")
+
+private fun JsonObject.optionalObjectValue(key: String): JsonObject? {
+    val value = this[key] ?: return null
+    return value as? JsonObject
+        ?: throw MangaSourceException("CONFIG", "$key 必须是 JSON 对象")
+}
 
 private fun JsonObject.required(key: String): String =
     string(key).also { require(it.isNotBlank()) { "CONFIG: 缺少 $key" } }
