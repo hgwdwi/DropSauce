@@ -192,20 +192,21 @@ abstract class LibraryDao {
 
     @Transaction
     open suspend fun setMangaChapterReadState(
-        workId: String,
+        work: LibraryWork,
         chapterUrl: String,
         chapterTitle: String,
         completed: Boolean,
         at: Long
     ) {
-        require(workId.isNotBlank() && chapterUrl.isNotBlank() && chapterUrl.length <= 8192 &&
+        require(work.family == "MANGA") { "章节状态只能关联漫画作品" }
+        require(work.id.isNotBlank() && chapterUrl.isNotBlank() && chapterUrl.length <= 8192 &&
             chapterTitle.length <= 500 && at >= 0)
-        require(get(workId)?.family == "MANGA") { "章节状态只能关联已保存的漫画作品" }
-        val previous = getChapterProgress(workId, chapterUrl)
+        remember(work)
+        val previous = getChapterProgress(work.id, chapterUrl)
         if (previous == null || previous.lastReadAt <= at) {
             putChapterProgress(
                 MangaChapterProgress(
-                    workId = workId,
+                    workId = work.id,
                     chapterUrl = chapterUrl,
                     chapterTitle = chapterTitle,
                     page = 0,

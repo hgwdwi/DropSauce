@@ -435,9 +435,9 @@ private fun TsubakiNextApp(
     var mangaFilterDialogOpen by remember { mutableStateOf(false) }
     var selectedMangaDetail by remember { mutableStateOf<MangaDetail?>(null) }
     var mangaChapters by remember { mutableStateOf(emptyList<MangaChapter>()) }
-    var mangaChapterReversed by remember(mangaWork?.id) { mutableStateOf(false) }
-    var mangaChapterQuery by remember(mangaWork?.id) { mutableStateOf("") }
-    var mangaChapterReadFilter by remember(mangaWork?.id) {
+    var mangaChapterReversed by remember(mangaWork?.id, selectedMangaDetail?.chapterIndexUrl) { mutableStateOf(false) }
+    var mangaChapterQuery by remember(mangaWork?.id, selectedMangaDetail?.chapterIndexUrl) { mutableStateOf("") }
+    var mangaChapterReadFilter by remember(mangaWork?.id, selectedMangaDetail?.chapterIndexUrl) {
         mutableStateOf(MangaChapterReadFilter.ALL)
     }
     val mangaChapterProgressByUrl = remember(mangaChapterProgress) {
@@ -2070,7 +2070,7 @@ private fun TsubakiNextApp(
                                                         try {
                                                             withContext(Dispatchers.IO) {
                                                                 database.libraryDao().setMangaChapterReadState(
-                                                                    work.id, chapter.url, chapter.title, completed, at
+                                                                    work, chapter.url, chapter.title, completed, at
                                                                 )
                                                             }
                                                             mangaStatusMessage = if (completed) "已标记为已读" else "已标记为未读"
@@ -2079,7 +2079,9 @@ private fun TsubakiNextApp(
                                                         }
                                                     }
                                                 },
-                                                enabled = !mangaBusy && mangaWork?.sourceId == selectedMangaSource?.id
+                                                enabled = !mangaBusy && mangaWork != null &&
+                                                    selectedMangaSource != null &&
+                                                    mangaWork?.sourceId == selectedMangaSource?.id
                                             ) {
                                                 Text(if (progress?.completed == true) "标为未读" else "标为已读")
                                             }

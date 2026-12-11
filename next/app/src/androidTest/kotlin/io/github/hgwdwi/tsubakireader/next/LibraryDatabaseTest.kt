@@ -132,14 +132,12 @@ class LibraryDatabaseTest {
         try {
             val dao = db.libraryDao()
             val work = LibraryWork.create("MANGA", "manual-state", "Fixture", "/book", "Manga", null)
-            dao.remember(work)
-
-            dao.setMangaChapterReadState(work.id, "/chapter/1", "第一话", completed = true, at = 100L)
+            dao.setMangaChapterReadState(work, "/chapter/1", "第一话", completed = true, at = 100L)
             val markedRead = requireNotNull(dao.getChapterProgress(work.id, "/chapter/1"))
             assertTrue(markedRead.completed)
             assertEquals(0, markedRead.pageCount)
 
-            dao.setMangaChapterReadState(work.id, "/chapter/1", "第一话", completed = false, at = 200L)
+            dao.setMangaChapterReadState(work, "/chapter/1", "第一话", completed = false, at = 200L)
             val markedUnread = requireNotNull(dao.getChapterProgress(work.id, "/chapter/1"))
             assertFalse(markedUnread.completed)
             assertEquals(0, markedUnread.pageCount)
