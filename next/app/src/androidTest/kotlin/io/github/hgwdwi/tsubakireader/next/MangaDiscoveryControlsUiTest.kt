@@ -6,18 +6,22 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.test.assertExists
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.platform.testTag
+import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
+import org.junit.runner.RunWith
 import io.github.hgwdwi.tsubakireader.next.source.MangaDiscoveryMode
 import io.github.hgwdwi.tsubakireader.next.source.MangaSourceFilterDescriptor
 import io.github.hgwdwi.tsubakireader.next.source.MangaSourceFilterKind
 
+@RunWith(AndroidJUnit4::class)
 class MangaDiscoveryControlsUiTest {
     @get:Rule
     val composeRule = createComposeRule()
@@ -35,11 +39,11 @@ class MangaDiscoveryControlsUiTest {
         }
 
         composeRule.onNodeWithTag("manga-discovery-popular").performClick()
-        composeRule.onNodeWithText("POPULAR").assertExists()
+        composeRule.onNodeWithText("POPULAR").assertIsDisplayed()
         composeRule.onNodeWithTag("manga-discovery-latest").performClick()
-        composeRule.onNodeWithText("LATEST").assertExists()
+        composeRule.onNodeWithText("LATEST").assertIsDisplayed()
         composeRule.onNodeWithTag("manga-discovery-search").performClick()
-        composeRule.onNodeWithText("SEARCH").assertExists()
+        composeRule.onNodeWithText("SEARCH").assertIsDisplayed()
     }
 
     @Test
