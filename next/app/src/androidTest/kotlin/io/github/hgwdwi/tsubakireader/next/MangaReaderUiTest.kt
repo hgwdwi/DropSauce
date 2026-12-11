@@ -28,6 +28,7 @@ import io.github.hgwdwi.tsubakireader.next.source.SourceTestReport
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -188,6 +189,7 @@ class MangaReaderUiTest {
                     composeRule.onAllNodesWithText("2–3 / 4").fetchSemanticsNodes().isNotEmpty()
             }
             assertTrue("LTR page 2 must be on the left of page 3", centerX("第 2 页") < centerX("第 3 页"))
+            assertEquals("Progress is stored as the first logical page of a spread", 1, store.restore(session))
 
             composeRule.onNodeWithText("下一页").performClick()
             composeRule.waitUntil(10_000) {
@@ -195,6 +197,7 @@ class MangaReaderUiTest {
                     composeRule.onAllNodesWithText("4 / 4").fetchSemanticsNodes().isNotEmpty()
             }
             assertTrue("The unmatched final LTR page must occupy the left half", centerX("第 4 页") < rootCenter)
+            assertEquals(3, store.restore(session))
 
             composeRule.onNodeWithText("双页从右到左").performScrollTo().performClick()
             composeRule.waitUntil(10_000) {
@@ -208,12 +211,14 @@ class MangaReaderUiTest {
                     composeRule.onAllNodesWithContentDescription("第 3 页").fetchSemanticsNodes().isNotEmpty()
             }
             assertTrue("RTL page 3 must be on the left of page 2", centerX("第 3 页") < centerX("第 2 页"))
+            assertEquals(1, store.restore(session))
 
             composeRule.onNodeWithText("上一页").performClick()
             composeRule.waitUntil(10_000) {
                 composeRule.onAllNodesWithContentDescription("第 1 页").fetchSemanticsNodes().isNotEmpty()
             }
             assertTrue("The RTL cover must also occupy the right half", centerX("第 1 页") > rootCenter)
+            assertEquals(0, store.restore(session))
         } finally {
             composeRule.waitForIdle()
             runBlocking {
