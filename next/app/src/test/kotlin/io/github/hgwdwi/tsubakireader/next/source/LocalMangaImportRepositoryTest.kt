@@ -2,6 +2,7 @@ package io.github.hgwdwi.tsubakireader.next.source
 
 import java.io.File
 import java.io.FileOutputStream
+import java.nio.file.Files
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import kotlinx.coroutines.runBlocking
@@ -12,7 +13,7 @@ import org.junit.Test
 class LocalMangaImportRepositoryTest {
     @Test
     fun importsZipWithNaturalPageOrderAndRejectsArchivePaths() {
-        val root = createTempDir(prefix = "local-manga-test-")
+        val root = Files.createTempDirectory("local-manga-test-").toFile()
         val archive = File(root, "fixture.cbz")
         val storage = File(root, "storage")
         try {
@@ -45,7 +46,7 @@ class LocalMangaImportRepositoryTest {
 
     @Test
     fun localEngineUsesSameMangaReaderContract() = runBlocking {
-        val root = createTempDir(prefix = "local-manga-engine-test-")
+        val root = Files.createTempDirectory("local-manga-engine-test-").toFile()
         try {
             val archive = File(root, "single.zip")
             ZipOutputStream(FileOutputStream(archive)).use { zip ->
@@ -76,7 +77,7 @@ class LocalMangaImportRepositoryTest {
 
     @Test
     fun rejectsCorruptZipAndDoesNotLeavePartialLibraryEntry() {
-        val root = createTempDir(prefix = "local-manga-corrupt-test-")
+        val root = Files.createTempDirectory("local-manga-corrupt-test-").toFile()
         try {
             val archive = File(root, "broken.cbz")
             archive.writeBytes("not a zip".encodeToByteArray())
