@@ -1832,10 +1832,18 @@ private fun TsubakiNextApp(
                                         TextButton(
                                             modifier = Modifier.testTag("manga-chapter-open-${chapter.title}"),
                                             onClick = {
-                                                selectedMangaSource?.let { openMangaChapter(it, chapter) }
+                                                val localBook = localMangaBooks.firstOrNull {
+                                                    it.sourceId == mangaWork?.sourceId
+                                                }
+                                                if (localBook != null) {
+                                                    openLocalMangaBook(localBook, mangaWork, 0)
+                                                } else {
+                                                    selectedMangaSource?.let { openMangaChapter(it, chapter) }
+                                                }
                                             },
                                             enabled = !mangaBusy && extensionInstallBusyPackage == null &&
-                                                selectedMangaSource != null
+                                                (selectedMangaSource != null ||
+                                                    localMangaBooks.any { it.sourceId == mangaWork?.sourceId })
                                         ) {
                                             Text("开始阅读")
                                         }
