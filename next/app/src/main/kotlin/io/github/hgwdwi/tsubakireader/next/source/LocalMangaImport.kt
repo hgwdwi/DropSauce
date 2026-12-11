@@ -147,7 +147,8 @@ class LocalMangaImportRepository(private val root: File) {
         require(tree.isDirectory) { "所选位置不是目录" }
 
         val candidates = mutableListOf<Pair<String, DocumentFile>>()
-        collectImages(tree, "", 0, candidates)
+        val visitedEntries = intArrayOf(0)
+        collectImages(tree, "", 0, candidates, visitedEntries)
         val ordered = candidates.sortedBy { naturalSortKey(it.first) }
         require(ordered.isNotEmpty()) { "目录中没有支持的图片文件" }
         require(ordered.size <= MAX_PAGES) { "图片数量超过 $MAX_PAGES 页上限" }
@@ -221,7 +222,12 @@ class LocalMangaImportRepository(private val root: File) {
         ZipFile(source).use { zip ->
             val candidates = mutableListOf<java.util.zip.ZipEntry>()
             val enumeration = zip.entries()
+            var entriesSeen = 0
             while (enumeration.hasMoreElements()) {
+                entriesSeen++
+                require(entriesSeen <= MAX_ARCHIVE_ENTRIES) {
+                    "压缩包条目数量超过 $MAX_ARCHIVE_ENTRIES 项上限"
+                }
                 val entry = enumeration.nextElement()
                 if (!entry.isDirectory && isImageName(entry.name)) candidates += entry
                 require(candidates.size <= MAX_PAGES) { "压缩包图片数量超过 $MAX_PAGES 页上限" }
@@ -243,7 +249,11 @@ class LocalMangaImportRepository(private val root: File) {
         val pages = mutableListOf<String>()
         var total = 0L
         Archive(source).use { archive ->
-            val candidates = archive.fileHeaders
+            val headers = archive.fileHeaders
+            require(headers.size <= MAX_ARCHIVE_ENTRIES) {
+                "RAR 条目数量超过 $MAX_ARCHIVE_ENTRIES 项上限"
+            }
+            val candidates = headers
                 .filter { !it.isDirectory && isImageName(it.fileName) }
                 .sortedBy { naturalSortKey(it.fileName) }
             require(candidates.size <= MAX_PAGES) { "RAR 图片数量超过 $MAX_PAGES 页上限" }
@@ -265,16 +275,19 @@ class LocalMangaImportRepository(private val root: File) {
         directory: DocumentFile,
         prefix: String,
         depth: Int,
-        output: MutableList<Pair<String, DocumentFile>>
+        output: MutableList<Pair<String, DocumentFile>>,
+        visitedEntries: IntArray
     ) {
         require(depth <= MAX_DIRECTORY_DEPTH) { "图片目录层级超过 $MAX_DIRECTORY_DEPTH 层" }
-        val children = directory.listFiles().sortedBy { naturalSortKey(it.name ?: "") }
-        children.forEach { child ->
-            require(output.size <= MAX_DIRECTORY_ITEMS) { "图片目录文件数量过多" }
+        val children = directory.listFiles()
+        require(children.size <= MAX_DIRECTORY_ITEMS) { "单个目录中的条目数量过多" }
+        children.sortedBy { naturalSortKey(it.name ?: "") }.forEach { child ->
+            visitedEntries[0]++
+            require(visitedEntries[0] <= MAX_DIRECTORY_ITEMS) { "图片目录总条目数量超过 $MAX_DIRECTORY_ITEMS 项上限" }
             val name = child.name ?: return@forEach
             val relative = if (prefix.isBlank()) name else "$prefix/$name"
             when {
-                child.isDirectory -> collectImages(child, relative, depth + 1, output)
+                child.isDirectory -> collectImages(child, relative, depth + 1, output, visitedEntries)
                 child.isFile && isImageName(name) -> output += relative to child
             }
         }
@@ -453,6 +466,7 @@ class LocalMangaImportRepository(private val root: File) {
     companion object {
         const val MAX_PAGES = 2000
         const val MAX_PAGE_BYTES = 20 * 1024 * 1024
+        const val MAX_ARCHIVE_ENTRIES = 10_000
         const val MAX_ARCHIVE_BYTES = 512L * 1024 * 1024
         const val MAX_TOTAL_IMAGE_BYTES = 1024L * 1024 * 1024
         private const val MAX_MANIFEST_BYTES = 2 * 1024 * 1024
