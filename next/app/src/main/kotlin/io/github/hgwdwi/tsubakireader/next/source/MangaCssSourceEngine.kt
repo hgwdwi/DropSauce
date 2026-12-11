@@ -364,8 +364,6 @@ class MangaCssSourceEngine(
     private companion object {
         const val MAX_SEARCH_PAGES = 200
         const val MAX_SEARCH_RESULTS = 100
-        const val MAX_NATIVE_FILTERS = 64
-        const val MAX_FILTER_TEXT_LENGTH = 200
         const val MAX_CHAPTERS = 2_000
         const val MAX_PAGES = 500
         const val MAX_HTML_PAGINATION_PAGES = 100
@@ -482,6 +480,9 @@ class OkHttpMangaImageTransport(
         const val MAX_IMAGE_BYTES = 20L * 1024L * 1024L
     }
 }
+
+private const val MAX_NATIVE_FILTERS = 64
+private const val MAX_FILTER_TEXT_LENGTH = 200
 
 private data class MangaCssFilterOption(
     val label: String,
