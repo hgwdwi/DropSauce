@@ -428,6 +428,10 @@ private fun TsubakiNextApp(
     var mangaFilterDialogOpen by remember { mutableStateOf(false) }
     var selectedMangaDetail by remember { mutableStateOf<MangaDetail?>(null) }
     var mangaChapters by remember { mutableStateOf(emptyList<MangaChapter>()) }
+    var mangaChapterReversed by remember { mutableStateOf(false) }
+    val displayedMangaChapters = remember(mangaChapters, mangaChapterReversed) {
+        if (mangaChapterReversed) mangaChapters.asReversed() else mangaChapters
+    }
     var mangaPages by remember { mutableStateOf(emptyList<MangaPageRef>()) }
     var mangaPreviewBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
     var mangaReaderSession by remember { mutableStateOf<MangaReaderSession?>(null) }
@@ -1022,7 +1026,21 @@ private fun TsubakiNextApp(
             }.onSuccess { result ->
                 selectedMangaDetail = result.first
                 mangaChapters = result.second
-                mangaWork = LibraryWork.create("MANGA", source.id, source.name, hit.detailUrl, result.first.title, result.first.coverUrl)
+                mangaChapterReversed = false
+                mangaWork = LibraryWork.create(
+                    family = "MANGA",
+                    sourceId = source.id,
+                    sourceName = source.name,
+                    detailUrl = hit.detailUrl,
+                    title = result.first.title,
+                    coverUrl = result.first.coverUrl,
+                    author = result.first.author,
+                    artist = result.first.artist,
+                    genres = result.first.genres,
+                    description = result.first.description,
+                    publicationStatus = result.first.status,
+                    alternativeTitles = result.first.alternativeTitles
+                )
                 mangaStatusMessage = "章节加载完成，共 " + result.second.size + " 章"
             }.onFailure { error ->
                 mangaStatusMessage = error.message ?: "漫画详情或章节加载失败"
@@ -1145,13 +1163,27 @@ private fun TsubakiNextApp(
                         d to engine.loadChapters(descriptor(source), d)
                     }
                     require(detail.sourceId == source.id)
-                    withContext(Dispatchers.IO) { dao.updateDirectory(work.id, toc.size, chapterFingerprint(toc.map { it.url }), System.currentTimeMillis()) }
+                    val refreshedWork = work.copy(
+                        title = detail.title,
+                        coverUrl = detail.coverUrl,
+                        author = detail.author,
+                        artist = detail.artist,
+                        genresText = detail.genres.joinToString("、"),
+                        description = detail.description,
+                        publicationStatus = detail.status,
+                        alternativeTitlesText = detail.alternativeTitles.joinToString("、")
+                    )
+                    withContext(Dispatchers.IO) {
+                        dao.remember(refreshedWork)
+                        dao.updateDirectory(work.id, toc.size, chapterFingerprint(toc.map { it.url }), System.currentTimeMillis())
+                    }
                     if (!checkOnly) {
                         clearMangaReadingState()
                         selectedMangaSourceId = source.id
                         selectedMangaDetail = detail
-                        mangaWork = work
+                        mangaWork = refreshedWork
                         mangaChapters = toc
+                        mangaChapterReversed = false
                         selectedTab = AppTab.Manga
                         if (resume) {
                             val index = toc.indexOfFirst { it.url == work.lastChapterUrl }
@@ -1899,24 +1931,50 @@ private fun TsubakiNextApp(
                             }
                             selectedMangaDetail?.let { detail ->
                                 item {
-                                    SectionCard(
-                                        title = detail.title,
-                                        detail = detail.description ?: "已加载详情；选择章节继续读取图片"
+                                    val work = mangaWork
+                                    val favorite = work?.let { saved -> library.any { it.id == saved.id && it.favorite } } == true
+                                    MangaDetailPanel(
+                                        detail = detail,
+                                        isFavorite = favorite,
+                                        onFavorite = { work?.let { saveFavorite(it, !favorite) } }
                                     )
-                                    mangaWork?.let { work ->
-                                        val favorite = library.any { it.id == work.id && it.favorite }
-                                        TextButton(onClick = { saveFavorite(work, !favorite) }, enabled = !mangaBusy && !libraryBusy) { Text(if (favorite) "取消收藏" else "加入书架") }
+                                }
+                            }
+                            if (mangaChapters.isNotEmpty()) {
+                                item {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text("章节目录 · ${mangaChapters.size} 章", style = MaterialTheme.typography.titleLarge)
+                                        TextButton(
+                                            modifier = Modifier.testTag("manga-chapter-order"),
+                                            onClick = { mangaChapterReversed = !mangaChapterReversed }
+                                        ) {
+                                            Text(if (mangaChapterReversed) "恢复源顺序" else "倒序显示")
+                                        }
                                     }
                                 }
                             }
-                            items(mangaChapters) { chapter ->
+                            items(displayedMangaChapters, key = { "manga-chapter:" + it.url }) { chapter ->
                                 Card(modifier = Modifier.fillMaxWidth().testTag("manga-chapter-${chapter.title}")) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth().padding(12.dp),
                                         horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
-                                        Column(modifier = Modifier.weight(1f)) {
+                                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                             Text(chapter.title)
+                                            val metadata = buildList {
+                                                chapter.chapterNumber?.let { add("第" + it.toString().removeSuffix(".0") + "话") }
+                                                chapter.scanlator?.takeIf(String::isNotBlank)?.let(::add)
+                                                chapter.uploadedAtEpochMs?.takeIf { it > 0L }?.let {
+                                                    add(java.text.DateFormat.getDateInstance().format(java.util.Date(it)))
+                                                }
+                                                if (chapter.locked) add("锁定")
+                                            }.joinToString(" · ")
+                                            if (metadata.isNotBlank()) {
+                                                Text(metadata, style = MaterialTheme.typography.bodySmall)
+                                            }
                                             Text(
                                                 chapter.url,
                                                 style = MaterialTheme.typography.bodySmall,

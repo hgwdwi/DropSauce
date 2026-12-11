@@ -47,6 +47,36 @@ class MangaDiscoveryControlsUiTest {
     }
 
     @Test
+    fun mangaDetailPanelShowsMetadataAndFavoriteAction() {
+        var favoriteChanged = false
+        composeRule.setContent {
+            MaterialTheme {
+                MangaDetailPanel(
+                    detail = io.github.hgwdwi.tsubakireader.next.source.MangaDetail(
+                        sourceId = "fixture", title = "测试漫画",
+                        description = "一部测试作品", coverUrl = null,
+                        chapterIndexUrl = "https://example.invalid/manga/1",
+                        author = "作者甲", artist = "画师乙",
+                        genres = listOf("动作", "奇幻"), status = "连载中",
+                        alternativeTitles = listOf("别名甲")
+                    ),
+                    isFavorite = false,
+                    onFavorite = { favoriteChanged = true }
+                )
+            }
+        }
+        composeRule.onNodeWithTag("manga-detail-title").assertIsDisplayed()
+        composeRule.onNodeWithTag("manga-detail-author").assertIsDisplayed()
+        composeRule.onNodeWithTag("manga-detail-artist").assertIsDisplayed()
+        composeRule.onNodeWithTag("manga-detail-status").assertIsDisplayed()
+        composeRule.onNodeWithTag("manga-detail-genres").assertIsDisplayed()
+        composeRule.onNodeWithTag("manga-detail-alternative-titles").assertIsDisplayed()
+        composeRule.onNodeWithText("测试漫画").assertIsDisplayed()
+        composeRule.onNodeWithTag("manga-detail-favorite").performClick()
+        assertEquals(true, favoriteChanged)
+    }
+
+    @Test
     fun filterDialogUpdatesSelectCheckboxAndTriStateValues() {
         val filters = listOf(
             MangaSourceFilterDescriptor(0, "分类", MangaSourceFilterKind.SELECT, listOf("全部", "动作"), "0"),
