@@ -44,7 +44,7 @@ class MangaReaderModelsTest {
         assertEquals(listOf(1, 2), visualSpreadPageIndices(1, 3, rightToLeft = false))
         assertEquals("1 / 5", pageCounterLabel(0, 5, doublePage = true))
         assertEquals("2–3 / 5", pageCounterLabel(1, 5, doublePage = true))
-        assertEquals("3 / 4", pageCounterLabel(2, 4, doublePage = true))
+        assertEquals("4 / 4", pageCounterLabel(3, 4, doublePage = true))
         assertEquals("5 / 5", pageCounterLabel(4, 5, doublePage = false))
     }
 
