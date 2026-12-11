@@ -240,7 +240,7 @@ object LocalMangaBackupManager {
                     val footerBytes = readCurrentEntry(zip, MAX_FOOTER_BYTES)
                     zip.closeEntry()
                     footer = json.decodeFromString<LocalMangaBackupFooter>(footerBytes.decodeToString())
-                    require(zip.nextEntry() == null) { "完成标记之后仍有多余 ZIP 条目" }
+                    require(zip.nextEntry == null) { "完成标记之后仍有多余 ZIP 条目" }
                     break
                 }
 
