@@ -206,6 +206,7 @@ class HistoryRepository @Inject constructor(
 						// A zero-row update means either a missing entry, a chapter transition, or a
 						// soft-deleted tombstone. Only the first two may create/update history.
 						val existing = dao.findIncludingDeleted(manga.id)
+						// Keep the tombstone check and fallback in one transaction to avoid a delete race.
 						if (shouldFallbackFromPositionUpdate(existing)) {
 							addOrUpdateLocked(manga, chapterId, page, scroll, percent)
 						}
