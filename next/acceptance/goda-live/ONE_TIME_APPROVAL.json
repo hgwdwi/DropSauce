@@ -1,0 +1,17 @@
+{
+  "approved_by_user_in_chat": true,
+  "approved_at": "2026-12-11",
+  "approved_parent_sha": "5e0c86d90c13a73a570893fcb24790ff9a26de4a",
+  "approved_sha256": "012f836f99fcbd272ff2510136aa02a5e995d1b2eef6ba488d96d16ec0df57cd",
+  "package_name": "eu.kanade.tachiyomi.extension.zh.baozimhorg",
+  "version_name": "1.6.40",
+  "version_code": 106040,
+  "api_level": 35,
+  "keyword": "脑洞学生会",
+  "expected_title": "脑洞学生会",
+  "chapter_title": "第179话",
+  "scope": "DISPOSABLE_ANDROID_15_EMULATOR_ONLY",
+  "physical_device_execution": false,
+  "third_party_execution_explicitly_approved": true,
+  "one_time_only": true
+}
