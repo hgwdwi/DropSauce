@@ -58,7 +58,8 @@ class MangaCssSourceEngineTest {
     "url": "/latest?page={{page}}",
     "itemSelector": ".comic-card",
     "title": ".title@text",
-    "detailUrl": "a.detail@href"
+    "detailUrl": "a.detail@href",
+    "nextPageUrl": "a.next@href"
   },
   "detail": {
             """.trimIndent()
@@ -70,6 +71,9 @@ class MangaCssSourceEngineTest {
                 popularUrl to """
                     <div class="comic-card"><span class="title">Popular Cat</span><a class="detail" href="/manga/popular-cat">Open</a></div>
                     <a class="next" href="/popular?page=2">Next</a>
+                """.trimIndent(),
+                "https://manga.example.test/popular?page=2" to """
+                    <div class="comic-card"><span class="title">Popular Cat 2</span><a class="detail" href="/manga/popular-cat-2">Open</a></div>
                 """.trimIndent(),
                 latestUrl to """
                     <div class="comic-card"><span class="title">Latest Cat</span><a class="detail" href="/manga/latest-cat">Open</a></div>
@@ -86,11 +90,18 @@ class MangaCssSourceEngineTest {
         val engine = MangaCssSourceEngine(transport)
 
         val popular = engine.browsePage(source, MangaBrowseRequest(MangaDiscoveryMode.POPULAR))
+        val popularSecond = engine.browsePage(
+            source,
+            MangaBrowseRequest(MangaDiscoveryMode.POPULAR, page = 2)
+        )
         val latest = engine.browsePage(source, MangaBrowseRequest(MangaDiscoveryMode.LATEST))
 
         assertEquals("Popular Cat", popular.hits.single().title)
         assertEquals("https://manga.example.test/manga/popular-cat", popular.hits.single().detailUrl)
         assertEquals(true, popular.hasNextPage)
+        assertEquals(2, popularSecond.page)
+        assertEquals("Popular Cat 2", popularSecond.hits.single().title)
+        assertEquals(false, popularSecond.hasNextPage)
         assertEquals("Latest Cat", latest.hits.single().title)
         assertEquals(false, latest.hasNextPage)
     }
