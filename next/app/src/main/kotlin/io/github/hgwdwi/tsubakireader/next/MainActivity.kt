@@ -85,7 +85,6 @@ import io.github.hgwdwi.tsubakireader.next.source.MangaDetail
 import io.github.hgwdwi.tsubakireader.next.source.MangaPageRef
 import io.github.hgwdwi.tsubakireader.next.source.MangaSearchHit
 import io.github.hgwdwi.tsubakireader.next.source.MangaSearchRequest
-import io.github.hgwdwi.tsubakireader.next.source.MangaSearchPage
 import io.github.hgwdwi.tsubakireader.next.source.MihonExtensionCatalogClient
 import io.github.hgwdwi.tsubakireader.next.source.MihonExtensionCatalogSnapshot
 import io.github.hgwdwi.tsubakireader.next.source.MihonExtensionApkPreparer
@@ -811,16 +810,17 @@ private fun TsubakiNextApp(
             mangaPreviewBitmap = null
             runCatching {
                 withContext(Dispatchers.IO) {
-                    mangaEngineFor(source).searchPage(
+                    val page = mangaEngineFor(source).searchPage(
                         descriptor(source),
                         MangaSearchRequest(keyword = query, page = 1)
                     )
-                }
-            }.onSuccess { page ->
-                if (selectedMangaSource?.id == source.id && mangaSearchQuery == query) {
                     require(page.page == 1 && page.hits.all { it.sourceId == source.id }) {
                         "漫画来源返回了不匹配的搜索结果"
                     }
+                    page
+                }
+            }.onSuccess { page ->
+                if (selectedMangaSource?.id == source.id && mangaSearchQuery == query) {
                     mangaSearchResults = page.hits
                     mangaSearchPage = page.page
                     mangaSearchHasNextPage = page.hits.isNotEmpty() &&
@@ -852,10 +852,14 @@ private fun TsubakiNextApp(
             mangaStatusMessage = "正在加载第 ${nextPage} 页漫画结果……"
             runCatching {
                 withContext(Dispatchers.IO) {
-                    mangaEngineFor(source).searchPage(
+                    val page = mangaEngineFor(source).searchPage(
                         descriptor(source),
                         MangaSearchRequest(keyword = query, page = nextPage)
                     )
+                    require(page.page == nextPage && page.hits.all { it.sourceId == source.id }) {
+                        "漫画来源返回了不匹配的分页结果"
+                    }
+                    page
                 }
             }.onSuccess { page ->
                 if (
@@ -863,9 +867,6 @@ private fun TsubakiNextApp(
                     mangaSearchQuery == query &&
                     mangaSearchPage == currentPage
                 ) {
-                    require(page.page == nextPage && page.hits.all { it.sourceId == source.id }) {
-                        "漫画来源返回了不匹配的分页结果"
-                    }
                     val knownUrls = mangaSearchResults.mapTo(HashSet()) { it.detailUrl }
                     val newHits = page.hits.filter { knownUrls.add(it.detailUrl) }
                     mangaSearchResults = mangaSearchResults + newHits
