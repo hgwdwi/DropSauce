@@ -152,13 +152,22 @@ data class MangaDetail(
     val title: String,
     val description: String?,
     val coverUrl: String?,
-    val chapterIndexUrl: String
+    val chapterIndexUrl: String,
+    val author: String? = null,
+    val artist: String? = null,
+    val genres: List<String> = emptyList(),
+    val status: String? = null,
+    val alternativeTitles: List<String> = emptyList()
 )
 
 data class MangaChapter(
     val title: String,
     val url: String,
-    val order: Int
+    val order: Int,
+    val chapterNumber: Float? = null,
+    val uploadedAtEpochMs: Long? = null,
+    val scanlator: String? = null,
+    val locked: Boolean = false
 )
 
 data class MangaPageRef(

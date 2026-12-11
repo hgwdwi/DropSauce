@@ -361,7 +361,20 @@ class MihonMangaSourceEngine : MangaSourceEngine {
             title = updated.title,
             description = updated.description,
             coverUrl = updated.thumbnail_url,
-            chapterIndexUrl = updated.url
+            chapterIndexUrl = updated.url,
+            author = updated.author?.takeIf(String::isNotBlank),
+            artist = updated.artist?.takeIf(String::isNotBlank),
+            genres = updated.getGenres().orEmpty().map(String::trim).filter(String::isNotBlank).distinct(),
+            status = when (updated.status) {
+                SManga.ONGOING -> "连载中"
+                SManga.COMPLETED -> "已完结"
+                SManga.LICENSED -> "已授权"
+                SManga.PUBLISHING_FINISHED -> "出版完结"
+                SManga.CANCELLED -> "已取消"
+                SManga.ON_HIATUS -> "暂停更新"
+                else -> null
+            },
+            alternativeTitles = updated.altTitles.map(String::trim).filter(String::isNotBlank).distinct()
         )
     }
 
@@ -390,7 +403,11 @@ class MihonMangaSourceEngine : MangaSourceEngine {
             MangaChapter(
                 title = chapter.name,
                 url = chapter.url,
-                order = index
+                order = index,
+                chapterNumber = chapter.chapter_number.takeIf { it.isFinite() && it > 0f },
+                uploadedAtEpochMs = chapter.date_upload.takeIf { it > 0L },
+                scanlator = chapter.scanlator?.takeIf(String::isNotBlank),
+                locked = chapter.locked
             )
         }
     }

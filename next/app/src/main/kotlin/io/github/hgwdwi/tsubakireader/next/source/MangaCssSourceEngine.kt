@@ -3,6 +3,11 @@ package io.github.hgwdwi.tsubakireader.next.source
 import java.net.URI
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.OffsetDateTime
+import java.time.ZoneOffset
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -174,7 +179,13 @@ class MangaCssSourceEngine(
             description = rules.optional("description")?.let { extract(document, it).ifBlank { null } },
             coverUrl = rules.optional("cover")?.let { extract(document, it) }
                 ?.takeIf(String::isNotBlank)?.let { config.resolveFrom(absoluteUrl, it) },
-            chapterIndexUrl = chapterIndexUrl
+            chapterIndexUrl = chapterIndexUrl,
+            author = rules.optional("author")?.let { extract(document, it).ifBlank { null } },
+            artist = rules.optional("artist")?.let { extract(document, it).ifBlank { null } },
+            genres = rules.optional("genres")?.let { extractAll(document, it) }.orEmpty(),
+            status = rules.optional("status")?.let { extract(document, it).ifBlank { null } },
+            alternativeTitles = rules.optional("alternativeTitles")
+                ?.let { extractAll(document, it) }.orEmpty()
         )
     }
 
@@ -187,6 +198,10 @@ class MangaCssSourceEngine(
         val itemSelector = rules.required("itemSelector")
         val titleRule = rules.required("title")
         val urlRule = rules.required("url")
+        val chapterNumberRule = rules.optional("chapterNumber")
+        val dateUploadRule = rules.optional("dateUpload")
+        val scanlatorRule = rules.optional("scanlator")
+        val lockedRule = rules.optional("locked")
         val nextPageRule = rules.optional("nextPageUrl")
         var currentUrl = config.resolve(detail.chapterIndexUrl)
         var pagesRead = 0
@@ -210,8 +225,20 @@ class MangaCssSourceEngine(
             val parsed = rows.mapNotNull { row ->
                 val title = extract(row, titleRule)
                 val rawUrl = extract(row, urlRule)
-                if (title.isBlank() || rawUrl.isBlank()) null
-                else title to config.resolveFrom(currentUrl, rawUrl)
+                if (title.isBlank() || rawUrl.isBlank()) {
+                    null
+                } else {
+                    MangaChapter(
+                        title = title,
+                        url = config.resolveFrom(currentUrl, rawUrl),
+                        order = -1,
+                        chapterNumber = chapterNumberRule?.let { extract(row, it).toFloatOrNull() }
+                            ?.takeIf { it.isFinite() && it > 0f },
+                        uploadedAtEpochMs = dateUploadRule?.let { parseMangaTimestamp(extract(row, it)) },
+                        scanlator = scanlatorRule?.let { extract(row, it).ifBlank { null } },
+                        locked = lockedRule?.let { parseMangaLocked(extract(row, it)) } ?: false
+                    )
+                }
             }
             if (rows.isNotEmpty() && parsed.isEmpty()) {
                 throw MangaSourceException(
@@ -220,12 +247,12 @@ class MangaCssSourceEngine(
                 )
             }
 
-            parsed.forEach { (title, url) ->
-                if (seenChapterUrls.add(url)) {
+            parsed.forEach { chapter ->
+                if (seenChapterUrls.add(chapter.url)) {
                     require(chapters.size < MAX_CHAPTERS) {
                         "CHAPTER_LIMIT: 章节数量超过安全上限"
                     }
-                    chapters += MangaChapter(title = title, url = url, order = chapters.size)
+                    chapters += chapter.copy(order = chapters.size)
                 }
             }
 
@@ -364,6 +391,23 @@ class MangaCssSourceEngine(
         }.trim()
     }
 
+    private fun extractAll(root: Element, rawRule: String): List<String> {
+        val rule = rawRule.trim()
+        require(rule.isNotBlank()) { "漫画 CSS 列表规则不能为空" }
+        require(
+            !rule.contains("@js:", ignoreCase = true) &&
+                !rule.contains("<js>", ignoreCase = true) &&
+                !rule.contains("javascript:", ignoreCase = true)
+        ) { "UNSUPPORTED_RULE: 漫画来源不执行 JavaScript 规则" }
+        val split = rule.lastIndexOf('@')
+        val selector = if (split >= 0) rule.substring(0, split).trim() else rule
+        val property = if (split >= 0) rule.substring(split + 1).trim() else "text"
+        val targets = if (selector.isBlank()) listOf(root) else root.select(selector).toList()
+        return targets.flatMap { target ->
+            extract(target, "@$property").split(Regex("[,，、|;；\\\\n]+"))
+        }.map(String::trim).filter(String::isNotBlank).distinct()
+    }
+
     private companion object {
         const val MAX_SEARCH_PAGES = 200
         const val MAX_SEARCH_RESULTS = 100
@@ -373,6 +417,22 @@ class MangaCssSourceEngine(
         const val MAX_IMAGE_BYTES = 20 * 1024 * 1024
     }
 }
+
+private fun parseMangaTimestamp(raw: String): Long? {
+    val value = raw.trim()
+    val numeric = value.toLongOrNull()
+    if (numeric != null) {
+        if (numeric <= 0L) return null
+        return if (numeric < 100_000_000_000L) numeric * 1000L else numeric
+    }
+    return runCatching { Instant.parse(value).toEpochMilli() }.getOrNull()
+        ?: runCatching { OffsetDateTime.parse(value).toInstant().toEpochMilli() }.getOrNull()
+        ?: runCatching { LocalDateTime.parse(value.replace(' ', 'T')).toInstant(ZoneOffset.UTC).toEpochMilli() }.getOrNull()
+        ?: runCatching { LocalDate.parse(value).atStartOfDay().toInstant(ZoneOffset.UTC).toEpochMilli() }.getOrNull()
+}
+
+private fun parseMangaLocked(raw: String): Boolean =
+    raw.trim().lowercase() in setOf("1", "true", "yes", "locked", "lock", "锁定", "已锁定")
 
 interface MangaHtmlTransport {
     suspend fun get(url: String, headers: Map<String, String>): String
