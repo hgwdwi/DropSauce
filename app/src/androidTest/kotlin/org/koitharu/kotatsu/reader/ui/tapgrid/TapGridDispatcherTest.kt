@@ -14,30 +14,57 @@ import org.koitharu.kotatsu.reader.domain.TapGridArea
 @RunWith(AndroidJUnit4::class)
 class TapGridDispatcherTest {
 
+	private val instrumentation
+		get() = InstrumentationRegistry.getInstrumentation()
+
 	private val context
-		get() = InstrumentationRegistry.getInstrumentation().targetContext
+		get() = instrumentation.targetContext
 
 	@Test
 	fun tapCoordinatesMapToAllNineReaderZones() {
-		val cases = listOf(
-			Triple(30f, 30f, TapGridArea.TOP_LEFT),
-			Triple(150f, 30f, TapGridArea.TOP_CENTER),
-			Triple(270f, 30f, TapGridArea.TOP_RIGHT),
-			Triple(30f, 300f, TapGridArea.CENTER_LEFT),
-			Triple(150f, 300f, TapGridArea.CENTER),
-			Triple(270f, 300f, TapGridArea.CENTER_RIGHT),
-			Triple(30f, 570f, TapGridArea.BOTTOM_LEFT),
-			Triple(150f, 570f, TapGridArea.BOTTOM_CENTER),
-			Triple(270f, 570f, TapGridArea.BOTTOM_RIGHT),
-		)
+		instrumentation.runOnMainSync {
+			val cases = listOf(
+				Triple(30f, 30f, TapGridArea.TOP_LEFT),
+				Triple(150f, 30f, TapGridArea.TOP_CENTER),
+				Triple(270f, 30f, TapGridArea.TOP_RIGHT),
+				Triple(30f, 300f, TapGridArea.CENTER_LEFT),
+				Triple(150f, 300f, TapGridArea.CENTER),
+				Triple(270f, 300f, TapGridArea.CENTER_RIGHT),
+				Triple(30f, 570f, TapGridArea.BOTTOM_LEFT),
+				Triple(150f, 570f, TapGridArea.BOTTOM_CENTER),
+				Triple(270f, 570f, TapGridArea.BOTTOM_RIGHT),
+			)
 
-		cases.forEach { (x, y, expectedArea) ->
+			cases.forEach { (x, y, expectedArea) ->
+				val root = View(context).apply { layout(0, 0, 300, 600) }
+				val listener = RecordingListener()
+				val dispatcher = TapGridDispatcher(root, listener)
+
+				val down = MotionEvent.obtain(0L, 0L, MotionEvent.ACTION_DOWN, x, y, 0)
+				val tap = MotionEvent.obtain(0L, 1L, MotionEvent.ACTION_UP, x, y, 0)
+				try {
+					dispatcher.dispatchTouchEvent(down)
+					assertTrue(dispatcher.onSingleTapConfirmed(tap))
+				} finally {
+					down.recycle()
+					tap.recycle()
+				}
+
+				assertEquals("Wrong reader tap zone for ($x, $y)", expectedArea, listener.lastArea)
+				assertEquals(1, listener.gridTapCount)
+				assertEquals(x / 300f, listener.lastHorizontalFraction, 0.001f)
+			}
+		}
+	}
+
+	@Test
+	fun pageContentTapTakesPriorityOverReaderTapZones() {
+		instrumentation.runOnMainSync {
 			val root = View(context).apply { layout(0, 0, 300, 600) }
-			val listener = RecordingListener()
+			val listener = RecordingListener(contentTap = true)
 			val dispatcher = TapGridDispatcher(root, listener)
-
-			val down = MotionEvent.obtain(0L, 0L, MotionEvent.ACTION_DOWN, x, y, 0)
-			val tap = MotionEvent.obtain(0L, 1L, MotionEvent.ACTION_UP, x, y, 0)
+			val down = MotionEvent.obtain(0L, 0L, MotionEvent.ACTION_DOWN, 150f, 300f, 0)
+			val tap = MotionEvent.obtain(0L, 1L, MotionEvent.ACTION_UP, 150f, 300f, 0)
 			try {
 				dispatcher.dispatchTouchEvent(down)
 				assertTrue(dispatcher.onSingleTapConfirmed(tap))
@@ -46,65 +73,49 @@ class TapGridDispatcherTest {
 				tap.recycle()
 			}
 
-			assertEquals("Wrong reader tap zone for ($x, $y)", expectedArea, listener.lastArea)
-			assertEquals(1, listener.gridTapCount)
-			assertEquals(x / 300f, listener.lastHorizontalFraction, 0.001f)
+			assertEquals(1, listener.contentTapCount)
+			assertEquals(0, listener.gridTapCount)
 		}
-	}
-
-	@Test
-	fun pageContentTapTakesPriorityOverReaderTapZones() {
-		val root = View(context).apply { layout(0, 0, 300, 600) }
-		val listener = RecordingListener(contentTap = true)
-		val dispatcher = TapGridDispatcher(root, listener)
-		val down = MotionEvent.obtain(0L, 0L, MotionEvent.ACTION_DOWN, 150f, 300f, 0)
-		val tap = MotionEvent.obtain(0L, 1L, MotionEvent.ACTION_UP, 150f, 300f, 0)
-		try {
-			dispatcher.dispatchTouchEvent(down)
-			assertTrue(dispatcher.onSingleTapConfirmed(tap))
-		} finally {
-			down.recycle()
-			tap.recycle()
-		}
-
-		assertEquals(1, listener.contentTapCount)
-		assertEquals(0, listener.gridTapCount)
 	}
 
 	@Test
 	fun touchRejectedByReaderIsNotDispatchedToTapZones() {
-		val root = View(context).apply { layout(0, 0, 300, 600) }
-		val listener = RecordingListener(processTouch = false)
-		val dispatcher = TapGridDispatcher(root, listener)
-		val down = MotionEvent.obtain(0L, 0L, MotionEvent.ACTION_DOWN, 150f, 300f, 0)
-		val tap = MotionEvent.obtain(0L, 1L, MotionEvent.ACTION_UP, 150f, 300f, 0)
-		try {
-			dispatcher.dispatchTouchEvent(down)
-			assertTrue(dispatcher.onSingleTapConfirmed(tap))
-		} finally {
-			down.recycle()
-			tap.recycle()
-		}
+		instrumentation.runOnMainSync {
+			val root = View(context).apply { layout(0, 0, 300, 600) }
+			val listener = RecordingListener(processTouch = false)
+			val dispatcher = TapGridDispatcher(root, listener)
+			val down = MotionEvent.obtain(0L, 0L, MotionEvent.ACTION_DOWN, 150f, 300f, 0)
+			val tap = MotionEvent.obtain(0L, 1L, MotionEvent.ACTION_UP, 150f, 300f, 0)
+			try {
+				dispatcher.dispatchTouchEvent(down)
+				assertTrue(dispatcher.onSingleTapConfirmed(tap))
+			} finally {
+				down.recycle()
+				tap.recycle()
+			}
 
-		assertEquals(0, listener.gridTapCount)
+			assertEquals(0, listener.gridTapCount)
+		}
 	}
 
 	@Test
 	fun zeroSizedReaderViewDoesNotDispatchAnInvalidTapZone() {
-		val root = View(context)
-		val listener = RecordingListener()
-		val dispatcher = TapGridDispatcher(root, listener)
-		val down = MotionEvent.obtain(0L, 0L, MotionEvent.ACTION_DOWN, 10f, 10f, 0)
-		val tap = MotionEvent.obtain(0L, 1L, MotionEvent.ACTION_UP, 10f, 10f, 0)
-		try {
-			dispatcher.dispatchTouchEvent(down)
-			assertFalse(dispatcher.onSingleTapConfirmed(tap))
-		} finally {
-			down.recycle()
-			tap.recycle()
-		}
+		instrumentation.runOnMainSync {
+			val root = View(context)
+			val listener = RecordingListener()
+			val dispatcher = TapGridDispatcher(root, listener)
+			val down = MotionEvent.obtain(0L, 0L, MotionEvent.ACTION_DOWN, 10f, 10f, 0)
+			val tap = MotionEvent.obtain(0L, 1L, MotionEvent.ACTION_UP, 10f, 10f, 0)
+			try {
+				dispatcher.dispatchTouchEvent(down)
+				assertFalse(dispatcher.onSingleTapConfirmed(tap))
+			} finally {
+				down.recycle()
+				tap.recycle()
+			}
 
-		assertEquals(0, listener.gridTapCount)
+			assertEquals(0, listener.gridTapCount)
+		}
 	}
 
 	private class RecordingListener(
