@@ -90,8 +90,8 @@ object MangaCatalogManagement {
             {"id":"status","name":"状态","type":"select","param":"status","options":[{"label":"全部","value":""},{"label":"连载","value":"ongoing"},{"label":"完结","value":"completed"}]},
             {"id":"sort","name":"排序","type":"sort","param":"sort","directionParam":"direction","options":[{"label":"更新时间","value":"updated"},{"label":"人气","value":"popular"}]}
           ],
-          "detail":{"title":"h1@text"},
-          "chapters":{"itemSelector":"a.chapter","title":"@text","url":"@href"},
+          "detail":{"title":"h1@text","description":".summary@text","cover":"img.cover@src","author":".author@text","artist":".artist@text","genres":".genres .genre@text","status":".status@text","alternativeTitles":".alternative-titles .title@text"},
+          "chapters":{"itemSelector":"a.chapter","title":"@text","url":"@href","chapterNumber":".number@text","dateUpload":".date@data-timestamp","scanlator":".scanlator@text","locked":".locked@text"},
           "pages":{"itemSelector":"img.page","imageUrl":"@src"}
         }
     """.trimIndent()

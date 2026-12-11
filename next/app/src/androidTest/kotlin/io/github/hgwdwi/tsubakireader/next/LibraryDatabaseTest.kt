@@ -1,6 +1,9 @@
 package io.github.hgwdwi.tsubakireader.next
 
 import androidx.room.Room
+import androidx.sqlite.db.SupportSQLiteDatabase
+import androidx.sqlite.db.SupportSQLiteOpenHelper
+import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.hgwdwi.tsubakireader.next.data.*
@@ -11,6 +14,53 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class LibraryDatabaseTest {
+    @Test fun migration4To5AddsNullableAndDefaultedMangaMetadataColumns() {
+        val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+        val helper = FrameworkSQLiteOpenHelperFactory().create(
+            SupportSQLiteOpenHelper.Configuration.builder(ctx)
+                .name(null)
+                .callback(object : SupportSQLiteOpenHelper.Callback(4) {
+                    override fun onCreate(db: SupportSQLiteDatabase) {
+                        db.execSQL(
+                            "CREATE TABLE library_works (" +
+                                "id TEXT NOT NULL PRIMARY KEY, family TEXT NOT NULL, sourceId TEXT NOT NULL, " +
+                                "sourceName TEXT NOT NULL, detailUrl TEXT NOT NULL, title TEXT NOT NULL, coverUrl TEXT, " +
+                                "favorite INTEGER NOT NULL, category TEXT NOT NULL, lastChapterUrl TEXT NOT NULL, " +
+                                "lastChapterTitle TEXT NOT NULL, page INTEGER NOT NULL, pageCount INTEGER NOT NULL, " +
+                                "chapterCount INTEGER NOT NULL, lastReadAt INTEGER NOT NULL, lastCheckedAt INTEGER NOT NULL, " +
+                                "hasUpdate INTEGER NOT NULL, chapterFingerprint TEXT NOT NULL, addedAt INTEGER NOT NULL)"
+                        )
+                        db.execSQL("CREATE INDEX IF NOT EXISTS index_library_works_sourceId ON library_works(sourceId)")
+                    }
+                    override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+                })
+                .build()
+        )
+        try {
+            val db = helper.writableDatabase
+            ReaderDatabase.MIGRATION_4_5.migrate(db)
+            val defaults = mutableMapOf<String, String?>()
+            db.query("PRAGMA table_info(library_works)").use { cursor ->
+                while (cursor.moveToNext()) {
+                    defaults[cursor.getString(1)] =
+                        if (cursor.isNull(4)) null else cursor.getString(4)
+                }
+            }
+            assertTrue(defaults.keys.containsAll(listOf(
+                "author", "artist", "genresText", "description",
+                "publicationStatus", "alternativeTitlesText"
+            )))
+            assertNull(defaults["author"])
+            assertNull(defaults["artist"])
+            assertEquals("''", defaults["genresText"])
+            assertNull(defaults["description"])
+            assertNull(defaults["publicationStatus"])
+            assertEquals("''", defaults["alternativeTitlesText"])
+        } finally {
+            helper.close()
+        }
+    }
+
     @Test fun favoriteHistoryAndOutOfOrderProgress() = runBlocking {
         val ctx = InstrumentationRegistry.getInstrumentation().targetContext
         val db = Room.inMemoryDatabaseBuilder(ctx, ReaderDatabase::class.java).build()
