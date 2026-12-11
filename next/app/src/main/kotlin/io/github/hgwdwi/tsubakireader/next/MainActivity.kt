@@ -1,6 +1,7 @@
 package io.github.hgwdwi.tsubakireader.next
 
 import android.os.Bundle
+import android.util.Log
 import io.github.hgwdwi.tsubakireader.next.backup.ReaderBackupManager
 import io.github.hgwdwi.tsubakireader.next.data.LibraryWork
 import io.github.hgwdwi.tsubakireader.next.data.LibraryFilter
@@ -841,11 +842,21 @@ private fun TsubakiNextApp(
 
     fun runMangaSearch(source: SourceRecordEntity) {
         val query = mangaKeyword.trim()
-        if (mangaBusy || query.isBlank()) return
+        if (mangaBusy) {
+            mangaStatusMessage = "已有漫画任务正在执行，请稍后重试"
+            Log.w("MangaUiSearch", "REJECTED reason=busy source=${source.id}")
+            return
+        }
+        if (query.isBlank()) {
+            mangaStatusMessage = "请输入漫画名称后再搜索"
+            Log.w("MangaUiSearch", "REJECTED reason=blank_query source=${source.id}")
+            return
+        }
         mangaDiscoveryMode = MangaDiscoveryMode.SEARCH
         val filters = mangaFilterValues.map { (index, value) ->
             MangaSourceFilterValue(index, value)
         }
+        Log.i("MangaUiSearch", "REQUEST source=${source.id} queryLength=${query.length} filters=${filters.size}")
         scope.launch {
             mangaBusy = true
             mangaSearchQuery = query
@@ -875,9 +886,14 @@ private fun TsubakiNextApp(
                     mangaSearchHasNextPage = page.hits.isNotEmpty() &&
                         page.page < MAX_MANGA_SEARCH_PAGES && page.hasNextPage != false
                     mangaStatusMessage = "搜索完成，第 1 页找到 " + page.hits.size + " 条漫画结果"
+                    Log.i("MangaUiSearch", "PASS source=${source.id} count=${page.hits.size} hasNext=${page.hasNextPage}")
+                } else {
+                    mangaStatusMessage = "搜索已返回，但当前来源或关键词已改变；结果未覆盖当前页面"
+                    Log.w("MangaUiSearch", "STALE_RESULT requestSource=${source.id} currentSource=${selectedMangaSource?.id} queryStillCurrent=${mangaSearchQuery == query}")
                 }
             }.onFailure { error ->
                 mangaStatusMessage = error.message ?: "漫画搜索失败"
+                Log.e("MangaUiSearch", "FAILED source=${source.id} error=${error.javaClass.simpleName}: ${error.message}", error)
             }
             mangaBusy = false
         }
