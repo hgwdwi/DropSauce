@@ -25,16 +25,65 @@ class MangaLiveNetworkTest {
         Unit
     }
 
-    @Test fun realOpenLicensedComicThreeConsecutivePages(): Unit = runBlocking {
+    @Test fun realPepperCarrotLatestToReaderPipeline(): Unit = runBlocking {
         assumeTrue("Live network explicitly enabled", liveEnabled())
-        val base = "https://www.peppercarrot.com/"
-        val source = SourceDescriptor("live-peppercarrot", "Pepper&Carrot (CC BY 4.0)", base,
-            """{"schema":"tsubaki-manga-source","schemaVersion":"1",
-            "baseUrl":"https://www.peppercarrot.com/","search":{},"detail":{},"chapters":{},
-            "pages":{"itemSelector":"img[src*=ep01_Potion-of-Flight]","imageUrl":"@src"}}""", false)
-        // This is a real known chapter, NOT a live keyword-search or chapter discovery test.
-        val chapter = MangaChapter("Episode 1", base + "en/webcomic/ep01_Potion-of-Flight.html", 0)
+        val base = "https://www.peppercarrot.com/en/webcomics/peppercarrot.html"
+        val source = SourceDescriptor(
+            id = "live-peppercarrot",
+            name = "Pepper&Carrot (CC BY 4.0)",
+            baseUrl = base,
+            rawConfiguration = """{
+                "schema":"tsubaki-manga-source",
+                "schemaVersion":"1",
+                "baseUrl":"https://www.peppercarrot.com/",
+                "search":{
+                    "url":"https://www.peppercarrot.com/en/webcomics/peppercarrot.html",
+                    "itemSelector":"a[href*='/webcomic/ep']",
+                    "title":"@text",
+                    "detailUrl":"@href"
+                },
+                "latest":{
+                    "url":"https://www.peppercarrot.com/en/webcomics/peppercarrot.html",
+                    "itemSelector":"a[href*='/webcomic/ep']",
+                    "title":"@text",
+                    "detailUrl":"@href"
+                },
+                "detail":{"title":"h1, h2"},
+                "chapters":{
+                    "itemSelector":"a[href*='/webcomic/ep']",
+                    "title":"@text",
+                    "url":"@href"
+                },
+                "pages":{
+                    "itemSelector":"img[src*='_Pepper-and-Carrot_by-David-Revoy_E']",
+                    "imageUrl":"@src"
+                }
+            }""",
+            enabled = true
+        )
         val engine = MangaCssSourceEngine()
+
+        // Exercise the production CSS engine from a real series listing, not a hand-built chapter.
+        val latest = engine.browsePage(
+            source,
+            MangaBrowseRequest(mode = MangaDiscoveryMode.LATEST, page = 1)
+        )
+        assertTrue("Latest feed did not return real episodes", latest.hits.size >= 30)
+        assertTrue("Latest feed did not include Episode 39", latest.hits.any {
+            it.detailUrl.contains("ep39_The-Tavern")
+        })
+        Log.i(TAG, "LIVE_BROWSE mode=LATEST hits=${latest.hits.size}")
+
+        val detail = engine.loadDetail(source, base)
+        assertTrue("Series detail title was not parsed", detail.title.contains("Pepper", ignoreCase = true))
+        Log.i(TAG, "LIVE_DETAIL title=${detail.title}")
+
+        val chapters = engine.loadChapters(source, detail)
+        assertTrue("Real chapter list was not parsed", chapters.size >= 30)
+        val chapter = chapters.firstOrNull { it.url.contains("ep39_The-Tavern") }
+            ?: error("Episode 39 was not present in the parsed chapter list")
+        Log.i(TAG, "LIVE_CHAPTERS count=${chapters.size} selected=${chapter.title}")
+
         val pages = engine.loadPages(source, chapter)
         assertTrue("Expected at least three real comic pages", pages.size >= 3)
         val digests = mutableSetOf<String>()
