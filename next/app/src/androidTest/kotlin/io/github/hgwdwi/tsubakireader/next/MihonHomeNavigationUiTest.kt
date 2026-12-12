@@ -2,6 +2,7 @@ package io.github.hgwdwi.tsubakireader.next
 
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -24,10 +25,15 @@ class MihonHomeNavigationUiTest {
         }
 
         val mainList = composeRule.onNodeWithTag("main-list")
+        assert(composeRule.onAllNodesWithTag("library-category-filters").fetchSemanticsNodes().isEmpty()) {
+            "Mihon-style library should keep category chips collapsed by default"
+        }
         composeRule.onNodeWithTag("library-search-toggle").performClick()
         composeRule.onNodeWithTag("library-search").fetchSemanticsNode()
         composeRule.onNodeWithTag("library-search-toggle").performClick()
         composeRule.onNodeWithTag("library-filter-toggle").performClick()
+        composeRule.onNodeWithTag("library-category-filters").fetchSemanticsNode()
+        composeRule.onNodeWithTag("library-category-all").fetchSemanticsNode()
         composeRule.onNodeWithTag("library-layout-list").fetchSemanticsNode()
         composeRule.onNodeWithTag("library-layout-list").performClick()
         composeRule.onNodeWithTag("library-layout-grid").performClick()
