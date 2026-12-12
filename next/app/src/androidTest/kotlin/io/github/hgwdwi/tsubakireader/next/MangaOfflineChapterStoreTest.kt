@@ -7,8 +7,11 @@ import androidx.test.platform.app.InstrumentationRegistry
 import io.github.hgwdwi.tsubakireader.next.reader.MangaOfflineChapterStore
 import io.github.hgwdwi.tsubakireader.next.reader.MangaReaderSession
 import io.github.hgwdwi.tsubakireader.next.reader.MangaReaderStore
+import io.github.hgwdwi.tsubakireader.next.reader.OfflineChapterImageUnavailableException
+import io.github.hgwdwi.tsubakireader.next.reader.OfflineOnlyMangaSourceEngine
 import io.github.hgwdwi.tsubakireader.next.source.*
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
@@ -56,6 +59,50 @@ class MangaOfflineChapterStoreTest {
             reader.image(session, 0).recycle()
             reader.image(session, 2).recycle()
             assertEquals("Offline reader must not call the source engine again", 3, requests.get())
+        } finally {
+            offline.delete(session.chapterKey)
+            reader.clearCache()
+        }
+    }
+
+    @Test fun offlineOnlyReaderNeverFallsBackForMissingOrCorruptPages() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val offline = MangaOfflineChapterStore(context)
+        val reader = MangaReaderStore(context)
+        val bytes = fixturePng()
+        val sourceRequests = AtomicInteger()
+        val onlineEngine = fixtureEngine { sourceRequests.incrementAndGet(); bytes }
+        val session = fixtureSession(onlineEngine, "offline-only-recovery")
+        val offlineSession = session.copy(engine = OfflineOnlyMangaSourceEngine)
+        val firstPage = File(context.filesDir, "manga-offline-v1/${session.chapterKey}/0.img")
+
+        offline.delete(session.chapterKey)
+        reader.clearCache()
+        try {
+            offline.download(session)
+            assertEquals("Only the initial download may call the source engine", 3, sourceRequests.get())
+
+            assertTrue("The fixture page must exist before simulating loss", firstPage.isFile)
+            assertTrue(firstPage.delete())
+            reader.clearCache()
+            val missingFailure = runCatching { reader.image(offlineSession, 0).recycle() }.exceptionOrNull()
+            assertTrue("Missing offline pages must raise the explicit recovery error",
+                missingFailure is OfflineChapterImageUnavailableException)
+            assertTrue(missingFailure?.message?.contains("重新下载") == true)
+            assertEquals("An offline-only session must never fall back to the source", 3, sourceRequests.get())
+
+            // Recreate a complete offline copy, then corrupt a still-present encoded image.
+            offline.download(session)
+            assertEquals(6, sourceRequests.get())
+            assertTrue(firstPage.writeBytes(byteArrayOf(0, 1, 2, 3)) > 0)
+            reader.clearCache()
+            val corruptFailure = runCatching { reader.image(offlineSession, 0).recycle() }.exceptionOrNull()
+            assertTrue("Corrupt offline pages must raise the explicit recovery error",
+                corruptFailure is OfflineChapterImageUnavailableException)
+            assertTrue(corruptFailure?.message?.contains("重新下载") == true)
+            assertEquals("Corrupt offline pages must not trigger a network request", 6, sourceRequests.get())
+            assertFalse("A corrupt chapter must no longer be advertised as a valid offline copy",
+                offline.isDownloaded(session.chapterKey))
         } finally {
             offline.delete(session.chapterKey)
             reader.clearCache()
