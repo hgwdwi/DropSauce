@@ -14,6 +14,7 @@ import io.github.hgwdwi.tsubakireader.next.reader.MangaReaderScreen
 import io.github.hgwdwi.tsubakireader.next.reader.MangaReaderSession
 import io.github.hgwdwi.tsubakireader.next.reader.MangaReaderStore
 import io.github.hgwdwi.tsubakireader.next.reader.MangaOfflineChapterStore
+import io.github.hgwdwi.tsubakireader.next.reader.MangaOfflineStorageSnapshot
 import io.github.hgwdwi.tsubakireader.next.reader.MangaReadingMode
 import io.github.hgwdwi.tsubakireader.next.reader.normalizeReaderPages
 import androidx.activity.ComponentActivity
@@ -466,6 +467,12 @@ private fun TsubakiNextApp(
     var mangaReaderSession by remember { mutableStateOf<MangaReaderSession?>(null) }
     var mangaOfflineBusyChapter by remember { mutableStateOf<String?>(null) }
     var mangaOfflineProgress by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var offlineManagerExpanded by remember { mutableStateOf(false) }
+    var offlineStorageBusy by remember { mutableStateOf(false) }
+    var offlineStorageMessage by remember { mutableStateOf("") }
+    var offlineStorageSnapshot by remember {
+        mutableStateOf(MangaOfflineStorageSnapshot(emptyList(), 0L, offlineChapterStore.storageLimitBytes))
+    }
 
     var extensionRepoUrl by remember { mutableStateOf(MangaCatalogManagement.DEFAULT_INDEX) }
     var extensionCatalog by remember { mutableStateOf<MihonExtensionCatalogSnapshot?>(null) }
@@ -495,6 +502,20 @@ private fun TsubakiNextApp(
     }
 
     val scope = rememberCoroutineScope()
+
+    fun refreshOfflineStorage() {
+        scope.launch {
+            offlineStorageBusy = true
+            try {
+                offlineStorageSnapshot = offlineChapterStore.snapshot()
+                offlineStorageMessage = ""
+            } catch (error: Exception) {
+                offlineStorageMessage = error.message ?: "读取离线章节列表失败"
+            } finally {
+                offlineStorageBusy = false
+            }
+        }
+    }
 
     suspend fun syncMihonSources(results: List<MihonLoadResult>): Int {
         val descriptors = withContext(Dispatchers.IO) {
@@ -1179,6 +1200,7 @@ private fun TsubakiNextApp(
                 } else {
                     "离线下载完成：${report.pageCount} 页，约 ${sizeMiB} MiB"
                 }
+                refreshOfflineStorage()
             } catch (error: kotlinx.coroutines.CancellationException) {
                 throw error
             } catch (error: Exception) {
@@ -1197,6 +1219,7 @@ private fun TsubakiNextApp(
             val deleted = withContext(Dispatchers.IO) { offlineChapterStore.delete(key) }
             mangaOfflineProgress = mangaOfflineProgress + (key to "已删除离线副本")
             mangaStatusMessage = if (deleted) "已删除该章节的持久化离线文件" else "离线副本不存在或已删除"
+            refreshOfflineStorage()
         }
     }
 
@@ -1652,6 +1675,87 @@ private fun TsubakiNextApp(
                         }
 
                         AppTab.Manga -> {
+                            item {
+                                val usedMiB = offlineStorageSnapshot.usedBytes / (1024L * 1024L)
+                                val limitMiB = offlineStorageSnapshot.limitBytes / (1024L * 1024L)
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    SectionCard(
+                                        title = "离线章节管理",
+                                        detail = "已保存 ${offlineStorageSnapshot.chapters.size} 章 · ${usedMiB} / ${limitMiB} MiB"
+                                    )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        TextButton(
+                                            modifier = Modifier.testTag("manga-offline-manager-toggle"),
+                                            onClick = {
+                                                if (!offlineManagerExpanded) refreshOfflineStorage()
+                                                offlineManagerExpanded = !offlineManagerExpanded
+                                            }
+                                        ) {
+                                            Text(if (offlineManagerExpanded) "收起离线列表" else "管理离线章节")
+                                        }
+                                        if (offlineManagerExpanded) {
+                                            TextButton(
+                                                onClick = { refreshOfflineStorage() },
+                                                enabled = !offlineStorageBusy
+                                            ) { Text(if (offlineStorageBusy) "正在刷新……" else "刷新") }
+                                        }
+                                    }
+                                    if (offlineManagerExpanded) {
+                                        if (offlineStorageMessage.isNotBlank()) {
+                                            Text(offlineStorageMessage, color = MaterialTheme.colorScheme.error)
+                                        }
+                                        if (offlineStorageSnapshot.chapters.isEmpty() && !offlineStorageBusy) {
+                                            Text(
+                                                "还没有离线章节。可以在章节列表中点击“下载离线”。",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            if (offlineManagerExpanded) {
+                                items(offlineStorageSnapshot.chapters, key = { "offline:" + it.chapterKey }) { saved ->
+                                    val sizeLabel = if (saved.bytes < 1024L * 1024L) {
+                                        "${saved.bytes / 1024L} KiB"
+                                    } else {
+                                        "${saved.bytes / (1024L * 1024L)} MiB"
+                                    }
+                                    Card(modifier = Modifier.fillMaxWidth().testTag("manga-offline-item-${saved.chapterKey}")) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth().padding(12.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Column(
+                                                modifier = Modifier.weight(1f),
+                                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                                            ) {
+                                                Text(saved.bookTitle, style = MaterialTheme.typography.titleSmall)
+                                                Text(saved.chapterTitle)
+                                                Text(
+                                                    "${saved.sourceName} · ${saved.pageCount} 页 · $sizeLabel",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                            TextButton(
+                                                modifier = Modifier.testTag("manga-offline-delete-${saved.chapterKey}"),
+                                                onClick = {
+                                                    scope.launch {
+                                                        val deleted = offlineChapterStore.delete(saved.chapterKey)
+                                                        if (deleted) {
+                                                            mangaOfflineProgress = mangaOfflineProgress +
+                                                                (saved.chapterKey to "已删除离线副本")
+                                                        }
+                                                        refreshOfflineStorage()
+                                                    }
+                                                },
+                                                enabled = !offlineStorageBusy
+                                            ) { Text("删除") }
+                                        }
+                                    }
+                                }
+                            }
                             item {
                                 SectionCard(
                                     title = "Mihon / Keiyoushi 扩展目录",

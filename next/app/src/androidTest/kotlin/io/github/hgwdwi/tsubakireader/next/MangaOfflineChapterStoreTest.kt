@@ -35,6 +35,21 @@ class MangaOfflineChapterStoreTest {
             assertTrue(offline.isDownloaded(session))
             assertEquals(session.pages, offline.loadPageRefs(session.chapterKey))
 
+            val snapshot = offline.snapshot()
+            assertEquals(1, snapshot.chapters.size)
+            val saved = snapshot.chapters.single()
+            assertEquals(session.source.id, saved.sourceId)
+            assertEquals(session.source.name, saved.sourceName)
+            assertEquals(session.revision, saved.sourceRevision)
+            assertEquals(session.bookKey, saved.bookKey)
+            assertEquals(session.bookTitle, saved.bookTitle)
+            assertEquals(session.chapter.url, saved.chapterUrl)
+            assertEquals(session.chapter.title, saved.chapterTitle)
+            assertEquals(3, saved.pageCount)
+            assertEquals(report.bytes, saved.bytes)
+            assertEquals(report.bytes, snapshot.usedBytes)
+            assertEquals(2L * 1024 * 1024 * 1024, snapshot.limitBytes)
+
             // A new store instance models an app/process restart; the files remain under filesDir.
             val reopened = MangaOfflineChapterStore(context)
             assertTrue(reopened.isDownloaded(session))
