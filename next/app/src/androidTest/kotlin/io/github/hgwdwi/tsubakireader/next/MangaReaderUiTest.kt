@@ -195,7 +195,6 @@ class MangaReaderUiTest {
                 composeRule.onAllNodesWithContentDescription(firstTile)
                     .fetchSemanticsNodes().isNotEmpty()
             }
-            val innerTileList = composeRule.onNodeWithTag("webtoon-tile-list")
             val outerContinuousList = composeRule.onNodeWithTag("webtoon-continuous-list")
             fun verticalScrollRange(tag: String): Pair<Float, Float>? = runCatching {
                 val node = composeRule.onAllNodesWithTag(tag).fetchSemanticsNodes().singleOrNull()
@@ -229,7 +228,7 @@ class MangaReaderUiTest {
                 if (innerRange.first >= innerRange.second - 1f) break
 
                 val gesture = runCatching {
-                    innerTileList.performTouchInput { swipeUp() }
+                    composeRule.onNodeWithTag("webtoon-tile-list").performTouchInput { swipeUp() }
                 }
                 composeRule.waitForIdle()
 
@@ -259,7 +258,7 @@ class MangaReaderUiTest {
                     innerRange != null && innerRange.first >= innerRange.second - 1f,
                 )
                 val gesture = runCatching {
-                    innerTileList.performTouchInput { swipeUp() }
+                    composeRule.onNodeWithTag("webtoon-tile-list").performTouchInput { swipeUp() }
                 }
                 composeRule.waitForIdle()
                 val outerAfter = verticalScrollRange("webtoon-continuous-list")?.first
