@@ -34,6 +34,7 @@ class LegadoNovelSourceEngine(
     private companion object {
         const val MAX_TOC_PAGES = 20
         const val MAX_CONTENT_PAGES = 20
+        const val MAX_CONTENT_TEST_CHAPTERS = 5
     }
 
     override suspend fun test(source: SourceDescriptor): SourceTestReport {
@@ -67,8 +68,23 @@ class LegadoNovelSourceEngine(
                 require(chapters.isNotEmpty()) { "完整验收失败：详情已打开，但没有提取到章节目录" }
 
                 stage = "CONTENT"
-                val content = loadContent(source, chapters.first())
-                require(content.text.isNotBlank()) { "完整验收失败：首章正文为空" }
+                val contentCandidates = chapters.take(MAX_CONTENT_TEST_CHAPTERS)
+                val contentFailures = mutableListOf<String>()
+                var verifiedContent: Pair<NovelChapter, NovelContent>? = null
+                for (chapter in contentCandidates) {
+                    val attempt = runCatching { loadContent(source, chapter) }
+                    val candidate = attempt.getOrNull()
+                    if (candidate != null && candidate.text.isNotBlank()) {
+                        verifiedContent = chapter to candidate
+                        break
+                    }
+                    contentFailures += attempt.exceptionOrNull()?.message ?: "正文为空"
+                }
+                val (verifiedChapter, content) = verifiedContent ?: throw LegadoSourceException(
+                    "CONTENT",
+                    "前 ${contentCandidates.size} 章均未提取到可访问正文；" +
+                        contentFailures.joinToString("；").take(500)
+                )
 
                 SourceTestReport(
                     sourceId = source.id,
@@ -76,7 +92,7 @@ class LegadoNovelSourceEngine(
                     verification = SourceVerification.CONTENT_PASSED,
                     stage = stage,
                     checkedAtEpochMs = now,
-                    safeMessage = "完整链路通过：搜索 ${hits.size} 条，目录 ${chapters.size} 章，首章正文 ${content.text.length} 字"
+                    safeMessage = "完整链路通过：搜索 ${hits.size} 条，目录 ${chapters.size} 章，正文通过第 ${verifiedChapter.order + 1} 章（${content.text.length} 字）"
                 )
             }
         }.getOrElse { error ->
@@ -240,8 +256,23 @@ class LegadoNovelSourceEngine(
             val pageText = ruleValues(document, contentRule)
                 .joinToString("\n")
                 .let(::normalizeContent)
-            require(pageText.isNotBlank()) {
-                "CONTENT_PARSE: 正文分页没有提取到文本；请检查 ruleContent.content"
+            if (pageText.isBlank()) {
+                val diagnostic = when (document) {
+                    is LegadoRuleDocument.Html -> {
+                        val root = document.element
+                        val title = root.selectFirst("title")?.text().orEmpty().take(80)
+                        val bodyText = root.selectFirst("body")?.text() ?: root.text()
+                        val accessHint = listOf("登录", "登入", "login", "cloudflare", "access denied", "verify you are human")
+                            .firstOrNull { bodyText.contains(it, ignoreCase = true) }
+                        "页面标题=${title.ifBlank { "未提供" }}，页面可见文本=${bodyText.length}字" +
+                            (accessHint?.let { "，访问提示=$it" } ?: "")
+                    }
+                    is LegadoRuleDocument.Json -> "响应为 JSON"
+                }
+                throw LegadoSourceException(
+                    "CONTENT_PARSE",
+                    "正文规则未提取到文本；$diagnostic；请检查 ruleContent.content 或章节访问权限"
+                )
             }
             contentPages += pageText
 
