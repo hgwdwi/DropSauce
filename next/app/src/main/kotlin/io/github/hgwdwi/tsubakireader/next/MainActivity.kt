@@ -1434,7 +1434,7 @@ private fun TsubakiNextApp(
         return
     }
 
-    MaterialTheme(colorScheme = lightColorScheme()) {
+    TsubakiTheme {
         uninstallCandidate?.let { extension ->
             AlertDialog(
                 onDismissRequest = { uninstallCandidate = null },
