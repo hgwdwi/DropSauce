@@ -7,6 +7,7 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -186,7 +187,8 @@ class MangaMainActivityUiTest {
                 composeRule.onAllNodesWithText("离线可读").fetchSemanticsNodes().isNotEmpty()
             }
             composeRule.waitUntil(30_000) {
-                composeRule.onAllNodesWithText("删除离线").fetchSemanticsNodes().isNotEmpty()
+                composeRule.onAllNodesWithContentDescription("删除离线副本")
+                    .fetchSemanticsNodes().isNotEmpty()
             }
             assertTrue("The complete chapter must be persisted before reading",
                 offlineStore.isDownloaded(offlineChapterKey!!))
