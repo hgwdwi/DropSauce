@@ -2,6 +2,7 @@ package io.github.hgwdwi.tsubakireader.next
 
 import androidx.compose.ui.test.assertExists
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -20,7 +21,7 @@ class MihonHomeNavigationUiTest {
     @Test
     fun homeUsesFiveMihonStyleTabsAndNestedBrowseSections() {
         composeRule.waitUntil(20_000) {
-            composeRule.onNodeWithText("椿阅 Next").fetchSemanticsNodeOrNull() != null
+            composeRule.onAllNodesWithText("椿阅 Next").fetchSemanticsNodes().isNotEmpty()
         }
 
         val mainList = composeRule.onNodeWithTag("main-list")
@@ -29,7 +30,6 @@ class MihonHomeNavigationUiTest {
         }
 
         composeRule.onNodeWithTag("navigation-tab-updates").performClick()
-        mainList.performScrollToNode(hasTestTag("navigation-tab-updates"))
         composeRule.onNodeWithText("目录更新").assertExists()
 
         composeRule.onNodeWithTag("navigation-tab-history").performClick()
