@@ -132,7 +132,7 @@ fun LibraryCoverCard(
             val cover = work.coverUrl?.takeIf(String::isNotBlank)
             if (cover == null) {
                 Box(
-                    modifier = Modifier.fillMaxWidth().aspectRatio(2f / 3f)
+                    modifier = Modifier.fillMaxSize()
                         .background(MaterialTheme.colorScheme.surfaceVariant),
                     contentAlignment = Alignment.Center
                 ) {
@@ -143,7 +143,7 @@ fun LibraryCoverCard(
                 AsyncImage(
                     model = cover,
                     contentDescription = "${work.title}封面",
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxSize(),
                     contentScale = ContentScale.Crop
                 )
             }
