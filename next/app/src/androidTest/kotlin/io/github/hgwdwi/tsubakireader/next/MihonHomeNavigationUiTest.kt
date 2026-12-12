@@ -39,7 +39,11 @@ class MihonHomeNavigationUiTest {
         mainList.performScrollToNode(hasTestTag("browse-section-novels"))
         composeRule.onNodeWithTag("browse-section-novels").assertExists()
         composeRule.onNodeWithTag("browse-section-manga").assertExists()
+        composeRule.onNodeWithTag("browse-section-extensions").assertExists()
         composeRule.onNodeWithTag("browse-section-sources").assertExists()
+
+        composeRule.onNodeWithTag("browse-section-extensions").performClick()
+        composeRule.onNodeWithText("Mihon / Keiyoushi 扩展目录").assertExists()
 
         composeRule.onNodeWithTag("browse-section-manga").performClick()
         mainList.performScrollToNode(hasTestTag("manga-source-selector"))
