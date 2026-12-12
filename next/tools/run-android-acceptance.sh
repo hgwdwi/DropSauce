@@ -84,5 +84,15 @@ run_class MangaLiveNetworkTest 2
 run_class GoDaNativeLiveTest 1
 run_class GoDaNativeMainActivityLiveTest 1
 run_class NovelCatalogLiveTest 1
+
+# Collect real device screenshots captured by MihonHomeNavigationUiTest.
+SCREENSHOT_SOURCE="/sdcard/Android/data/io.github.hgwdwi.tsubakireader.next/files/qa-screenshots"
+SCREENSHOT_DEST="next/acceptance/screenshots"
+mkdir -p "$SCREENSHOT_DEST"
+for name in library-default library-filter-expanded browse-overview browse-extensions browse-manga; do
+    adb pull "$SCREENSHOT_SOURCE/$name.png" "$SCREENSHOT_DEST/$name.png"
+    test -s "$SCREENSHOT_DEST/$name.png"
+done
+
 printf 'OVERALL_EXIT=%s\n' "$overall" | tee -a next/acceptance/RESULT.txt
 exit "$overall"
