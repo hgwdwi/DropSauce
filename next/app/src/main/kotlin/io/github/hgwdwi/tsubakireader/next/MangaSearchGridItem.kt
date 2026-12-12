@@ -13,6 +13,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.alpha
@@ -58,8 +59,13 @@ internal fun MangaSearchGridItem(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(MaterialTheme.colorScheme.surfaceVariant),
-                )
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .testTag("$cardTestTag-cover-placeholder"),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text("无封面", color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.labelSmall)
+                }
             } else {
                 AsyncImage(
                     model = cover,
