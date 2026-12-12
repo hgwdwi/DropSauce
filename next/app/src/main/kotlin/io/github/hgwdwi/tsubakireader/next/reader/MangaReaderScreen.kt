@@ -446,9 +446,7 @@ private fun ReaderImage(
     // Each decoded bitmap is owned by this page composable. LazyColumn disposes
     // off-screen pages; release their native pixel memory as soon as they leave composition.
     val lease = image
-    DisposableEffect(lease) {
-        onDispose { lease?.close() }
-    }
+    ReaderBitmapLeaseEffect(lease)
     val bitmap = lease?.imageBitmap
     if (bitmap != null) {
         if (vertical) {
