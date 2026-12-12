@@ -97,6 +97,12 @@ class MihonExtensionApkPreparationUiTest {
                 ?.filter { it.isFile && it.name.startsWith("$packageName-") && it.extension == "apk" }
                 .orEmpty()
             assertEquals("Exactly one verified APK should be staged", 1, preparedFiles.size)
+            assertTrue(
+                "Partial download must be removed after successful verification",
+                stagingDir.listFiles().orEmpty().none {
+                    it.name.startsWith("$packageName-") && it.extension == "part"
+                }
+            )
             val prepared = preparedFiles.single()
             assertTrue("Verified APK file is empty", prepared.length() > 0L)
             assertEquals("Displayed SHA-256 must match staged APK bytes", digest, sha256(prepared))
