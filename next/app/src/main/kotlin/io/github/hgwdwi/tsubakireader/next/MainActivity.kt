@@ -13,6 +13,7 @@ import io.github.hgwdwi.tsubakireader.next.data.chapterFingerprint
 import io.github.hgwdwi.tsubakireader.next.reader.MangaReaderScreen
 import io.github.hgwdwi.tsubakireader.next.reader.MangaReaderSession
 import io.github.hgwdwi.tsubakireader.next.reader.MangaReaderStore
+import io.github.hgwdwi.tsubakireader.next.reader.MangaOfflineChapterStore
 import io.github.hgwdwi.tsubakireader.next.reader.MangaReadingMode
 import io.github.hgwdwi.tsubakireader.next.reader.normalizeReaderPages
 import androidx.activity.ComponentActivity
@@ -114,6 +115,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val database = ReaderDatabase.get(applicationContext)
+        val offlineChapterStore = MangaOfflineChapterStore(applicationContext)
         val novelEngine = LegadoNovelSourceEngine()
         val mangaEngine = MangaCssSourceEngine()
         val extensionCatalogClient = MihonExtensionCatalogClient()
@@ -460,6 +462,8 @@ private fun TsubakiNextApp(
     var mangaPages by remember { mutableStateOf(emptyList<MangaPageRef>()) }
     var mangaPreviewBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
     var mangaReaderSession by remember { mutableStateOf<MangaReaderSession?>(null) }
+    var mangaOfflineBusyChapter by remember { mutableStateOf<String?>(null) }
+    var mangaOfflineProgress by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
 
     var extensionRepoUrl by remember { mutableStateOf(MangaCatalogManagement.DEFAULT_INDEX) }
     var extensionCatalog by remember { mutableStateOf<MihonExtensionCatalogSnapshot?>(null) }
@@ -1090,11 +1094,12 @@ private fun TsubakiNextApp(
     }
 
     fun openMangaChapter(source: SourceRecordEntity, chapter: MangaChapter) {
-        if (mangaBusy || extensionInstallBusyPackage != null || extensionStartupBusy) return
+        if (mangaBusy || mangaOfflineBusyChapter == chapter.url ||
+            extensionInstallBusyPackage != null || extensionStartupBusy) return
         val detail = selectedMangaDetail ?: return
         val work = mangaWork?.takeIf { it.sourceId == source.id } ?: return
         val chapterSnapshot = mangaChapters.toList()
-        val chapterIndex = chapterSnapshot.indexOf(chapter)
+        val chapterIndex = chapterSnapshot.indexOfFirst { it.url == chapter.url }
         if (chapterIndex < 0 || detail.sourceId != source.id) return
         scope.launch {
             mangaBusy = true
@@ -1103,9 +1108,14 @@ private fun TsubakiNextApp(
             mangaPreviewBitmap = null
             runCatching {
                 withContext(Dispatchers.IO) {
-                    val pages = mangaEngineFor(source).loadPages(descriptor(source), chapter)
+                    val engine = mangaEngineFor(source)
+                    val offlineKey = offlineChapterStore.chapterKey(
+                        source.id, source.sourcePackHash, work.detailUrl, chapter.url
+                    )
+                    val storedPages = offlineChapterStore.loadPageRefs(offlineKey)
+                    val pages = storedPages ?: engine.loadPages(descriptor(source), chapter)
                     val progress = database.libraryDao().getChapterProgress(work.id, chapter.url)
-                    pages to progress
+                    Triple(pages, progress, engine)
                 }
             }.onSuccess { loaded ->
                 val normalized = runCatching { normalizeReaderPages(loaded.first) }.getOrElse {
@@ -1116,13 +1126,74 @@ private fun TsubakiNextApp(
                 mangaPages = normalized
                 mangaResumePage = loaded.second?.page
                 mangaReaderSession = MangaReaderSession(descriptor(source), source.sourcePackHash,
-                    mangaEngineFor(source), detail.title, work.detailUrl,
+                    loaded.third, detail.title, work.detailUrl,
                     chapterSnapshot, chapterIndex, normalized)
-                mangaStatusMessage = "已打开漫画阅读器，共 " + normalized.size + " 页；正常阅读不会替代逐源验收"
+                mangaStatusMessage = if (offlineChapterStore.isDownloaded(offlineChapterStore.chapterKey(
+                    source.id, source.sourcePackHash, work.detailUrl, chapter.url
+                ))) {
+                    "已从本地离线章节打开，共 ${normalized.size} 页"
+                } else {
+                    "已打开漫画阅读器，共 ${normalized.size} 页；正常阅读不会替代逐源验收"
+                }
             }.onFailure { error ->
                 mangaStatusMessage = error.message ?: "漫画图片解析失败"
             }
             mangaBusy = false
+        }
+    }
+
+    fun downloadMangaChapter(source: SourceRecordEntity, chapter: MangaChapter) {
+        if (mangaBusy || mangaOfflineBusyChapter != null || chapter.locked ||
+            extensionInstallBusyPackage != null || extensionStartupBusy) return
+        val detail = selectedMangaDetail ?: return
+        val work = mangaWork?.takeIf { it.sourceId == source.id } ?: return
+        val chapterSnapshot = mangaChapters.toList()
+        val chapterIndex = chapterSnapshot.indexOfFirst { it.url == chapter.url }
+        if (chapterIndex < 0 || detail.sourceId != source.id) return
+        mangaOfflineBusyChapter = chapter.url
+        mangaOfflineProgress = mangaOfflineProgress + (chapter.url to "正在解析目录")
+        scope.launch {
+            try {
+                val engine = mangaEngineFor(source)
+                val session = withContext(Dispatchers.IO) {
+                    val refs = normalizeReaderPages(engine.loadPages(descriptor(source), chapter))
+                    MangaReaderSession(
+                        descriptor(source), source.sourcePackHash, engine, detail.title,
+                        work.detailUrl, chapterSnapshot, chapterIndex, refs
+                    )
+                }
+                val report = offlineChapterStore.download(session) { completed, total, bytes ->
+                    withContext(Dispatchers.Main) {
+                        val mib = bytes / (1024L * 1024L)
+                        mangaOfflineProgress = mangaOfflineProgress +
+                            (chapter.url to "下载中 $completed/$total · ${mib} MiB")
+                    }
+                }
+                val sizeMiB = report.bytes / (1024L * 1024L)
+                mangaOfflineProgress = mangaOfflineProgress + (chapter.url to "离线可读")
+                mangaStatusMessage = if (report.alreadyDownloaded) {
+                    "该章节已存在离线副本"
+                } else {
+                    "离线下载完成：${report.pageCount} 页，约 ${sizeMiB} MiB"
+                }
+            } catch (error: kotlinx.coroutines.CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                mangaOfflineProgress = mangaOfflineProgress + (chapter.url to "下载失败")
+                mangaStatusMessage = error.message ?: "离线下载失败；未生成可用离线章节"
+            } finally {
+                mangaOfflineBusyChapter = null
+            }
+        }
+    }
+
+    fun deleteOfflineMangaChapter(source: SourceRecordEntity, chapter: MangaChapter) {
+        val work = mangaWork?.takeIf { it.sourceId == source.id } ?: return
+        val key = offlineChapterStore.chapterKey(source.id, source.sourcePackHash, work.detailUrl, chapter.url)
+        scope.launch {
+            val deleted = withContext(Dispatchers.IO) { offlineChapterStore.delete(key) }
+            mangaOfflineProgress = mangaOfflineProgress + (chapter.url to "已删除离线副本")
+            mangaStatusMessage = if (deleted) "已删除该章节的持久化离线文件" else "离线副本不存在或已删除"
         }
     }
 
