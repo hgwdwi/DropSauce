@@ -2,14 +2,17 @@ package io.github.hgwdwi.tsubakireader.next
 
 import android.graphics.Bitmap
 import android.graphics.Color
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
@@ -24,6 +27,8 @@ import io.github.hgwdwi.tsubakireader.next.reader.MangaReadingMode
 import io.github.hgwdwi.tsubakireader.next.source.MangaSourcePackImporter
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.FileOutputStream
 import java.io.Closeable
 import java.net.InetAddress
 import java.net.ServerSocket
@@ -154,6 +159,7 @@ class MangaMainActivityUiTest {
             mainList.performScrollToNode(hasTestTag(resultCardTag))
             composeRule.onNodeWithTag(resultCardTag).fetchSemanticsNode()
             composeRule.onNodeWithTag("$resultCardTag-cover-placeholder", useUnmergedTree = true).fetchSemanticsNode()
+            captureScreenshot("manga-search-results")
 
             val resultTag = "manga-result-open-Fixture Manga"
             mainList.performScrollToNode(hasTestTag(resultTag))
@@ -264,6 +270,27 @@ class MangaMainActivityUiTest {
                 readerStore.clearCache()
             }
             server.close()
+        }
+    }
+
+
+    private fun captureScreenshot(name: String) {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val directory = context.getExternalFilesDir("qa-screenshots")
+            ?: error("App-specific external files directory is unavailable")
+        check(directory.exists() || directory.mkdirs()) {
+            "Could not create screenshot directory: ${directory.absolutePath}"
+        }
+        val output = File(directory, "$name.png")
+        val bitmap = composeRule.onRoot().captureToImage().asAndroidBitmap()
+        try {
+            FileOutputStream(output).use { stream ->
+                check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)) {
+                    "Could not encode screenshot: ${output.name}"
+                }
+            }
+        } finally {
+            bitmap.recycle()
         }
     }
 
