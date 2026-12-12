@@ -12,8 +12,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 
 @Composable
-internal fun DetailMetaChip(value: String) {
+internal fun DetailMetaChip(
+    value: String,
+    modifier: Modifier = Modifier
+) {
     Surface(
+        modifier = modifier,
         color = MaterialTheme.colorScheme.secondaryContainer,
         shape = MaterialTheme.shapes.small
     ) {
