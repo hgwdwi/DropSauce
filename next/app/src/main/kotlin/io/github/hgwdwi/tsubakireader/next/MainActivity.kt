@@ -1454,7 +1454,7 @@ private fun TsubakiNextApp(
     }
 
     fun refreshLibraryDirectories() {
-        if (libraryBusy || busy || mangaBusy || extensionStartupBusy) {
+        if (libraryBusy || busy || mangaBusy || extensionInstallBusyPackage != null || extensionStartupBusy) {
             libraryMessage = "当前有任务运行，请稍后再检查书架"
             return
         }
@@ -1676,7 +1676,8 @@ private fun TsubakiNextApp(
                             libraryRefreshConfirmOpen = false
                             refreshLibraryDirectories()
                         },
-                        enabled = library.isNotEmpty() && !libraryBusy
+                        enabled = library.isNotEmpty() && !libraryBusy && !busy && !mangaBusy &&
+                            extensionInstallBusyPackage == null && !extensionStartupBusy
                     ) { Text("开始检查") }
                 },
                 dismissButton = {
@@ -1716,7 +1717,8 @@ private fun TsubakiNextApp(
                             }
                             IconButton(
                                 onClick = { libraryRefreshConfirmOpen = true },
-                                enabled = !libraryBusy,
+                                enabled = !libraryBusy && !busy && !mangaBusy &&
+                                    extensionInstallBusyPackage == null && !extensionStartupBusy,
                                 modifier = Modifier.testTag("library-refresh")
                             ) {
                                 Icon(Icons.Filled.Refresh, contentDescription = "检查书架目录")
