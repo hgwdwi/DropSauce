@@ -1,13 +1,23 @@
 package io.github.hgwdwi.tsubakireader.next
 
+import android.graphics.Bitmap
+import android.util.Log
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import java.io.File
+import java.io.FileOutputStream
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -20,14 +30,29 @@ class MihonHomeNavigationUiTest {
     @Test
     fun homeUsesFiveMihonStyleTabsAndNestedBrowseSections() {
         composeRule.waitUntil(20_000) {
-            composeRule.onAllNodesWithText("椿阅 Next").fetchSemanticsNodes().isNotEmpty()
+            composeRule.onAllNodesWithText("书架").fetchSemanticsNodes().isNotEmpty()
         }
 
         val mainList = composeRule.onNodeWithTag("main-list")
-        composeRule.onNodeWithTag("library-layout-grid").fetchSemanticsNode()
+        captureScreenshot("library-default")
+        assertTrue(
+            "Mihon-style library should keep category chips collapsed by default",
+            composeRule.onAllNodesWithTag("library-category-filters").fetchSemanticsNodes().isEmpty()
+        )
+        composeRule.onNodeWithTag("library-search-toggle").performClick()
+        composeRule.onNodeWithTag("library-search").fetchSemanticsNode()
+        composeRule.onNodeWithTag("library-search-toggle").performClick()
+        composeRule.onNodeWithTag("library-filter-toggle").performClick()
+        composeRule.onNodeWithTag("library-category-filters").fetchSemanticsNode()
+        composeRule.onNodeWithTag("library-category-all").fetchSemanticsNode()
+        captureScreenshot("library-filter-expanded")
         composeRule.onNodeWithTag("library-layout-list").fetchSemanticsNode()
         composeRule.onNodeWithTag("library-layout-list").performClick()
         composeRule.onNodeWithTag("library-layout-grid").performClick()
+        composeRule.onNodeWithTag("library-filter-toggle").performClick()
+        composeRule.onNodeWithTag("library-refresh").performClick()
+        composeRule.onNodeWithText("检查书架目录").fetchSemanticsNode()
+        composeRule.onNodeWithText("取消").performClick()
         listOf("library", "updates", "history", "browse", "more").forEach { tab ->
             composeRule.onNodeWithTag("navigation-tab-$tab").fetchSemanticsNode()
         }
@@ -40,6 +65,7 @@ class MihonHomeNavigationUiTest {
 
         composeRule.onNodeWithTag("navigation-tab-browse").performClick()
         mainList.performScrollToNode(hasTestTag("browse-section-novels"))
+        captureScreenshot("browse-overview")
         composeRule.onNodeWithTag("browse-section-novels").fetchSemanticsNode()
         composeRule.onNodeWithTag("browse-section-manga").fetchSemanticsNode()
         composeRule.onNodeWithTag("browse-section-extensions").fetchSemanticsNode()
@@ -47,10 +73,12 @@ class MihonHomeNavigationUiTest {
 
         composeRule.onNodeWithTag("browse-section-extensions").performClick()
         composeRule.onNodeWithText("Mihon / Keiyoushi 扩展目录").fetchSemanticsNode()
+        captureScreenshot("browse-extensions")
 
         composeRule.onNodeWithTag("browse-section-manga").performClick()
         mainList.performScrollToNode(hasTestTag("manga-source-selector"))
         composeRule.onNodeWithTag("manga-source-selector").fetchSemanticsNode()
+        captureScreenshot("browse-manga")
 
         mainList.performScrollToNode(hasTestTag("browse-section-sources"))
         composeRule.onNodeWithTag("browse-section-sources").performClick()
@@ -58,5 +86,25 @@ class MihonHomeNavigationUiTest {
 
         composeRule.onNodeWithTag("navigation-tab-more").performClick()
         composeRule.onNodeWithText("完整备份 v1").fetchSemanticsNode()
+    }
+
+    private fun captureScreenshot(name: String) {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val directory = File(context.filesDir, "qa-screenshots")
+        check(directory.exists() || directory.mkdirs()) {
+            "Could not create screenshot directory: ${directory.absolutePath}"
+        }
+        val output = File(directory, "$name.png")
+        val bitmap = composeRule.onRoot().captureToImage().asAndroidBitmap()
+        try {
+            FileOutputStream(output).use { stream ->
+                check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)) {
+                    "Could not encode screenshot: ${output.name}"
+                }
+            }
+        } finally {
+            bitmap.recycle()
+        }
+            Log.i("MangaAcceptance", "SCREENSHOT_SAVED name=$name path=${output.absolutePath} bytes=${output.length()}")
     }
 }

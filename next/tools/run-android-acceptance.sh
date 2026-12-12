@@ -5,15 +5,54 @@ overall=0
 run_class() {
     local cls="$1" expected="$2"
     local out="next/acceptance/$cls"
+    local timeout_seconds=240
+    case "$cls" in
+        MangaReaderUiTest|MangaMainActivityUiTest|BrowseResultCardsUiTest|MihonHomeNavigationUiTest|MihonExtensionCatalogUiTest|MihonExtensionApkPreparationUiTest|MangaDiscoveryControlsUiTest|MangaChapterListControlsUiTest)
+            timeout_seconds=300
+            ;;
+        MangaLiveNetworkTest|GoDaNativeLiveTest|GoDaNativeMainActivityLiveTest|NovelCatalogLiveTest)
+            timeout_seconds=360
+            ;;
+    esac
     mkdir -p "$out"
     adb logcat -c
     local rc=0
-    ./gradlew -p next --no-daemon :app:connectedDebugAndroidTest \
+    printf 'TEST_CLASS=%s TIMEOUT_SECONDS=%s\n' "$cls" "$timeout_seconds" | tee "$out/runner.log"
+    timeout --signal=TERM --kill-after=15s "${timeout_seconds}s" ./gradlew -p next --no-daemon :app:connectedDebugAndroidTest \
         "-Pandroid.testInstrumentationRunnerArguments.class=io.github.hgwdwi.tsubakireader.next.$cls" \
         -Pandroid.testInstrumentationRunnerArguments.liveNetwork=true 2>&1 | tee "$out/gradle.log" || rc=$?
     adb logcat -d -s MangaAcceptance:I '*:S' > "$out/live-evidence.log" 2>&1 || true
     local reports="next/app/build/outputs/androidTest-results/connected/debug"
     if [[ -d "$reports" ]]; then cp -a "$reports" "$out/reports"; fi
+
+    # Export app-private screenshots immediately; later test invocations may reinstall the app.
+    local screenshot_dest="next/acceptance/screenshots"
+    if [[ "$cls" == "MangaMainActivityUiTest" || "$cls" == "MihonHomeNavigationUiTest" ]]; then
+        mkdir -p "$screenshot_dest"
+        local screenshot_name screenshot_path
+        if [[ "$cls" == "MangaMainActivityUiTest" ]]; then
+            screenshot_name="manga-search-results"
+            screenshot_path="$(sed -n "s/.*SCREENSHOT_SAVED name=${screenshot_name} path=\\([^ ]*\\) bytes=.*/\\1/p" "$out/live-evidence.log" | head -n 1)"
+            if [[ -z "$screenshot_path" ]]; then
+                echo "SCREENSHOT_PATH_MISSING=$screenshot_name" | tee -a "$out/runner.log"
+                rc=1
+            else
+                adb exec-out run-as io.github.hgwdwi.tsubakireader.next cat "$screenshot_path" > "$screenshot_dest/$screenshot_name.png" || rc=1
+                test -s "$screenshot_dest/$screenshot_name.png" || rc=1
+            fi
+        else
+            for screenshot_name in library-default library-filter-expanded browse-overview browse-extensions browse-manga; do
+                screenshot_path="$(sed -n "s/.*SCREENSHOT_SAVED name=${screenshot_name} path=\\([^ ]*\\) bytes=.*/\\1/p" "$out/live-evidence.log" | head -n 1)"
+                if [[ -z "$screenshot_path" ]]; then
+                    echo "SCREENSHOT_PATH_MISSING=$screenshot_name" | tee -a "$out/runner.log"
+                    rc=1
+                    continue
+                fi
+                adb exec-out run-as io.github.hgwdwi.tsubakireader.next cat "$screenshot_path" > "$screenshot_dest/$screenshot_name.png" || rc=1
+                test -s "$screenshot_dest/$screenshot_name.png" || rc=1
+            done
+        fi
+    fi
     # A successful Gradle task alone is not evidence that the requested class ran.
     python3 - "$out/reports" "$cls" "$expected" <<'PY' || rc=1
 import pathlib, sys, xml.etree.ElementTree as ET
@@ -74,5 +113,6 @@ run_class MangaLiveNetworkTest 2
 run_class GoDaNativeLiveTest 1
 run_class GoDaNativeMainActivityLiveTest 1
 run_class NovelCatalogLiveTest 1
+
 printf 'OVERALL_EXIT=%s\n' "$overall" | tee -a next/acceptance/RESULT.txt
 exit "$overall"

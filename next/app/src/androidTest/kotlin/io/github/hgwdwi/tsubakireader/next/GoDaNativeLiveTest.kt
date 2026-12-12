@@ -52,6 +52,8 @@ class GoDaNativeLiveTest {
 
         mainList.performScrollToNode(hasTestTag("manga-search-query"))
         composeRule.onNodeWithTag("manga-search-query").performTextInput("脑洞学生会")
+        mainList.performScrollToNode(hasTestTag("manga-advanced-tools-toggle"))
+        composeRule.onNodeWithTag("manga-advanced-tools-toggle").performClick()
         mainList.performScrollToNode(hasTestTag("manga-acceptance-title"))
         composeRule.onNodeWithTag("manga-acceptance-title").performTextInput("脑洞学生会")
         mainList.performScrollToNode(hasTestTag("manga-acceptance-chapter"))

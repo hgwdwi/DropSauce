@@ -81,35 +81,32 @@ internal fun MangaSearchGridItem(
                     .background(
                         Brush.verticalGradient(
                             0f to Color.Transparent,
-                            1f to Color.Black.copy(alpha = 0.42f),
+                            0.42f to Color.Black.copy(alpha = 0.08f),
+                            1f to Color.Black.copy(alpha = 0.88f),
                         ),
                     )
-                    .padding(horizontal = 7.dp, vertical = 5.dp),
+                    .padding(horizontal = 8.dp, vertical = 7.dp),
             ) {
-                Text(
-                    text = latestChapter?.takeIf(String::isNotBlank) ?: "打开详情",
-                    color = Color.White,
-                    style = MaterialTheme.typography.labelSmall,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = title,
+                        color = Color.White,
+                        style = MaterialTheme.typography.titleSmall,
+                        maxLines = 2,
+                        minLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = latestChapter?.takeIf(String::isNotBlank)
+                            ?: author?.takeIf(String::isNotBlank)
+                            ?: "打开详情",
+                        color = Color.White.copy(alpha = 0.86f),
+                        style = MaterialTheme.typography.labelSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
-        }
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleSmall,
-            maxLines = 2,
-            minLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
-        author?.takeIf(String::isNotBlank)?.let {
-            Text(
-                text = it,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
         }
     }
 }

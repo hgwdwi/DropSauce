@@ -113,7 +113,7 @@ class GoDaNativeMainActivityLiveTest {
             ?: error("Unexpected GoDa reader page counter: " + firstCounter)
         assertTrue("Chapter 179 must contain at least three pages", totalPages >= 3)
 
-        composeRule.onNodeWithText("下一页").performScrollTo().performClick()
+        composeRule.onNodeWithText("下一页").performClick()
         waitForReaderPage(2, totalPages)
         composeRule.onNodeWithText("下一页").performClick()
         waitForReaderPage(3, totalPages)
