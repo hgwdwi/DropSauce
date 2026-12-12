@@ -16,6 +16,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.junit.Assert.*
 import org.junit.Test
@@ -51,17 +52,40 @@ class MangaReaderStoreTest {
         assertEquals(0, active.get())
     }
 
-    @Test fun readerTileScrollPositionPersistsPerImageAndClampsToValidRange() {
+    @Test fun readerTileScrollPositionPersistsIndexAndOffsetAndRejectsStaleTileGeometry() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val store = MangaReaderStore(context)
         val key = "tile-position-regression-fixture-20261212"
 
-        store.saveTilePosition(key, 4, 5)
-        assertEquals(4, store.restoreTilePosition(key, 5))
-        store.saveTilePosition(key, 99, 5)
-        assertEquals("Saved positions must clamp to the last available tile", 4, store.restoreTilePosition(key, 5))
-        store.saveTilePosition(key, -10, 5)
-        assertEquals("Saved positions must clamp to the first tile", 0, store.restoreTilePosition(key, 5))
+        store.saveTileScrollPosition(key, 4, 125, 5)
+        assertEquals(4 to 125, store.restoreTileScrollPosition(key, 5))
+        store.saveTileScrollPosition(key, 99, -10, 5)
+        assertEquals("Index and offset must be clamped", 4 to 0, store.restoreTileScrollPosition(key, 5))
+        store.saveTileScrollPosition(key, 2, 80, 4)
+        assertEquals("A changed tile count invalidates the stale saved geometry", 0 to 0,
+            store.restoreTileScrollPosition(key, 5))
+    }
+
+    @Test fun cancelledBitmapDecodeRecyclesNativeBitmapBeforeDiscardingResult() = runBlocking {
+        val started = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val decoded = java.util.concurrent.atomic.AtomicReference<Bitmap?>()
+        val pending = kotlinx.coroutines.launch(Dispatchers.Default) {
+            decodeReaderBitmap {
+                started.countDown()
+                check(release.await(5, TimeUnit.SECONDS))
+                Bitmap.createBitmap(24, 24, Bitmap.Config.ARGB_8888).also { decoded.set(it) }
+            }
+        }
+
+        assertTrue("Decode fixture did not start", started.await(3, TimeUnit.SECONDS))
+        pending.cancel()
+        release.countDown()
+        pending.join()
+
+        val bitmap = decoded.get()
+        assertNotNull("The blocking fixture should have completed allocation", bitmap)
+        assertTrue("A bitmap discarded by cancellation must be recycled", bitmap!!.isRecycled)
     }
 
     @Test fun readerBitmapLeaseRecyclesNativeBitmapExactlyOnce() {
