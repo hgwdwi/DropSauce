@@ -12,6 +12,7 @@ import io.github.hgwdwi.tsubakireader.next.data.LibraryWorkCard
 import io.github.hgwdwi.tsubakireader.next.data.LibraryCoverCard
 import io.github.hgwdwi.tsubakireader.next.data.LibraryLayoutMode
 import io.github.hgwdwi.tsubakireader.next.data.filterLibrary
+import io.github.hgwdwi.tsubakireader.next.data.mihonGridColumnCount
 import io.github.hgwdwi.tsubakireader.next.data.chapterFingerprint
 import io.github.hgwdwi.tsubakireader.next.reader.MangaReaderScreen
 import io.github.hgwdwi.tsubakireader.next.reader.MangaReaderSession
@@ -46,12 +47,11 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material.icons.filled.ViewList
 import androidx.compose.material.icons.filled.Update
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Bookmarks
@@ -85,6 +85,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -437,6 +438,9 @@ private fun TsubakiNextApp(
     val sources by database.sourceDao().observeAll().collectAsState(initial = emptyList())
     val library by database.libraryDao().observeAll().collectAsState(initial = emptyList())
     var libraryQuery by remember { mutableStateOf("") }
+    var librarySearchExpanded by remember { mutableStateOf(false) }
+    var libraryFiltersExpanded by remember { mutableStateOf(false) }
+    var libraryRefreshConfirmOpen by remember { mutableStateOf(false) }
     var libraryLayout by remember { mutableStateOf(LibraryLayoutMode.GRID) }
     var libraryFilter by remember { mutableStateOf(LibraryFilter.ALL) }
     var librarySort by remember { mutableStateOf(LibrarySort.RECENT) }
@@ -1449,6 +1453,67 @@ private fun TsubakiNextApp(
         }
     }
 
+    fun refreshLibraryDirectories() {
+        if (libraryBusy || busy || mangaBusy || extensionStartupBusy) {
+            libraryMessage = "当前有任务运行，请稍后再检查书架"
+            return
+        }
+        val snapshot = library.toList()
+        if (snapshot.isEmpty()) {
+            libraryMessage = "书架暂无作品"
+            return
+        }
+        libraryBusy = true
+        scope.launch {
+            var checked = 0
+            var failed = 0
+            var unavailable = 0
+            try {
+                val dao = database.libraryDao()
+                snapshot.forEachIndexed { index, work ->
+                    val source = workSource(work)
+                    if (source == null || !source.enabled) {
+                        unavailable++
+                        return@forEachIndexed
+                    }
+                    libraryMessage = "正在检查 ${index + 1}/${snapshot.size}：${work.title}"
+                    try {
+                        val directory = withContext(Dispatchers.IO) {
+                            if (work.family == "NOVEL") {
+                                val detail = novelEngine.loadDetail(descriptor(source), work.detailUrl)
+                                require(detail.sourceId == source.id)
+                                val toc = novelEngine.loadChapters(descriptor(source), detail)
+                                toc.size to chapterFingerprint(toc.map { it.url })
+                            } else {
+                                val engine = mangaEngineFor(source)
+                                val detail = engine.loadDetail(descriptor(source), work.detailUrl)
+                                require(detail.sourceId == source.id)
+                                val toc = engine.loadChapters(descriptor(source), detail)
+                                toc.size to chapterFingerprint(toc.map { it.url })
+                            }
+                        }
+                        withContext(Dispatchers.IO) {
+                            dao.updateDirectory(
+                                work.id,
+                                directory.first,
+                                directory.second,
+                                System.currentTimeMillis()
+                            )
+                        }
+                        checked++
+                    } catch (error: kotlinx.coroutines.CancellationException) {
+                        throw error
+                    } catch (_: Exception) {
+                        failed++
+                    }
+                }
+                libraryMessage = "目录检查完成：成功 $checked 部，失败 $failed 部，来源不可用 $unavailable 部"
+            } finally {
+                libraryBusy = false
+            }
+        }
+    }
+
     val currentChapterIndex = currentChapter?.let { current ->
         chapters.indexOfFirst { it.url == current.url }
     } ?: -1
@@ -1595,43 +1660,66 @@ private fun TsubakiNextApp(
                 dismissButton = { TextButton(enabled = !editorBusy, onClick = { editorOpen = false }) { Text("取消") } }
             )
         }
+        if (libraryRefreshConfirmOpen) {
+            AlertDialog(
+                onDismissRequest = { libraryRefreshConfirmOpen = false },
+                title = { Text("检查书架目录") },
+                text = {
+                    Text(
+                        "将依次检查 ${library.size} 部书架作品的详情和章节目录，更新本地目录变化状态。" +
+                            "不会自动下载章节；来源不可用或已停用的作品会跳过。此操作可能产生多次网络请求。"
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            libraryRefreshConfirmOpen = false
+                            refreshLibraryDirectories()
+                        },
+                        enabled = library.isNotEmpty() && !libraryBusy
+                    ) { Text("开始检查") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { libraryRefreshConfirmOpen = false }) { Text("取消") }
+                }
+            )
+        }
+        val gridColumns = mihonGridColumnCount(LocalConfiguration.current.screenWidthDp)
         val navigationTabs = AppTab.entries
         Scaffold(
             topBar = {
                 TopAppBar(
                     title = {
-                        Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
-                            Text("椿阅 Next", style = MaterialTheme.typography.titleMedium)
-                            Text(
-                                if (selectedTab == AppTab.History) "阅读历史" else selectedTab.title,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+                        Text(
+                            selectedTab.title,
+                            style = MaterialTheme.typography.titleLarge
+                        )
                     },
                     actions = {
                         if (selectedTab == AppTab.Library) {
                             IconButton(
-                                onClick = { libraryLayout = LibraryLayoutMode.GRID },
-                                modifier = Modifier.testTag("library-layout-grid")
+                                onClick = { librarySearchExpanded = !librarySearchExpanded },
+                                modifier = Modifier.testTag("library-search-toggle")
+                            ) {
+                                Icon(Icons.Filled.Search, contentDescription = "搜索书架")
+                            }
+                            IconButton(
+                                onClick = { libraryFiltersExpanded = !libraryFiltersExpanded },
+                                modifier = Modifier.testTag("library-filter-toggle")
                             ) {
                                 Icon(
-                                    Icons.Filled.GridView,
-                                    contentDescription = "封面网格",
-                                    tint = if (libraryLayout == LibraryLayoutMode.GRID) MaterialTheme.colorScheme.primary
+                                    Icons.Filled.FilterList,
+                                    contentDescription = "筛选与布局",
+                                    tint = if (libraryFiltersExpanded) MaterialTheme.colorScheme.primary
                                         else MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                             IconButton(
-                                onClick = { libraryLayout = LibraryLayoutMode.LIST },
-                                modifier = Modifier.testTag("library-layout-list")
+                                onClick = { libraryRefreshConfirmOpen = true },
+                                enabled = !libraryBusy,
+                                modifier = Modifier.testTag("library-refresh")
                             ) {
-                                Icon(
-                                    Icons.Filled.ViewList,
-                                    contentDescription = "列表",
-                                    tint = if (libraryLayout == LibraryLayoutMode.LIST) MaterialTheme.colorScheme.primary
-                                        else MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                                Icon(Icons.Filled.Refresh, contentDescription = "检查书架目录")
                             }
                         }
                     }
@@ -1676,9 +1764,19 @@ private fun TsubakiNextApp(
                                 extensionInstallBusyPackage != null || extensionStartupBusy
                             item {
                                 LibraryControls(
-                                    libraryQuery, { libraryQuery = it }, libraryFilter, { libraryFilter = it },
-                                    librarySort, { librarySort = it }, library.map { it.category }.distinct().sorted(),
-                                    libraryCategory, { libraryCategory = it }
+                                    query = libraryQuery,
+                                    onQuery = { libraryQuery = it },
+                                    filter = libraryFilter,
+                                    onFilter = { libraryFilter = it },
+                                    sort = librarySort,
+                                    onSort = { librarySort = it },
+                                    categories = library.map { it.category }.distinct().sorted(),
+                                    category = libraryCategory,
+                                    onCategory = { libraryCategory = it },
+                                    layout = libraryLayout,
+                                    onLayout = { libraryLayout = it },
+                                    showSearch = librarySearchExpanded,
+                                    showFilters = libraryFiltersExpanded
                                 )
                                 if (libraryMessage.isNotBlank()) {
                                     Text(libraryMessage, style = MaterialTheme.typography.labelSmall,
@@ -1688,7 +1786,7 @@ private fun TsubakiNextApp(
                             if (visible.isEmpty()) {
                                 item { Text("没有匹配作品。打开小说或漫画详情即可收藏，阅读后自动记录。") }
                             } else if (libraryLayout == LibraryLayoutMode.GRID) {
-                                val rows = visible.chunked(3)
+                                val rows = visible.chunked(gridColumns)
                                 items(rows, key = { "library-grid-row:" + it.first().id }) { row ->
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
@@ -1705,7 +1803,7 @@ private fun TsubakiNextApp(
                                                 onFavorite = { saveFavorite(work, !work.favorite) }
                                             )
                                         }
-                                        if (row.size == 1) Spacer(Modifier.weight(1f))
+                                        repeat(gridColumns - row.size) { Spacer(Modifier.weight(1f)) }
                                     }
                                 }
                             } else {
@@ -2224,7 +2322,7 @@ item {
                                         )
                                     }
                                 }
-                                val mangaResultRows = mangaSearchResults.chunked(3)
+                                val mangaResultRows = mangaSearchResults.chunked(gridColumns)
                                 items(mangaResultRows, key = { row -> "manga-grid:" + row.firstOrNull()?.detailUrl.orEmpty() }) { row ->
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
@@ -2245,7 +2343,7 @@ item {
                                                 onOpen = { selectedMangaSource?.let { openManga(it, hit) } }
                                             )
                                         }
-                                        repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                                        repeat(gridColumns - row.size) { Spacer(Modifier.weight(1f)) }
                                     }
                                 }
                                 selectedMangaSource?.let { source ->
