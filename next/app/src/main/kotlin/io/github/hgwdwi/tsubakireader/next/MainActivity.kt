@@ -1094,10 +1094,13 @@ private fun TsubakiNextApp(
     }
 
     fun openMangaChapter(source: SourceRecordEntity, chapter: MangaChapter) {
-        if (mangaBusy || mangaOfflineBusyChapter == chapter.url ||
-            extensionInstallBusyPackage != null || extensionStartupBusy) return
+        if (mangaBusy || extensionInstallBusyPackage != null || extensionStartupBusy) return
         val detail = selectedMangaDetail ?: return
         val work = mangaWork?.takeIf { it.sourceId == source.id } ?: return
+        val offlineKey = offlineChapterStore.chapterKey(
+            source.id, source.sourcePackHash, work.detailUrl, chapter.url
+        )
+        if (mangaOfflineBusyChapter == offlineKey) return
         val chapterSnapshot = mangaChapters.toList()
         val chapterIndex = chapterSnapshot.indexOfFirst { it.url == chapter.url }
         if (chapterIndex < 0 || detail.sourceId != source.id) return
@@ -1109,9 +1112,6 @@ private fun TsubakiNextApp(
             runCatching {
                 withContext(Dispatchers.IO) {
                     val engine = mangaEngineFor(source)
-                    val offlineKey = offlineChapterStore.chapterKey(
-                        source.id, source.sourcePackHash, work.detailUrl, chapter.url
-                    )
                     val storedPages = offlineChapterStore.loadPageRefs(offlineKey)
                     val pages = storedPages ?: engine.loadPages(descriptor(source), chapter)
                     val progress = database.libraryDao().getChapterProgress(work.id, chapter.url)
@@ -1147,11 +1147,14 @@ private fun TsubakiNextApp(
             extensionInstallBusyPackage != null || extensionStartupBusy) return
         val detail = selectedMangaDetail ?: return
         val work = mangaWork?.takeIf { it.sourceId == source.id } ?: return
+        val offlineKey = offlineChapterStore.chapterKey(
+            source.id, source.sourcePackHash, work.detailUrl, chapter.url
+        )
         val chapterSnapshot = mangaChapters.toList()
         val chapterIndex = chapterSnapshot.indexOfFirst { it.url == chapter.url }
         if (chapterIndex < 0 || detail.sourceId != source.id) return
-        mangaOfflineBusyChapter = chapter.url
-        mangaOfflineProgress = mangaOfflineProgress + (chapter.url to "正在解析目录")
+        mangaOfflineBusyChapter = offlineKey
+        mangaOfflineProgress = mangaOfflineProgress + (offlineKey to "正在解析目录")
         scope.launch {
             try {
                 val engine = mangaEngineFor(source)
@@ -1166,11 +1169,11 @@ private fun TsubakiNextApp(
                     withContext(Dispatchers.Main) {
                         val mib = bytes / (1024L * 1024L)
                         mangaOfflineProgress = mangaOfflineProgress +
-                            (chapter.url to "下载中 $completed/$total · ${mib} MiB")
+                            (offlineKey to "下载中 $completed/$total · ${mib} MiB")
                     }
                 }
                 val sizeMiB = report.bytes / (1024L * 1024L)
-                mangaOfflineProgress = mangaOfflineProgress + (chapter.url to "离线可读")
+                mangaOfflineProgress = mangaOfflineProgress + (offlineKey to "离线可读")
                 mangaStatusMessage = if (report.alreadyDownloaded) {
                     "该章节已存在离线副本"
                 } else {
@@ -1179,10 +1182,10 @@ private fun TsubakiNextApp(
             } catch (error: kotlinx.coroutines.CancellationException) {
                 throw error
             } catch (error: Exception) {
-                mangaOfflineProgress = mangaOfflineProgress + (chapter.url to "下载失败")
+                mangaOfflineProgress = mangaOfflineProgress + (offlineKey to "下载失败")
                 mangaStatusMessage = error.message ?: "离线下载失败；未生成可用离线章节"
             } finally {
-                mangaOfflineBusyChapter = null
+                if (mangaOfflineBusyChapter == offlineKey) mangaOfflineBusyChapter = null
             }
         }
     }
@@ -1192,7 +1195,7 @@ private fun TsubakiNextApp(
         val key = offlineChapterStore.chapterKey(source.id, source.sourcePackHash, work.detailUrl, chapter.url)
         scope.launch {
             val deleted = withContext(Dispatchers.IO) { offlineChapterStore.delete(key) }
-            mangaOfflineProgress = mangaOfflineProgress + (chapter.url to "已删除离线副本")
+            mangaOfflineProgress = mangaOfflineProgress + (key to "已删除离线副本")
             mangaStatusMessage = if (deleted) "已删除该章节的持久化离线文件" else "离线副本不存在或已删除"
         }
     }
@@ -2114,11 +2117,11 @@ private fun TsubakiNextApp(
                                         work.detailUrl, chapter.url
                                     )
                                 }.orEmpty()
-                                val offlineStatus = mangaOfflineProgress[chapter.url]
+                                val offlineStatus = mangaOfflineProgress[offlineKey]
                                 val offlineSaved = remember(offlineKey, offlineStatus) {
                                     offlineKey.isNotBlank() && offlineChapterStore.isDownloaded(offlineKey)
                                 }
-                                val offlineBusy = mangaOfflineBusyChapter == chapter.url
+                                val offlineBusy = mangaOfflineBusyChapter == offlineKey
                                 Card(modifier = Modifier.fillMaxWidth().testTag("manga-chapter-${chapter.title}")) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth().padding(12.dp),
