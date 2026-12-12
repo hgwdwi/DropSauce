@@ -120,24 +120,27 @@ fun LibraryControls(
                 }
             }
         }
-        Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            FilterChip(
-                selected = category == null,
-                onClick = { onCategory(null) },
-                label = { Text("全部") },
-                modifier = Modifier.testTag("library-category-all")
-            )
-            categories.forEach { value ->
-                val label = value.ifBlank { "未分类" }
+        if (showFilters) {
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+                    .testTag("library-category-filters"),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
                 FilterChip(
-                    selected = category == value,
-                    onClick = { onCategory(value) },
-                    label = { Text(label) },
-                    modifier = Modifier.testTag("library-category-${value.ifBlank { "uncategorized" }}")
+                    selected = category == null,
+                    onClick = { onCategory(null) },
+                    label = { Text("全部") },
+                    modifier = Modifier.testTag("library-category-all")
                 )
+                categories.forEach { value ->
+                    val label = value.ifBlank { "未分类" }
+                    FilterChip(
+                        selected = category == value,
+                        onClick = { onCategory(value) },
+                        label = { Text(label) },
+                        modifier = Modifier.testTag("library-category-${value.ifBlank { "uncategorized" }}")
+                    )
+                }
             }
         }
     }
