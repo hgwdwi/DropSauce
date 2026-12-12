@@ -86,7 +86,12 @@ internal fun MangaDetailPanel(
                         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        detail.status?.takeIf(String::isNotBlank)?.let { DetailMetaChip(it) }
+                        detail.status?.takeIf(String::isNotBlank)?.let {
+                            DetailMetaChip(
+                                it,
+                                modifier = Modifier.testTag("manga-detail-status")
+                            )
+                        }
                         if (chapterCount > 0) DetailMetaChip("$chapterCount 章")
                         if (sourceName.isNotBlank()) DetailMetaChip(sourceName)
                     }
@@ -94,7 +99,10 @@ internal fun MangaDetailPanel(
             }
 
             if (detail.genres.isNotEmpty()) {
-                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Column(
+                    modifier = Modifier.testTag("manga-detail-genres"),
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
                     Text("题材", style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Row(
