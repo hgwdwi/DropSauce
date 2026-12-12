@@ -2120,8 +2120,18 @@ private fun TsubakiNextApp(
                                     )
                                 }.orEmpty()
                                 val offlineStatus = mangaOfflineProgress[offlineKey]
-                                val offlineSaved = remember(offlineKey, offlineStatus) {
-                                    offlineKey.isNotBlank() && offlineChapterStore.isDownloaded(offlineKey)
+                                var offlineSaved by remember(offlineKey) { mutableStateOf(false) }
+                                // Manifest and file checks can touch thousands of page files;
+                                // keep them off the Compose main thread and refresh only when
+                                // a download completes or a saved chapter is deleted.
+                                LaunchedEffect(
+                                    offlineKey,
+                                    offlineStatus == "离线可读",
+                                    offlineStatus == "已删除离线副本"
+                                ) {
+                                    offlineSaved = offlineKey.isNotBlank() && withContext(Dispatchers.IO) {
+                                        offlineChapterStore.isDownloaded(offlineKey)
+                                    }
                                 }
                                 val offlineBusy = mangaOfflineBusyChapter == offlineKey
                                 Card(modifier = Modifier.fillMaxWidth().testTag("manga-chapter-${chapter.title}")) {
