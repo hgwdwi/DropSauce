@@ -1,0 +1,18 @@
+Third-party software notice
+============================
+
+GoDa native source compatibility implementation
+
+This implementation adapts the GoDa source protocol, DTO layout, and chapter-image decoder from the following upstream project:
+
+- Project: Keiyoushi/extensions-source
+- Repository: https://github.com/keiyoushi/extensions-source
+- Audited source revision: 755aba3059995425eeab7353ea83990c944e5032
+- Adapted files:
+  - lib-multisrc/goda/src/eu/kanade/tachiyomi/multisrc/goda/GoDa.kt
+  - src/zh/baozimhorg/src/eu/kanade/tachiyomi/extension/zh/baozimhorg/GoDaManhua.kt
+  - src/zh/baozimhorg/src/eu/kanade/tachiyomi/extension/zh/baozimhorg/Dto.kt
+
+The upstream files are licensed under the Apache License, Version 2.0. A copy of that license is included in this directory as keiyoushi-extensions-source-APACHE-2.0.txt.
+
+Changes made in this project: ported the public HTML/API flow and image-list decoder to the app's native MangaSourceEngine contract; added bounded HTTPS-only transport, response-size limits, source metadata mapping, and tests. No upstream extension APK is bundled or executed by this native engine.
