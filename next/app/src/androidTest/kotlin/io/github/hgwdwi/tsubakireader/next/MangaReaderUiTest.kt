@@ -3,6 +3,7 @@ package io.github.hgwdwi.tsubakireader.next
 import android.graphics.Bitmap
 import android.graphics.Color
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -17,6 +18,8 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.hgwdwi.tsubakireader.next.reader.MangaOfflineChapterStore
+import io.github.hgwdwi.tsubakireader.next.reader.ReaderBitmapLease
+import io.github.hgwdwi.tsubakireader.next.reader.ReaderBitmapLeaseEffect
 import io.github.hgwdwi.tsubakireader.next.reader.MangaReaderScreen
 import io.github.hgwdwi.tsubakireader.next.reader.MangaReaderSession
 import io.github.hgwdwi.tsubakireader.next.reader.MangaReaderStore
@@ -44,6 +47,23 @@ import org.junit.runner.RunWith
 class MangaReaderUiTest {
     @get:Rule
     val composeRule = createComposeRule()
+
+    @Test
+    fun readerBitmapLeaseIsReleasedWhenPageLeavesComposition() {
+        val bitmap = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888)
+        val lease = ReaderBitmapLease(bitmap)
+        val showPage = mutableStateOf(true)
+
+        composeRule.setContent {
+            if (showPage.value) ReaderBitmapLeaseEffect(lease)
+        }
+        composeRule.waitForIdle()
+        assertTrue("The page bitmap must remain live while composed", !bitmap.isRecycled)
+
+        composeRule.runOnIdle { showPage.value = false }
+        composeRule.waitForIdle()
+        assertTrue("Leaving composition must deterministically recycle the bitmap", bitmap.isRecycled)
+    }
 
     @Test
     fun readerRendersPagesNavigatesAndSwitchesChapter() {

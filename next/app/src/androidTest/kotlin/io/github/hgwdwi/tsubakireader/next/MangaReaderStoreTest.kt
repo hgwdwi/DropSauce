@@ -22,6 +22,20 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class MangaReaderStoreTest {
+    @Test fun readerBitmapLeaseRecyclesNativeBitmapExactlyOnce() {
+        val bitmap = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888)
+        val lease = ReaderBitmapLease(bitmap)
+
+        assertFalse("The bitmap must remain available while its page is composed", bitmap.isRecycled)
+        assertEquals(16, lease.imageBitmap.width)
+        assertEquals(16, lease.imageBitmap.height)
+
+        lease.close()
+        assertTrue("Disposing the page must release native bitmap memory", bitmap.isRecycled)
+        lease.close()
+        assertTrue("Repeated disposal must be safe", bitmap.isRecycled)
+    }
+
     @Test fun decoderPreservesNativeWidthForTallWebtoonPanelsWithinBudget() {
         val source = Bitmap.createBitmap(800, 8000, Bitmap.Config.ARGB_8888)
         val bytes = try {
