@@ -1784,15 +1784,17 @@ private fun TsubakiNextApp(
                                 }
                                 selectedDetail?.let { detail ->
                                     item {
-                                        SectionCard(
-                                            title = detail.title,
-                                            detail = listOfNotNull(detail.author, detail.description)
-                                                .joinToString("\n")
+                                        val work = novelWork
+                                        val favorite = work?.let { saved ->
+                                            library.any { it.id == saved.id && it.favorite }
+                                        } == true
+                                        NovelDetailPanel(
+                                            detail = detail,
+                                            sourceName = work?.sourceName ?: selectedSource?.name.orEmpty(),
+                                            chapterCount = chapters.size,
+                                            isFavorite = favorite,
+                                            onFavorite = { work?.let { saveFavorite(it, !favorite) } }
                                         )
-                                        novelWork?.let { work ->
-                                            val favorite = library.any { it.id == work.id && it.favorite }
-                                            TextButton(onClick = { saveFavorite(work, !favorite) }, enabled = !busy && !libraryBusy) { Text(if (favorite) "取消收藏" else "加入书架") }
-                                        }
                                     }
                                 }
                                 if (chapters.isNotEmpty()) {
@@ -2190,7 +2192,9 @@ private fun TsubakiNextApp(
                                         MangaDetailPanel(
                                             detail = detail,
                                             isFavorite = favorite,
-                                            onFavorite = { work?.let { saveFavorite(it, !favorite) } }
+                                            onFavorite = { work?.let { saveFavorite(it, !favorite) } },
+                                            sourceName = work?.sourceName ?: selectedMangaSource?.name.orEmpty(),
+                                            chapterCount = mangaChapters.size
                                         )
                                     }
                                 }
