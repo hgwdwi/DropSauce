@@ -19,6 +19,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.hgwdwi.tsubakireader.next.data.ReaderDatabase
 import io.github.hgwdwi.tsubakireader.next.reader.MangaReaderStore
+import io.github.hgwdwi.tsubakireader.next.reader.MangaOfflineChapterStore
 import io.github.hgwdwi.tsubakireader.next.reader.MangaReadingMode
 import io.github.hgwdwi.tsubakireader.next.source.MangaSourcePackImporter
 import java.io.ByteArrayInputStream
@@ -54,7 +55,9 @@ class MangaMainActivityUiTest {
         val sourceName = "UI Fixture Manga ${server.port}"
         val chapterUrl = server.baseUrl + "chapter/1"
         val readerStore = MangaReaderStore(context)
+        val offlineStore = MangaOfflineChapterStore(context)
         var sourceId: String? = null
+        var offlineChapterKey: String? = null
 
         runBlocking {
             readerStore.saveMode(MangaReadingMode.VERTICAL)
@@ -153,6 +156,26 @@ class MangaMainActivityUiTest {
                 textForTag("manga-status-message").contains("章节加载完成，共 1 章")
             }
 
+            val savedWork = runBlocking {
+                database.libraryDao().getAllOnce().single {
+                    it.sourceId == source.id && it.title == "Fixture Manga"
+                }
+            }
+            offlineChapterKey = offlineStore.chapterKey(
+                source.id, source.sourcePackHash, savedWork.detailUrl, chapterUrl
+            )
+            val offlineTag = "manga-chapter-offline-第1话"
+            mainList.performScrollToNode(hasTestTag(offlineTag))
+            composeRule.onNodeWithTag(offlineTag).performClick()
+            composeRule.waitUntil(30_000) {
+                composeRule.onAllNodesWithText("离线可读").fetchSemanticsNodes().isNotEmpty()
+            }
+            assertTrue("The complete chapter must be persisted before reading",
+                offlineStore.isDownloaded(offlineChapterKey!!))
+
+            // Stop the fixture server. Opening and reading this chapter must now use only
+            // the saved page-reference manifest and the persistent image files.
+            server.close()
             val chapterTag = "manga-chapter-open-第1话"
             mainList.performScrollToNode(hasTestTag(chapterTag))
             composeRule.onNodeWithTag(chapterTag).performClick()
@@ -190,6 +213,7 @@ class MangaMainActivityUiTest {
                         .forEach { database.libraryDao().delete(it.id) }
                     database.sourceDao().deleteById(id)
                 }
+                offlineChapterKey?.let { offlineStore.delete(it) }
                 readerStore.saveMode(MangaReadingMode.VERTICAL)
                 readerStore.clearCache()
             }
