@@ -3000,7 +3000,7 @@ item {
                                                                     }
                                                                 }
                                                             },
-                                                            enabled = !busy,
+                                                            enabled = !busy && (source.enabled || source.verificationState == "CONTENT_PASSED"),
                                                             modifier = Modifier.testTag("novel-source-enabled-${source.id}")
                                                         )
                                                     }
