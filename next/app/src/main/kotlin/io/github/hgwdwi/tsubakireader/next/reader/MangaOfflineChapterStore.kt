@@ -28,6 +28,26 @@ data class MangaOfflineDownloadReport(
     val alreadyDownloaded: Boolean
 )
 
+data class MangaOfflineChapterInfo(
+    val chapterKey: String,
+    val sourceId: String,
+    val sourceName: String,
+    val sourceRevision: String,
+    val bookKey: String,
+    val bookTitle: String,
+    val chapterUrl: String,
+    val chapterTitle: String,
+    val pageCount: Int,
+    val bytes: Long,
+    val downloadedAtEpochMs: Long
+)
+
+data class MangaOfflineStorageSnapshot(
+    val chapters: List<MangaOfflineChapterInfo>,
+    val usedBytes: Long,
+    val limitBytes: Long
+)
+
 /**
  * Persistent, app-private chapter downloads. Unlike the reader cache this directory is
  * under filesDir, is not pruned, and is only removed by an explicit delete operation.
@@ -38,9 +58,44 @@ data class MangaOfflineDownloadReport(
  */
 class MangaOfflineChapterStore(context: Context) {
     private val root = File(context.applicationContext.filesDir, "manga-offline-v1")
+    val storageLimitBytes: Long get() = MAX_TOTAL_BYTES
 
     fun chapterKey(sourceId: String, revision: String, bookKey: String, chapterUrl: String): String =
         readerKey(sourceId, revision, bookKey, chapterUrl)
+
+    suspend fun snapshot(): MangaOfflineStorageSnapshot = withContext(Dispatchers.IO) {
+        val chapters = root.listFiles().orEmpty()
+            .asSequence()
+            .filter { it.isDirectory && it.name.matches(Regex("[a-f0-9]{64}")) }
+            .mapNotNull { directory ->
+                if (!isDownloaded(directory.name)) return@mapNotNull null
+                val manifest = readManifest(directory) ?: return@mapNotNull null
+                val imageBytes = directory.listFiles().orEmpty()
+                    .filter { it.isFile && it.extension == "img" }
+                    .sumOf { it.length() }
+                MangaOfflineChapterInfo(
+                    chapterKey = directory.name,
+                    sourceId = decodeManifestValue(manifest["sourceId"]),
+                    sourceName = decodeManifestValue(manifest["sourceName"]).ifBlank { "未知来源" },
+                    sourceRevision = decodeManifestValue(manifest["sourceRevision"]),
+                    bookKey = decodeManifestValue(manifest["bookKey"]),
+                    bookTitle = decodeManifestValue(manifest["bookTitle"]).ifBlank { "未知作品" },
+                    chapterUrl = decodeManifestValue(manifest["chapterUrl"]),
+                    chapterTitle = decodeManifestValue(manifest["chapterTitle"]).ifBlank { "未知章节" },
+                    pageCount = manifest["pageCount"]?.toIntOrNull() ?: 0,
+                    bytes = imageBytes,
+                    downloadedAtEpochMs = manifest["downloadedAtEpochMs"]?.toLongOrNull()
+                        ?.takeIf { it > 0L } ?: directory.lastModified()
+                )
+            }
+            .sortedByDescending { it.downloadedAtEpochMs }
+            .toList()
+        MangaOfflineStorageSnapshot(
+            chapters = chapters,
+            usedBytes = chapters.sumOf { it.bytes },
+            limitBytes = MAX_TOTAL_BYTES
+        )
+    }
 
     fun isDownloaded(chapterKey: String): Boolean {
         if (!chapterKey.matches(Regex("[a-f0-9]{64}"))) return false
@@ -128,6 +183,14 @@ class MangaOfflineChapterStore(context: Context) {
                     appendLine("pageCount=${session.pages.size}")
                     appendLine("bytes=${totalBytes.get()}")
                     appendLine("pages=$pageNumbers")
+                    appendLine("sourceId=${encodeManifestValue(session.source.id)}")
+                    appendLine("sourceName=${encodeManifestValue(session.source.name)}")
+                    appendLine("sourceRevision=${encodeManifestValue(session.revision)}")
+                    appendLine("bookKey=${encodeManifestValue(session.bookKey)}")
+                    appendLine("bookTitle=${encodeManifestValue(session.bookTitle)}")
+                    appendLine("chapterUrl=${encodeManifestValue(session.chapter.url)}")
+                    appendLine("chapterTitle=${encodeManifestValue(session.chapter.title)}")
+                    appendLine("downloadedAtEpochMs=${System.currentTimeMillis()}")
                 }
                 val manifestPart = File(staging, "manifest.part")
                 manifestPart.writeText(manifest, Charsets.UTF_8)
@@ -224,6 +287,16 @@ class MangaOfflineChapterStore(context: Context) {
             val directory = File(root, chapterKey)
             if (!directory.exists()) false else directory.deleteRecursively()
         }
+    }
+
+    private fun encodeManifestValue(value: String): String =
+        Base64.getUrlEncoder().withoutPadding().encodeToString(value.toByteArray(Charsets.UTF_8))
+
+    private fun decodeManifestValue(value: String?): String {
+        if (value.isNullOrBlank()) return ""
+        return runCatching {
+            String(Base64.getUrlDecoder().decode(value), Charsets.UTF_8)
+        }.getOrDefault("")
     }
 
     private fun readManifest(directory: File): Map<String, String>? = runCatching {
