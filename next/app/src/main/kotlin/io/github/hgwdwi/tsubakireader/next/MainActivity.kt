@@ -462,6 +462,9 @@ private fun TsubakiNextApp(
     }.collectAsState(initial = emptyList())
     var mangaResumePage by remember { mutableStateOf<Int?>(null) }
     val novelSources = remember(sources) { sources.filter { it.classification == "NOVEL_LEGADO" } }
+    val availableNovelSources = remember(novelSources) {
+        novelSources.filter { it.enabled && it.verificationState == "CONTENT_PASSED" }
+    }
     var loadedMihonSourceIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     val mangaSources = remember(sources, loadedMihonSourceIds) {
         sources.filter {
@@ -478,9 +481,8 @@ private fun TsubakiNextApp(
     }
 
     var selectedSourceId by remember { mutableStateOf("") }
-    val selectedSource = novelSources.firstOrNull { it.id == selectedSourceId }
-        ?: novelSources.firstOrNull { it.ruleCompatibility == "BASIC_CSS_GET" }
-        ?: novelSources.firstOrNull()
+    val selectedSource = availableNovelSources.firstOrNull { it.id == selectedSourceId }
+        ?: availableNovelSources.firstOrNull()
     var sourceMenuExpanded by remember { mutableStateOf(false) }
     var keyword by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
@@ -1930,14 +1932,17 @@ private fun TsubakiNextApp(
                                 BrowseSection.NOVELS -> {
                                 item {
                                     Text("小说搜索", style = MaterialTheme.typography.titleLarge)
-                                    TextButton(onClick = { sourceMenuExpanded = true }, enabled = !busy && !libraryBusy) {
+                                    TextButton(
+                                        onClick = { sourceMenuExpanded = true },
+                                        enabled = !busy && !libraryBusy && availableNovelSources.isNotEmpty()
+                                    ) {
                                         Text(selectedSource?.name ?: "选择小说书源")
                                     }
                                     DropdownMenu(
                                         expanded = sourceMenuExpanded,
                                         onDismissRequest = { sourceMenuExpanded = false }
                                     ) {
-                                        novelSources.forEach { source ->
+                                        availableNovelSources.forEach { source ->
                                             DropdownMenuItem(
                                                 text = { Text(source.name) },
                                                 onClick = {
@@ -1951,6 +1956,14 @@ private fun TsubakiNextApp(
                                                 }
                                             )
                                         }
+                                    }
+                                    if (availableNovelSources.isEmpty()) {
+                                        Text(
+                                            "暂无已验证并启用的小说书源，请到来源管理中测试并启用。",
+                                            modifier = Modifier.testTag("novel-source-empty-state"),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
                                     }
                                 }
                                 item {
@@ -2965,7 +2978,8 @@ item {
                                                             browseSection = BrowseSection.NOVELS
                                                             selectedTab = AppTab.Browse
                                                         },
-                                                        modifier = Modifier.testTag("novel-source-use-${source.id}")
+                                                        modifier = Modifier.testTag("novel-source-use-${source.id}"),
+                                                        enabled = !busy && source.enabled && source.verificationState == "CONTENT_PASSED"
                                                     ) {
                                                         Text("用于搜索")
                                                     }
