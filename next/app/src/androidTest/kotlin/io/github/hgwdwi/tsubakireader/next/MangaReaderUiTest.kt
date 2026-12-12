@@ -52,15 +52,15 @@ class MangaReaderUiTest {
     fun readerBitmapLeaseIsReleasedWhenPageLeavesComposition() {
         val bitmap = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888)
         val lease = ReaderBitmapLease(bitmap)
-        var showPage by mutableStateOf(true)
+        val showPage = mutableStateOf(true)
 
         composeRule.setContent {
-            if (showPage) ReaderBitmapLeaseEffect(lease)
+            if (showPage.value) ReaderBitmapLeaseEffect(lease)
         }
         composeRule.waitForIdle()
         assertTrue("The page bitmap must remain live while composed", !bitmap.isRecycled)
 
-        composeRule.runOnIdle { showPage = false }
+        composeRule.runOnIdle { showPage.value = false }
         composeRule.waitForIdle()
         assertTrue("Leaving composition must deterministically recycle the bitmap", bitmap.isRecycled)
     }
