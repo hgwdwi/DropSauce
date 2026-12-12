@@ -362,6 +362,7 @@ private enum class AppTab(val title: String, val glyph: String, val subtitle: St
 private enum class BrowseSection(val title: String) {
     NOVELS("小说"),
     MANGA("漫画"),
+    EXTENSIONS("扩展"),
     SOURCES("书源")
 }
 
@@ -1918,209 +1919,6 @@ private fun TsubakiNextApp(
                                 }
                                 item {
                                     SectionCard(
-                                        title = "Mihon / Keiyoushi 扩展目录",
-                                        detail = "读取仓库索引、校验 APK 包名/版本/API/签名；用户再次确认后才会在椿阅私有目录加载漫画扩展。不会调用 Android 系统安装器。GoDa（eu.kanade.tachiyomi.extension.zh.baozimhorg）仅限可确认的调试模拟器；真机运行时会阻止写入并加载其代码。"
-                                    )
-                                }
-                                item {
-                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        TextButton(onClick = { extensionRepoUrl = MangaCatalogManagement.DEFAULT_INDEX }, enabled = !extensionCatalogBusy && extensionInstallBusyPackage == null) { Text("Keiyoushi 官方") }
-                                        TextButton(onClick = { extensionRepoUrl = MangaCatalogManagement.COPY3000_INDEX }, enabled = !extensionCatalogBusy && extensionInstallBusyPackage == null) { Text("Copy3000 / 热漫") }
-                                    }
-                                    Text("扩展仓库 index.pb / index.min.json / repo URL")
-                                    TextField(
-                                        value = extensionRepoUrl,
-                                        onValueChange = { value: String -> extensionRepoUrl = value },
-                                        modifier = Modifier.fillMaxWidth(),
-                                        singleLine = true
-                                    )
-                                }
-                                item {
-                                    Button(
-                                        onClick = { loadMihonExtensionCatalog() },
-                                        modifier = Modifier.fillMaxWidth().testTag("extension-catalog-load"),
-                                        enabled = !extensionCatalogBusy && extensionApkBusyPackage == null &&
-                                            extensionInstallBusyPackage == null && extensionRepoUrl.isNotBlank()
-                                    ) {
-                                        Text(if (extensionCatalogBusy) "正在读取……" else "读取扩展目录")
-                                    }
-                                    Text(
-                                        extensionCatalogStatus,
-                                        modifier = Modifier.testTag("extension-catalog-status"),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    Text(
-                                        extensionApkStatus,
-                                        modifier = Modifier.testTag("extension-apk-status"),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    Text(
-                                        extensionRuntimeStatus,
-                                        modifier = Modifier.testTag("extension-runtime-status"),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                item {
-                                    SectionCard("已安装扩展", "本机私有 APK 共 ${installedExtensions.size} 个；卸载不依赖网络目录。")
-                                }
-                                items(installedExtensions, key = { "installed:" + it.pkgName }) { installed ->
-                                    Card(modifier = Modifier.fillMaxWidth().testTag("installed-extension-${installed.pkgName}")) {
-                                        Column(modifier = Modifier.padding(12.dp)) {
-                                            Text(installed.appName + " · " + installed.versionName)
-                                            Text(installed.pkgName, style = MaterialTheme.typography.bodySmall)
-                                            TextButton(
-                                                modifier = Modifier.testTag("uninstall-extension-${installed.pkgName}"),
-                                                onClick = { uninstallCandidate = installed },
-                                                enabled = !extensionStartupBusy && !extensionCatalogBusy && !mangaBusy &&
-                                                    extensionInstallBusyPackage == null && extensionApkBusyPackage == null) { Text("卸载") }
-                                        }
-                                    }
-                                }
-                                if (extensionCatalog != null) {
-                                    item {
-                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            Column {
-                                                TextButton(onClick = { languageMenu = true }) { Text(catalogLanguage.label) }
-                                                DropdownMenu(expanded = languageMenu, onDismissRequest = { languageMenu = false }) {
-                                                    MangaCatalogManagement.Language.entries.forEach { lang ->
-                                                        DropdownMenuItem(text = { Text(lang.label) }, onClick = {
-                                                            catalogLanguage = lang; languageMenu = false
-                                                        })
-                                                    }
-                                                }
-                                            }
-                                            Column {
-                                                TextButton(onClick = { installFilterMenu = true }) { Text(catalogInstallFilter.label) }
-                                                DropdownMenu(expanded = installFilterMenu, onDismissRequest = { installFilterMenu = false }) {
-                                                    MangaCatalogManagement.InstallFilter.entries.forEach { filter ->
-                                                        DropdownMenuItem(text = { Text(filter.label) }, onClick = {
-                                                            catalogInstallFilter = filter; installFilterMenu = false
-                                                        })
-                                                    }
-                                                }
-                                            }
-                                        }
-                                        Text("筛选漫画扩展名称、站点、语言或包名")
-                                        TextField(
-                                            value = extensionCatalogQuery,
-                                            onValueChange = { value: String -> extensionCatalogQuery = value },
-                                            modifier = Modifier.fillMaxWidth().testTag("extension-catalog-query"),
-                                            singleLine = true
-                                        )
-                                        Text(
-                                            "显示 " + visibleExtensions.size + " / " +
-                                                extensionCatalog!!.entries.count { !it.isNovel } + " 个漫画扩展",
-                                            style = MaterialTheme.typography.bodySmall
-                                        )
-                                    }
-                                }
-                                items(visibleExtensions, key = { "catalog:" + it.packageName }) { extension ->
-                                    Card(modifier = Modifier.fillMaxWidth()) {
-                                        Column(
-                                            modifier = Modifier.padding(14.dp),
-                                            verticalArrangement = Arrangement.spacedBy(5.dp)
-                                        ) {
-                                            Text(extension.name, style = MaterialTheme.typography.titleMedium)
-                                            val installedVersion = installedExtensions.firstOrNull { it.pkgName == extension.packageName }?.versionCode
-                                            if (installedVersion != null) Text(if (extension.versionCode > installedVersion) "有更新" else if (extension.versionCode < installedVersion) "目录版本较旧" else "已安装当前版本", style = MaterialTheme.typography.labelSmall)
-                                            Text(
-                                                (if (extension.isNovel) "小说扩展" else "漫画扩展") +
-                                                    " · " + extension.language +
-                                                    " · " + extension.versionName,
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                            Text(
-                                                extension.packageName,
-                                                style = MaterialTheme.typography.bodySmall
-                                            )
-                                            if (extension.sourceNames.isNotEmpty()) {
-                                                Text(
-                                                    "站点：" + extension.sourceNames.take(4).joinToString("、") +
-                                                        if (extension.sourceNames.size > 4) " 等 " +
-                                                            extension.sourceNames.size + " 个" else "",
-                                                    style = MaterialTheme.typography.bodySmall
-                                                )
-                                            }
-                                            Text(
-                                                "扩展 API " + extension.extensionLib +
-                                                    " · " + when (extension.contentWarning) {
-                                                        3 -> "18+"
-                                                        2 -> "混合内容"
-                                                        1 -> "安全内容"
-                                                        else -> "内容等级未知"
-                                                    },
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                            if (extension.isNovel) {
-                                                Text(
-                                                    "当前版本仅接入漫画扩展；小说扩展暂不安装。",
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                )
-                                            } else {
-                                                Button(
-                                                    onClick = { prepareMihonExtensionApk(extension) },
-                                                    modifier = Modifier.testTag("extension-download-${extension.packageName}"),
-                                                    enabled = !extensionStartupBusy && !extensionCatalogBusy &&
-                                                        extensionApkBusyPackage == null && extensionInstallBusyPackage == null &&
-                                                        !mangaBusy &&
-                                                        !extensionCatalog?.signingFingerprint.isNullOrBlank() &&
-                                                        (installedVersion == null || extension.versionCode >= installedVersion)
-                                                ) {
-                                                    Text(
-                                                        if (extensionApkBusyPackage == extension.packageName) {
-                                                            "正在下载并校验……"
-                                                        } else {
-                                                            "下载并校验 APK"
-                                                        }
-                                                    )
-                                                }
-                                                val prepared = preparedMihonApks[extension.packageName]
-                                                if (prepared != null) {
-                                                    Text(
-                                                        "APK 已通过包名、版本、扩展 API 与仓库签名校验。",
-                                                        style = MaterialTheme.typography.labelSmall,
-                                                        color = MaterialTheme.colorScheme.primary
-                                                    )
-                                                    Text(
-                                                        "下一步会在本应用进程内运行第三方扩展代码，请确认来源可信后再继续。",
-                                                        style = MaterialTheme.typography.labelSmall,
-                                                        color = MaterialTheme.colorScheme.error
-                                                    )
-                                                    Button(
-                                                        onClick = { installMihonExtensionApk(extension) },
-                                                        modifier = Modifier.testTag("extension-install-${extension.packageName}"),
-                                                        enabled = !extensionStartupBusy && !extensionCatalogBusy &&
-                                                            extensionInstallBusyPackage == null && extensionApkBusyPackage == null &&
-                                                            !mangaBusy
-                                                    ) {
-                                                        Text(
-                                                            if (extensionInstallBusyPackage == extension.packageName) {
-                                                                "正在安装并加载……"
-                                                            } else {
-                                                                "确认安装并加载漫画来源"
-                                                            }
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                            if (extensionCatalog?.signingFingerprint.isNullOrBlank()) {
-                                                Text(
-                                                    "仓库未提供签名指纹，已禁用 APK 下载校验",
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = MaterialTheme.colorScheme.error
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                                item {
-                                    SectionCard(
                                         title = "漫画来源 · 原生 CSS / Mihon 双引擎",
                                         detail = "原生 JSON/CSS 来源与 Mihon CatalogueSource 分开执行；搜索、详情、章节、图片地址、图片下载与解码逐级验收。"
                                     )
@@ -2602,6 +2400,212 @@ private fun TsubakiNextApp(
                                 }
                             
                                 }
+                                BrowseSection.EXTENSIONS -> {
+                                    item {
+                                        SectionCard(
+                                            title = "Mihon / Keiyoushi 扩展目录",
+                                            detail = "读取仓库索引、校验 APK 包名/版本/API/签名；用户再次确认后才会在椿阅私有目录加载漫画扩展。不会调用 Android 系统安装器。GoDa（eu.kanade.tachiyomi.extension.zh.baozimhorg）仅限可确认的调试模拟器；真机运行时会阻止写入并加载其代码。"
+                                        )
+                                    }
+                                    item {
+                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            TextButton(onClick = { extensionRepoUrl = MangaCatalogManagement.DEFAULT_INDEX }, enabled = !extensionCatalogBusy && extensionInstallBusyPackage == null) { Text("Keiyoushi 官方") }
+                                            TextButton(onClick = { extensionRepoUrl = MangaCatalogManagement.COPY3000_INDEX }, enabled = !extensionCatalogBusy && extensionInstallBusyPackage == null) { Text("Copy3000 / 热漫") }
+                                        }
+                                        Text("扩展仓库 index.pb / index.min.json / repo URL")
+                                        TextField(
+                                            value = extensionRepoUrl,
+                                            onValueChange = { value: String -> extensionRepoUrl = value },
+                                            modifier = Modifier.fillMaxWidth(),
+                                            singleLine = true
+                                        )
+                                    }
+                                    item {
+                                        Button(
+                                            onClick = { loadMihonExtensionCatalog() },
+                                            modifier = Modifier.fillMaxWidth().testTag("extension-catalog-load"),
+                                            enabled = !extensionCatalogBusy && extensionApkBusyPackage == null &&
+                                                extensionInstallBusyPackage == null && extensionRepoUrl.isNotBlank()
+                                        ) {
+                                            Text(if (extensionCatalogBusy) "正在读取……" else "读取扩展目录")
+                                        }
+                                        Text(
+                                            extensionCatalogStatus,
+                                            modifier = Modifier.testTag("extension-catalog-status"),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Text(
+                                            extensionApkStatus,
+                                            modifier = Modifier.testTag("extension-apk-status"),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Text(
+                                            extensionRuntimeStatus,
+                                            modifier = Modifier.testTag("extension-runtime-status"),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    item {
+                                        SectionCard("已安装扩展", "本机私有 APK 共 ${installedExtensions.size} 个；卸载不依赖网络目录。")
+                                    }
+                                    items(installedExtensions, key = { "installed:" + it.pkgName }) { installed ->
+                                        Card(modifier = Modifier.fillMaxWidth().testTag("installed-extension-${installed.pkgName}")) {
+                                            Column(modifier = Modifier.padding(12.dp)) {
+                                                Text(installed.appName + " · " + installed.versionName)
+                                                Text(installed.pkgName, style = MaterialTheme.typography.bodySmall)
+                                                TextButton(
+                                                    modifier = Modifier.testTag("uninstall-extension-${installed.pkgName}"),
+                                                    onClick = { uninstallCandidate = installed },
+                                                    enabled = !extensionStartupBusy && !extensionCatalogBusy && !mangaBusy &&
+                                                        extensionInstallBusyPackage == null && extensionApkBusyPackage == null) { Text("卸载") }
+                                            }
+                                        }
+                                    }
+                                    if (extensionCatalog != null) {
+                                        item {
+                                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                Column {
+                                                    TextButton(onClick = { languageMenu = true }) { Text(catalogLanguage.label) }
+                                                    DropdownMenu(expanded = languageMenu, onDismissRequest = { languageMenu = false }) {
+                                                        MangaCatalogManagement.Language.entries.forEach { lang ->
+                                                            DropdownMenuItem(text = { Text(lang.label) }, onClick = {
+                                                                catalogLanguage = lang; languageMenu = false
+                                                            })
+                                                        }
+                                                    }
+                                                }
+                                                Column {
+                                                    TextButton(onClick = { installFilterMenu = true }) { Text(catalogInstallFilter.label) }
+                                                    DropdownMenu(expanded = installFilterMenu, onDismissRequest = { installFilterMenu = false }) {
+                                                        MangaCatalogManagement.InstallFilter.entries.forEach { filter ->
+                                                            DropdownMenuItem(text = { Text(filter.label) }, onClick = {
+                                                                catalogInstallFilter = filter; installFilterMenu = false
+                                                            })
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                            Text("筛选漫画扩展名称、站点、语言或包名")
+                                            TextField(
+                                                value = extensionCatalogQuery,
+                                                onValueChange = { value: String -> extensionCatalogQuery = value },
+                                                modifier = Modifier.fillMaxWidth().testTag("extension-catalog-query"),
+                                                singleLine = true
+                                            )
+                                            Text(
+                                                "显示 " + visibleExtensions.size + " / " +
+                                                    extensionCatalog!!.entries.count { !it.isNovel } + " 个漫画扩展",
+                                                style = MaterialTheme.typography.bodySmall
+                                            )
+                                        }
+                                    }
+                                    items(visibleExtensions, key = { "catalog:" + it.packageName }) { extension ->
+                                        Card(modifier = Modifier.fillMaxWidth()) {
+                                            Column(
+                                                modifier = Modifier.padding(14.dp),
+                                                verticalArrangement = Arrangement.spacedBy(5.dp)
+                                            ) {
+                                                Text(extension.name, style = MaterialTheme.typography.titleMedium)
+                                                val installedVersion = installedExtensions.firstOrNull { it.pkgName == extension.packageName }?.versionCode
+                                                if (installedVersion != null) Text(if (extension.versionCode > installedVersion) "有更新" else if (extension.versionCode < installedVersion) "目录版本较旧" else "已安装当前版本", style = MaterialTheme.typography.labelSmall)
+                                                Text(
+                                                    (if (extension.isNovel) "小说扩展" else "漫画扩展") +
+                                                        " · " + extension.language +
+                                                        " · " + extension.versionName,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                                Text(
+                                                    extension.packageName,
+                                                    style = MaterialTheme.typography.bodySmall
+                                                )
+                                                if (extension.sourceNames.isNotEmpty()) {
+                                                    Text(
+                                                        "站点：" + extension.sourceNames.take(4).joinToString("、") +
+                                                            if (extension.sourceNames.size > 4) " 等 " +
+                                                                extension.sourceNames.size + " 个" else "",
+                                                        style = MaterialTheme.typography.bodySmall
+                                                    )
+                                                }
+                                                Text(
+                                                    "扩展 API " + extension.extensionLib +
+                                                        " · " + when (extension.contentWarning) {
+                                                            3 -> "18+"
+                                                            2 -> "混合内容"
+                                                            1 -> "安全内容"
+                                                            else -> "内容等级未知"
+                                                        },
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                                if (extension.isNovel) {
+                                                    Text(
+                                                        "当前版本仅接入漫画扩展；小说扩展暂不安装。",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
+                                                } else {
+                                                    Button(
+                                                        onClick = { prepareMihonExtensionApk(extension) },
+                                                        modifier = Modifier.testTag("extension-download-${extension.packageName}"),
+                                                        enabled = !extensionStartupBusy && !extensionCatalogBusy &&
+                                                            extensionApkBusyPackage == null && extensionInstallBusyPackage == null &&
+                                                            !mangaBusy &&
+                                                            !extensionCatalog?.signingFingerprint.isNullOrBlank() &&
+                                                            (installedVersion == null || extension.versionCode >= installedVersion)
+                                                    ) {
+                                                        Text(
+                                                            if (extensionApkBusyPackage == extension.packageName) {
+                                                                "正在下载并校验……"
+                                                            } else {
+                                                                "下载并校验 APK"
+                                                            }
+                                                        )
+                                                    }
+                                                    val prepared = preparedMihonApks[extension.packageName]
+                                                    if (prepared != null) {
+                                                        Text(
+                                                            "APK 已通过包名、版本、扩展 API 与仓库签名校验。",
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            color = MaterialTheme.colorScheme.primary
+                                                        )
+                                                        Text(
+                                                            "下一步会在本应用进程内运行第三方扩展代码，请确认来源可信后再继续。",
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            color = MaterialTheme.colorScheme.error
+                                                        )
+                                                        Button(
+                                                            onClick = { installMihonExtensionApk(extension) },
+                                                            modifier = Modifier.testTag("extension-install-${extension.packageName}"),
+                                                            enabled = !extensionStartupBusy && !extensionCatalogBusy &&
+                                                                extensionInstallBusyPackage == null && extensionApkBusyPackage == null &&
+                                                                !mangaBusy
+                                                        ) {
+                                                            Text(
+                                                                if (extensionInstallBusyPackage == extension.packageName) {
+                                                                    "正在安装并加载……"
+                                                                } else {
+                                                                    "确认安装并加载漫画来源"
+                                                                }
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                                if (extensionCatalog?.signingFingerprint.isNullOrBlank()) {
+                                                    Text(
+                                                        "仓库未提供签名指纹，已禁用 APK 下载校验",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.error
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                }
                                 BrowseSection.SOURCES -> {
                                 item {
                                     SectionCard(
@@ -2784,13 +2788,13 @@ private fun TsubakiNextApp(
                                 item {
                                     SectionCard(
                                         title = "漫画来源管理",
-                                        detail = "当前加载 " + mangaSources.size + " 条漫画来源；未加载的 Mihon 历史记录仍保留。漫画搜索和图片验收在独立「漫画」页完成。"
+                                        detail = "当前加载 " + mangaSources.size + " 条漫画来源；未加载的 Mihon 历史记录仍保留。漫画搜索和图片验收位于「发现 > 漫画」。"
                                     )
                                     TextButton(onClick = {
                                     browseSection = BrowseSection.MANGA
                                     selectedTab = AppTab.Browse
                                 }) {
-                                        Text("打开漫画页")
+                                        Text("打开漫画分区")
                                     }
                                 }
                             
