@@ -2695,7 +2695,8 @@ private fun TsubakiNextApp(
                                                     TextButton(
                                                         onClick = {
                                                             selectedSourceId = source.id
-                                                            selectedTab = AppTab.Discover
+                                                            browseSection = BrowseSection.NOVELS
+                                                            selectedTab = AppTab.Browse
                                                         }
                                                     ) {
                                                         Text("用于搜索")
@@ -2733,7 +2734,8 @@ private fun TsubakiNextApp(
                                                             acceptanceTitle = ""
                                                             acceptanceChapter = ""
                                                             clearMangaReadingState()
-                                                            selectedTab = AppTab.Manga
+                                                            browseSection = BrowseSection.MANGA
+                                                            selectedTab = AppTab.Browse
                                                         },
                                                         enabled = !mangaBusy && extensionInstallBusyPackage == null && !extensionStartupBusy
                                                     ) {
@@ -2784,7 +2786,10 @@ private fun TsubakiNextApp(
                                         title = "漫画来源管理",
                                         detail = "当前加载 " + mangaSources.size + " 条漫画来源；未加载的 Mihon 历史记录仍保留。漫画搜索和图片验收在独立「漫画」页完成。"
                                     )
-                                    TextButton(onClick = { selectedTab = AppTab.Manga }) {
+                                    TextButton(onClick = {
+                                    browseSection = BrowseSection.MANGA
+                                    selectedTab = AppTab.Browse
+                                }) {
                                         Text("打开漫画页")
                                     }
                                 }
