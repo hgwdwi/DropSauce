@@ -43,6 +43,7 @@ PY
     fi
     if [[ "$cls" == "MihonExtensionApkPreparationUiTest" ]]; then
         grep -q 'LIVE_MIHON_APK_PREPARE_PASS package=' "$out/live-evidence.log" || rc=1
+        grep -q 'LIVE_MIHON_INSTALL_CONFIRM_CANCEL_PASS package=' "$out/live-evidence.log" || rc=1
         grep -q 'third_party_executed=NO' "$out/live-evidence.log" || rc=1
     fi
     printf '%s_EXIT=%s\n' "$cls" "$rc" | tee -a next/acceptance/RESULT.txt
