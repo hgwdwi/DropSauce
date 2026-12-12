@@ -41,15 +41,38 @@ class MangaReaderStore(context: Context) {
         prefs.edit().putInt("page:" + session.progressKey, restorePage(position, session.pages.size)).apply()
     }
 
+    /** Persists the inner scroll position of a tall, region-decoded page. */
+    fun restoreTileScrollPosition(pageKey: String, geometryKey: String, tileCount: Int): Pair<Int, Int> {
+        require(tileCount > 0)
+        if (prefs.getString("tile-geometry:$pageKey", null) != geometryKey) return 0 to 0
+        val tileIndex = prefs.getInt("tile-index:$pageKey", 0).coerceIn(0, tileCount - 1)
+        val scrollOffset = prefs.getInt("tile-offset:$pageKey", 0).coerceAtLeast(0)
+        return tileIndex to scrollOffset
+    }
+
+    fun saveTileScrollPosition(
+        pageKey: String,
+        geometryKey: String,
+        tileIndex: Int,
+        scrollOffset: Int,
+        tileCount: Int,
+    ) {
+        require(tileCount > 0)
+        prefs.edit()
+            .putString("tile-geometry:$pageKey", geometryKey)
+            .putInt("tile-index:$pageKey", tileIndex.coerceIn(0, tileCount - 1))
+            .putInt("tile-offset:$pageKey", scrollOffset.coerceAtLeast(0))
+            .apply()
+    }
+
     /**
      * Loads one page without serializing unrelated pages behind a network request.
      *
      * A striped per-key mutex coalesces duplicate requests for the same page, while a
-     * shared semaphore bounds simultaneous network/decode work. Cache metadata and
-     * pruning remain protected by a short global lock; that lock is never held while
-     * waiting for a source or decoding an image.
+     * shared semaphore bounds simultaneous network fetches. Cache metadata and pruning
+     * remain protected by a short global lock; that lock is never held while waiting for
+     * a source or decoding a Bitmap.
      */
-    /** Loads and validates encoded page bytes without allocating a decoded Bitmap. */
     suspend fun imageBytes(
         session: MangaReaderSession,
         position: Int,

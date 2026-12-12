@@ -13,8 +13,11 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.junit.Assert.*
 import org.junit.Test
@@ -22,6 +25,75 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class MangaReaderStoreTest {
+    @Test fun readerImageDecodeSchedulerCapsConcurrentBitmapAllocations() = runBlocking {
+        val scheduler = ReaderImageDecodeScheduler(maxConcurrentDecodes = 2)
+        val active = AtomicInteger()
+        val peak = AtomicInteger()
+        val completed = AtomicInteger()
+
+        coroutineScope {
+            (0 until 8).map {
+                async(Dispatchers.Default) {
+                    scheduler.withPermit {
+                        val now = active.incrementAndGet()
+                        peak.updateAndGet { previous -> maxOf(previous, now) }
+                        try {
+                            delay(40)
+                            completed.incrementAndGet()
+                        } finally {
+                            active.decrementAndGet()
+                        }
+                    }
+                }
+            }.awaitAll()
+        }
+
+        assertEquals(8, completed.get())
+        assertEquals("The two-permit budget should be fully utilized", 2, peak.get())
+        assertEquals(0, active.get())
+    }
+
+    @Test fun readerTileScrollPositionPersistsIndexAndOffsetAndRejectsStaleTileGeometry() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val store = MangaReaderStore(context)
+        val key = "tile-position-regression-fixture-20261212"
+
+        val geometry = "1200x10000:sample=1:tile=2048:count=5"
+        store.saveTileScrollPosition(key, geometry, 4, 125, 5)
+        assertEquals(4 to 125, store.restoreTileScrollPosition(key, geometry, 5))
+        store.saveTileScrollPosition(key, geometry, 99, -10, 5)
+        assertEquals("Index and offset must be clamped", 4 to 0,
+            store.restoreTileScrollPosition(key, geometry, 5))
+        store.saveTileScrollPosition(key, "1200x10000:sample=1:tile=2048:count=4", 2, 80, 4)
+        assertEquals("A changed tile count invalidates the saved geometry", 0 to 0,
+            store.restoreTileScrollPosition(key, geometry, 5))
+        store.saveTileScrollPosition(key, "1200x12001:sample=1:tile=2048:count=5", 3, 90, 5)
+        assertEquals("A geometry change with the same tile count also invalidates the old position", 0 to 0,
+            store.restoreTileScrollPosition(key, geometry, 5))
+    }
+
+    @Test fun cancelledBitmapDecodeRecyclesNativeBitmapBeforeDiscardingResult() = runBlocking {
+        val started = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val decoded = java.util.concurrent.atomic.AtomicReference<Bitmap?>()
+        val pending = launch(Dispatchers.Default) {
+            decodeReaderBitmap {
+                started.countDown()
+                check(release.await(5, TimeUnit.SECONDS))
+                Bitmap.createBitmap(24, 24, Bitmap.Config.ARGB_8888).also { decoded.set(it) }
+            }
+        }
+
+        assertTrue("Decode fixture did not start", started.await(3, TimeUnit.SECONDS))
+        pending.cancel()
+        release.countDown()
+        pending.join()
+
+        val bitmap = decoded.get()
+        assertNotNull("The blocking fixture should have completed allocation", bitmap)
+        assertTrue("A bitmap discarded by cancellation must be recycled", bitmap!!.isRecycled)
+    }
+
     @Test fun readerBitmapLeaseRecyclesNativeBitmapExactlyOnce() {
         val bitmap = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888)
         val lease = ReaderBitmapLease(bitmap)

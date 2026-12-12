@@ -26,6 +26,8 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
@@ -417,6 +419,7 @@ private fun MangaDoublePageSpread(
 private data class TiledReaderPage(
     val bytes: ByteArray,
     val info: MangaImageInfo,
+    val pageKey: String,
 )
 
 private data class ReaderImageLoadResult(
@@ -447,14 +450,19 @@ private fun ReaderImage(
         image = null
         tiledPage = null
         try {
-            val loaded = withContext(Dispatchers.IO) {
-                val bytes = store.imageBytes(session, index, refresh = retry > 0)
-                val info = MangaImageDecoder.inspect(bytes)
-                if (vertical && info.requiresTiling) {
-                    ReaderImageLoadResult(tiledPage = TiledReaderPage(bytes, info))
-                } else {
-                    ReaderImageLoadResult(bitmap = ReaderBitmapLease(MangaImageDecoder.decode(bytes)))
+            val bytes = withContext(Dispatchers.IO) {
+                store.imageBytes(session, index, refresh = retry > 0)
+            }
+            val info = withContext(Dispatchers.IO) { MangaImageDecoder.inspect(bytes) }
+            val loaded = if (vertical && info.requiresTiling) {
+                ReaderImageLoadResult(
+                    tiledPage = TiledReaderPage(bytes, info, session.cacheKey(index))
+                )
+            } else {
+                val lease = decodeReaderBitmap {
+                    MangaImageDecoder.decode(bytes)
                 }
+                ReaderImageLoadResult(bitmap = lease)
             }
             image = loaded.bitmap
             tiledPage = loaded.tiledPage
@@ -481,6 +489,7 @@ private fun ReaderImage(
     when {
         vertical && tiledPage != null -> {
             TiledReaderImage(
+                store = store,
                 page = tiledPage!!,
                 pageDescription = pageLabel,
                 modifier = modifier,
@@ -526,6 +535,7 @@ private fun ReaderImage(
 
 @Composable
 private fun TiledReaderImage(
+    store: MangaReaderStore,
     page: TiledReaderPage,
     pageDescription: String,
     modifier: Modifier = Modifier,
@@ -534,21 +544,54 @@ private fun TiledReaderImage(
     // Keep the tile list bounded inside the outer chapter list. Compose's nested-scroll
     // chain hands off further downward motion to the outer list at the final tile.
     val viewportHeight = (configuration.screenHeightDp - 220).coerceAtLeast(320).dp
-    val state = rememberLazyListState()
-    LazyColumn(
-        state = state,
-        modifier = modifier.fillMaxWidth().height(viewportHeight).testTag("webtoon-tile-list"),
-    ) {
-        items(
-            count = page.info.tileCount,
-            key = { index -> "$pageDescription:tile:$index" },
-        ) { tileIndex ->
-            ReaderImageTile(
-                bytes = page.bytes,
-                info = page.info,
-                tileIndex = tileIndex,
-                pageDescription = pageDescription,
-            )
+    key(page.pageKey, page.info.geometryKey) {
+        val restoredPosition = remember {
+            store.restoreTileScrollPosition(page.pageKey, page.info.geometryKey, page.info.tileCount)
+        }
+        val state = rememberLazyListState(
+            initialFirstVisibleItemIndex = restoredPosition.first,
+            initialFirstVisibleItemScrollOffset = restoredPosition.second,
+        )
+        LaunchedEffect(state, page.pageKey, page.info.geometryKey) {
+            snapshotFlow { state.firstVisibleItemIndex to state.firstVisibleItemScrollOffset }
+                .distinctUntilChanged()
+                .collectLatest { (tileIndex, scrollOffset) ->
+                    delay(250)
+                    store.saveTileScrollPosition(
+                        page.pageKey,
+                        page.info.geometryKey,
+                        tileIndex,
+                        scrollOffset,
+                        page.info.tileCount,
+                    )
+                }
+        }
+        DisposableEffect(state, page.pageKey, page.info.geometryKey) {
+            onDispose {
+                store.saveTileScrollPosition(
+                    page.pageKey,
+                    page.info.geometryKey,
+                    state.firstVisibleItemIndex,
+                    state.firstVisibleItemScrollOffset,
+                    page.info.tileCount,
+                )
+            }
+        }
+        LazyColumn(
+            state = state,
+            modifier = modifier.fillMaxWidth().height(viewportHeight).testTag("webtoon-tile-list"),
+        ) {
+            items(
+                count = page.info.tileCount,
+                key = { index -> "$pageDescription:tile:$index" },
+            ) { tileIndex ->
+                ReaderImageTile(
+                    bytes = page.bytes,
+                    info = page.info,
+                    tileIndex = tileIndex,
+                    pageDescription = pageDescription,
+                )
+            }
         }
     }
 }
@@ -570,10 +613,9 @@ private fun ReaderImageTile(
         lease = null
         failed = false
         try {
-            val bitmap = withContext(Dispatchers.IO) {
+            lease = decodeReaderBitmap {
                 MangaImageDecoder.decodeRegion(bytes, info, tileIndex)
             }
-            lease = ReaderBitmapLease(bitmap)
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {

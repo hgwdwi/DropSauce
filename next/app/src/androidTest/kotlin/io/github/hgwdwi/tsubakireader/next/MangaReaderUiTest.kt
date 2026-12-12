@@ -5,6 +5,7 @@ import android.graphics.Color
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -78,6 +79,7 @@ class MangaReaderUiTest {
         val tallImage = png(900, 10_000, Color.CYAN)
         val info = MangaImageDecoder.inspect(tallImage)
         assertTrue("The fixture must exercise the tiled reader path", info.requiresTiling)
+        val showReader = mutableStateOf(true)
         val engine = ReaderFixtureEngine(mapOf(0 to tallImage), pageCount = 1)
         val source = SourceDescriptor(
             id = "reader-tiled-ui-fixture",
@@ -100,8 +102,10 @@ class MangaReaderUiTest {
 
         try {
             composeRule.setContent {
-                MaterialTheme {
-                    MangaReaderScreen(initialSession = session, onClose = {})
+                if (showReader.value) {
+                    MaterialTheme {
+                        MangaReaderScreen(initialSession = session, onClose = {})
+                    }
                 }
             }
             val firstTile = "第 1 页 · 图块 1/${info.tileCount}"
@@ -116,6 +120,18 @@ class MangaReaderUiTest {
 
             composeRule.onNodeWithTag("webtoon-tile-list")
                 .performScrollToNode(hasContentDescription(lastTile))
+            composeRule.waitUntil(15_000) {
+                composeRule.onAllNodesWithContentDescription(lastTile)
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.waitUntil(5_000) {
+                store.restoreTileScrollPosition(session.cacheKey(0), info.geometryKey, info.tileCount).first == info.tileCount - 1
+            }
+            composeRule.runOnIdle { showReader.value = false }
+            composeRule.waitUntil(5_000) {
+                composeRule.onAllNodesWithTag("webtoon-tile-list").fetchSemanticsNodes().isEmpty()
+            }
+            composeRule.runOnIdle { showReader.value = true }
             composeRule.waitUntil(15_000) {
                 composeRule.onAllNodesWithContentDescription(lastTile)
                     .fetchSemanticsNodes().isNotEmpty()
