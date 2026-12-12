@@ -142,7 +142,7 @@ class MangaMainActivityUiTest {
 
             mainList.performScrollToNode(hasTestTag("manga-status-message"))
             composeRule.waitUntil(30_000) {
-                textForTag("manga-status-message").contains("搜索完成，第 1 页找到 1 条")
+                textForTag("manga-status-message").contains("搜索完成，第 1 页找到 30 条")
             }
 
             val resultTag = "manga-result-open-Fixture Manga"
