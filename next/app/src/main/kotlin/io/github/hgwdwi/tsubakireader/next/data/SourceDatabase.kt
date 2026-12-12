@@ -127,6 +127,9 @@ abstract class ReaderDatabase : RoomDatabase() {
         val existing = dao.getAll()
         if (original != null) {
             require(original.classification == "MANGA_NATIVE_JSON") { "只能编辑原生漫画来源" }
+            require(original.ruleCompatibility != "GODA_NATIVE_V1") {
+                "GoDa 专用协议来源由原生引擎管理，不能按通用 CSS 规则编辑"
+            }
             val current = existing.firstOrNull { it.id == original.id }
             require(current == original) { "来源已变更，请关闭编辑器并重新打开" }
             if (candidate.id == original.id) return@withTransaction false
