@@ -16,14 +16,14 @@ object BuiltInNovelSourceCatalog {
             "bookSourceGroup": "内置轻小说",
             "bookSourceComment": "内置静态 CSS/GET 适配。搜索关键词按 ESJ Zone 标签查询；部分章节可能要求登录或受站点访问限制。不会执行站点脚本、绕过登录或访问付费内容。",
             "enabled": false,
-            "searchUrl": "/tags/{{key}}/",
+            "searchUrl": "/tags/{{key}}/{{page}}.html",
             "ruleSearch": {
               "bookList": "@css:div.col-xl-9.col-lg-8.p-r-30 > div.row > div || .product-item",
               "name": "@css:.card-title a, .product-title@text",
               "author": "@css:.card-author a@text",
               "bookUrl": "@css:div > div > div > h5 > a, .product-title > a@href",
               "coverUrl": "@css:.main-img img@data-src",
-              "lastChapter": "@css:.card-ep.mt-2 a@text",
+              "lastChapter": "@css:div > div > div[class=card-ep mt-2]@text||@css:.book-ep a@text",
               "checkKeyWord": "魔法"
             },
             "ruleBookInfo": {
