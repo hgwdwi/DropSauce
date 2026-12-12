@@ -60,12 +60,15 @@ class MihonExtensionCatalogUiTest {
 
         mainList.performScrollToNode(hasTestTag("extension-catalog-query"))
         composeRule.onNodeWithTag("extension-catalog-query")
-            .performTextInput("eu.kanade.tachiyomi.extension.zh")
+            .performTextInput("eu.kanade.tachiyomi.extension.zh.baozimhorg")
         composeRule.waitUntil(30_000) {
-            readCatalogCountOrNull()?.first?.let { it > 0 } == true
+            readCatalogCountOrNull()?.first == 1 &&
+                composeRule.onAllNodesWithTag("extension-catalog-item-eu.kanade.tachiyomi.extension.zh.baozimhorg").fetchSemanticsNodes().isNotEmpty()
         }
         val packageFiltered = readCatalogCount()
-        assertTrue("Package-name search exceeded the Chinese catalogue", packageFiltered.first <= chinese.first)
+        assertTrue("Exact package-name search should return exactly one GoDa catalogue entry", packageFiltered.first == 1)
+        composeRule.onNodeWithTag("extension-catalog-item-${target}").fetchSemanticsNode()
+        composeRule.onNodeWithTag("extension-apk-status").assertTextEquals("尚未下载或验证扩展 APK")
 
         Log.i(
             "MangaAcceptance",
