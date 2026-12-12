@@ -3,6 +3,8 @@ package io.github.hgwdwi.tsubakireader.next.reader
 import android.graphics.Bitmap
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -22,5 +24,12 @@ internal class ReaderBitmapLease(bitmap: Bitmap) : AutoCloseable {
         if (closed.compareAndSet(false, true) && !ownedBitmap.isRecycled) {
             ownedBitmap.recycle()
         }
+    }
+}
+
+@Composable
+internal fun ReaderBitmapLeaseEffect(lease: ReaderBitmapLease?) {
+    DisposableEffect(lease) {
+        onDispose { lease?.close() }
     }
 }
