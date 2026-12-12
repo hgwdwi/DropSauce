@@ -205,4 +205,50 @@ class MangaReaderStoreTest {
         }
     }
 
+
+    @Test fun prefetchesTheNextTwoPagesConcurrentlyAndCachesBoth() = runBlocking {
+        val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+        val store = MangaReaderStore(ctx)
+        store.clearCache()
+        val bytes = fixturePng()
+        val started = CountDownLatch(2)
+        val release = CountDownLatch(1)
+        val active = AtomicInteger()
+        val peak = AtomicInteger()
+        val requests = AtomicInteger()
+        val engine = fixtureEngine {
+            requests.incrementAndGet()
+            val now = active.incrementAndGet()
+            peak.updateAndGet { previous -> maxOf(previous, now) }
+            started.countDown()
+            try {
+                check(release.await(10, TimeUnit.SECONDS)) { "Timed out waiting for parallel prefetch release" }
+            } finally {
+                active.decrementAndGet()
+            }
+            bytes
+        }
+        val session = fixtureSession(engine, "parallel-prefetch")
+
+        try {
+            val pending = async(Dispatchers.IO) { store.prefetch(session, 0) }
+            val twoStarted = withContext(Dispatchers.IO) { started.await(3, TimeUnit.SECONDS) }
+            release.countDown()
+            pending.await()
+
+            assertTrue("The next two pages should prefetch concurrently", twoStarted)
+            assertEquals(2, requests.get())
+            assertEquals("Prefetch must respect the two-download ceiling", 2, peak.get())
+
+            // Prefetched pages must be available from the encoded cache without new requests.
+            store.image(session, 1).recycle()
+            store.image(session, 2).recycle()
+            assertEquals(2, requests.get())
+        } finally {
+            release.countDown()
+            store.clearCache()
+        }
+    }
+
+
 }
