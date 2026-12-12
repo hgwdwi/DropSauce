@@ -195,6 +195,8 @@ class MangaOfflineChapterStore(context: Context) {
             parsePageNumbers(manifest["pages"]) != session.pages.map { it.pageNumber }) {
             return@withContext null
         }
+        // Check only the requested image here; scanning all chapter files on every page
+        // would make a long offline chapter increasingly expensive to read.
         val pageNumber = session.pages[position].pageNumber
         val file = File(directory, "$pageNumber.img")
         runCatching { file.takeIf { it.isFile && it.length() in 1..MAX_IMAGE_BYTES.toLong() }?.readBytes() }
