@@ -302,13 +302,18 @@ private fun MangaContinuousReader(
 
     LaunchedEffect(listState, pages.size, nextChapterIndex, retryToken) {
         snapshotFlow {
-            val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index
+            val lastVisiblePage = listState.layoutInfo.visibleItemsInfo
+                .lastOrNull { it.index < pages.size }?.index
                 ?: listState.firstVisibleItemIndex
-            Triple(lastVisible, pages.size, loading)
-        }.distinctUntilChanged().collect { (lastVisible, pageCount, isLoading) ->
+            Triple(lastVisiblePage, pages.size, loading)
+        }.distinctUntilChanged().collect { (lastVisiblePage, _, isLoading) ->
+            val visiblePage = pages.getOrNull(lastVisiblePage)
+            val approachingEndOfLoadedChapter = visiblePage != null &&
+                visiblePage.session.chapterIndex == nextChapterIndex - 1 &&
+                visiblePage.pageIndex >= visiblePage.session.pages.lastIndex - 1
             if (!isLoading && loadError.isBlank() &&
                 nextChapterIndex < initialSession.chapters.size &&
-                lastVisible >= pageCount - 2
+                approachingEndOfLoadedChapter
             ) {
                 loading = true
                 loadError = ""
