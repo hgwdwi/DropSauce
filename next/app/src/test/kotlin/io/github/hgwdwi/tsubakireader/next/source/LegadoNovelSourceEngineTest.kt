@@ -473,6 +473,162 @@ class LegadoNovelSourceEngineTest {
         assertEquals(16, readBoundedNovelResponse(java.io.ByteArrayInputStream(ByteArray(16)), 16).size)
     }
 
+    @Test
+    fun testRunsSearchDetailTocAndContentWhenCheckKeywordIsDeclared() = runBlocking {
+        val acceptanceJson = sourceJson.replace(
+            "\"lastChapter\": \".latest@text\"",
+            "\"lastChapter\": \".latest@text\", \"checkKeyWord\": \"Moon Light\""
+        )
+        val source = SourceDescriptor(
+            id = "acceptance",
+            name = "Acceptance fixture",
+            baseUrl = "https://example.test/",
+            rawConfiguration = acceptanceJson,
+            enabled = false
+        )
+        val transport = FakeTransport(
+            mapOf(
+                "https://example.test/" to "<html>Home</html>",
+                "https://example.test/search?q=Moon+Light&page=1" to """
+                    <div class="book">
+                      <h2><a href="/book/1">Moon Light</a></h2>
+                      <span class="author">A. Writer</span>
+                      <img class="cover" src="/covers/1.jpg">
+                      <span class="latest">Chapter 12</span>
+                    </div>
+                """.trimIndent(),
+                "https://example.test/book/1" to """
+                    <h1>Moon Light</h1>
+                    <span class="detail-author">A. Writer</span>
+                    <div class="intro">A short description.</div>
+                    <img class="detail-cover" src="/covers/1.jpg">
+                    <a class="toc" href="/toc/1">TOC</a>
+                """.trimIndent(),
+                "https://example.test/toc/1" to """
+                    <ul class="chapters"><li><a href="/chapter/1">Chapter 1</a></li></ul>
+                """.trimIndent(),
+                "https://example.test/chapter/1" to """
+                    <div id="content"><p>First paragraph.</p><p>Second paragraph.</p></div>
+                """.trimIndent()
+            )
+        )
+
+        val report = LegadoNovelSourceEngine(transport).test(source)
+
+        assertEquals(SourceVerification.CONTENT_PASSED, report.verification)
+        assertEquals("CONTENT", report.stage)
+        assertTrue(report.safeMessage.contains("完整链路通过"))
+        assertEquals(
+            listOf(
+                "https://example.test/",
+                "https://example.test/search?q=Moon+Light&page=1",
+                "https://example.test/book/1",
+                "https://example.test/toc/1",
+                "https://example.test/chapter/1"
+            ),
+            transport.requestedUrls
+        )
+    }
+
+
+    @Test
+    fun testSkipsAnInaccessibleFirstChapterAndAcceptsTheNextReadableChapter() = runBlocking {
+        val acceptanceJson = sourceJson.replace(
+            "\"lastChapter\": \".latest@text\"",
+            "\"lastChapter\": \".latest@text\", \"checkKeyWord\": \"Moon Light\""
+        )
+        val source = SourceDescriptor(
+            id = "acceptance",
+            name = "Acceptance fixture",
+            baseUrl = "https://example.test/",
+            rawConfiguration = acceptanceJson,
+            enabled = false
+        )
+        val transport = FakeTransport(
+            mapOf(
+                "https://example.test/" to "<html>Home</html>",
+                "https://example.test/search?q=Moon+Light&page=1" to """
+                    <div class="book">
+                      <h2><a href="/book/1">Moon Light</a></h2>
+                      <span class="author">A. Writer</span>
+                      <img class="cover" src="/covers/1.jpg">
+                      <span class="latest">Chapter 12</span>
+                    </div>
+                """.trimIndent(),
+                "https://example.test/book/1" to """
+                    <h1>Moon Light</h1>
+                    <span class="detail-author">A. Writer</span>
+                    <div class="intro">A short description.</div>
+                    <img class="detail-cover" src="/covers/1.jpg">
+                    <a class="toc" href="/toc/1">TOC</a>
+                """.trimIndent(),
+                "https://example.test/toc/1" to """
+                    <ul class="chapters">
+                      <li><a href="/chapter/1">Chapter 1</a></li>
+                      <li><a href="/chapter/2">Chapter 2</a></li>
+                    </ul>
+                """.trimIndent(),
+                "https://example.test/chapter/1" to """<div id="content"></div>""",
+                "https://example.test/chapter/2" to """
+                    <div id="content"><p>Public chapter text.</p></div>
+                """.trimIndent()
+            )
+        )
+
+        val report = LegadoNovelSourceEngine(transport).test(source)
+
+        assertEquals(SourceVerification.CONTENT_PASSED, report.verification)
+        assertEquals("CONTENT", report.stage)
+        assertTrue(report.safeMessage.contains("第 2 章"))
+        assertEquals(
+            listOf(
+                "https://example.test/",
+                "https://example.test/search?q=Moon+Light&page=1",
+                "https://example.test/book/1",
+                "https://example.test/toc/1",
+                "https://example.test/chapter/1",
+                "https://example.test/chapter/2"
+            ),
+            transport.requestedUrls
+        )
+    }
+
+    @Test
+    fun supportsEsjForumContentSelectorsAndHtmlExtraction() = runBlocking {
+        val source = SourceDescriptor(
+            id = "esj-content",
+            name = "ESJ content fixture",
+            baseUrl = "https://example.test/",
+            rawConfiguration = sourceJson.replace(
+                "\"#content@text\"",
+                "\"@css:div.forum-content.mt-3,div.d_post_content.j_d_post_content@all\""
+            ),
+            enabled = false
+        )
+        val transport = FakeTransport(
+            mapOf(
+                "https://example.test/chapter/1" to """
+                    <div class="d_post_content j_d_post_content">
+                      <p>First paragraph.</p>
+                      <p>Second paragraph.</p>
+                    </div>
+                """.trimIndent()
+            )
+        )
+
+        val content = LegadoNovelSourceEngine(transport).loadContent(
+            source,
+            NovelChapter(
+                title = "Chapter 1",
+                url = "https://example.test/chapter/1",
+                order = 0
+            )
+        )
+
+        assertEquals("First paragraph.\nSecond paragraph.", content.text)
+        assertEquals(1, content.pagesLoaded)
+    }
+
     private class PostFakeTransport(private val response: String) : LegadoHtmlTransport {
         lateinit var url: String
         lateinit var body: String

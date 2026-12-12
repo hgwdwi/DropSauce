@@ -2,12 +2,20 @@
 set -Eeuo pipefail
 mkdir -p next/acceptance
 overall=0
+{
+    echo "EMULATOR_DNS1=$(adb shell getprop net.dns1 | tr -d '\\r')"
+    echo "EMULATOR_DNS2=$(adb shell getprop net.dns2 | tr -d '\\r')"
+    echo "--- raw.githubusercontent.com ---"
+    adb shell toybox nslookup raw.githubusercontent.com || true
+    echo "--- www.peppercarrot.com ---"
+    adb shell toybox nslookup www.peppercarrot.com || true
+} > next/acceptance/emulator-network-dns.log 2>&1
 run_class() {
     local cls="$1" expected="$2"
     local out="next/acceptance/$cls"
     local timeout_seconds=240
     case "$cls" in
-        MangaReaderUiTest|MangaMainActivityUiTest|BrowseResultCardsUiTest|MihonHomeNavigationUiTest|MihonExtensionCatalogUiTest|MihonExtensionApkPreparationUiTest|MangaDiscoveryControlsUiTest|MangaChapterListControlsUiTest)
+        MangaReaderUiTest|MangaMainActivityUiTest|BrowseResultCardsUiTest|MihonHomeNavigationUiTest|BuiltInNovelSourceUiTest|MihonExtensionCatalogUiTest|MihonExtensionApkPreparationUiTest|MangaDiscoveryControlsUiTest|MangaChapterListControlsUiTest)
             timeout_seconds=300
             ;;
         MangaLiveNetworkTest|GoDaNativeLiveTest|GoDaNativeMainActivityLiveTest|NovelCatalogLiveTest)
@@ -68,6 +76,7 @@ print(f"{cls}: {len(cases)}/{expected} passed")
 PY
     if [[ "$cls" == "NovelCatalogLiveTest" ]]; then
         test "$(grep -c 'LIVE_NOVEL_PACK id=' "$out/live-evidence.log" || true)" -eq 5 || rc=1
+        grep -q 'LIVE_NOVEL_BUILTIN_PASS' "$out/live-evidence.log" || rc=1
     fi
     if [[ "$cls" == "MangaLiveNetworkTest" ]]; then
         grep -q 'LIVE_INDEX entries=' "$out/live-evidence.log" || rc=1
@@ -104,6 +113,7 @@ run_class MangaReaderUiTest 8
 run_class MangaMainActivityUiTest 1
 run_class BrowseResultCardsUiTest 1
 run_class MihonHomeNavigationUiTest 1
+run_class BuiltInNovelSourceUiTest 1
 run_class MihonExtensionCatalogUiTest 1
 run_class MihonExtensionApkPreparationUiTest 1
 run_class MangaDiscoveryControlsUiTest 3

@@ -34,28 +34,73 @@ class LegadoNovelSourceEngine(
     private companion object {
         const val MAX_TOC_PAGES = 20
         const val MAX_CONTENT_PAGES = 20
+        const val MAX_CONTENT_TEST_CHAPTERS = 5
     }
 
     override suspend fun test(source: SourceDescriptor): SourceTestReport {
         val now = System.currentTimeMillis()
+        var stage = "BASE_URL"
         return runCatching {
             val config = LegadoSourceConfig.parse(source)
             val html = transport.get(config.baseUrl, config.headers, config.responseCharsetName())
             require(html.isNotBlank()) { "来源首页返回空内容" }
-            SourceTestReport(
-                sourceId = source.id,
-                family = SourceFamily.NOVEL,
-                verification = SourceVerification.CONNECTIVITY_PASSED,
-                stage = "BASE_URL",
-                checkedAtEpochMs = now,
-                safeMessage = "首页连通；尚未验证搜索、目录和正文"
-            )
+
+            val checkKeyword = config.ruleObject("ruleSearch").string("checkKeyWord").trim()
+            if (checkKeyword.isBlank()) {
+                SourceTestReport(
+                    sourceId = source.id,
+                    family = SourceFamily.NOVEL,
+                    verification = SourceVerification.CONNECTIVITY_PASSED,
+                    stage = stage,
+                    checkedAtEpochMs = now,
+                    safeMessage = "首页连通；尚未验证搜索、目录和正文"
+                )
+            } else {
+                stage = "SEARCH"
+                val hits = search(source, NovelSearchRequest(checkKeyword))
+                require(hits.isNotEmpty()) { "完整验收失败：测试关键词「$checkKeyword」没有搜索结果" }
+
+                stage = "DETAIL"
+                val detail = loadDetail(source, hits.first().detailUrl)
+
+                stage = "TOC"
+                val chapters = loadChapters(source, detail)
+                require(chapters.isNotEmpty()) { "完整验收失败：详情已打开，但没有提取到章节目录" }
+
+                stage = "CONTENT"
+                val contentCandidates = chapters.take(MAX_CONTENT_TEST_CHAPTERS)
+                val contentFailures = mutableListOf<String>()
+                var verifiedContent: Pair<NovelChapter, NovelContent>? = null
+                for (chapter in contentCandidates) {
+                    val attempt = runCatching { loadContent(source, chapter) }
+                    val candidate = attempt.getOrNull()
+                    if (candidate != null && candidate.text.isNotBlank()) {
+                        verifiedContent = chapter to candidate
+                        break
+                    }
+                    contentFailures += attempt.exceptionOrNull()?.message ?: "正文为空"
+                }
+                val (verifiedChapter, content) = verifiedContent ?: throw LegadoSourceException(
+                    "CONTENT",
+                    "前 ${contentCandidates.size} 章均未提取到可访问正文；" +
+                        contentFailures.joinToString("；").take(500)
+                )
+
+                SourceTestReport(
+                    sourceId = source.id,
+                    family = SourceFamily.NOVEL,
+                    verification = SourceVerification.CONTENT_PASSED,
+                    stage = stage,
+                    checkedAtEpochMs = now,
+                    safeMessage = "完整链路通过：搜索 ${hits.size} 条，目录 ${chapters.size} 章，正文通过第 ${verifiedChapter.order + 1} 章（${content.text.length} 字）"
+                )
+            }
         }.getOrElse { error ->
             SourceTestReport(
                 sourceId = source.id,
                 family = SourceFamily.NOVEL,
                 verification = SourceVerification.FAILED,
-                stage = "BASE_URL",
+                stage = stage,
                 checkedAtEpochMs = now,
                 safeMessage = error.message ?: "连接失败"
             )
@@ -211,8 +256,23 @@ class LegadoNovelSourceEngine(
             val pageText = ruleValues(document, contentRule)
                 .joinToString("\n")
                 .let(::normalizeContent)
-            require(pageText.isNotBlank()) {
-                "CONTENT_PARSE: 正文分页没有提取到文本；请检查 ruleContent.content"
+            if (pageText.isBlank()) {
+                val diagnostic = when (document) {
+                    is LegadoRuleDocument.Html -> {
+                        val root = document.element
+                        val title = root.selectFirst("title")?.text().orEmpty().take(80)
+                        val bodyText = root.selectFirst("body")?.text() ?: root.text()
+                        val accessHint = listOf("登录", "登入", "login", "cloudflare", "access denied", "verify you are human")
+                            .firstOrNull { bodyText.contains(it, ignoreCase = true) }
+                        "页面标题=${title.ifBlank { "未提供" }}，页面可见文本=${bodyText.length}字" +
+                            (accessHint?.let { "，访问提示=$it" } ?: "")
+                    }
+                    is LegadoRuleDocument.Json -> "响应为 JSON"
+                }
+                throw LegadoSourceException(
+                    "CONTENT_PARSE",
+                    "正文规则未提取到文本；$diagnostic；请检查 ruleContent.content 或章节访问权限"
+                )
             }
             contentPages += pageText
 
@@ -281,7 +341,12 @@ class LegadoNovelSourceEngine(
 
     private fun normalizeContent(value: String): String {
         val plain = if (Regex("</?[A-Za-z][^>]*>").containsMatchIn(value)) {
-            Jsoup.parse(value).text()
+            Jsoup.parse(value).apply {
+                select("script, style, noscript").remove()
+                select("br").forEach { it.before(TextNode("\n")) }
+                select("p, div, li, section, article, h1, h2, h3, h4, h5, h6, blockquote, pre, tr")
+                    .forEach { it.appendText("\n") }
+            }.wholeText()
         } else {
             value
         }
