@@ -1,0 +1,55 @@
+package io.github.hgwdwi.tsubakireader.next
+
+import androidx.compose.ui.test.assertExists
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class MihonHomeNavigationUiTest {
+    @get:Rule
+    val composeRule = createAndroidComposeRule<MainActivity>()
+
+    @Test
+    fun homeUsesFiveMihonStyleTabsAndNestedBrowseSections() {
+        composeRule.waitUntil(20_000) {
+            composeRule.onNodeWithText("椿阅 Next").fetchSemanticsNodeOrNull() != null
+        }
+
+        val mainList = composeRule.onNodeWithTag("main-list")
+        listOf("library", "updates", "history", "browse", "more").forEach { tab ->
+            composeRule.onNodeWithTag("navigation-tab-$tab").assertExists()
+        }
+
+        composeRule.onNodeWithTag("navigation-tab-updates").performClick()
+        mainList.performScrollToNode(hasTestTag("navigation-tab-updates"))
+        composeRule.onNodeWithText("目录更新").assertExists()
+
+        composeRule.onNodeWithTag("navigation-tab-history").performClick()
+        composeRule.onNodeWithText("最近阅读").assertExists()
+
+        composeRule.onNodeWithTag("navigation-tab-browse").performClick()
+        mainList.performScrollToNode(hasTestTag("browse-section-novels"))
+        composeRule.onNodeWithTag("browse-section-novels").assertExists()
+        composeRule.onNodeWithTag("browse-section-manga").assertExists()
+        composeRule.onNodeWithTag("browse-section-sources").assertExists()
+
+        composeRule.onNodeWithTag("browse-section-manga").performClick()
+        mainList.performScrollToNode(hasTestTag("manga-source-selector"))
+        composeRule.onNodeWithTag("manga-source-selector").assertExists()
+
+        mainList.performScrollToNode(hasTestTag("browse-section-sources"))
+        composeRule.onNodeWithTag("browse-section-sources").performClick()
+        composeRule.onNodeWithText("社区轻小说书源目录").assertExists()
+
+        composeRule.onNodeWithTag("navigation-tab-more").performClick()
+        composeRule.onNodeWithText("完整备份 v1").assertExists()
+    }
+}
