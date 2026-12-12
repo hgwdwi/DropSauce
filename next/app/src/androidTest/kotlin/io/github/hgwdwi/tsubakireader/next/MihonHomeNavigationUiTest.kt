@@ -25,6 +25,10 @@ class MihonHomeNavigationUiTest {
         }
 
         val mainList = composeRule.onNodeWithTag("main-list")
+        composeRule.onNodeWithTag("library-layout-grid").assertExists()
+        composeRule.onNodeWithTag("library-layout-list").assertExists()
+        composeRule.onNodeWithTag("library-layout-list").performClick()
+        composeRule.onNodeWithTag("library-layout-grid").performClick()
         listOf("library", "updates", "history", "browse", "more").forEach { tab ->
             composeRule.onNodeWithTag("navigation-tab-$tab").assertExists()
         }
