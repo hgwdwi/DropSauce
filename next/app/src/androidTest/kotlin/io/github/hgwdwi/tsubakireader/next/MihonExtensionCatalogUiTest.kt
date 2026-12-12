@@ -83,9 +83,7 @@ class MihonExtensionCatalogUiTest {
     private fun readCatalogCountOrNull(): Pair<Int, Int>? = runCatching {
         val nodes = composeRule.onAllNodesWithTag("extension-catalog-count").fetchSemanticsNodes()
         val node = nodes.singleOrNull() ?: return@runCatching null
-        val label = node.config.getOrNull(SemanticsProperties.Text)
-            ?.joinToString("") { it.text }
-            ?: return@runCatching null
+        val label = node.config[SemanticsProperties.Text].joinToString("") { it.text }
         val match = Regex("""显示\s*(\d+)\s*/\s*(\d+)\s*个漫画扩展""").find(label)
             ?: return@runCatching null
         match.groupValues[1].toInt() to match.groupValues[2].toInt()
