@@ -2,6 +2,8 @@ package io.github.hgwdwi.tsubakireader.next.reader
 
 import android.content.Context
 import io.github.hgwdwi.tsubakireader.next.source.MangaImageDecoder
+import io.github.hgwdwi.tsubakireader.next.source.MangaPageRef
+import java.util.Base64
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
@@ -48,6 +50,8 @@ class MangaOfflineChapterStore(context: Context) {
         val pageNumbers = parsePageNumbers(manifest["pages"]) ?: return false
         val count = manifest["pageCount"]?.toIntOrNull() ?: return false
         if (count <= 0 || count != pageNumbers.size || count > MAX_PAGES) return false
+        val refsFile = File(directory, "pages.txt")
+        if (!refsFile.isFile || refsFile.length() !in 1..MAX_MANIFEST_BYTES.toLong()) return false
         return pageNumbers.all { number ->
             val file = File(directory, "$number.img")
             file.isFile && file.length() in 1..MAX_IMAGE_BYTES.toLong()
@@ -134,6 +138,22 @@ class MangaOfflineChapterStore(context: Context) {
                     StandardCopyOption.ATOMIC_MOVE
                 )
 
+                // Persist the source page references too, so the chapter can be opened
+                // again without asking the source engine to resolve its page list.
+                val refs = session.pages.joinToString("\\n") { page ->
+                    val url = Base64.getUrlEncoder().withoutPadding().encodeToString(page.imageUrl.toByteArray(Charsets.UTF_8))
+                    val referer = Base64.getUrlEncoder().withoutPadding().encodeToString((page.referer ?: "").toByteArray(Charsets.UTF_8))
+                    "${page.pageNumber}\\t$url\\t$referer"
+                }
+                val refsPart = File(staging, "pages.part")
+                refsPart.writeText(refs, Charsets.UTF_8)
+                Files.move(
+                    refsPart.toPath(),
+                    File(staging, "pages.txt").toPath(),
+                    StandardCopyOption.REPLACE_EXISTING,
+                    StandardCopyOption.ATOMIC_MOVE
+                )
+
                 val destination = File(root, key)
                 if (destination.exists()) check(destination.deleteRecursively()) { "无法替换旧离线章节" }
                 Files.move(staging.toPath(), destination.toPath(), StandardCopyOption.ATOMIC_MOVE)
@@ -146,10 +166,37 @@ class MangaOfflineChapterStore(context: Context) {
         }
     }
 
+    suspend fun loadPageRefs(chapterKey: String): List<MangaPageRef>? = withContext(Dispatchers.IO) {
+        if (!isDownloaded(chapterKey)) return@withContext null
+        val file = File(File(root, chapterKey), "pages.txt")
+        runCatching {
+            file.readLines(Charsets.UTF_8).map { line ->
+                val fields = line.split('\t')
+                require(fields.size == 3)
+                val number = fields[0].toInt()
+                val url = String(Base64.getUrlDecoder().decode(fields[1]), Charsets.UTF_8)
+                val referer = String(Base64.getUrlDecoder().decode(fields[2]), Charsets.UTF_8).ifBlank { null }
+                require(number >= 0 && url.isNotBlank())
+                MangaPageRef(number, url, referer)
+            }.also { refs ->
+                require(refs.isNotEmpty() && refs.zipWithNext().all { (a, b) -> a.pageNumber < b.pageNumber })
+                val manifest = readManifest(File(root, chapterKey))!!
+                require(refs.map { it.pageNumber } == parsePageNumbers(manifest["pages"]))
+            }
+        }.getOrNull()
+    }
+
     suspend fun readPage(session: MangaReaderSession, position: Int): ByteArray? = withContext(Dispatchers.IO) {
-        if (position !in session.pages.indices || !isDownloaded(session)) return@withContext null
+        if (position !in session.pages.indices) return@withContext null
+        val directory = File(root, session.chapterKey)
+        val manifest = readManifest(directory) ?: return@withContext null
+        if (manifest["format"] != FORMAT_VERSION || manifest["chapterKey"] != session.chapterKey ||
+            manifest["pageCount"]?.toIntOrNull() != session.pages.size ||
+            parsePageNumbers(manifest["pages"]) != session.pages.map { it.pageNumber }) {
+            return@withContext null
+        }
         val pageNumber = session.pages[position].pageNumber
-        val file = File(File(root, session.chapterKey), "$pageNumber.img")
+        val file = File(directory, "$pageNumber.img")
         runCatching { file.takeIf { it.isFile && it.length() in 1..MAX_IMAGE_BYTES.toLong() }?.readBytes() }
             .getOrNull()
     }
@@ -184,6 +231,7 @@ class MangaOfflineChapterStore(context: Context) {
         private val DOWNLOAD_SLOTS = Semaphore(MAX_PARALLEL_DOWNLOADS)
         private const val FORMAT_VERSION = "1"
         private const val MAX_PAGES = 2000
+        private const val MAX_MANIFEST_BYTES = 1024 * 1024
         private const val MAX_IMAGE_BYTES = 20 * 1024 * 1024
         private const val MAX_CHAPTER_BYTES = 512L * 1024 * 1024
         private const val MAX_PARALLEL_DOWNLOADS = 2
