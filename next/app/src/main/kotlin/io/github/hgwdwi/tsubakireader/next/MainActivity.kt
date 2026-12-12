@@ -1756,7 +1756,7 @@ private fun TsubakiNextApp(
                                         Text(if (busy) "处理中……" else "搜索小说")
                                     }
                                 }
-                                items(searchResults, key = { "novel-result:" + it.detailUrl }) { hit ->
+                                items(searchResults) { hit ->
                                     WorkSearchResultCard(
                                         familyLabel = "小说",
                                         title = hit.title,
@@ -2092,7 +2092,7 @@ private fun TsubakiNextApp(
                                         )
                                     }
                                 }
-                                items(mangaSearchResults, key = { "manga-result:" + it.detailUrl }) { hit ->
+                                items(mangaSearchResults) { hit ->
                                     WorkSearchResultCard(
                                         familyLabel = "漫画",
                                         title = hit.title,
