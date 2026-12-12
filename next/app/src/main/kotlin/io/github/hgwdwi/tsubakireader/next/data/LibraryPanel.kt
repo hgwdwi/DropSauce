@@ -6,6 +6,14 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.FilterList
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Sort
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -22,44 +30,73 @@ fun LibraryControls(
     categories: List<String>, category: String?, onCategory: (String?) -> Unit
 ) {
     var menu by remember { mutableStateOf("") }
-    TextField(value = query, onValueChange = onQuery, singleLine = true,
-        label = { Text("搜索书架") }, modifier = Modifier.fillMaxWidth())
-    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        Box {
-            TextButton(onClick = { menu = "filter" }) { Text(filter.label) }
-            DropdownMenu(expanded = menu == "filter", onDismissRequest = { menu = "" }) {
-                LibraryFilter.entries.forEach { value ->
-                    DropdownMenuItem(text = { Text(value.label) }, onClick = { onFilter(value); menu = "" })
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            OutlinedTextField(
+                value = query,
+                onValueChange = onQuery,
+                modifier = Modifier.weight(1f).testTag("library-search"),
+                singleLine = true,
+                placeholder = { Text("搜索书架") },
+                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = "搜索") },
+                trailingIcon = {
+                    if (query.isNotBlank()) {
+                        IconButton(onClick = { onQuery("") }) {
+                            Icon(Icons.Filled.Clear, contentDescription = "清除搜索")
+                        }
+                    }
                 }
-            }
-        }
-        Box {
-            TextButton(onClick = { menu = "sort" }) { Text(sort.label) }
-            DropdownMenu(expanded = menu == "sort", onDismissRequest = { menu = "" }) {
-                LibrarySort.entries.forEach { value ->
-                    DropdownMenuItem(text = { Text(value.label) }, onClick = { onSort(value); menu = "" })
-                }
-            }
-        }
-    }
-    Row(
-        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        FilterChip(
-            selected = category == null,
-            onClick = { onCategory(null) },
-            label = { Text("全部") },
-            modifier = Modifier.testTag("library-category-all")
-        )
-        categories.forEach { value ->
-            val label = value.ifBlank { "未分类" }
-            FilterChip(
-                selected = category == value,
-                onClick = { onCategory(value) },
-                label = { Text(label) },
-                modifier = Modifier.testTag("library-category-${value.ifBlank { "uncategorized" }}")
             )
+            Box {
+                IconButton(onClick = { menu = "filter" }) {
+                    Icon(Icons.Filled.FilterList, contentDescription = "筛选")
+                }
+                DropdownMenu(expanded = menu == "filter", onDismissRequest = { menu = "" }) {
+                    LibraryFilter.entries.forEach { value ->
+                        DropdownMenuItem(
+                            text = { Text(value.label) },
+                            onClick = { onFilter(value); menu = "" }
+                        )
+                    }
+                }
+            }
+            Box {
+                IconButton(onClick = { menu = "sort" }) {
+                    Icon(Icons.Filled.Sort, contentDescription = "排序")
+                }
+                DropdownMenu(expanded = menu == "sort", onDismissRequest = { menu = "" }) {
+                    LibrarySort.entries.forEach { value ->
+                        DropdownMenuItem(
+                            text = { Text(value.label) },
+                            onClick = { onSort(value); menu = "" }
+                        )
+                    }
+                }
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            FilterChip(
+                selected = category == null,
+                onClick = { onCategory(null) },
+                label = { Text("全部") },
+                modifier = Modifier.testTag("library-category-all")
+            )
+            categories.forEach { value ->
+                val label = value.ifBlank { "未分类" }
+                FilterChip(
+                    selected = category == value,
+                    onClick = { onCategory(value) },
+                    label = { Text(label) },
+                    modifier = Modifier.testTag("library-category-${value.ifBlank { "uncategorized" }}")
+                )
+            }
         }
     }
 }
@@ -78,12 +115,18 @@ fun LibraryCoverCard(
     onOpen: (Boolean) -> Unit,
     onFavorite: () -> Unit
 ) {
-    Card(
+    Column(
         modifier = modifier
             .testTag("library-grid-card-${work.id}")
-            .clickable(enabled = available && !busy) { onOpen(false) }
+            .clickable(enabled = available && !busy) { onOpen(false) },
+        verticalArrangement = Arrangement.spacedBy(3.dp)
     ) {
-        Column {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(2f / 3f)
+                .clip(androidx.compose.foundation.shape.RoundedCornerShape(5.dp))
+        ) {
             val cover = work.coverUrl?.takeIf(String::isNotBlank)
             if (cover == null) {
                 Box(
@@ -91,59 +134,77 @@ fun LibraryCoverCard(
                         .background(MaterialTheme.colorScheme.surfaceVariant),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("暂无封面", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("无封面", style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             } else {
                 AsyncImage(
                     model = cover,
                     contentDescription = "${work.title}封面",
-                    modifier = Modifier.fillMaxWidth().aspectRatio(2f / 3f),
+                    modifier = Modifier.fillMaxWidth(),
                     contentScale = ContentScale.Crop
                 )
             }
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(9.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+            if (work.hasUpdate) {
+                Surface(
+                    modifier = Modifier.align(Alignment.TopStart).padding(4.dp),
+                    color = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(4.dp)
+                ) {
+                    Text("更新", modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                        style = MaterialTheme.typography.labelSmall)
+                }
+            }
+            if (!available) {
+                Surface(
+                    modifier = Modifier.align(Alignment.BottomStart).padding(4.dp),
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(4.dp)
+                ) {
+                    Text("来源失效", modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                        style = MaterialTheme.typography.labelSmall)
+                }
+            }
+            IconButton(
+                onClick = onFavorite,
+                enabled = !busy,
+                modifier = Modifier.align(Alignment.TopEnd)
             ) {
-                Text(
-                    work.title,
-                    style = MaterialTheme.typography.titleSmall,
-                    maxLines = 2
+                Icon(
+                    imageVector = if (work.favorite) Icons.Filled.Star else Icons.Filled.StarBorder,
+                    contentDescription = if (work.favorite) "取消收藏" else "收藏",
+                    tint = Color.White
                 )
-                Text(
-                    (if (work.family == "MANGA") "漫画" else "小说") + " · " + work.sourceName,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1
-                )
-                if (work.lastChapterTitle.isNotBlank()) {
-                    Text(
-                        work.lastChapterTitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1
-                    )
-                }
-                if (work.hasUpdate) {
-                    Text("目录有变化", style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary)
-                }
-                if (!available) {
-                    Text("来源不可用", style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.error)
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    TextButton(
-                        onClick = { onOpen(true) },
-                        enabled = available && !busy && work.lastChapterUrl.isNotBlank()
-                    ) { Text("续读") }
-                    TextButton(
-                        onClick = onFavorite,
-                        enabled = !busy
-                    ) { Text(if (work.favorite) "★ 已收藏" else "☆ 收藏") }
+            }
+            if (available && !busy && work.lastChapterUrl.isNotBlank()) {
+                FilledTonalButton(
+                    onClick = { onOpen(true) },
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(4.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                ) {
+                    Icon(Icons.Filled.PlayArrow, contentDescription = null,
+                        modifier = Modifier.size(16.dp))
+                    Text("续读", style = MaterialTheme.typography.labelSmall)
                 }
             }
         }
+        Text(
+            work.title,
+            style = MaterialTheme.typography.titleSmall,
+            maxLines = 2,
+            minLines = 2,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+        )
+        Text(
+            work.lastChapterTitle.takeIf(String::isNotBlank)
+                ?: (if (work.family == "MANGA") "漫画" else "小说") + " · " + work.sourceName,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+        )
     }
 }
 
