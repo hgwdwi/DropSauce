@@ -126,6 +126,27 @@ class MihonLiveAppUiTest {
             val installTag = "extension-install-$packageName"
             mainList.performScrollToNode(hasTestTag(installTag))
             composeRule.onNodeWithTag(installTag).performClick()
+
+            // The app must show the exact APK identity before the test accepts execution.
+            val confirmationDetailsTag = "extension-install-confirmation-details"
+            val confirmationText = "extension-install-confirm-$packageName"
+            composeRule.waitUntil(15_000) {
+                composeRule.onAllNodesWithTag(confirmationDetailsTag)
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            val confirmation = textForTag(confirmationDetailsTag)
+            assertTrue("Confirmation must identify the exact package", confirmation.contains(packageName))
+            assertTrue("Confirmation must identify version 1.6.40", confirmation.contains("1.6.40"))
+            assertTrue("Confirmation must identify version code 106040", confirmation.contains("106040"))
+            assertTrue("Confirmation must identify extension API 1.6", confirmation.contains("1.6"))
+            assertTrue(
+                "Confirmation must show the pinned Keiyoushi signer",
+                confirmation.contains("9add655a78e96c4ec7a53ef89dccb557cb5d767489fac5e785d671a5a75d4da2")
+            )
+            assertTrue("Confirmation must show the exact approved APK SHA-256", confirmation.contains(approvedSha))
+            composeRule.onNodeWithTag(confirmationText).assertIsEnabled().performClick()
+            Log.i(TAG, "LIVE_APP_UI_INSTALL_CONFIRMATION_PASS package=$packageName sha256=$approvedSha")
+
             mainList.performScrollToNode(hasTestTag("extension-runtime-status"))
             composeRule.waitUntil(90_000) {
                 runCatching {

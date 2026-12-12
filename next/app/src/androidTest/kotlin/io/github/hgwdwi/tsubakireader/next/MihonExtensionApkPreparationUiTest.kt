@@ -25,7 +25,7 @@ import org.junit.runner.RunWith
 
 /**
  * Downloads the official GoDa APK and verifies its package, version, API and repository signer.
- * It deliberately stops before the install/load action: no third-party code is executed.
+ * It opens and cancels the in-app execution confirmation: no third-party code is executed.
  */
 @RunWith(AndroidJUnit4::class)
 class MihonExtensionApkPreparationUiTest {
@@ -115,9 +115,32 @@ class MihonExtensionApkPreparationUiTest {
 
             val installTag = "extension-install-$packageName"
             mainList.performScrollToNode(hasTestTag(installTag))
-            composeRule.onNodeWithTag(installTag).assertIsEnabled()
-            // Intentionally do not click the install/load control.
+            composeRule.onNodeWithTag(installTag).assertIsEnabled().performClick()
 
+            val detailsTag = "extension-install-confirmation-details"
+            val confirmTag = "extension-install-confirm-$packageName"
+            val cancelTag = "extension-install-cancel-$packageName"
+            composeRule.waitUntil(15_000) {
+                composeRule.onAllNodesWithTag(detailsTag).fetchSemanticsNodes().isNotEmpty()
+            }
+            val confirmation = tagText(detailsTag)
+            assertTrue("Confirmation must identify the exact package", confirmation.contains(packageName))
+            assertTrue("Confirmation must identify version 1.6.40", confirmation.contains("1.6.40"))
+            assertTrue("Confirmation must identify version code 106040", confirmation.contains("106040"))
+            assertTrue("Confirmation must identify extension API 1.6", confirmation.contains("API：1.6"))
+            assertTrue("Confirmation must display the pinned repository signer", confirmation.contains(
+                "9add655a78e96c4ec7a53ef89dccb557cb5d767489fac5e785d671a5a75d4da2"
+            ))
+            assertTrue("Confirmation must display the complete APK SHA-256", confirmation.contains(digest))
+            assertTrue("Confirmation must warn that third-party code runs in-process", confirmation.contains("第三方代码"))
+            composeRule.onNodeWithTag(confirmTag).assertIsEnabled()
+            // Cancel the consent dialog. Never press the button that loads third-party code.
+            composeRule.onNodeWithTag(cancelTag).performClick()
+            composeRule.waitUntil(15_000) {
+                composeRule.onAllNodesWithTag(detailsTag).fetchSemanticsNodes().isEmpty()
+            }
+
+            assertTrue("Cancelling consent must keep the verified APK staged for a later review", prepared.exists())
             assertFalse("Preparation must not write an executable private extension", privateApk.exists())
             assertTrue(
                 "Preparation must not register a loaded GoDa extension",
@@ -131,6 +154,11 @@ class MihonExtensionApkPreparationUiTest {
             Log.i(
                 "MangaAcceptance",
                 "LIVE_MIHON_APK_PREPARE_PASS package=$packageName versionCode=$versionCode " +
+                    "sha256=$digest third_party_executed=NO"
+            )
+            Log.i(
+                "MangaAcceptance",
+                "LIVE_MIHON_INSTALL_CONFIRM_CANCEL_PASS package=$packageName " +
                     "sha256=$digest third_party_executed=NO"
             )
         } finally {

@@ -105,6 +105,7 @@ import io.github.hgwdwi.tsubakireader.next.source.MangaSourceFilterKind
 import io.github.hgwdwi.tsubakireader.next.source.MangaSourceFilterValue
 import io.github.hgwdwi.tsubakireader.next.source.MihonExtensionCatalogClient
 import io.github.hgwdwi.tsubakireader.next.source.MihonExtensionCatalogSnapshot
+import io.github.hgwdwi.tsubakireader.next.source.MihonExtensionCatalogEntry
 import io.github.hgwdwi.tsubakireader.next.source.MihonExtensionApkPreparer
 import io.github.hgwdwi.tsubakireader.next.source.AndroidPackageManagerMihonApkInspector
 import io.github.hgwdwi.tsubakireader.next.source.NovelChapter
@@ -501,6 +502,7 @@ private fun TsubakiNextApp(
     var extensionApkBusyPackage by remember { mutableStateOf<String?>(null) }
     var extensionApkStatus by remember { mutableStateOf("尚未下载或验证扩展 APK") }
     var preparedMihonApks by remember { mutableStateOf<Map<String, PreparedMihonExtensionApk>>(emptyMap()) }
+    var pendingMihonInstall by remember { mutableStateOf<MihonExtensionCatalogEntry?>(null) }
     var extensionInstallBusyPackage by remember { mutableStateOf<String?>(null) }
     var extensionRuntimeStatus by remember { mutableStateOf("正在检查应用私有目录中的 Mihon 扩展") }
     var extensionStartupBusy by remember { mutableStateOf(true) }
@@ -1435,6 +1437,61 @@ private fun TsubakiNextApp(
     }
 
     TsubakiTheme {
+        pendingMihonInstall?.let { extension ->
+            val prepared = preparedMihonApks[extension.packageName]
+            AlertDialog(
+                onDismissRequest = { pendingMihonInstall = null },
+                title = { Text("确认运行第三方扩展？") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            buildString {
+                                append("此操作会将 APK 写入椿阅私有目录，并在本应用进程内运行第三方代码。")
+                                append("\n\n仅建议在一次性 Android 15 模拟器中继续，不要在日常真机上执行。")
+                                append("\n\n包名：")
+                                append(extension.packageName)
+                                append("\n版本：")
+                                append(extension.versionName)
+                                append("（")
+                                append(extension.versionCode)
+                                append("）")
+                                if (prepared != null) {
+                                    append("\n扩展 API：")
+                                    append(prepared.extensionLib)
+                                    append("\n签名证书 SHA-256：")
+                                    append(prepared.signingFingerprint)
+                                    append("\nAPK SHA-256：")
+                                    append(prepared.sha256)
+                                } else {
+                                    append("\nAPK 暂存文件不可用，请重新下载并校验。")
+                                }
+                            },
+                            modifier = Modifier.testTag("extension-install-confirmation-details")
+                        )
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            pendingMihonInstall = null
+                            installMihonExtensionApk(extension)
+                        },
+                        enabled = prepared != null,
+                        modifier = Modifier.testTag("extension-install-confirm-${extension.packageName}")
+                    ) {
+                        Text("我已核对哈希，确认运行")
+                    }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = { pendingMihonInstall = null },
+                        modifier = Modifier.testTag("extension-install-cancel-${extension.packageName}")
+                    ) {
+                        Text("取消")
+                    }
+                }
+            )
+        }
         uninstallCandidate?.let { extension ->
             AlertDialog(
                 onDismissRequest = { uninstallCandidate = null },
@@ -2612,7 +2669,7 @@ private fun TsubakiNextApp(
                                                             color = MaterialTheme.colorScheme.error
                                                         )
                                                         Button(
-                                                            onClick = { installMihonExtensionApk(extension) },
+                                                            onClick = { pendingMihonInstall = extension },
                                                             modifier = Modifier.testTag("extension-install-${extension.packageName}"),
                                                             enabled = !extensionStartupBusy && !extensionCatalogBusy &&
                                                                 extensionInstallBusyPackage == null && extensionApkBusyPackage == null &&

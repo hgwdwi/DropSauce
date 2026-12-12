@@ -86,6 +86,7 @@ trap - EXIT
 
 grep -q 'LIVE_MIHON_PIPELINE_PASS pages=3 reload=PASS' "$ENGINE_LOG"
 grep -q 'LIVE_MIHON_CLEANUP_PASS uninstall=PASS private_apk_deleted=PASS prepared_apk_deleted=PASS' "$ENGINE_LOG"
+grep -q 'LIVE_APP_UI_INSTALL_CONFIRMATION_PASS package=' "$UI_LOG"
 grep -q 'LIVE_APP_UI_READER_PASS pages=3 mode=LTR' "$UI_LOG"
 grep -q 'LIVE_APP_UI_PROGRESS_RESTORE_PASS page=3' "$UI_LOG"
 grep -q 'LIVE_APP_UI_UNINSTALL_PASS apk_deleted=PASS history_retained=PASS disabled=PASS' "$UI_LOG"
