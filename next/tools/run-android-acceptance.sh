@@ -23,6 +23,7 @@ run_class() {
             ;;
     esac
     mkdir -p "$out"
+    adb logcat -G 8M >/dev/null 2>&1 || true
     adb logcat -c
     local rc=0
     printf 'TEST_CLASS=%s TIMEOUT_SECONDS=%s\n' "$cls" "$timeout_seconds" | tee "$out/runner.log"
@@ -33,33 +34,46 @@ run_class() {
     local reports="next/app/build/outputs/androidTest-results/connected/debug"
     if [[ -d "$reports" ]]; then cp -a "$reports" "$out/reports"; fi
 
-    # Export app-private screenshots immediately; later test invocations may reinstall the app.
+    # Reassemble PNG screenshots from bounded logcat chunks; do not rely on run-as after instrumentation.
     local screenshot_dest="next/acceptance/screenshots"
     if [[ "$cls" == "MangaMainActivityUiTest" || "$cls" == "MihonHomeNavigationUiTest" ]]; then
         mkdir -p "$screenshot_dest"
-        local screenshot_name screenshot_path
-        if [[ "$cls" == "MangaMainActivityUiTest" ]]; then
-            screenshot_name="manga-search-results"
-            screenshot_path="$(sed -n "s/.*SCREENSHOT_SAVED name=${screenshot_name} path=\\([^ ]*\\) bytes=.*/\\1/p" "$out/live-evidence.log" | head -n 1)"
-            if [[ -z "$screenshot_path" ]]; then
-                echo "SCREENSHOT_PATH_MISSING=$screenshot_name" | tee -a "$out/runner.log"
-                rc=1
-            else
-                adb exec-out run-as io.github.hgwdwi.tsubakireader.next cat "$screenshot_path" > "$screenshot_dest/$screenshot_name.png" || rc=1
-                test -s "$screenshot_dest/$screenshot_name.png" || rc=1
-            fi
-        else
-            for screenshot_name in library-default library-filter-expanded browse-overview browse-extensions browse-manga; do
-                screenshot_path="$(sed -n "s/.*SCREENSHOT_SAVED name=${screenshot_name} path=\\([^ ]*\\) bytes=.*/\\1/p" "$out/live-evidence.log" | head -n 1)"
-                if [[ -z "$screenshot_path" ]]; then
-                    echo "SCREENSHOT_PATH_MISSING=$screenshot_name" | tee -a "$out/runner.log"
-                    rc=1
-                    continue
-                fi
-                adb exec-out run-as io.github.hgwdwi.tsubakireader.next cat "$screenshot_path" > "$screenshot_dest/$screenshot_name.png" || rc=1
-                test -s "$screenshot_dest/$screenshot_name.png" || rc=1
-            done
-        fi
+        python3 - "$out/live-evidence.log" "$screenshot_dest" "$cls" <<'PY' || rc=1
+import base64, pathlib, re, struct, sys
+log_path, destination, cls = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2]), sys.argv[3]
+expected = {
+    "MangaMainActivityUiTest": ["manga-search-results"],
+    "MihonHomeNavigationUiTest": [
+        "library-default", "library-filter-expanded", "browse-overview",
+        "browse-extensions", "browse-manga",
+    ],
+}[cls]
+pattern = re.compile(r"SCREENSHOT_CHUNK name=(\S+) part=(\d+)/(\d+) data=([A-Za-z0-9+/=]+)")
+collected = {}
+for line in log_path.read_text(errors="replace").splitlines():
+    match = pattern.search(line)
+    if not match:
+        continue
+    name, part_text, total_text, payload = match.groups()
+    part, total = int(part_text), int(total_text)
+    entry = collected.setdefault(name, {"total": total, "parts": {}})
+    assert entry["total"] == total, f"{name}: inconsistent chunk total"
+    assert part not in entry["parts"], f"{name}: duplicate chunk {part}"
+    entry["parts"][part] = payload
+for name in expected:
+    assert name in collected, f"{name}: no screenshot chunks found"
+    entry = collected[name]
+    total, parts = entry["total"], entry["parts"]
+    assert total > 0 and set(parts) == set(range(1, total + 1)), f"{name}: missing screenshot chunks"
+    png = base64.b64decode("".join(parts[i] for i in range(1, total + 1)), validate=True)
+    assert png.startswith(bytes((137, 80, 78, 71, 13, 10, 26, 10))), f"{name}: invalid PNG signature"
+    assert len(png) >= 24, f"{name}: PNG is truncated"
+    width, height = struct.unpack(">II", png[16:24])
+    assert width > 0 and height > 0, f"{name}: invalid dimensions"
+    output = destination / f"{name}.png"
+    output.write_bytes(png)
+    print(f"SCREENSHOT_EXPORTED={name} SIZE={width}x{height} BYTES={len(png)} CHUNKS={total}")
+PY
     fi
     # A successful Gradle task alone is not evidence that the requested class ran.
     python3 - "$out/reports" "$cls" "$expected" <<'PY' || rc=1
