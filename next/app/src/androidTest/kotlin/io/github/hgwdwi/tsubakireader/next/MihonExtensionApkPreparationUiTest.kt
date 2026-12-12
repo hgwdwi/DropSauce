@@ -49,7 +49,7 @@ class MihonExtensionApkPreparationUiTest {
 
         try {
             composeRule.waitUntil(30_000) {
-                composeRule.onAllNodesWithText("椿阅 Next")
+                composeRule.onAllNodesWithText("书架")
                     .fetchSemanticsNodes().isNotEmpty()
             }
 
