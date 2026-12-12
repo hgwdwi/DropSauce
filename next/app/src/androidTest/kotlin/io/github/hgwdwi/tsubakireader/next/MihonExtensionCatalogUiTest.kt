@@ -31,7 +31,7 @@ class MihonExtensionCatalogUiTest {
     @Test
     fun loadsRealKeiyoushiCatalogAndFiltersChineseExtensionsWithoutExecutingApks() {
         composeRule.waitUntil(30_000) {
-            composeRule.onAllNodesWithText("椿阅 Next").fetchSemanticsNodes().isNotEmpty()
+            composeRule.onAllNodesWithText("书架").fetchSemanticsNodes().isNotEmpty()
         }
 
         val mainList = composeRule.onNodeWithTag("main-list")
