@@ -158,6 +158,13 @@ class MangaMainActivityUiTest {
                 textForTag("manga-status-message").contains("章节加载完成，共 1 章")
             }
 
+            mainList.performScrollToNode(hasTestTag("manga-detail-panel"))
+            composeRule.onNodeWithTag("manga-detail-panel").fetchSemanticsNode()
+            composeRule.onNodeWithTag("manga-detail-title").fetchSemanticsNode()
+            composeRule.onNodeWithTag("manga-detail-description").fetchSemanticsNode()
+            composeRule.onNodeWithTag("manga-detail-cover-placeholder").fetchSemanticsNode()
+            composeRule.onNodeWithTag("manga-detail-favorite").fetchSemanticsNode()
+
             // Opening the detail panel creates an in-memory LibraryWork; the DB row is
             // committed when reading progress is first recorded. Resolve the exact fixture
             // detail URL here rather than assuming the work has already been persisted.
