@@ -140,10 +140,10 @@ class MangaOfflineChapterStore(context: Context) {
 
                 // Persist the source page references too, so the chapter can be opened
                 // again without asking the source engine to resolve its page list.
-                val refs = session.pages.joinToString("\\n") { page ->
+                val refs = session.pages.joinToString("\n") { page ->
                     val url = Base64.getUrlEncoder().withoutPadding().encodeToString(page.imageUrl.toByteArray(Charsets.UTF_8))
                     val referer = Base64.getUrlEncoder().withoutPadding().encodeToString((page.referer ?: "").toByteArray(Charsets.UTF_8))
-                    "${page.pageNumber}\\t$url\\t$referer"
+                    "${page.pageNumber}\t$url\t$referer"
                 }
                 val refsPart = File(staging, "pages.part")
                 refsPart.writeText(refs, Charsets.UTF_8)
