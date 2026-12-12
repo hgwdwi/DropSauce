@@ -2504,7 +2504,7 @@ private fun TsubakiNextApp(
                                                     TextButton(onClick = { languageMenu = true }, modifier = Modifier.testTag("extension-catalog-language-filter")) { Text(catalogLanguage.label) }
                                                     DropdownMenu(expanded = languageMenu, onDismissRequest = { languageMenu = false }) {
                                                         MangaCatalogManagement.Language.entries.forEach { lang ->
-                                                            DropdownMenuItem(text = { Text(lang.label) }, onClick = {
+                                                            DropdownMenuItem(text = { Text(lang.label) }, modifier = Modifier.testTag("extension-language-option-${lang.name.lowercase()}"), onClick = {
                                                                 catalogLanguage = lang; languageMenu = false
                                                             })
                                                         }
@@ -2514,7 +2514,7 @@ private fun TsubakiNextApp(
                                                     TextButton(onClick = { installFilterMenu = true }, modifier = Modifier.testTag("extension-catalog-install-filter")) { Text(catalogInstallFilter.label) }
                                                     DropdownMenu(expanded = installFilterMenu, onDismissRequest = { installFilterMenu = false }) {
                                                         MangaCatalogManagement.InstallFilter.entries.forEach { filter ->
-                                                            DropdownMenuItem(text = { Text(filter.label) }, onClick = {
+                                                            DropdownMenuItem(text = { Text(filter.label) }, modifier = Modifier.testTag("extension-install-filter-option-${filter.name.lowercase()}"), onClick = {
                                                                 catalogInstallFilter = filter; installFilterMenu = false
                                                             })
                                                         }
