@@ -2501,7 +2501,7 @@ private fun TsubakiNextApp(
                                         item {
                                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                                 Column {
-                                                    TextButton(onClick = { languageMenu = true }) { Text(catalogLanguage.label) }
+                                                    TextButton(onClick = { languageMenu = true }, modifier = Modifier.testTag("extension-catalog-language-filter")) { Text(catalogLanguage.label) }
                                                     DropdownMenu(expanded = languageMenu, onDismissRequest = { languageMenu = false }) {
                                                         MangaCatalogManagement.Language.entries.forEach { lang ->
                                                             DropdownMenuItem(text = { Text(lang.label) }, onClick = {
@@ -2511,7 +2511,7 @@ private fun TsubakiNextApp(
                                                     }
                                                 }
                                                 Column {
-                                                    TextButton(onClick = { installFilterMenu = true }) { Text(catalogInstallFilter.label) }
+                                                    TextButton(onClick = { installFilterMenu = true }, modifier = Modifier.testTag("extension-catalog-install-filter")) { Text(catalogInstallFilter.label) }
                                                     DropdownMenu(expanded = installFilterMenu, onDismissRequest = { installFilterMenu = false }) {
                                                         MangaCatalogManagement.InstallFilter.entries.forEach { filter ->
                                                             DropdownMenuItem(text = { Text(filter.label) }, onClick = {
@@ -2531,12 +2531,13 @@ private fun TsubakiNextApp(
                                             Text(
                                                 "显示 " + visibleExtensions.size + " / " +
                                                     extensionCatalog!!.entries.count { !it.isNovel } + " 个漫画扩展",
+                                                modifier = Modifier.testTag("extension-catalog-count"),
                                                 style = MaterialTheme.typography.bodySmall
                                             )
                                         }
                                     }
                                     items(visibleExtensions, key = { "catalog:" + it.packageName }) { extension ->
-                                        Card(modifier = Modifier.fillMaxWidth()) {
+                                        Card(modifier = Modifier.fillMaxWidth().testTag("extension-catalog-item-${extension.packageName}")) {
                                             Column(
                                                 modifier = Modifier.padding(14.dp),
                                                 verticalArrangement = Arrangement.spacedBy(5.dp)
