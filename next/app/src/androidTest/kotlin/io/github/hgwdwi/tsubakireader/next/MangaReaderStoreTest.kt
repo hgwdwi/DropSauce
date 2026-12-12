@@ -70,7 +70,7 @@ class MangaReaderStoreTest {
         val started = CountDownLatch(1)
         val release = CountDownLatch(1)
         val decoded = java.util.concurrent.atomic.AtomicReference<Bitmap?>()
-        val pending = kotlinx.coroutines.launch(Dispatchers.Default) {
+        val pending = launch(Dispatchers.Default) {
             decodeReaderBitmap {
                 started.countDown()
                 check(release.await(5, TimeUnit.SECONDS))
