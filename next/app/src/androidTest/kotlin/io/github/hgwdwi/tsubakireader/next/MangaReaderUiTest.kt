@@ -8,6 +8,9 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -126,6 +129,103 @@ class MangaReaderUiTest {
             }
         } finally {
             // Let reader effects finish before clearing their shared on-disk cache.
+            composeRule.waitForIdle()
+            runBlocking {
+                store.saveMode(MangaReadingMode.VERTICAL)
+                store.clearCache()
+            }
+        }
+    }
+
+    @Test
+    fun webtoonModeLoadsNextChapterOnDemandAndStoresProgressPerChapter() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val store = MangaReaderStore(context)
+        runBlocking {
+            store.clearCache()
+            store.saveMode(MangaReadingMode.VERTICAL)
+        }
+
+        val images = mapOf(
+            0 to png(Color.RED),
+            1 to png(Color.GREEN),
+            2 to png(Color.BLUE),
+            3 to png(Color.YELLOW),
+            4 to png(Color.CYAN),
+        )
+        val engine = ReaderFixtureEngine(images, pageCount = 5)
+        val source = SourceDescriptor(
+            id = "webtoon-continuous-fixture",
+            name = "Webtoon continuous fixture",
+            baseUrl = "https://webtoon-continuous.example/",
+            rawConfiguration = "{}",
+            enabled = false,
+        )
+        val chapters = listOf(
+            MangaChapter("第一话", "https://webtoon-continuous.example/chapter/1", 0),
+            MangaChapter("第二话", "https://webtoon-continuous.example/chapter/2", 1),
+            MangaChapter("第三话", "https://webtoon-continuous.example/chapter/3", 2),
+        )
+        val session = MangaReaderSession(
+            source = source,
+            revision = "webtoon-continuous-v1",
+            engine = engine,
+            bookTitle = "条漫连续阅读测试",
+            bookKey = "https://webtoon-continuous.example/comic",
+            chapters = chapters,
+            chapterIndex = 0,
+            pages = engine.pagesFor(chapters[0]),
+        )
+        val progress = CopyOnWriteArrayList<Pair<String, Int>>()
+        val secondSession = session.withChapter(1, engine.pagesFor(chapters[1]))
+
+        try {
+            composeRule.setContent {
+                MaterialTheme {
+                    MangaReaderScreen(
+                        initialSession = session,
+                        onClose = {},
+                        onProgress = { current, page -> progress += current.chapter.title to page },
+                    )
+                }
+            }
+            composeRule.waitUntil(10_000) {
+                composeRule.onAllNodesWithContentDescription("第 1 页")
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+
+            composeRule.onNodeWithText("条漫连续").performScrollTo().performClick()
+            composeRule.waitUntil(10_000) {
+                composeRule.onAllNodesWithContentDescription("第一话 · 第 1 页")
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+
+            val list = composeRule.onNodeWithTag("webtoon-continuous-list")
+            list.performScrollToNode(hasContentDescription("第一话 · 第 5 页"))
+            composeRule.waitUntil(10_000) {
+                engine.loadedChapters.contains("第二话")
+            }
+            // Scroll far enough that the first visible item belongs to chapter two.
+            // The previous chapter's last page may remain partially visible otherwise.
+            list.performScrollToNode(hasContentDescription("第二话 · 第 2 页"))
+            composeRule.waitUntil(10_000) {
+                composeRule.onAllNodesWithText("第二话").fetchSemanticsNodes().isNotEmpty() &&
+                    progress.any { (chapter, _) -> chapter == "第二话" }
+            }
+
+            assertTrue(
+                "The first chapter progress must advance independently before crossing the boundary",
+                store.restore(session) >= 1,
+            )
+            assertTrue(
+                "The second chapter must persist its own progress without overwriting chapter one",
+                store.restore(secondSession) in 0..1,
+            )
+            assertTrue("The next chapter should be loaded only when the reader approaches the end",
+                engine.loadedChapters.contains("第二话"))
+            assertTrue("The third chapter must not load before the reader approaches the end of chapter two",
+                !engine.loadedChapters.contains("第三话"))
+        } finally {
             composeRule.waitForIdle()
             runBlocking {
                 store.saveMode(MangaReadingMode.VERTICAL)

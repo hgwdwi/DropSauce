@@ -5,6 +5,7 @@ import java.security.MessageDigest
 
 enum class MangaReadingMode(val label: String) {
     VERTICAL("纵向长条"),
+    WEBTOON("条漫连续"),
     LTR("横向从左到右"),
     RTL("横向从右到左"),
     DOUBLE_LTR("双页从左到右"),

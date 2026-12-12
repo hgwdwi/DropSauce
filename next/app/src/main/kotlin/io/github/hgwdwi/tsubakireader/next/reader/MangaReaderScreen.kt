@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.collect
@@ -42,6 +43,10 @@ fun MangaReaderScreen(initialSession: MangaReaderSession, onClose: () -> Unit,
     var position by remember(session.chapterKey) { mutableStateOf(
         if (session.chapterKey == initialSession.chapterKey && initialPage != null) restorePage(initialPage, session.pages.size)
         else store.restore(session)) }
+    var continuousSession by remember(session.chapterKey) { mutableStateOf(session) }
+    var continuousPosition by remember(session.chapterKey) { mutableStateOf(position) }
+    val toolbarSession = if (mode == MangaReadingMode.WEBTOON) continuousSession else session
+    val toolbarPosition = if (mode == MangaReadingMode.WEBTOON) continuousPosition else position
     var jump by remember(session.chapterKey) { mutableStateOf<Int?>(null) }
     var jumpDialog by remember { mutableStateOf(false) }
     var jumpText by remember { mutableStateOf("") }
@@ -58,27 +63,31 @@ fun MangaReaderScreen(initialSession: MangaReaderSession, onClose: () -> Unit,
         } else requested
         if (position != next) { position = next; zoom = 1f }
         store.save(session, next)
+        continuousSession = session
+        continuousPosition = next
         onProgress(session, next)
     }
 
     fun movePage(direction: Int) {
+        val currentSession = toolbarSession
+        val currentPosition = toolbarPosition
         val target = if (mode.isDoublePage) {
-            val currentSpread = spreadIndexForPage(position, session.pages.size)
-            firstPageIndexForSpread(currentSpread + direction, session.pages.size)
+            val currentSpread = spreadIndexForPage(currentPosition, currentSession.pages.size)
+            firstPageIndexForSpread(currentSpread + direction, currentSession.pages.size)
         } else {
-            (position + direction).coerceIn(0, session.pages.lastIndex)
+            (currentPosition + direction).coerceIn(0, currentSession.pages.lastIndex)
         }
         jump = target
     }
 
-    val readerPageCount = if (mode.isDoublePage) spreadCount(session.pages.size) else session.pages.size
-    val readerPageIndex = if (mode.isDoublePage) spreadIndexForPage(position, session.pages.size) else position
+    val readerPageCount = if (mode.isDoublePage) spreadCount(toolbarSession.pages.size) else toolbarSession.pages.size
+    val readerPageIndex = if (mode.isDoublePage) spreadIndexForPage(toolbarPosition, toolbarSession.pages.size) else toolbarPosition
 
     fun switchChapter(index: Int) {
         if (busy || index !in session.chapters.indices) return
         busy = true
         error = ""
-        val previous = session
+        val previous = if (mode == MangaReadingMode.WEBTOON) continuousSession else session
         scope.launch {
             try {
                 val refs = withContext(Dispatchers.IO) {
@@ -89,7 +98,10 @@ fun MangaReaderScreen(initialSession: MangaReaderSession, onClose: () -> Unit,
                     offlineStore.loadPageRefs(offlineKey)
                         ?: previous.engine.loadPages(previous.source, chapter)
                 }
-                session = previous.withChapter(index, refs)
+                val nextSession = previous.withChapter(index, refs)
+                session = nextSession
+                continuousSession = nextSession
+                continuousPosition = store.restore(nextSession)
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) { error = "章节加载失败，保留当前章节；可以重试" }
             finally { busy = false }
@@ -99,17 +111,19 @@ fun MangaReaderScreen(initialSession: MangaReaderSession, onClose: () -> Unit,
     LaunchedEffect(session.chapterKey, position, mode) {
         // In spread mode both pages in the current spread are visible; prefetch the next spread.
         kotlinx.coroutines.delay(350)
-        store.prefetch(session, if (mode.isDoublePage && position > 0) position + 1 else position)
+        if (mode != MangaReadingMode.WEBTOON) {
+            store.prefetch(session, if (mode.isDoublePage && position > 0) position + 1 else position)
+        }
     }
 
     if (jumpDialog) {
         AlertDialog(
             onDismissRequest = { jumpDialog = false },
-            title = { Text("跳转页码（1–${session.pages.size}）") },
+            title = { Text("跳转页码（1–${toolbarSession.pages.size}）") },
             text = { TextField(value = jumpText, onValueChange = { jumpText = it.take(5).filter(Char::isDigit) },
                 singleLine = true, label = { Text("页码") }) },
             confirmButton = {
-                TextButton(enabled = (jumpText.toIntOrNull()?.let { it in 1..session.pages.size } == true), onClick = {
+                TextButton(enabled = (jumpText.toIntOrNull()?.let { it in 1..toolbarSession.pages.size } == true), onClick = {
                     jump = (jumpText.toIntOrNull() ?: 1) - 1
                     zoom = 1f
                     jumpDialog = false
@@ -124,30 +138,41 @@ fun MangaReaderScreen(initialSession: MangaReaderSession, onClose: () -> Unit,
             TopAppBar(title = {
                 Column {
                     Text(session.bookTitle, maxLines = 1)
-                    Text(session.chapter.title, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                    Text(toolbarSession.chapter.title, style = MaterialTheme.typography.labelSmall, maxLines = 1)
                 }
             }, navigationIcon = { TextButton(onClick = onClose, enabled = !busy) { Text("返回") } })
         },
         bottomBar = {
             Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    TextButton(onClick = { switchChapter(session.chapterIndex - 1) }, enabled = !busy && session.chapterIndex > 0) { Text("前一列表章") }
-                    TextButton(onClick = { jumpText = (position + 1).toString(); jumpDialog = true }, enabled = !busy) {
-                        Text(pageCounterLabel(position, session.pages.size, mode.isDoublePage))
+                    TextButton(onClick = { switchChapter(toolbarSession.chapterIndex - 1) }, enabled = !busy && toolbarSession.chapterIndex > 0) { Text("前一列表章") }
+                    TextButton(onClick = { jumpText = (toolbarPosition + 1).toString(); jumpDialog = true }, enabled = !busy) {
+                        Text(pageCounterLabel(toolbarPosition, toolbarSession.pages.size, mode.isDoublePage))
                     }
-                    TextButton(onClick = { switchChapter(session.chapterIndex + 1) }, enabled = !busy && session.chapterIndex < session.chapters.lastIndex) { Text("后一列表章") }
+                    TextButton(onClick = { switchChapter(toolbarSession.chapterIndex + 1) }, enabled = !busy && toolbarSession.chapterIndex < toolbarSession.chapters.lastIndex) { Text("后一列表章") }
                 }
                 Row(
                     Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     MangaReadingMode.entries.forEach { option ->
-                        TextButton(onClick = { mode = option; store.saveMode(option); zoom = 1f }, enabled = !busy && mode != option) {
+                        TextButton(onClick = {
+                            if (option == MangaReadingMode.WEBTOON) {
+                                continuousSession = session
+                                continuousPosition = position
+                            } else if (mode == MangaReadingMode.WEBTOON) {
+                                session = continuousSession
+                                position = continuousPosition
+                            }
+                            mode = option
+                            store.saveMode(option)
+                            zoom = 1f
+                        }, enabled = !busy && mode != option) {
                             Text(option.label, maxLines = 1)
                         }
                     }
                 }
-                if (mode != MangaReadingMode.VERTICAL) {
+                if (mode != MangaReadingMode.VERTICAL && mode != MangaReadingMode.WEBTOON) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                         TextButton(onClick = { movePage(-1); zoom = 1f }, enabled = readerPageIndex > 0 && !busy) { Text("上一页") }
                         TextButton(onClick = { zoom = if (zoom >= 3f) 1f else zoom + 1f }) { Text("缩放 ${zoom.toInt()}×") }
@@ -172,6 +197,21 @@ fun MangaReaderScreen(initialSession: MangaReaderSession, onClose: () -> Unit,
                             ReaderImage(store, session, index, vertical = true, zoom = 1f)
                         }
                     }
+                } else if (mode == MangaReadingMode.WEBTOON) {
+                    MangaContinuousReader(
+                        store = store,
+                        offlineStore = offlineStore,
+                        initialSession = session,
+                        initialPage = position,
+                        activeChapterKey = continuousSession.chapterKey,
+                        jumpPage = jump,
+                        onJumpHandled = { jump = null },
+                        onActivePage = { active, page ->
+                            continuousSession = active
+                            continuousPosition = page
+                            onProgress(active, page)
+                        },
+                    )
                 } else {
                     val pager = rememberPagerState(initialPage = readerPageIndex) { readerPageCount }
                     LaunchedEffect(pager, mode, session.pages.size) {
@@ -200,6 +240,147 @@ fun MangaReaderScreen(initialSession: MangaReaderSession, onClose: () -> Unit,
                             ReaderImage(store, session, index, vertical = false, zoom = if (index == position) zoom else 1f)
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+private data class MangaContinuousPage(
+    val session: MangaReaderSession,
+    val pageIndex: Int,
+)
+
+@Composable
+private fun MangaContinuousReader(
+    store: MangaReaderStore,
+    offlineStore: MangaOfflineChapterStore,
+    initialSession: MangaReaderSession,
+    initialPage: Int,
+    activeChapterKey: String,
+    jumpPage: Int?,
+    onJumpHandled: () -> Unit,
+    onActivePage: (MangaReaderSession, Int) -> Unit,
+) {
+    val pages = remember(initialSession) {
+        mutableStateListOf<MangaContinuousPage>().apply {
+            initialSession.pages.indices.forEach { add(MangaContinuousPage(initialSession, it)) }
+        }
+    }
+    var nextChapterIndex by remember(initialSession) {
+        mutableIntStateOf(initialSession.chapterIndex + 1)
+    }
+    var loading by remember(initialSession) { mutableStateOf(false) }
+    var loadError by remember(initialSession) { mutableStateOf("") }
+    var retryToken by remember(initialSession) { mutableIntStateOf(0) }
+    val listState = rememberLazyListState(
+        initialFirstVisibleItemIndex = restorePage(initialPage, initialSession.pages.size)
+    )
+
+    LaunchedEffect(listState, pages.size) {
+        snapshotFlow { listState.firstVisibleItemIndex }
+            .distinctUntilChanged()
+            .collect { visibleIndex ->
+                pages.getOrNull(visibleIndex)?.let { item ->
+                    store.save(item.session, item.pageIndex)
+                    onActivePage(item.session, item.pageIndex)
+                    store.prefetch(item.session, item.pageIndex)
+                }
+            }
+    }
+
+    LaunchedEffect(jumpPage, activeChapterKey, pages.size) {
+        val target = jumpPage ?: return@LaunchedEffect
+        val globalIndex = pages.indexOfFirst {
+            it.session.chapterKey == activeChapterKey && it.pageIndex == target
+        }
+        if (globalIndex >= 0) {
+            listState.animateScrollToItem(globalIndex)
+            onJumpHandled()
+        }
+    }
+
+    LaunchedEffect(listState, pages.size, nextChapterIndex, retryToken) {
+        snapshotFlow {
+            val lastVisiblePage = listState.layoutInfo.visibleItemsInfo
+                .lastOrNull { it.index < pages.size }?.index
+                ?: listState.firstVisibleItemIndex
+            Triple(lastVisiblePage, pages.size, loading)
+        }.distinctUntilChanged().collect { (lastVisiblePage, _, isLoading) ->
+            val visiblePage = pages.getOrNull(lastVisiblePage)
+            val approachingEndOfLoadedChapter = visiblePage != null &&
+                visiblePage.session.chapterIndex == nextChapterIndex - 1 &&
+                visiblePage.pageIndex >= visiblePage.session.pages.lastIndex - 1
+            if (!isLoading && loadError.isBlank() &&
+                nextChapterIndex < initialSession.chapters.size &&
+                approachingEndOfLoadedChapter
+            ) {
+                loading = true
+                loadError = ""
+                val chapterIndex = nextChapterIndex
+                try {
+                    val chapter = initialSession.chapters[chapterIndex]
+                    val refs = withContext(Dispatchers.IO) {
+                        val key = offlineStore.chapterKey(
+                            initialSession.source.id,
+                            initialSession.revision,
+                            initialSession.bookKey,
+                            chapter.url,
+                        )
+                        offlineStore.loadPageRefs(key)
+                            ?: initialSession.engine.loadPages(initialSession.source, chapter)
+                    }
+                    val nextSession = initialSession.withChapter(chapterIndex, refs)
+                    pages.addAll(nextSession.pages.indices.map { MangaContinuousPage(nextSession, it) })
+                    nextChapterIndex = chapterIndex + 1
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    loadError = "下一章加载失败；检查网络或书源后重试"
+                } finally {
+                    loading = false
+                }
+            }
+        }
+    }
+
+    LazyColumn(
+        state = listState,
+        modifier = Modifier.fillMaxSize().testTag("webtoon-continuous-list"),
+    ) {
+        items(
+            items = pages,
+            key = { item -> "${item.session.chapterKey}:${item.pageIndex}" },
+        ) { item ->
+            val pageNumber = item.session.pages[item.pageIndex].pageNumber + 1
+            ReaderImage(
+                store = store,
+                session = item.session,
+                index = item.pageIndex,
+                vertical = true,
+                zoom = 1f,
+                pageDescription = "${item.session.chapter.title} · 第 ${pageNumber} 页",
+            )
+        }
+        item(key = "webtoon-continuous-footer") {
+            Column(
+                Modifier.fillMaxWidth().padding(16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                when {
+                    loading -> {
+                        CircularProgressIndicator()
+                        Text("正在加载下一章")
+                    }
+                    loadError.isNotBlank() -> {
+                        Text(loadError, color = MaterialTheme.colorScheme.error)
+                        Button(onClick = {
+                            loadError = ""
+                            retryToken++
+                        }) { Text("重试加载下一章") }
+                    }
+                    nextChapterIndex < initialSession.chapters.size -> Text("继续下滑加载下一章")
+                    else -> Text("已经读到最后一章")
                 }
             }
         }
@@ -239,7 +420,8 @@ private fun ReaderImage(
     index: Int,
     vertical: Boolean,
     zoom: Float,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    pageDescription: String? = null,
 ) {
     var image by remember(session.chapterKey, index) { mutableStateOf<ImageBitmap?>(null) }
     var failed by remember(session.chapterKey, index) { mutableStateOf(false) }
@@ -266,12 +448,12 @@ private fun ReaderImage(
     val bitmap = image
     if (bitmap != null) {
         if (vertical) {
-            Image(bitmap, contentDescription = "第 ${index + 1} 页",
+            Image(bitmap, contentDescription = pageDescription ?: "第 ${session.pages[index].pageNumber + 1} 页",
                 modifier = modifier.fillMaxWidth().aspectRatio(bitmap.width.toFloat() / bitmap.height),
                 contentScale = ContentScale.FillWidth)
         } else {
             Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Image(bitmap, contentDescription = "第 ${index + 1} 页",
+                Image(bitmap, contentDescription = pageDescription ?: "第 ${session.pages[index].pageNumber + 1} 页",
                     modifier = Modifier.fillMaxSize().graphicsLayer {
                         scaleX = zoom; scaleY = zoom
                         translationX = pan.x; translationY = pan.y
