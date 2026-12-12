@@ -166,6 +166,9 @@ jobs:
           api-level: 35
           arch: x86_64
           target: google_apis
+          # Android emulator otherwise inherits runner DNS settings, which can be unusable
+          # inside the guest network (UnknownHostException against public source hosts).
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -dns-server 8.8.8.8,8.8.4.4
           disable-animations: true
           script: bash next/tools/run-android-acceptance.sh
       - name: Upload Android acceptance evidence

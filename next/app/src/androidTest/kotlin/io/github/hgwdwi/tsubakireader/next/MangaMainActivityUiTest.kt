@@ -1,0 +1,332 @@
+package io.github.hgwdwi.tsubakireader.next
+
+import android.graphics.Bitmap
+import android.graphics.Color
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import io.github.hgwdwi.tsubakireader.next.data.ReaderDatabase
+import io.github.hgwdwi.tsubakireader.next.reader.MangaReaderStore
+import io.github.hgwdwi.tsubakireader.next.reader.MangaReadingMode
+import io.github.hgwdwi.tsubakireader.next.source.MangaSourcePackImporter
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.Closeable
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.net.Socket
+import java.net.SocketException
+import java.net.URI
+import java.util.concurrent.Executors
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/**
+ * Full MainActivity-to-reader flow using a deterministic localhost native manga source.
+ * The debug-only network policy permits cleartext only for localhost; release builds are unchanged.
+ */
+@RunWith(AndroidJUnit4::class)
+class MangaMainActivityUiTest {
+    @get:Rule
+    val composeRule = createAndroidComposeRule<MainActivity>()
+
+    @Test
+    fun nativeSourceFlowsThroughSearchDetailReaderAndProgressResume() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val database = ReaderDatabase.get(context)
+        val server = MangaFixtureServer(listOf(png(Color.RED), png(Color.GREEN), png(Color.BLUE)))
+        val sourceName = "UI Fixture Manga ${server.port}"
+        val chapterUrl = server.baseUrl + "chapter/1"
+        val readerStore = MangaReaderStore(context)
+        var sourceId: String? = null
+
+        runBlocking {
+            readerStore.saveMode(MangaReadingMode.VERTICAL)
+            readerStore.clearCache()
+        }
+
+        fun savedProgress() = runBlocking {
+            val work = database.libraryDao().getAllOnce().firstOrNull {
+                it.sourceId == sourceId && it.title == "Fixture Manga"
+            } ?: return@runBlocking null
+            database.libraryDao().getChapterProgress(work.id, chapterUrl)
+        }
+
+        try {
+            val pack = """
+                [
+                  {
+                    "schema": "tsubaki-manga-source",
+                    "schemaVersion": "1",
+                    "name": "$sourceName",
+                    "baseUrl": "${server.baseUrl}",
+                    "search": {
+                      "url": "/search?q={{keyword}}&page={{page}}",
+                      "itemSelector": "a.result",
+                      "title": ".title@text",
+                      "detailUrl": "@href",
+                      "latestChapter": ".latest@text"
+                    },
+                    "detail": {
+                      "title": "h1@text",
+                      "description": ".summary@text"
+                    },
+                    "chapters": {
+                      "itemSelector": "a.chapter",
+                      "title": "@text",
+                      "url": "@href"
+                    },
+                    "pages": {
+                      "itemSelector": "img.page",
+                      "imageUrl": "@src"
+                    }
+                  }
+                ]
+            """.trimIndent()
+            val importReport = runBlocking {
+                MangaSourcePackImporter.import(
+                    ByteArrayInputStream(pack.encodeToByteArray()),
+                    database.sourceDao()
+                )
+            }
+            assertEquals("Exactly one fixture source must be imported", 1, importReport.imported)
+            val source = runBlocking {
+                database.sourceDao().getAll().single { it.name == sourceName }
+            }
+            sourceId = source.id
+
+            val mainList = composeRule.onNodeWithTag("main-list")
+            composeRule.onNodeWithTag("navigation-tab-manga").performClick()
+            // LazyColumn composes distant items only after the list scrolls to them.
+            // Do not wait for the selector node before making it visible.
+            mainList.performScrollToNode(hasTestTag("manga-source-selector"))
+            composeRule.waitUntil(20_000) {
+                composeRule.onAllNodesWithTag("manga-source-selector").fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.waitUntil(30_000) {
+                runCatching {
+                    composeRule.onNodeWithTag("manga-source-selector").assertIsEnabled()
+                    true
+                }.getOrDefault(false)
+            }
+            composeRule.onNodeWithTag("manga-source-selector").performClick()
+            composeRule.waitUntil(20_000) {
+                composeRule.onAllNodesWithTag("manga-source-option-${source.id}")
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithTag("manga-source-option-${source.id}").performClick()
+
+            mainList.performScrollToNode(hasTestTag("manga-search-query"))
+            composeRule.onNodeWithTag("manga-search-query").performTextInput("Fixture")
+            mainList.performScrollToNode(hasTestTag("manga-search-submit"))
+            composeRule.onNodeWithTag("manga-search-submit").performClick()
+            composeRule.waitUntil(10_000) {
+                composeRule.onAllNodesWithTag("manga-status-message").fetchSemanticsNodes().isNotEmpty()
+            }
+
+            mainList.performScrollToNode(hasTestTag("manga-status-message"))
+            composeRule.waitUntil(30_000) {
+                textForTag("manga-status-message").contains("搜索完成，第 1 页找到 30 条")
+            }
+
+            val resultTag = "manga-result-open-Fixture Manga"
+            mainList.performScrollToNode(hasTestTag(resultTag))
+            composeRule.onNodeWithTag(resultTag).performClick()
+            mainList.performScrollToNode(hasTestTag("manga-status-message"))
+            composeRule.waitUntil(30_000) {
+                textForTag("manga-status-message").contains("章节加载完成，共 1 章")
+            }
+
+            val chapterTag = "manga-chapter-open-第1话"
+            mainList.performScrollToNode(hasTestTag(chapterTag))
+            composeRule.onNodeWithTag(chapterTag).performClick()
+            waitForReaderPage(1, 3, 30_000)
+
+            composeRule.onNodeWithText("横向从左到右").performScrollTo().performClick()
+            composeRule.onNodeWithText("下一页").performClick()
+            waitForReaderPage(2, 3, 30_000)
+            composeRule.waitUntil(30_000) {
+                savedProgress()?.page == 1 && savedProgress()?.completed == false
+            }
+
+            // Close and reopen through the app's chapter list; the second page must be restored.
+            composeRule.onNodeWithText("返回").performClick()
+            mainList.performScrollToNode(hasTestTag(chapterTag))
+            composeRule.onNodeWithTag(chapterTag).performClick()
+            waitForReaderPage(2, 3, 30_000)
+
+            composeRule.onNodeWithText("下一页").performClick()
+            waitForReaderPage(3, 3, 30_000)
+            composeRule.waitUntil(30_000) {
+                savedProgress()?.page == 2 && savedProgress()?.completed == true
+            }
+
+            val finalProgress = savedProgress()
+            assertEquals(2, finalProgress?.page)
+            assertEquals(3, finalProgress?.pageCount)
+            assertTrue(finalProgress?.completed == true)
+        } finally {
+            runCatching { composeRule.waitForIdle() }
+            runBlocking {
+                sourceId?.let { id ->
+                    database.libraryDao().getAllOnce()
+                        .filter { it.sourceId == id }
+                        .forEach { database.libraryDao().delete(it.id) }
+                    database.sourceDao().deleteById(id)
+                }
+                readerStore.saveMode(MangaReadingMode.VERTICAL)
+                readerStore.clearCache()
+            }
+            server.close()
+        }
+    }
+
+    private fun textForTag(tag: String): String {
+        val nodes = composeRule.onAllNodesWithTag(tag).fetchSemanticsNodes()
+        if (nodes.isEmpty()) return ""
+        return nodes.joinToString(" ") { node ->
+            node.config[SemanticsProperties.Text].joinToString(" ") { it.text }
+        }
+    }
+
+    private fun waitForReaderPage(page: Int, total: Int, timeoutMs: Long) {
+        composeRule.waitUntil(timeoutMs) {
+            composeRule.onAllNodesWithContentDescription("第 $page 页")
+                .fetchSemanticsNodes().isNotEmpty() &&
+                composeRule.onAllNodesWithText("$page / $total")
+                    .fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    private fun png(color: Int): ByteArray {
+        val bitmap = Bitmap.createBitmap(320, 480, Bitmap.Config.ARGB_8888)
+        bitmap.eraseColor(color)
+        return ByteArrayOutputStream().use { output ->
+            try {
+                check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, output))
+                output.toByteArray()
+            } finally {
+                bitmap.recycle()
+            }
+        }
+    }
+
+    private class MangaFixtureServer(private val images: List<ByteArray>) : Closeable {
+        private val server = ServerSocket(0, 16, InetAddress.getByName("localhost"))
+        private val acceptor = Executors.newSingleThreadExecutor { task ->
+            Thread(task, "manga-fixture-accept").apply { isDaemon = true }
+        }
+        private val workers = Executors.newCachedThreadPool { task ->
+            Thread(task, "manga-fixture-client").apply { isDaemon = true }
+        }
+
+        val port: Int get() = server.localPort
+        val baseUrl: String get() = "http://localhost:$port/"
+
+        init {
+            acceptor.execute {
+                while (!server.isClosed) {
+                    try {
+                        val client = server.accept()
+                        workers.execute { respond(client) }
+                    } catch (_: SocketException) {
+                        break
+                    }
+                }
+            }
+        }
+
+        private fun respond(client: Socket) {
+            client.use { socket ->
+                socket.soTimeout = 10_000
+                val reader = socket.getInputStream().bufferedReader(Charsets.US_ASCII)
+                val requestLine = reader.readLine() ?: return
+                while (true) {
+                    val header = reader.readLine() ?: break
+                    if (header.isEmpty()) break
+                }
+                val target = requestLine.split(" ").getOrNull(1).orEmpty()
+                val path = runCatching { URI(target).path }.getOrDefault(target.substringBefore('?'))
+                val response = when (path) {
+                    "/search" -> Triple(
+                        "200 OK",
+                        "text/html; charset=utf-8",
+                        buildString {
+                            append("<html><body>")
+                            repeat(30) { index ->
+                                val title = if (index == 0) "Fixture Manga" else "Fixture Manga ${index + 1}"
+                                append(
+                                    """<a class="result" href="/comic/fixture?item=${index + 1}">""" +
+                                        """<span class="title">${title}</span>""" +
+                                        """<span class="latest">第1话</span></a>"""
+                                )
+                            }
+                            append("</body></html>")
+                        }.encodeToByteArray()
+                    )
+                    "/comic/fixture" -> Triple(
+                        "200 OK",
+                        "text/html; charset=utf-8",
+                        """
+                            <html><body>
+                              <h1>Fixture Manga</h1>
+                              <p class="summary">本地端到端测试漫画</p>
+                              <a class="chapter" href="/chapter/1">第1话</a>
+                            </body></html>
+                        """.trimIndent().encodeToByteArray()
+                    )
+                    "/chapter/1" -> Triple(
+                        "200 OK",
+                        "text/html; charset=utf-8",
+                        """
+                            <html><body>
+                              <img class="page" src="/img/1.png"/>
+                              <img class="page" src="/img/2.png"/>
+                              <img class="page" src="/img/3.png"/>
+                            </body></html>
+                        """.trimIndent().encodeToByteArray()
+                    )
+                    else -> {
+                        val index = path.substringAfterLast("/img/").substringBefore(".png")
+                            .toIntOrNull()?.minus(1)
+                        if (index != null && index in images.indices) {
+                            Triple("200 OK", "image/png", images[index])
+                        } else {
+                            Triple("404 Not Found", "text/plain; charset=utf-8", "not found".encodeToByteArray())
+                        }
+                    }
+                }
+                val output = socket.getOutputStream()
+                val headers = "HTTP/1.1 ${response.first}\r\n" +
+                    "Content-Type: ${response.second}\r\n" +
+                    "Content-Length: ${response.third.size}\r\n" +
+                    "Connection: close\r\n\r\n"
+                output.write(headers.toByteArray(Charsets.US_ASCII))
+                output.write(response.third)
+                output.flush()
+            }
+        }
+
+        override fun close() {
+            runCatching { server.close() }
+            acceptor.shutdownNow()
+            workers.shutdownNow()
+        }
+    }
+}

@@ -47,6 +47,7 @@ run_class MihonExecutionPolicyDeviceTest 1
 run_class LegadoRuleAndroidCompatibilityTest 1
 run_class MangaReaderStoreTest 1
 run_class MangaReaderUiTest 3
+run_class MangaMainActivityUiTest 1
 run_class MangaDiscoveryControlsUiTest 3
 run_class MangaChapterListControlsUiTest 1
 run_class LibraryDatabaseTest 7
