@@ -1742,7 +1742,11 @@ private fun TsubakiNextApp(
                                                 modifier = Modifier.testTag("manga-offline-delete-${saved.chapterKey}"),
                                                 onClick = {
                                                     scope.launch {
-                                                        offlineChapterStore.delete(saved.chapterKey)
+                                                        val deleted = offlineChapterStore.delete(saved.chapterKey)
+                                                        if (deleted) {
+                                                            mangaOfflineProgress = mangaOfflineProgress +
+                                                                (saved.chapterKey to "已删除离线副本")
+                                                        }
                                                         refreshOfflineStorage()
                                                     }
                                                 },
