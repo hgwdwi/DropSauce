@@ -38,7 +38,8 @@ class BuiltInNovelSourceUiTest {
         mainList.performScrollToNode(hasTestTag(sourceCardTag))
         composeRule.onNodeWithTag(sourceCardTag).fetchSemanticsNode()
         composeRule.onNodeWithText("ESJ Zone 标签搜索（内置）").fetchSemanticsNode()
-        composeRule.onNodeWithText("IMPORTED_UNVERIFIED").fetchSemanticsNode()
+        composeRule.onNodeWithText("分类：NOVEL_LEGADO · 规则兼容：BASIC_CSS_GET · 状态：IMPORTED_UNVERIFIED").fetchSemanticsNode()
+        composeRule.onNodeWithTag("novel-source-enabled-${source.id}").fetchSemanticsNode()
         composeRule.onNodeWithTag("novel-source-test-${source.id}").fetchSemanticsNode()
 
         composeRule.onNodeWithTag("novel-source-use-${source.id}").performClick()
