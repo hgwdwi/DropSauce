@@ -1,7 +1,7 @@
 package io.github.hgwdwi.tsubakireader.next
 
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.ui.test.assertExists
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -68,12 +68,12 @@ class NovelReaderUiTest {
             }
         }
 
-        composeRule.onNodeWithText("测试小说").assertExists()
-        composeRule.onNodeWithTag("novel-reader-chapter-title").assertExists()
+        composeRule.onNodeWithText("测试小说").assertIsDisplayed()
+        composeRule.onNodeWithTag("novel-reader-chapter-title").assertIsDisplayed()
         composeRule.onNodeWithTag("novel-reader-previous").assertIsNotEnabled()
         composeRule.onNodeWithTag("novel-reader-next").assertIsEnabled()
         composeRule.onNodeWithTag("novel-reader-settings").performClick()
-        composeRule.onNodeWithTag("novel-reader-font-size").assertExists()
+        composeRule.onNodeWithTag("novel-reader-font-size").assertIsDisplayed()
         composeRule.onNodeWithTag("novel-reader-next").performClick()
         composeRule.onNodeWithTag("novel-reader-close").performClick()
 
