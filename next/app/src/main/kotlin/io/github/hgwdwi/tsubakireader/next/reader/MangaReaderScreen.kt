@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
@@ -457,10 +458,8 @@ private fun ReaderImage(
                     tiledPage = TiledReaderPage(bytes, info, session.cacheKey(index))
                 )
             } else {
-                val lease = ReaderImageDecodeScheduler.shared.withPermit {
-                    withContext(Dispatchers.IO) {
-                        ReaderBitmapLease(MangaImageDecoder.decode(bytes))
-                    }
+                val lease = decodeReaderBitmap {
+                    MangaImageDecoder.decode(bytes)
                 }
                 ReaderImageLoadResult(bitmap = lease)
             }
@@ -544,16 +543,30 @@ private fun TiledReaderImage(
     // Keep the tile list bounded inside the outer chapter list. Compose's nested-scroll
     // chain hands off further downward motion to the outer list at the final tile.
     val viewportHeight = (configuration.screenHeightDp - 220).coerceAtLeast(320).dp
-    val restoredTile = remember(page.pageKey, page.info.tileCount) {
-        store.restoreTilePosition(page.pageKey, page.info.tileCount)
+    val restoredPosition = remember(page.pageKey, page.info.tileCount) {
+        store.restoreTileScrollPosition(page.pageKey, page.info.tileCount)
     }
-    val state = rememberLazyListState(initialFirstVisibleItemIndex = restoredTile)
+    val state = rememberLazyListState(
+        initialFirstVisibleItemIndex = restoredPosition.first,
+        initialFirstVisibleItemScrollOffset = restoredPosition.second,
+    )
     LaunchedEffect(state, page.pageKey, page.info.tileCount) {
-        snapshotFlow { state.firstVisibleItemIndex }
+        snapshotFlow { state.firstVisibleItemIndex to state.firstVisibleItemScrollOffset }
             .distinctUntilChanged()
-            .collect { tileIndex ->
-                store.saveTilePosition(page.pageKey, tileIndex, page.info.tileCount)
+            .debounce(250)
+            .collect { (tileIndex, scrollOffset) ->
+                store.saveTileScrollPosition(page.pageKey, tileIndex, scrollOffset, page.info.tileCount)
             }
+    }
+    DisposableEffect(state, page.pageKey, page.info.tileCount) {
+        onDispose {
+            store.saveTileScrollPosition(
+                page.pageKey,
+                state.firstVisibleItemIndex,
+                state.firstVisibleItemScrollOffset,
+                page.info.tileCount,
+            )
+        }
     }
     LazyColumn(
         state = state,
@@ -590,12 +603,9 @@ private fun ReaderImageTile(
         lease = null
         failed = false
         try {
-            val bitmap = ReaderImageDecodeScheduler.shared.withPermit {
-                withContext(Dispatchers.IO) {
-                    MangaImageDecoder.decodeRegion(bytes, info, tileIndex)
-                }
+            lease = decodeReaderBitmap {
+                MangaImageDecoder.decodeRegion(bytes, info, tileIndex)
             }
-            lease = ReaderBitmapLease(bitmap)
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
