@@ -67,7 +67,7 @@ class MihonExtensionCatalogUiTest {
         }
         val packageFiltered = readCatalogCount()
         assertTrue("Exact package-name search should return exactly one GoDa catalogue entry", packageFiltered.first == 1)
-        composeRule.onNodeWithTag("extension-catalog-item-${target}").fetchSemanticsNode()
+        composeRule.onNodeWithTag("extension-catalog-item-eu.kanade.tachiyomi.extension.zh.baozimhorg").fetchSemanticsNode()
         composeRule.onNodeWithTag("extension-apk-status").assertTextEquals("尚未下载或验证扩展 APK")
 
         Log.i(
