@@ -2,6 +2,8 @@ package io.github.hgwdwi.tsubakireader.next.data
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -39,14 +41,25 @@ fun LibraryControls(
                 }
             }
         }
-        Box {
-            TextButton(onClick = { menu = "category" }) { Text(category ?: "全部分类") }
-            DropdownMenu(expanded = menu == "category", onDismissRequest = { menu = "" }) {
-                DropdownMenuItem(text = { Text("全部分类") }, onClick = { onCategory(null); menu = "" })
-                categories.forEach { value ->
-                    DropdownMenuItem(text = { Text(value.ifBlank { "未分类" }) }, onClick = { onCategory(value); menu = "" })
-                }
-            }
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        FilterChip(
+            selected = category == null,
+            onClick = { onCategory(null) },
+            label = { Text("全部") },
+            modifier = Modifier.testTag("library-category-all")
+        )
+        categories.forEach { value ->
+            val label = value.ifBlank { "未分类" }
+            FilterChip(
+                selected = category == value,
+                onClick = { onCategory(value) },
+                label = { Text(label) },
+                modifier = Modifier.testTag("library-category-${value.ifBlank { "uncategorized" }}")
+            )
         }
     }
 }
