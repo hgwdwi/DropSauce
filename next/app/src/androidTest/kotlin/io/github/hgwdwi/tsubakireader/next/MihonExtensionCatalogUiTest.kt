@@ -1,0 +1,89 @@
+package io.github.hgwdwi.tsubakireader.next
+
+import android.util.Log
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.fetchSemanticsNode
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextInput
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/**
+ * Exercises the real Keiyoushi catalogue through the app UI.
+ *
+ * This test only reads the signed repository index and filters metadata. It deliberately does
+ * not download, install, instantiate, or execute any third-party extension APK.
+ */
+@RunWith(AndroidJUnit4::class)
+class MihonExtensionCatalogUiTest {
+    @get:Rule
+    val composeRule = createAndroidComposeRule<MainActivity>()
+
+    @Test
+    fun loadsRealKeiyoushiCatalogAndFiltersChineseExtensionsWithoutExecutingApks() {
+        composeRule.waitUntil(30_000) {
+            composeRule.onAllNodesWithText("椿阅 Next").fetchSemanticsNodes().isNotEmpty()
+        }
+
+        val mainList = composeRule.onNodeWithTag("main-list")
+        composeRule.onNodeWithTag("navigation-tab-browse").performClick()
+        mainList.performScrollToNode(hasTestTag("browse-section-extensions"))
+        composeRule.onNodeWithTag("browse-section-extensions").performClick()
+        mainList.performScrollToNode(hasTestTag("extension-catalog-load"))
+        composeRule.onNodeWithTag("extension-catalog-load").performClick()
+
+        composeRule.waitUntil(90_000) {
+            composeRule.onAllNodesWithTag("extension-catalog-query").fetchSemanticsNodes().isNotEmpty()
+        }
+        mainList.performScrollToNode(hasTestTag("extension-catalog-count"))
+
+        val initial = readCatalogCount()
+        assertTrue("Keiyoushi catalogue returned no manga extensions", initial.second > 0)
+        assertTrue("Unfiltered catalogue count should match the manga index", initial.first == initial.second)
+
+        mainList.performScrollToNode(hasTestTag("extension-catalog-language-filter"))
+        composeRule.onNodeWithTag("extension-catalog-language-filter").performClick()
+        composeRule.onNodeWithTag("extension-language-option-chinese").performClick()
+        composeRule.waitUntil(30_000) {
+            readCatalogCountOrNull()?.first?.let { it > 0 } == true
+        }
+        val chinese = readCatalogCount()
+        assertTrue("Chinese language filter exceeded the unfiltered catalogue", chinese.first <= initial.second)
+
+        mainList.performScrollToNode(hasTestTag("extension-catalog-query"))
+        composeRule.onNodeWithTag("extension-catalog-query")
+            .performTextInput("eu.kanade.tachiyomi.extension.zh")
+        composeRule.waitUntil(30_000) {
+            readCatalogCountOrNull()?.first?.let { it > 0 } == true
+        }
+        val packageFiltered = readCatalogCount()
+        assertTrue("Package-name search exceeded the Chinese catalogue", packageFiltered.first <= chinese.first)
+
+        Log.i(
+            "MangaAcceptance",
+            "LIVE_CATALOG_UI_PASS total=${initial.second} chinese=${chinese.first} " +
+                "package_filtered=${packageFiltered.first} third_party_executed=NO"
+        )
+    }
+
+    private fun readCatalogCount(): Pair<Int, Int> =
+        readCatalogCountOrNull() ?: error("Mihon catalogue count is not available")
+
+    private fun readCatalogCountOrNull(): Pair<Int, Int>? = runCatching {
+        val nodes = composeRule.onAllNodesWithTag("extension-catalog-count").fetchSemanticsNodes()
+        val node = nodes.singleOrNull() ?: return null
+        val label = node.config[SemanticsProperties.Text].joinToString("") { it.text }
+        val match = Regex("""显示\\s*(\\d+)\\s*/\\s*(\\d+)\\s*个漫画扩展""").find(label)
+            ?: return null
+        match.groupValues[1].toInt() to match.groupValues[2].toInt()
+    }.getOrNull()
+}
