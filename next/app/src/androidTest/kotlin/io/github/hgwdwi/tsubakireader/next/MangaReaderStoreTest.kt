@@ -57,6 +57,76 @@ class MangaReaderStoreTest {
         }
     }
 
+    @Test fun decoderBuildsBoundedRegionsForTallWebtoonStrips() {
+        val source = Bitmap.createBitmap(1200, 8000, Bitmap.Config.ARGB_8888)
+        val bytes = try {
+            source.eraseColor(Color.CYAN)
+            ByteArrayOutputStream().use { output ->
+                check(source.compress(Bitmap.CompressFormat.PNG, 100, output))
+                output.toByteArray()
+            }
+        } finally {
+            source.recycle()
+        }
+
+        val info = MangaImageDecoder.inspect(bytes)
+        assertTrue("Tall strips above the full-decode budget must use region tiles", info.requiresTiling)
+        assertEquals(1200, info.sourceWidth)
+        assertEquals(8000, info.sourceHeight)
+        assertTrue("The strip must be split into multiple independently decoded regions", info.tileCount > 1)
+
+        for (index in listOf(0, info.tileCount / 2, info.tileCount - 1).distinct()) {
+            val tile = MangaImageDecoder.decodeRegion(bytes, info, index)
+            try {
+                assertEquals("Region decoding must preserve the source width", 1200, tile.width)
+                assertTrue("Each decoded region must stay within the tile pixel budget plus overlap",
+                    tile.width.toLong() * tile.height.toLong() <= 2_100_000L)
+                assertTrue("No tile may exceed the configured decoded height",
+                    tile.height <= 2050)
+            } finally {
+                tile.recycle()
+            }
+        }
+    }
+
+    @Test fun storeCachesEncodedTallPageBytesForIndependentTileReads() = runBlocking {
+        val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+        val store = MangaReaderStore(ctx)
+        store.clearCache()
+        val source = Bitmap.createBitmap(900, 10_000, Bitmap.Config.ARGB_8888)
+        val bytes = try {
+            source.eraseColor(Color.YELLOW)
+            ByteArrayOutputStream().use { output ->
+                check(source.compress(Bitmap.CompressFormat.PNG, 100, output))
+                output.toByteArray()
+            }
+        } finally {
+            source.recycle()
+        }
+        val requests = AtomicInteger()
+        val engine = fixtureEngine {
+            requests.incrementAndGet()
+            bytes
+        }
+        val session = fixtureSession(engine, "encoded-tile-cache", pageCount = 1)
+
+        try {
+            val first = store.imageBytes(session, 0)
+            val info = MangaImageDecoder.inspect(first)
+            assertTrue(info.requiresTiling)
+            val firstTile = MangaImageDecoder.decodeRegion(first, info, 0)
+            firstTile.recycle()
+
+            val second = store.imageBytes(session, 0)
+            assertEquals("Repeated tile requests must reuse the encoded cache", 1, requests.get())
+            assertEquals(first.size, second.size)
+            val lastTile = MangaImageDecoder.decodeRegion(second, info, info.tileCount - 1)
+            lastTile.recycle()
+        } finally {
+            store.clearCache()
+        }
+    }
+
     @Test fun decoderDownsamplesByPixelBudgetRatherThanStripHeightAlone() {
         val source = Bitmap.createBitmap(1200, 8000, Bitmap.Config.ARGB_8888)
         val bytes = try {
