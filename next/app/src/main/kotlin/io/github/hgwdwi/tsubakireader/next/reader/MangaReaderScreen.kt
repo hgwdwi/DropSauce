@@ -149,11 +149,12 @@ fun MangaReaderScreen(initialSession: MangaReaderSession, onClose: () -> Unit,
             Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     TextButton(onClick = { switchChapter(toolbarSession.chapterIndex - 1) }, enabled = !busy && toolbarSession.chapterIndex > 0) { Text("前一列表章") }
-                    TextButton(onClick = { jumpText = (toolbarPosition + 1).toString(); jumpDialog = true }, enabled = !busy) {
-                        Text(
-                            pageCounterLabel(toolbarPosition, toolbarSession.pages.size, mode.isDoublePage),
-                            modifier = Modifier.testTag("manga-reader-page-counter")
-                        )
+                    TextButton(
+                        modifier = Modifier.testTag("manga-reader-page-counter"),
+                        onClick = { jumpText = (toolbarPosition + 1).toString(); jumpDialog = true },
+                        enabled = !busy
+                    ) {
+                        Text(pageCounterLabel(toolbarPosition, toolbarSession.pages.size, mode.isDoublePage))
                     }
                     TextButton(onClick = { switchChapter(toolbarSession.chapterIndex + 1) }, enabled = !busy && toolbarSession.chapterIndex < toolbarSession.chapters.lastIndex) { Text("后一列表章") }
                 }
