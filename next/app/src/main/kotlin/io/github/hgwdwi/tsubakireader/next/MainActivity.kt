@@ -90,6 +90,8 @@ import io.github.hgwdwi.tsubakireader.next.source.MangaCssSourceEngine
 import io.github.hgwdwi.tsubakireader.next.source.MangaImageDecoder
 import io.github.hgwdwi.tsubakireader.next.source.MangaSourceEngine
 import io.github.hgwdwi.tsubakireader.next.source.MihonMangaSourceEngine
+import io.github.hgwdwi.tsubakireader.next.source.GoDaNativeMangaSourceEngine
+import io.github.hgwdwi.tsubakireader.next.source.GoDaNativeSourcePreset
 import io.github.hgwdwi.tsubakireader.next.source.PreparedMihonExtensionApk
 import io.github.hgwdwi.tsubakireader.next.source.MangaSourcePackExporter
 import io.github.hgwdwi.tsubakireader.next.source.MangaSourcePackImporter
@@ -137,6 +139,19 @@ class MainActivity : ComponentActivity() {
         )
         val mihonExtensionRuntime = MihonExtensionRuntime(applicationContext)
         val mihonMangaEngine = MihonMangaSourceEngine()
+        val goDaNativeEngine = GoDaNativeMangaSourceEngine()
+        val presetPreferences = getSharedPreferences("reader-source-presets", MODE_PRIVATE)
+        if (!presetPreferences.getBoolean(GoDaNativeSourcePreset.PREFERENCE_KEY, false)) {
+            lifecycleScope.launch(Dispatchers.IO) {
+                runCatching {
+                    database.sourceDao().insertIfAbsent(listOf(GoDaNativeSourcePreset.record()))
+                }.onSuccess {
+                    presetPreferences.edit()
+                        .putBoolean(GoDaNativeSourcePreset.PREFERENCE_KEY, true)
+                        .apply()
+                }
+            }
+        }
         val remoteNovelSourceImporter = RemoteNovelSourceImporter()
 
         setContent {
@@ -316,6 +331,7 @@ class MainActivity : ComponentActivity() {
                 offlineChapterStore = offlineChapterStore,
                 novelEngine = novelEngine,
                 mangaEngine = mangaEngine,
+                goDaNativeEngine = goDaNativeEngine,
                 extensionCatalogClient = extensionCatalogClient,
                 extensionApkPreparer = extensionApkPreparer,
                 mihonExtensionRuntime = mihonExtensionRuntime,
@@ -381,6 +397,7 @@ private fun TsubakiNextApp(
     offlineChapterStore: MangaOfflineChapterStore,
     novelEngine: LegadoNovelSourceEngine,
     mangaEngine: MangaCssSourceEngine,
+    goDaNativeEngine: GoDaNativeMangaSourceEngine,
     extensionCatalogClient: MihonExtensionCatalogClient,
     extensionApkPreparer: MihonExtensionApkPreparer,
     mihonExtensionRuntime: MihonExtensionRuntime,
@@ -603,8 +620,11 @@ private fun TsubakiNextApp(
         enabled = source.enabled
     )
 
-    fun mangaEngineFor(source: SourceRecordEntity): MangaSourceEngine =
-        if (source.classification == "MANGA_MIHO_APK") mihonMangaEngine else mangaEngine
+    fun mangaEngineFor(source: SourceRecordEntity): MangaSourceEngine = when {
+        source.classification == "MANGA_MIHO_APK" -> mihonMangaEngine
+        GoDaNativeMangaSourceEngine.supports(descriptor(source)) -> goDaNativeEngine
+        else -> mangaEngine
+    }
 
     fun runSourceTest(source: SourceRecordEntity) {
         scope.launch {
