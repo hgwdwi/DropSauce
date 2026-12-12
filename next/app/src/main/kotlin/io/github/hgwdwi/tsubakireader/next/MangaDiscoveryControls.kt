@@ -45,7 +45,15 @@ internal fun MangaDiscoveryModeSelector(
             Tab(
                 selected = mode == option,
                 onClick = { onModeChange(option) },
-                text = { Text(when (option) {\n                    MangaDiscoveryMode.SEARCH -> "搜索"\n                    MangaDiscoveryMode.POPULAR -> "热门"\n                    MangaDiscoveryMode.LATEST -> "最新"\n                }) },
+                text = {
+                    Text(
+                        when (option) {
+                            MangaDiscoveryMode.SEARCH -> "搜索"
+                            MangaDiscoveryMode.POPULAR -> "热门"
+                            MangaDiscoveryMode.LATEST -> "最新"
+                        }
+                    )
+                },
                 modifier = Modifier.testTag(
                     when (option) {
                         MangaDiscoveryMode.SEARCH -> "manga-discovery-search"
