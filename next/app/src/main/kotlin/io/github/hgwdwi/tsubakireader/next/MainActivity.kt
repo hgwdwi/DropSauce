@@ -1117,22 +1117,20 @@ private fun TsubakiNextApp(
                     val storedPages = offlineChapterStore.loadPageRefs(offlineKey)
                     val pages = storedPages ?: engine.loadPages(descriptor(source), chapter)
                     val progress = database.libraryDao().getChapterProgress(work.id, chapter.url)
-                    Triple(pages, progress, engine)
+                    Triple(pages, progress, engine) to (storedPages != null)
                 }
             }.onSuccess { loaded ->
-                val normalized = runCatching { normalizeReaderPages(loaded.first) }.getOrElse {
+                val normalized = runCatching { normalizeReaderPages(loaded.first.first) }.getOrElse {
                     mangaStatusMessage = it.message ?: "页面列表无效"
                     mangaBusy = false
                     return@launch
                 }
                 mangaPages = normalized
-                mangaResumePage = loaded.second?.page
+                mangaResumePage = loaded.first.second?.page
                 mangaReaderSession = MangaReaderSession(descriptor(source), source.sourcePackHash,
-                    loaded.third, detail.title, work.detailUrl,
+                    loaded.first.third, detail.title, work.detailUrl,
                     chapterSnapshot, chapterIndex, normalized)
-                mangaStatusMessage = if (offlineChapterStore.isDownloaded(offlineChapterStore.chapterKey(
-                    source.id, source.sourcePackHash, work.detailUrl, chapter.url
-                ))) {
+                mangaStatusMessage = if (loaded.second) {
                     "已从本地离线章节打开，共 ${normalized.size} 页"
                 } else {
                     "已打开漫画阅读器，共 ${normalized.size} 页；正常阅读不会替代逐源验收"
