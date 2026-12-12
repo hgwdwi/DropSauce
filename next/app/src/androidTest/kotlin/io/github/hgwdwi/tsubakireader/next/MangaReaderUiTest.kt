@@ -5,9 +5,11 @@ import android.graphics.Color
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onNodeWithTag
@@ -193,21 +195,37 @@ class MangaReaderUiTest {
                 composeRule.onAllNodesWithContentDescription(firstTile)
                     .fetchSemanticsNodes().isNotEmpty()
             }
-            composeRule.onNodeWithTag("webtoon-tile-list")
-                .performScrollToNode(hasContentDescription(lastTile))
+            val innerTileList = composeRule.onNodeWithTag("webtoon-tile-list")
+            innerTileList.performScrollToNode(hasContentDescription(lastTile))
             composeRule.waitUntil(15_000) {
                 composeRule.onAllNodesWithContentDescription(lastTile)
                     .fetchSemanticsNodes().isNotEmpty()
             }
 
-            // The last tile still has a scrollable tail; any remaining upward gesture
-            // must be consumed by the outer continuous reader and reveal page two.
-            composeRule.onNodeWithTag("webtoon-tile-list")
-                .performTouchInput { swipeUp() }
-            composeRule.waitUntil(15_000) {
-                composeRule.onAllNodesWithContentDescription(secondPage)
-                    .fetchSemanticsNodes().isNotEmpty()
+            // Prove the inner list is already at its lower boundary before testing
+            // nested-scroll handoff. Merely finding page two is insufficient because
+            // LazyColumn may precompose items just outside the visible viewport.
+            composeRule.waitUntil(5_000) {
+                val range = innerTileList.fetchSemanticsNode().config
+                    .getOrNull(SemanticsProperties.VerticalScrollAxisRange)
+                range != null && range.value() >= range.maxValue() - 1f
             }
+            val outerContinuousList = composeRule.onNodeWithTag("webtoon-continuous-list")
+            val outerRangeBefore = outerContinuousList.fetchSemanticsNode().config
+                .getOrNull(SemanticsProperties.VerticalScrollAxisRange)
+                ?.value?.invoke()
+            assertNotNull("The outer continuous reader must expose its vertical scroll range", outerRangeBefore)
+
+            // The inner tile list is at its end. This gesture must now move the
+            // outer chapter list, not merely reveal a precomposed page-two node.
+            innerTileList.performTouchInput { swipeUp() }
+            composeRule.waitUntil(15_000) {
+                val current = outerContinuousList.fetchSemanticsNode().config
+                    .getOrNull(SemanticsProperties.VerticalScrollAxisRange)
+                    ?.value?.invoke()
+                current != null && current > outerRangeBefore!! + 1f
+            }
+            composeRule.onNodeWithContentDescription(secondPage).assertIsDisplayed()
         } finally {
             composeRule.waitForIdle()
             runBlocking {
