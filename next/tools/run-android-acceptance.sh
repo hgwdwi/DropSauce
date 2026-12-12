@@ -15,7 +15,7 @@ run_class() {
     local out="next/acceptance/$cls"
     local timeout_seconds=240
     case "$cls" in
-        MangaReaderUiTest|MangaMainActivityUiTest|BrowseResultCardsUiTest|MihonHomeNavigationUiTest|BuiltInNovelSourceUiTest|MihonExtensionCatalogUiTest|MihonExtensionApkPreparationUiTest|MangaDiscoveryControlsUiTest|MangaChapterListControlsUiTest)
+        MangaReaderUiTest|NovelReaderUiTest|MangaMainActivityUiTest|BrowseResultCardsUiTest|MihonHomeNavigationUiTest|BuiltInNovelSourceUiTest|MihonExtensionCatalogUiTest|MihonExtensionApkPreparationUiTest|MangaDiscoveryControlsUiTest|MangaChapterListControlsUiTest)
             timeout_seconds=300
             ;;
         MangaLiveNetworkTest|GoDaNativeLiveTest|GoDaNativeMainActivityLiveTest|NovelCatalogLiveTest)
@@ -110,6 +110,7 @@ run_class LegadoRuleAndroidCompatibilityTest 1
 run_class MangaReaderStoreTest 14
 run_class MangaOfflineChapterStoreTest 4
 run_class MangaReaderUiTest 8
+run_class NovelReaderUiTest 2
 run_class MangaMainActivityUiTest 1
 run_class BrowseResultCardsUiTest 1
 run_class MihonHomeNavigationUiTest 1
@@ -118,7 +119,7 @@ run_class MihonExtensionCatalogUiTest 1
 run_class MihonExtensionApkPreparationUiTest 1
 run_class MangaDiscoveryControlsUiTest 3
 run_class MangaChapterListControlsUiTest 1
-run_class LibraryDatabaseTest 7
+run_class LibraryDatabaseTest 8
 run_class MangaLiveNetworkTest 2
 run_class GoDaNativeLiveTest 1
 run_class GoDaNativeMainActivityLiveTest 1
