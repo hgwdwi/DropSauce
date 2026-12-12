@@ -19,6 +19,10 @@ data class MangaImageInfo internal constructor(
     val sourceTileHeight: Int,
     val tileCount: Int,
 ) {
+    /** Stable geometry identity used to invalidate saved tile offsets after image changes. */
+    val geometryKey: String
+        get() = "${sourceWidth}x${sourceHeight}:sample=$sampleSize:tile=$sourceTileHeight:count=$tileCount"
+
     fun sourceHeightForTile(tileIndex: Int): Int {
         require(tileIndex in 0 until tileCount)
         val top = tileIndex.toLong() * sourceTileHeight
