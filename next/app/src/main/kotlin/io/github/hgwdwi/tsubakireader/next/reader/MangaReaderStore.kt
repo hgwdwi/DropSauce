@@ -41,6 +41,17 @@ class MangaReaderStore(context: Context) {
         prefs.edit().putInt("page:" + session.progressKey, restorePage(position, session.pages.size)).apply()
     }
 
+    /** Persists the inner scroll position of a tall, region-decoded page. */
+    fun restoreTilePosition(pageKey: String, tileCount: Int): Int {
+        require(tileCount > 0)
+        return prefs.getInt("tile:$pageKey", 0).coerceIn(0, tileCount - 1)
+    }
+
+    fun saveTilePosition(pageKey: String, tileIndex: Int, tileCount: Int) {
+        require(tileCount > 0)
+        prefs.edit().putInt("tile:$pageKey", tileIndex.coerceIn(0, tileCount - 1)).apply()
+    }
+
     /**
      * Loads one page without serializing unrelated pages behind a network request.
      *
