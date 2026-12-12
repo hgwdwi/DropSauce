@@ -65,7 +65,13 @@ class NovelCatalogLiveTest {
                     enabled = false
                 )
             )
-            assertEquals(SourceVerification.CONTENT_PASSED, report.verification)
+            Log.i("MangaAcceptance", "LIVE_NOVEL_BUILTIN_DIAGNOSTIC verification=" +
+                report.verification.name + " stage=" + report.stage + " message=" + report.safeMessage)
+            assertEquals(
+                "内置 ESJ Zone 完整验收失败：" + report.stage + " / " + report.safeMessage,
+                SourceVerification.CONTENT_PASSED,
+                report.verification
+            )
             assertEquals("CONTENT", report.stage)
             dao.updateVerificationState(builtIn.id, report.verification.name)
             assertEquals(1, dao.setEnabled(builtIn.id, true))
