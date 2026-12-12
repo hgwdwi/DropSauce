@@ -196,22 +196,31 @@ class MangaReaderUiTest {
                     .fetchSemanticsNodes().isNotEmpty()
             }
             val innerTileList = composeRule.onNodeWithTag("webtoon-tile-list")
-            innerTileList.performScrollToNode(hasContentDescription(lastTile))
-            composeRule.waitUntil(15_000) {
-                composeRule.onAllNodesWithContentDescription(lastTile)
-                    .fetchSemanticsNodes().isNotEmpty()
-            }
-
-            // Prove the inner list is already at its lower boundary before testing
-            // nested-scroll handoff. Merely finding page two is insufficient because
-            // LazyColumn may precompose items just outside the visible viewport.
-            composeRule.waitUntil(5_000) {
+            fun innerTileListAtEnd(): Boolean = runCatching {
                 val config = innerTileList.fetchSemanticsNode().config
                 config.contains(SemanticsProperties.VerticalScrollAxisRange) &&
                     config[SemanticsProperties.VerticalScrollAxisRange].let { range ->
                         range.value() >= range.maxValue() - 1f
                     }
+            }.getOrDefault(false)
+
+            // Scroll by real gestures so LazyColumn can compose each tile in turn.
+            repeat(12) {
+                if (!innerTileListAtEnd()) {
+                    innerTileList.performTouchInput { swipeUp() }
+                    composeRule.waitForIdle()
+                }
             }
+            composeRule.waitUntil(15_000) {
+                innerTileListAtEnd() &&
+                    composeRule.onAllNodesWithContentDescription(lastTile)
+                        .fetchSemanticsNodes().isNotEmpty()
+            }
+
+            // Prove the inner list is already at its lower boundary before testing
+            // nested-scroll handoff. Merely finding page two is insufficient because
+            // LazyColumn may precompose items just outside the visible viewport.
+            composeRule.waitUntil(5_000) { innerTileListAtEnd() }
             val outerContinuousList = composeRule.onNodeWithTag("webtoon-continuous-list")
             val outerConfigBefore = outerContinuousList.fetchSemanticsNode().config
             assertTrue(
