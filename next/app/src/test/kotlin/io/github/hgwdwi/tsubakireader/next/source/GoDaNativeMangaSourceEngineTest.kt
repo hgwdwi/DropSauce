@@ -51,13 +51,13 @@ class GoDaNativeMangaSourceEngineTest {
         """.trimIndent()
         val detailHtml = """
             <main>
-              <div class="detail"><div class="metadata">
-                <h1>脑洞学生会<span>连载中</span></h1>
-                <p>作者：<a>测试作者</a></p>
-                <p>分类：<a>校园</a></p>
+              <div class="detail">
+                <div class="metadata"><h1>脑洞学生会<span>连载中</span></h1></div>
+                <p><span>作者</span><a>测试作者</a></p>
+                <p><span>分类</span><a>校园</a></p>
                 <p><a>#日常</a><a>#喜剧</a></p>
                 <p>一部测试漫画简介。</p>
-              </div></div>
+              </div>
               <img class="object-cover" src="https://cover.example.test/brain-detail.jpg">
               <div id="mangachapters" data-mid="12345"></div>
             </main>
