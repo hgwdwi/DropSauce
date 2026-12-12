@@ -89,7 +89,7 @@ run_class NovelCatalogLiveTest 1
 SCREENSHOT_SOURCE="/sdcard/Android/data/io.github.hgwdwi.tsubakireader.next/files/qa-screenshots"
 SCREENSHOT_DEST="next/acceptance/screenshots"
 mkdir -p "$SCREENSHOT_DEST"
-for name in library-default library-filter-expanded browse-overview browse-extensions browse-manga; do
+for name in library-default library-filter-expanded browse-overview browse-extensions browse-manga manga-search-results; do
     adb pull "$SCREENSHOT_SOURCE/$name.png" "$SCREENSHOT_DEST/$name.png"
     test -s "$SCREENSHOT_DEST/$name.png"
 done
