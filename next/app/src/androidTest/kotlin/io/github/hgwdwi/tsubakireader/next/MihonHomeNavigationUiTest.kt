@@ -20,14 +20,21 @@ class MihonHomeNavigationUiTest {
     @Test
     fun homeUsesFiveMihonStyleTabsAndNestedBrowseSections() {
         composeRule.waitUntil(20_000) {
-            composeRule.onAllNodesWithText("椿阅 Next").fetchSemanticsNodes().isNotEmpty()
+            composeRule.onAllNodesWithText("书架").fetchSemanticsNodes().isNotEmpty()
         }
 
         val mainList = composeRule.onNodeWithTag("main-list")
-        composeRule.onNodeWithTag("library-layout-grid").fetchSemanticsNode()
+        composeRule.onNodeWithTag("library-search-toggle").performClick()
+        composeRule.onNodeWithTag("library-search").fetchSemanticsNode()
+        composeRule.onNodeWithTag("library-search-toggle").performClick()
+        composeRule.onNodeWithTag("library-filter-toggle").performClick()
         composeRule.onNodeWithTag("library-layout-list").fetchSemanticsNode()
         composeRule.onNodeWithTag("library-layout-list").performClick()
         composeRule.onNodeWithTag("library-layout-grid").performClick()
+        composeRule.onNodeWithTag("library-filter-toggle").performClick()
+        composeRule.onNodeWithTag("library-refresh").performClick()
+        composeRule.onNodeWithText("检查书架目录").fetchSemanticsNode()
+        composeRule.onNodeWithText("取消").performClick()
         listOf("library", "updates", "history", "browse", "more").forEach { tab ->
             composeRule.onNodeWithTag("navigation-tab-$tab").fetchSemanticsNode()
         }
