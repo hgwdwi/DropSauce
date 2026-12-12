@@ -206,6 +206,22 @@ class MangaMainActivityUiTest {
             assertEquals(2, finalProgress?.page)
             assertEquals(3, finalProgress?.pageCount)
             assertTrue(finalProgress?.completed == true)
+
+            // The Manga tab exposes the saved chapter independently of the active source
+            // and can remove it without touching the library/progress record.
+            composeRule.onNodeWithText("返回").performClick()
+            mainList.performScrollToNode(hasTestTag("manga-offline-manager-toggle"))
+            composeRule.onNodeWithTag("manga-offline-manager-toggle").performClick()
+            val savedKey = offlineChapterKey ?: error("offline chapter key was not captured")
+            val savedItemTag = "manga-offline-item-$savedKey"
+            composeRule.waitUntil(30_000) {
+                composeRule.onAllNodesWithTag(savedItemTag).fetchSemanticsNodes().isNotEmpty()
+            }
+            assertTrue(composeRule.onAllNodesWithText("Fixture Manga").fetchSemanticsNodes().isNotEmpty())
+            composeRule.onNodeWithTag("manga-offline-delete-$savedKey").performClick()
+            composeRule.waitUntil(30_000) {
+                composeRule.onAllNodesWithTag(savedItemTag).fetchSemanticsNodes().isEmpty()
+            }
         } finally {
             runCatching { composeRule.waitForIdle() }
             runBlocking {
