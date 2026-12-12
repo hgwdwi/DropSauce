@@ -1478,23 +1478,25 @@ private fun TsubakiNextApp(
                     }
                     libraryMessage = "正在检查 ${index + 1}/${snapshot.size}：${work.title}"
                     try {
-                        val toc = withContext(Dispatchers.IO) {
+                        val directory = withContext(Dispatchers.IO) {
                             if (work.family == "NOVEL") {
                                 val detail = novelEngine.loadDetail(descriptor(source), work.detailUrl)
                                 require(detail.sourceId == source.id)
-                                novelEngine.loadChapters(descriptor(source), detail)
+                                val toc = novelEngine.loadChapters(descriptor(source), detail)
+                                toc.size to chapterFingerprint(toc.map { it.url })
                             } else {
                                 val engine = mangaEngineFor(source)
                                 val detail = engine.loadDetail(descriptor(source), work.detailUrl)
                                 require(detail.sourceId == source.id)
-                                engine.loadChapters(descriptor(source), detail)
+                                val toc = engine.loadChapters(descriptor(source), detail)
+                                toc.size to chapterFingerprint(toc.map { it.url })
                             }
                         }
                         withContext(Dispatchers.IO) {
                             dao.updateDirectory(
                                 work.id,
-                                toc.size,
-                                chapterFingerprint(toc.map { it.url }),
+                                directory.first,
+                                directory.second,
                                 System.currentTimeMillis()
                             )
                         }
