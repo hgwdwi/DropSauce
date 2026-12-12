@@ -72,6 +72,7 @@ run_class MangaChapterListControlsUiTest 1
 run_class LibraryDatabaseTest 7
 run_class MangaLiveNetworkTest 2
 run_class GoDaNativeLiveTest 1
+run_class GoDaNativeMainActivityLiveTest 1
 run_class NovelCatalogLiveTest 1
 printf 'OVERALL_EXIT=%s\n' "$overall" | tee -a next/acceptance/RESULT.txt
 exit "$overall"
