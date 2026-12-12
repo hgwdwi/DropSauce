@@ -23,6 +23,13 @@ class GoDaNativeMangaSourceEngineTest {
         assertEquals("MANGA_NATIVE_JSON", sourceRecord.classification)
         assertEquals("GODA_NATIVE_V1", sourceRecord.ruleCompatibility)
         assertEquals(false, sourceRecord.enabled)
+        val restored = MangaSourcePackImporter.parse(
+            MangaSourcePackExporter.encode(listOf(sourceRecord))
+        ).first.single()
+        assertEquals("GODA_NATIVE_V1", restored.ruleCompatibility)
+        assertTrue(GoDaNativeMangaSourceEngine.supports(
+            SourceDescriptor(restored.id, restored.name, restored.sourceUrl, restored.rawJson, false)
+        ))
 
         val keyword = "脑洞学生会"
         val searchUrl = source.baseUrl.toHttpUrl().newBuilder()
