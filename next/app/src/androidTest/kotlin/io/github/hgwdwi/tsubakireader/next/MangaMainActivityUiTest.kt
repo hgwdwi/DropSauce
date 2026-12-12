@@ -115,7 +115,9 @@ class MangaMainActivityUiTest {
             sourceId = source.id
 
             val mainList = composeRule.onNodeWithTag("main-list")
-            composeRule.onNodeWithTag("navigation-tab-manga").performClick()
+            composeRule.onNodeWithTag("navigation-tab-browse").performClick()
+            mainList.performScrollToNode(hasTestTag("browse-section-manga"))
+            composeRule.onNodeWithTag("browse-section-manga").performClick()
             // LazyColumn composes distant items only after the list scrolls to them.
             // Do not wait for the selector node before making it visible.
             mainList.performScrollToNode(hasTestTag("manga-source-selector"))
@@ -211,7 +213,7 @@ class MangaMainActivityUiTest {
             // persistent offline chapter files, not images left by the earlier session.
             runBlocking { readerStore.clearCache() }
 
-            // The Manga tab exposes the saved chapter independently of the active source
+            // The Browse > Manga section exposes the saved chapter independently of the active source
             // and can remove it without touching the library/progress record.
             composeRule.onNodeWithText("返回").performClick()
             mainList.performScrollToNode(hasTestTag("manga-offline-manager-toggle"))
