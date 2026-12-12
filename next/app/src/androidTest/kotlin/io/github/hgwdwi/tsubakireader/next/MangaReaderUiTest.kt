@@ -13,10 +13,12 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import io.github.hgwdwi.tsubakireader.next.reader.MangaOfflineChapterStore
 import io.github.hgwdwi.tsubakireader.next.reader.MangaReaderScreen
 import io.github.hgwdwi.tsubakireader.next.reader.MangaReaderSession
 import io.github.hgwdwi.tsubakireader.next.reader.MangaReaderStore
 import io.github.hgwdwi.tsubakireader.next.reader.MangaReadingMode
+import io.github.hgwdwi.tsubakireader.next.reader.OfflineOnlyMangaSourceEngine
 import io.github.hgwdwi.tsubakireader.next.source.MangaChapter
 import io.github.hgwdwi.tsubakireader.next.source.MangaDetail
 import io.github.hgwdwi.tsubakireader.next.source.MangaPageRef
@@ -26,6 +28,7 @@ import io.github.hgwdwi.tsubakireader.next.source.MangaSourceEngine
 import io.github.hgwdwi.tsubakireader.next.source.SourceDescriptor
 import io.github.hgwdwi.tsubakireader.next.source.SourceTestReport
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -289,6 +292,72 @@ class MangaReaderUiTest {
         } finally {
             composeRule.waitForIdle()
             runBlocking {
+                store.saveMode(MangaReadingMode.VERTICAL)
+                store.clearCache()
+            }
+        }
+    }
+
+    @Test
+    fun offlineOnlyReaderShowsReDownloadInstructionsWhenSavedPageIsMissing() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val store = MangaReaderStore(context)
+        val offlineStore = MangaOfflineChapterStore(context)
+        runBlocking {
+            store.clearCache()
+            store.saveMode(MangaReadingMode.VERTICAL)
+        }
+
+        val images = mapOf(
+            0 to png(Color.RED),
+            1 to png(Color.GREEN),
+            2 to png(Color.BLUE),
+        )
+        val engine = ReaderFixtureEngine(images)
+        val source = SourceDescriptor(
+            id = "offline-error-ui-fixture",
+            name = "Offline error UI fixture",
+            baseUrl = "https://offline-error.example/",
+            rawConfiguration = "{}",
+            enabled = false,
+        )
+        val chapter = MangaChapter("离线测试章节", "https://offline-error.example/chapter/1", 0)
+        val session = MangaReaderSession(
+            source = source,
+            revision = "offline-error-ui-v1",
+            engine = engine,
+            bookTitle = "离线错误提示测试",
+            bookKey = "https://offline-error.example/comic",
+            chapters = listOf(chapter),
+            chapterIndex = 0,
+            pages = engine.pagesFor(chapter),
+        )
+        val pageFile = File(context.filesDir, "manga-offline-v1/${session.chapterKey}/0.img")
+        offlineStore.delete(session.chapterKey)
+        runBlocking { offlineStore.download(session) }
+        assertTrue("The downloaded page must exist before simulating deletion", pageFile.delete())
+
+        try {
+            composeRule.setContent {
+                MaterialTheme {
+                    MangaReaderScreen(
+                        initialSession = session.copy(engine = OfflineOnlyMangaSourceEngine),
+                        onClose = {},
+                    )
+                }
+            }
+            composeRule.waitUntil(10_000) {
+                composeRule.onAllNodesWithText(
+                    "离线章节图片缺失或损坏，请返回离线管理重新下载该章节"
+                ).fetchSemanticsNodes().isNotEmpty()
+            }
+            assertTrue(
+                composeRule.onAllNodesWithText("重试本页").fetchSemanticsNodes().isEmpty()
+            )
+        } finally {
+            composeRule.waitForIdle()
+            runBlocking {
+                offlineStore.delete(session.chapterKey)
                 store.saveMode(MangaReadingMode.VERTICAL)
                 store.clearCache()
             }
