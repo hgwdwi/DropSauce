@@ -6,6 +6,10 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.hgwdwi.tsubakireader.next.data.ReaderDatabase
 import io.github.hgwdwi.tsubakireader.next.source.OkHttpRemoteSourcePackTransport
+import io.github.hgwdwi.tsubakireader.next.source.BuiltInNovelSourceCatalog
+import io.github.hgwdwi.tsubakireader.next.source.LegadoNovelSourceEngine
+import io.github.hgwdwi.tsubakireader.next.source.SourceDescriptor
+import io.github.hgwdwi.tsubakireader.next.source.SourceVerification
 import io.github.hgwdwi.tsubakireader.next.source.RemoteNovelSourceCatalog
 import io.github.hgwdwi.tsubakireader.next.source.RemoteNovelSourceImporter
 import io.github.hgwdwi.tsubakireader.next.source.RemoteSourcePackTransport
@@ -47,10 +51,33 @@ class NovelCatalogLiveTest {
                 Log.i("MangaAcceptance", "LIVE_NOVEL_PACK id=" + preset.id +
                     " bytes=" + bytes.size + " sha256=" + digest + " compatibility=" + first.compatibility)
             }
+            val builtIn = BuiltInNovelSourceCatalog.records().single()
+            assertEquals("BASIC_CSS_GET", builtIn.ruleCompatibility)
+            assertEquals("IMPORTED_UNVERIFIED", builtIn.verificationState)
+            assertEquals(1, dao.insertIfAbsent(listOf(builtIn)).count { it != -1L })
+
+            val report = LegadoNovelSourceEngine().test(
+                SourceDescriptor(
+                    id = builtIn.id,
+                    name = builtIn.name,
+                    baseUrl = builtIn.sourceUrl,
+                    rawConfiguration = builtIn.rawJson,
+                    enabled = false
+                )
+            )
+            assertEquals(SourceVerification.CONTENT_PASSED, report.verification)
+            assertEquals("CONTENT", report.stage)
+            dao.updateVerificationState(builtIn.id, report.verification.name)
+            assertEquals(1, dao.setEnabled(builtIn.id, true))
+            Log.i("MangaAcceptance", "LIVE_NOVEL_BUILTIN_PASS id=" + builtIn.id +
+                " stage=" + report.stage + " " + report.safeMessage)
+
             val rows = dao.getAll()
-            assertEquals(5, rows.size)
-            assertTrue(rows.all { !it.enabled && it.verificationState == "IMPORTED_UNVERIFIED" })
-            assertTrue(rows.all { dao.setEnabled(it.id, true) == 0 })
+            assertEquals(6, rows.size)
+            val remoteRows = rows.filter { it.id != builtIn.id }
+            assertEquals(5, remoteRows.size)
+            assertTrue(remoteRows.all { !it.enabled && it.verificationState == "IMPORTED_UNVERIFIED" })
+            assertTrue(rows.single { it.id == builtIn.id }.enabled)
             Unit
         } finally { db.close() }
     }

@@ -112,6 +112,7 @@ import io.github.hgwdwi.tsubakireader.next.source.MangaSourceEngine
 import io.github.hgwdwi.tsubakireader.next.source.MihonMangaSourceEngine
 import io.github.hgwdwi.tsubakireader.next.source.GoDaNativeMangaSourceEngine
 import io.github.hgwdwi.tsubakireader.next.source.GoDaNativeSourcePreset
+import io.github.hgwdwi.tsubakireader.next.source.BuiltInNovelSourceCatalog
 import io.github.hgwdwi.tsubakireader.next.source.PreparedMihonExtensionApk
 import io.github.hgwdwi.tsubakireader.next.source.MangaSourcePackExporter
 import io.github.hgwdwi.tsubakireader.next.source.MangaSourcePackImporter
@@ -149,6 +150,13 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val database = ReaderDatabase.get(applicationContext)
+        lifecycleScope.launch(Dispatchers.IO) {
+            runCatching {
+                database.sourceDao().insertIfAbsent(BuiltInNovelSourceCatalog.records())
+            }.onFailure { error ->
+                Log.w("TsubakiReaderNext", "内置轻小说书源初始化失败", error)
+            }
+        }
         val offlineChapterStore = MangaOfflineChapterStore(applicationContext)
         val novelEngine = LegadoNovelSourceEngine()
         val mangaEngine = MangaCssSourceEngine()

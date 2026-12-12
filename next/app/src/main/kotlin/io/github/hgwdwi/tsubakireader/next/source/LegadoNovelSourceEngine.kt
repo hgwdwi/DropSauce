@@ -38,24 +38,53 @@ class LegadoNovelSourceEngine(
 
     override suspend fun test(source: SourceDescriptor): SourceTestReport {
         val now = System.currentTimeMillis()
+        var stage = "BASE_URL"
         return runCatching {
             val config = LegadoSourceConfig.parse(source)
             val html = transport.get(config.baseUrl, config.headers, config.responseCharsetName())
             require(html.isNotBlank()) { "来源首页返回空内容" }
-            SourceTestReport(
-                sourceId = source.id,
-                family = SourceFamily.NOVEL,
-                verification = SourceVerification.CONNECTIVITY_PASSED,
-                stage = "BASE_URL",
-                checkedAtEpochMs = now,
-                safeMessage = "首页连通；尚未验证搜索、目录和正文"
-            )
+
+            val checkKeyword = config.ruleObject("ruleSearch").string("checkKeyWord").trim()
+            if (checkKeyword.isBlank()) {
+                SourceTestReport(
+                    sourceId = source.id,
+                    family = SourceFamily.NOVEL,
+                    verification = SourceVerification.CONNECTIVITY_PASSED,
+                    stage = stage,
+                    checkedAtEpochMs = now,
+                    safeMessage = "首页连通；尚未验证搜索、目录和正文"
+                )
+            } else {
+                stage = "SEARCH"
+                val hits = search(source, NovelSearchRequest(checkKeyword))
+                require(hits.isNotEmpty()) { "完整验收失败：测试关键词「$checkKeyword」没有搜索结果" }
+
+                stage = "DETAIL"
+                val detail = loadDetail(source, hits.first().detailUrl)
+
+                stage = "TOC"
+                val chapters = loadChapters(source, detail)
+                require(chapters.isNotEmpty()) { "完整验收失败：详情已打开，但没有提取到章节目录" }
+
+                stage = "CONTENT"
+                val content = loadContent(source, chapters.first())
+                require(content.text.isNotBlank()) { "完整验收失败：首章正文为空" }
+
+                SourceTestReport(
+                    sourceId = source.id,
+                    family = SourceFamily.NOVEL,
+                    verification = SourceVerification.CONTENT_PASSED,
+                    stage = stage,
+                    checkedAtEpochMs = now,
+                    safeMessage = "完整链路通过：搜索 ${hits.size} 条，目录 ${chapters.size} 章，首章正文 ${content.text.length} 字"
+                )
+            }
         }.getOrElse { error ->
             SourceTestReport(
                 sourceId = source.id,
                 family = SourceFamily.NOVEL,
                 verification = SourceVerification.FAILED,
-                stage = "BASE_URL",
+                stage = stage,
                 checkedAtEpochMs = now,
                 safeMessage = error.message ?: "连接失败"
             )
