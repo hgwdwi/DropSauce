@@ -5,10 +5,20 @@ overall=0
 run_class() {
     local cls="$1" expected="$2"
     local out="next/acceptance/$cls"
+    local timeout_seconds=240
+    case "$cls" in
+        MangaReaderUiTest|MangaMainActivityUiTest|BrowseResultCardsUiTest|MihonHomeNavigationUiTest|MihonExtensionCatalogUiTest|MihonExtensionApkPreparationUiTest|MangaDiscoveryControlsUiTest|MangaChapterListControlsUiTest)
+            timeout_seconds=300
+            ;;
+        MangaLiveNetworkTest|GoDaNativeLiveTest|GoDaNativeMainActivityLiveTest|NovelCatalogLiveTest)
+            timeout_seconds=360
+            ;;
+    esac
     mkdir -p "$out"
     adb logcat -c
     local rc=0
-    ./gradlew -p next --no-daemon :app:connectedDebugAndroidTest \
+    printf 'TEST_CLASS=%s TIMEOUT_SECONDS=%s\\n' "$cls" "$timeout_seconds" | tee "$out/runner.log"
+    timeout --signal=TERM --kill-after=15s "${timeout_seconds}s" ./gradlew -p next --no-daemon :app:connectedDebugAndroidTest \
         "-Pandroid.testInstrumentationRunnerArguments.class=io.github.hgwdwi.tsubakireader.next.$cls" \
         -Pandroid.testInstrumentationRunnerArguments.liveNetwork=true 2>&1 | tee "$out/gradle.log" || rc=$?
     adb logcat -d -s MangaAcceptance:I '*:S' > "$out/live-evidence.log" 2>&1 || true
