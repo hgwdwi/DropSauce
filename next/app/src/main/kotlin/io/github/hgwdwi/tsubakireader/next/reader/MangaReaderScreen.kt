@@ -257,7 +257,7 @@ fun MangaReaderScreen(initialSession: MangaReaderSession, onClose: () -> Unit,
                                     onClick = { zoom = if (zoom >= 3f) 1f else zoom + 1f }
                                 ) {
                                     Icon(Icons.Filled.ZoomIn, contentDescription = null, tint = Color.White)
-                                    Text("缩放 \${zoom.toInt()}×", color = Color.White)
+                                    Text("缩放 ${zoom.toInt()}×", color = Color.White)
                                 }
                                 TextButton(
                                     onClick = { movePage(1); zoom = 1f },
