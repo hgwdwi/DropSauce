@@ -1,10 +1,15 @@
 package io.github.hgwdwi.tsubakireader.next.data
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import coil3.compose.AsyncImage
 
 @Composable
 fun LibraryControls(
@@ -39,6 +44,89 @@ fun LibraryControls(
                 DropdownMenuItem(text = { Text("全部分类") }, onClick = { onCategory(null); menu = "" })
                 categories.forEach { value ->
                     DropdownMenuItem(text = { Text(value.ifBlank { "未分类" }) }, onClick = { onCategory(value); menu = "" })
+                }
+            }
+        }
+    }
+}
+
+enum class LibraryLayoutMode(val label: String) {
+    GRID("封面网格"),
+    LIST("列表")
+}
+
+@Composable
+fun LibraryCoverCard(
+    modifier: Modifier = Modifier,
+    work: LibraryWork,
+    available: Boolean,
+    busy: Boolean,
+    onOpen: (Boolean) -> Unit,
+    onFavorite: () -> Unit
+) {
+    Card(modifier = modifier.testTag("library-grid-card-${work.id}")) {
+        Column {
+            val cover = work.coverUrl?.takeIf(String::isNotBlank)
+            if (cover == null) {
+                Box(
+                    modifier = Modifier.fillMaxWidth().aspectRatio(2f / 3f)
+                        .background(MaterialTheme.colorScheme.surfaceVariant),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("暂无封面", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            } else {
+                AsyncImage(
+                    model = cover,
+                    contentDescription = "${work.title}封面",
+                    modifier = Modifier.fillMaxWidth().aspectRatio(2f / 3f),
+                    contentScale = ContentScale.Crop
+                )
+            }
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(9.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    work.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 2
+                )
+                Text(
+                    (if (work.family == "MANGA") "漫画" else "小说") + " · " + work.sourceName,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1
+                )
+                if (work.lastChapterTitle.isNotBlank()) {
+                    Text(
+                        work.lastChapterTitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1
+                    )
+                }
+                if (work.hasUpdate) {
+                    Text("目录有变化", style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary)
+                }
+                if (!available) {
+                    Text("来源不可用", style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    TextButton(
+                        onClick = { onOpen(true) },
+                        enabled = available && !busy && work.lastChapterUrl.isNotBlank()
+                    ) { Text("续读") }
+                    TextButton(
+                        onClick = { onOpen(false) },
+                        enabled = available && !busy
+                    ) { Text("目录") }
+                    TextButton(
+                        onClick = onFavorite,
+                        enabled = !busy
+                    ) { Text(if (work.favorite) "★" else "☆") }
                 }
             }
         }
