@@ -7,6 +7,10 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.test.platform.app.InstrumentationRegistry
+import io.github.hgwdwi.tsubakireader.next.data.ReaderDatabase
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.hgwdwi.tsubakireader.next.source.BuiltInNovelSourceCatalog
@@ -33,8 +37,11 @@ class BuiltInNovelSourceUiTest {
         mainList.performScrollToNode(hasTestTag("browse-section-sources"))
         composeRule.onNodeWithTag("browse-section-sources").performClick()
 
+        val database = ReaderDatabase.get(InstrumentationRegistry.getInstrumentation().targetContext)
         composeRule.waitUntil(20_000) {
-            composeRule.onAllNodesWithTag(sourceCardTag).fetchSemanticsNodes().isNotEmpty()
+            runBlocking(Dispatchers.IO) {
+                database.sourceDao().getAll().any { it.id == source.id }
+            }
         }
         mainList.performScrollToNode(hasTestTag(sourceCardTag))
         composeRule.onNodeWithTag(sourceCardTag).fetchSemanticsNode()
