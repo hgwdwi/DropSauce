@@ -156,13 +156,12 @@ class MangaMainActivityUiTest {
                 textForTag("manga-status-message").contains("章节加载完成，共 1 章")
             }
 
-            val savedWork = runBlocking {
-                database.libraryDao().getAllOnce().single {
-                    it.sourceId == source.id && it.title == "Fixture Manga"
-                }
-            }
+            // Opening the detail panel creates an in-memory LibraryWork; the DB row is
+            // committed when reading progress is first recorded. Resolve the exact fixture
+            // detail URL here rather than assuming the work has already been persisted.
+            val detailUrl = URI(source.sourceUrl).resolve("/comic/fixture?item=1").toString()
             offlineChapterKey = offlineStore.chapterKey(
-                source.id, source.sourcePackHash, savedWork.detailUrl, chapterUrl
+                source.id, source.sourcePackHash, detailUrl, chapterUrl
             )
             val offlineTag = "manga-chapter-offline-第1话"
             mainList.performScrollToNode(hasTestTag(offlineTag))
