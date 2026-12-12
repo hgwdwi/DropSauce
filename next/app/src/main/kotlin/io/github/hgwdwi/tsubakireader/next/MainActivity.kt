@@ -2782,7 +2782,14 @@ private fun TsubakiNextApp(
                                             verticalArrangement = Arrangement.spacedBy(6.dp)
                                         ) {
                                             Text(source.name, style = MaterialTheme.typography.titleMedium)
-                                            if (source.classification == "MANGA_NATIVE_JSON") {
+                                            if (source.classification == "MANGA_NATIVE_JSON" &&
+                                                source.ruleCompatibility == "GODA_NATIVE_V1") {
+                                                Text(
+                                                    "内置 GoDa 专用 API 引擎 · 原生解析，不运行扩展 APK",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            } else if (source.classification == "MANGA_NATIVE_JSON") {
                                                 TextButton(onClick = { openNativeEditor(source) }, enabled = !mangaBusy && !editorBusy) { Text("编辑 JSON 规则") }
                                             }
                                             Text(
