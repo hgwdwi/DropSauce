@@ -51,7 +51,7 @@ class MangaOfflineChapterStore(context: Context) {
         val count = manifest["pageCount"]?.toIntOrNull() ?: return false
         if (count <= 0 || count != pageNumbers.size || count > MAX_PAGES) return false
         val refsFile = File(directory, "pages.txt")
-        if (!refsFile.isFile || refsFile.length() !in 1..MAX_MANIFEST_BYTES.toLong()) return false
+        if (!refsFile.isFile || refsFile.length() !in 1..MAX_PAGE_REFS_BYTES.toLong()) return false
         return pageNumbers.all { number ->
             val file = File(directory, "$number.img")
             file.isFile && file.length() in 1..MAX_IMAGE_BYTES.toLong()
@@ -154,9 +154,22 @@ class MangaOfflineChapterStore(context: Context) {
                     StandardCopyOption.ATOMIC_MOVE
                 )
 
-                val destination = File(root, key)
-                if (destination.exists()) check(destination.deleteRecursively()) { "无法替换旧离线章节" }
-                Files.move(staging.toPath(), destination.toPath(), StandardCopyOption.ATOMIC_MOVE)
+                STORAGE_LOCK.withLock {
+                    val existingBytes = root.listFiles().orEmpty()
+                        .asSequence()
+                        .filter { it.isDirectory && it.name != key && !it.name.endsWith(".partial") }
+                        .sumOf { directory ->
+                            directory.listFiles().orEmpty()
+                                .filter { it.isFile && it.extension == "img" }
+                                .sumOf { it.length() }
+                        }
+                    require(existingBytes + totalBytes.get() <= MAX_TOTAL_BYTES) {
+                        "离线章节总占用超过 2 GiB 上限，请先删除不需要的离线章节"
+                    }
+                    val destination = File(root, key)
+                    if (destination.exists()) check(destination.deleteRecursively()) { "无法替换旧离线章节" }
+                    Files.move(staging.toPath(), destination.toPath(), StandardCopyOption.ATOMIC_MOVE)
+                }
                 MangaOfflineDownloadReport(session.pages.size, totalBytes.get(), alreadyDownloaded = false)
             } catch (error: Throwable) {
                 staging.deleteRecursively()
@@ -230,10 +243,12 @@ class MangaOfflineChapterStore(context: Context) {
 
     companion object {
         private val CHAPTER_LOCKS = Array(CHAPTER_LOCK_STRIPES) { Mutex() }
+        private val STORAGE_LOCK = Mutex()
         private val DOWNLOAD_SLOTS = Semaphore(MAX_PARALLEL_DOWNLOADS)
         private const val FORMAT_VERSION = "1"
         private const val MAX_PAGES = 2000
-        private const val MAX_MANIFEST_BYTES = 1024 * 1024
+        private const val MAX_PAGE_REFS_BYTES = 32 * 1024 * 1024
+        private const val MAX_TOTAL_BYTES = 2L * 1024 * 1024 * 1024
         private const val MAX_IMAGE_BYTES = 20 * 1024 * 1024
         private const val MAX_CHAPTER_BYTES = 512L * 1024 * 1024
         private const val MAX_PARALLEL_DOWNLOADS = 2
