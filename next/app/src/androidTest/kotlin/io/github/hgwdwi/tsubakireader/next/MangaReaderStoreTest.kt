@@ -22,6 +22,52 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class MangaReaderStoreTest {
+    @Test fun decoderPreservesNativeWidthForTallWebtoonPanelsWithinBudget() {
+        val source = Bitmap.createBitmap(800, 8000, Bitmap.Config.ARGB_8888)
+        val bytes = try {
+            source.eraseColor(Color.CYAN)
+            ByteArrayOutputStream().use { output ->
+                check(source.compress(Bitmap.CompressFormat.PNG, 100, output))
+                output.toByteArray()
+            }
+        } finally {
+            source.recycle()
+        }
+
+        val decoded = MangaImageDecoder.decode(bytes)
+        try {
+            assertEquals("A tall panel under the pixel budget must keep its full width", 800, decoded.width)
+            assertEquals(8000, decoded.height)
+        } finally {
+            decoded.recycle()
+        }
+    }
+
+    @Test fun decoderDownsamplesByPixelBudgetRatherThanStripHeightAlone() {
+        val source = Bitmap.createBitmap(1200, 8000, Bitmap.Config.ARGB_8888)
+        val bytes = try {
+            source.eraseColor(Color.MAGENTA)
+            ByteArrayOutputStream().use { output ->
+                check(source.compress(Bitmap.CompressFormat.PNG, 100, output))
+                output.toByteArray()
+            }
+        } finally {
+            source.recycle()
+        }
+
+        val decoded = MangaImageDecoder.decode(bytes)
+        try {
+            assertEquals("The 9.6 MP source should be downsampled once", 600, decoded.width)
+            assertEquals(4000, decoded.height)
+            assertTrue(
+                "Decoded bitmap must stay within the 8 MP memory budget",
+                decoded.width.toLong() * decoded.height.toLong() <= 8_000_000L,
+            )
+        } finally {
+            decoded.recycle()
+        }
+    }
+
     @Test fun cacheAndRetryAndProgressAreIndependentOfNetwork() = runBlocking {
         val ctx = InstrumentationRegistry.getInstrumentation().targetContext
         val store = MangaReaderStore(ctx)
