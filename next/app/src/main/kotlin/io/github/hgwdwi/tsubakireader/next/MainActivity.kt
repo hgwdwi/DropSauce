@@ -52,6 +52,7 @@ import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Bookmarks
 import androidx.compose.material.icons.Icons
@@ -1594,37 +1595,42 @@ private fun TsubakiNextApp(
                 dismissButton = { TextButton(enabled = !editorBusy, onClick = { editorOpen = false }) { Text("取消") } }
             )
         }
-        val navigationTabs = listOf(AppTab.Library, AppTab.Updates, AppTab.Browse, AppTab.More)
+        val navigationTabs = AppTab.entries
         Scaffold(
             topBar = {
                 TopAppBar(
                     title = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(if (selectedTab == AppTab.History) "阅读历史" else selectedTab.title)
-                            if (selectedTab == AppTab.Library) {
-                                Text(
-                                    "  ${library.size}",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
+                        Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
+                            Text("椿阅 Next", style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                if (selectedTab == AppTab.History) "阅读历史" else selectedTab.title,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     },
                     actions = {
                         if (selectedTab == AppTab.Library) {
                             IconButton(
-                                onClick = {
-                                    libraryLayout = if (libraryLayout == LibraryLayoutMode.GRID) {
-                                        LibraryLayoutMode.LIST
-                                    } else LibraryLayoutMode.GRID
-                                },
-                                modifier = Modifier.testTag("library-layout-toggle")
+                                onClick = { libraryLayout = LibraryLayoutMode.GRID },
+                                modifier = Modifier.testTag("library-layout-grid")
                             ) {
                                 Icon(
-                                    imageVector = if (libraryLayout == LibraryLayoutMode.GRID) {
-                                        Icons.Filled.ViewList
-                                    } else Icons.Filled.GridView,
-                                    contentDescription = if (libraryLayout == LibraryLayoutMode.GRID) "切换列表" else "切换网格"
+                                    Icons.Filled.GridView,
+                                    contentDescription = "封面网格",
+                                    tint = if (libraryLayout == LibraryLayoutMode.GRID) MaterialTheme.colorScheme.primary
+                                        else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            IconButton(
+                                onClick = { libraryLayout = LibraryLayoutMode.LIST },
+                                modifier = Modifier.testTag("library-layout-list")
+                            ) {
+                                Icon(
+                                    Icons.Filled.ViewList,
+                                    contentDescription = "列表",
+                                    tint = if (libraryLayout == LibraryLayoutMode.LIST) MaterialTheme.colorScheme.primary
+                                        else MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }
@@ -1637,12 +1643,13 @@ private fun TsubakiNextApp(
                         val icon = when (tab) {
                             AppTab.Library -> Icons.Filled.Bookmarks
                             AppTab.Updates -> Icons.Filled.Update
+                            AppTab.History -> Icons.Filled.History
                             AppTab.Browse -> Icons.Filled.Explore
-                            else -> Icons.Filled.MoreHoriz
+                            AppTab.More -> Icons.Filled.MoreHoriz
                         }
                         NavigationBarItem(
                             modifier = Modifier.testTag("navigation-tab-${tab.name.lowercase()}"),
-                            selected = selectedTab == tab || (tab == AppTab.More && selectedTab == AppTab.History),
+                            selected = selectedTab == tab,
                             onClick = { if (!libraryBusy) selectedTab = tab },
                             enabled = !libraryBusy,
                             icon = { Icon(icon, contentDescription = tab.title) },
