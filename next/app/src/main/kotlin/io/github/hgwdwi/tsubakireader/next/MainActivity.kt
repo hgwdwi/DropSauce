@@ -14,6 +14,7 @@ import io.github.hgwdwi.tsubakireader.next.reader.MangaReaderScreen
 import io.github.hgwdwi.tsubakireader.next.reader.MangaReaderSession
 import io.github.hgwdwi.tsubakireader.next.reader.MangaReaderStore
 import io.github.hgwdwi.tsubakireader.next.reader.MangaOfflineChapterStore
+import io.github.hgwdwi.tsubakireader.next.reader.MangaOfflineStorageSnapshot
 import io.github.hgwdwi.tsubakireader.next.reader.MangaReadingMode
 import io.github.hgwdwi.tsubakireader.next.reader.normalizeReaderPages
 import androidx.activity.ComponentActivity
@@ -466,6 +467,12 @@ private fun TsubakiNextApp(
     var mangaReaderSession by remember { mutableStateOf<MangaReaderSession?>(null) }
     var mangaOfflineBusyChapter by remember { mutableStateOf<String?>(null) }
     var mangaOfflineProgress by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var offlineManagerExpanded by remember { mutableStateOf(false) }
+    var offlineStorageBusy by remember { mutableStateOf(false) }
+    var offlineStorageMessage by remember { mutableStateOf("") }
+    var offlineStorageSnapshot by remember {
+        mutableStateOf(MangaOfflineStorageSnapshot(emptyList(), 0L, offlineChapterStore.storageLimitBytes))
+    }
 
     var extensionRepoUrl by remember { mutableStateOf(MangaCatalogManagement.DEFAULT_INDEX) }
     var extensionCatalog by remember { mutableStateOf<MihonExtensionCatalogSnapshot?>(null) }
@@ -495,6 +502,20 @@ private fun TsubakiNextApp(
     }
 
     val scope = rememberCoroutineScope()
+
+    fun refreshOfflineStorage() {
+        scope.launch {
+            offlineStorageBusy = true
+            try {
+                offlineStorageSnapshot = offlineChapterStore.snapshot()
+                offlineStorageMessage = ""
+            } catch (error: Exception) {
+                offlineStorageMessage = error.message ?: "读取离线章节列表失败"
+            } finally {
+                offlineStorageBusy = false
+            }
+        }
+    }
 
     suspend fun syncMihonSources(results: List<MihonLoadResult>): Int {
         val descriptors = withContext(Dispatchers.IO) {
