@@ -42,14 +42,21 @@ class MangaReaderStore(context: Context) {
     }
 
     /** Persists the inner scroll position of a tall, region-decoded page. */
-    fun restoreTilePosition(pageKey: String, tileCount: Int): Int {
+    fun restoreTileScrollPosition(pageKey: String, tileCount: Int): Pair<Int, Int> {
         require(tileCount > 0)
-        return prefs.getInt("tile:$pageKey", 0).coerceIn(0, tileCount - 1)
+        if (prefs.getInt("tile-count:$pageKey", -1) != tileCount) return 0 to 0
+        val tileIndex = prefs.getInt("tile-index:$pageKey", 0).coerceIn(0, tileCount - 1)
+        val scrollOffset = prefs.getInt("tile-offset:$pageKey", 0).coerceAtLeast(0)
+        return tileIndex to scrollOffset
     }
 
-    fun saveTilePosition(pageKey: String, tileIndex: Int, tileCount: Int) {
+    fun saveTileScrollPosition(pageKey: String, tileIndex: Int, scrollOffset: Int, tileCount: Int) {
         require(tileCount > 0)
-        prefs.edit().putInt("tile:$pageKey", tileIndex.coerceIn(0, tileCount - 1)).apply()
+        prefs.edit()
+            .putInt("tile-count:$pageKey", tileCount)
+            .putInt("tile-index:$pageKey", tileIndex.coerceIn(0, tileCount - 1))
+            .putInt("tile-offset:$pageKey", scrollOffset.coerceAtLeast(0))
+            .apply()
     }
 
     /**
