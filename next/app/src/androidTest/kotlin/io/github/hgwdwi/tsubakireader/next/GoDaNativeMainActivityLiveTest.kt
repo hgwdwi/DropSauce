@@ -93,7 +93,7 @@ class GoDaNativeMainActivityLiveTest {
         composeRule.waitUntil(60_000) {
             textForTag("manga-status-message").contains("章节加载完成")
         }
-        val chapterCount = Regex("""章节加载完成，共 (\\d+) 章""")
+        val chapterCount = Regex("""章节加载完成，共 (\d+) 章""")
             .find(textForTag("manga-status-message"))?.groupValues?.get(1)?.toIntOrNull()
             ?: error("GoDa chapter count was not reported: " + textForTag("manga-status-message"))
         assertTrue("Chapter 179 must be present in the GoDa TOC", chapterCount >= 179)
