@@ -218,6 +218,13 @@ class MangaMainActivityUiTest {
                 composeRule.onAllNodesWithTag(savedItemTag).fetchSemanticsNodes().isNotEmpty()
             }
             assertTrue(composeRule.onAllNodesWithText("Fixture Manga").fetchSemanticsNodes().isNotEmpty())
+
+            // The manager can open the saved chapter without using the source engine.
+            composeRule.onNodeWithTag("manga-offline-open-$savedKey").performClick()
+            waitForReaderPage(3, 3, 30_000)
+            composeRule.onNodeWithText("返回").performClick()
+            mainList.performScrollToNode(hasTestTag("manga-offline-manager-toggle"))
+
             composeRule.onNodeWithTag("manga-offline-delete-$savedKey").performClick()
             composeRule.waitUntil(30_000) {
                 composeRule.onAllNodesWithTag(savedItemTag).fetchSemanticsNodes().isEmpty()
