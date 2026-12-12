@@ -1,5 +1,6 @@
 package io.github.hgwdwi.tsubakireader.next
 
+import android.os.Build
 import android.os.Bundle
 import android.util.Log
 import io.github.hgwdwi.tsubakireader.next.backup.ReaderBackupManager
@@ -45,6 +46,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
+import androidx.compose.material3.isSystemInDarkTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -60,6 +65,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -1406,7 +1412,7 @@ private fun TsubakiNextApp(
 
     val activeReader = mangaReaderSession
     if (activeReader != null) {
-        MaterialTheme(colorScheme = lightColorScheme()) {
+        TsubakiTheme {
             MangaReaderScreen(activeReader, onClose = { mangaReaderSession = null; mangaResumePage = null },
                 initialPage = mangaResumePage, onProgress = { session, page ->
                     val work = mangaWork?.takeIf { it.sourceId == session.source.id && it.detailUrl == session.bookKey }
@@ -2899,6 +2905,19 @@ private fun TsubakiNextApp(
             }
         }
     }
+}
+
+@Composable
+private fun TsubakiTheme(content: @Composable () -> Unit) {
+    val context = LocalContext.current
+    val dark = isSystemInDarkTheme()
+    val colors = when {
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && dark -> dynamicDarkColorScheme(context)
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> dynamicLightColorScheme(context)
+        dark -> darkColorScheme()
+        else -> lightColorScheme()
+    }
+    MaterialTheme(colorScheme = colors, content = content)
 }
 
 @Composable
