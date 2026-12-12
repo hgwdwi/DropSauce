@@ -38,6 +38,24 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
+import androidx.compose.ui.Alignment
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TabRow
+import androidx.compose.material3.Tab
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material.icons.filled.ViewList
+import androidx.compose.material.icons.filled.Update
+import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.FilterList
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Explore
+import androidx.compose.material.icons.filled.Bookmarks
+import androidx.compose.material.icons.Icons
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenu
@@ -45,6 +63,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
@@ -90,6 +109,8 @@ import io.github.hgwdwi.tsubakireader.next.source.MangaCssSourceEngine
 import io.github.hgwdwi.tsubakireader.next.source.MangaImageDecoder
 import io.github.hgwdwi.tsubakireader.next.source.MangaSourceEngine
 import io.github.hgwdwi.tsubakireader.next.source.MihonMangaSourceEngine
+import io.github.hgwdwi.tsubakireader.next.source.GoDaNativeMangaSourceEngine
+import io.github.hgwdwi.tsubakireader.next.source.GoDaNativeSourcePreset
 import io.github.hgwdwi.tsubakireader.next.source.PreparedMihonExtensionApk
 import io.github.hgwdwi.tsubakireader.next.source.MangaSourcePackExporter
 import io.github.hgwdwi.tsubakireader.next.source.MangaSourcePackImporter
@@ -137,6 +158,19 @@ class MainActivity : ComponentActivity() {
         )
         val mihonExtensionRuntime = MihonExtensionRuntime(applicationContext)
         val mihonMangaEngine = MihonMangaSourceEngine()
+        val goDaNativeEngine = GoDaNativeMangaSourceEngine()
+        val presetPreferences = getSharedPreferences("reader-source-presets", MODE_PRIVATE)
+        if (!presetPreferences.getBoolean(GoDaNativeSourcePreset.PREFERENCE_KEY, false)) {
+            lifecycleScope.launch(Dispatchers.IO) {
+                runCatching {
+                    database.sourceDao().insertIfAbsent(listOf(GoDaNativeSourcePreset.record()))
+                }.onSuccess {
+                    presetPreferences.edit()
+                        .putBoolean(GoDaNativeSourcePreset.PREFERENCE_KEY, true)
+                        .apply()
+                }
+            }
+        }
         val remoteNovelSourceImporter = RemoteNovelSourceImporter()
 
         setContent {
@@ -316,6 +350,7 @@ class MainActivity : ComponentActivity() {
                 offlineChapterStore = offlineChapterStore,
                 novelEngine = novelEngine,
                 mangaEngine = mangaEngine,
+                goDaNativeEngine = goDaNativeEngine,
                 extensionCatalogClient = extensionCatalogClient,
                 extensionApkPreparer = extensionApkPreparer,
                 mihonExtensionRuntime = mihonExtensionRuntime,
@@ -360,12 +395,12 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class AppTab(val title: String, val glyph: String, val subtitle: String) {
-    Library("书架", "▦", "收藏作品，管理分类与阅读进度"),
-    Updates("更新", "↻", "查看已收藏作品的目录变化"),
-    History("历史", "◷", "从最近阅读的位置继续"),
-    Browse("发现", "⌕", "通过小说、漫画书源探索作品"),
-    More("更多", "⋯", "离线内容、备份与应用设置")
+private enum class AppTab(val title: String) {
+    Library("书架"),
+    Updates("更新"),
+    History("阅读历史"),
+    Browse("发现"),
+    More("更多")
 }
 
 private enum class BrowseSection(val title: String) {
@@ -375,12 +410,14 @@ private enum class BrowseSection(val title: String) {
     SOURCES("书源")
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun TsubakiNextApp(
     database: ReaderDatabase,
     offlineChapterStore: MangaOfflineChapterStore,
     novelEngine: LegadoNovelSourceEngine,
     mangaEngine: MangaCssSourceEngine,
+    goDaNativeEngine: GoDaNativeMangaSourceEngine,
     extensionCatalogClient: MihonExtensionCatalogClient,
     extensionApkPreparer: MihonExtensionApkPreparer,
     mihonExtensionRuntime: MihonExtensionRuntime,
@@ -456,6 +493,7 @@ private fun TsubakiNextApp(
     var mangaSearchPage by remember { mutableStateOf(0) }
     var mangaSearchHasNextPage by remember { mutableStateOf<Boolean?>(null) }
     var mangaDiscoveryMode by remember { mutableStateOf(MangaDiscoveryMode.SEARCH) }
+    var mangaAdvancedExpanded by remember { mutableStateOf(false) }
     var mangaSourceFilters by remember { mutableStateOf(emptyList<MangaSourceFilterDescriptor>()) }
     var mangaFilterValues by remember { mutableStateOf(emptyMap<Int, String>()) }
     var mangaFilterDialogOpen by remember { mutableStateOf(false) }
@@ -603,8 +641,11 @@ private fun TsubakiNextApp(
         enabled = source.enabled
     )
 
-    fun mangaEngineFor(source: SourceRecordEntity): MangaSourceEngine =
-        if (source.classification == "MANGA_MIHO_APK") mihonMangaEngine else mangaEngine
+    fun mangaEngineFor(source: SourceRecordEntity): MangaSourceEngine = when {
+        source.classification == "MANGA_MIHO_APK" -> mihonMangaEngine
+        GoDaNativeMangaSourceEngine.supports(descriptor(source)) -> goDaNativeEngine
+        else -> mangaEngine
+    }
 
     fun runSourceTest(source: SourceRecordEntity) {
         scope.launch {
@@ -1554,21 +1595,64 @@ private fun TsubakiNextApp(
                 dismissButton = { TextButton(enabled = !editorBusy, onClick = { editorOpen = false }) { Text("取消") } }
             )
         }
+        val navigationTabs = AppTab.entries
         Scaffold(
+            topBar = {
+                TopAppBar(
+                    title = {
+                        Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
+                            Text("椿阅 Next", style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                if (selectedTab == AppTab.History) "阅读历史" else selectedTab.title,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    },
+                    actions = {
+                        if (selectedTab == AppTab.Library) {
+                            IconButton(
+                                onClick = { libraryLayout = LibraryLayoutMode.GRID },
+                                modifier = Modifier.testTag("library-layout-grid")
+                            ) {
+                                Icon(
+                                    Icons.Filled.GridView,
+                                    contentDescription = "封面网格",
+                                    tint = if (libraryLayout == LibraryLayoutMode.GRID) MaterialTheme.colorScheme.primary
+                                        else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            IconButton(
+                                onClick = { libraryLayout = LibraryLayoutMode.LIST },
+                                modifier = Modifier.testTag("library-layout-list")
+                            ) {
+                                Icon(
+                                    Icons.Filled.ViewList,
+                                    contentDescription = "列表",
+                                    tint = if (libraryLayout == LibraryLayoutMode.LIST) MaterialTheme.colorScheme.primary
+                                        else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                )
+            },
             bottomBar = {
                 NavigationBar {
-                    AppTab.entries.forEach { tab ->
+                    navigationTabs.forEach { tab ->
+                        val icon = when (tab) {
+                            AppTab.Library -> Icons.Filled.Bookmarks
+                            AppTab.Updates -> Icons.Filled.Update
+                            AppTab.History -> Icons.Filled.History
+                            AppTab.Browse -> Icons.Filled.Explore
+                            AppTab.More -> Icons.Filled.MoreHoriz
+                        }
                         NavigationBarItem(
                             modifier = Modifier.testTag("navigation-tab-${tab.name.lowercase()}"),
                             selected = selectedTab == tab,
                             onClick = { if (!libraryBusy) selectedTab = tab },
                             enabled = !libraryBusy,
-                            icon = {
-                                Text(
-                                    tab.glyph,
-                                    style = MaterialTheme.typography.titleMedium
-                                )
-                            },
+                            icon = { Icon(icon, contentDescription = tab.title) },
                             label = { Text(tab.title, maxLines = 1) }
                         )
                     }
@@ -1582,67 +1666,33 @@ private fun TsubakiNextApp(
                 color = MaterialTheme.colorScheme.background
             ) {
                 LazyColumn(
-                    modifier = Modifier.fillMaxSize().padding(horizontal = 18.dp).testTag("main-list"),
+                    modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp).testTag("main-list"),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    item {
-                        Column(
-                            modifier = Modifier.padding(top = 18.dp, bottom = 8.dp),
-                            verticalArrangement = Arrangement.spacedBy(3.dp)
-                        ) {
-                            Text(
-                                "椿阅 Next",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                            Text(selectedTab.title, style = MaterialTheme.typography.headlineMedium)
-                            Text(
-                                selectedTab.subtitle,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-
                     when (selectedTab) {
                         AppTab.Library -> {
                             val visible = filterLibrary(library, libraryFilter, librarySort, libraryQuery, libraryCategory)
                             val locked = libraryBusy || busy || mangaBusy ||
                                 extensionInstallBusyPackage != null || extensionStartupBusy
                             item {
-                                SectionCard(
-                                    title = "统一书架",
-                                    detail = "作品 ${library.size} · 收藏 ${library.count { it.favorite }} · 最近阅读 ${library.count { it.lastReadAt > 0 }}"
-                                )
                                 LibraryControls(
                                     libraryQuery, { libraryQuery = it }, libraryFilter, { libraryFilter = it },
                                     librarySort, { librarySort = it }, library.map { it.category }.distinct().sorted(),
                                     libraryCategory, { libraryCategory = it }
                                 )
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    androidx.compose.material3.FilterChip(
-                                        selected = libraryLayout == LibraryLayoutMode.GRID,
-                                        onClick = { libraryLayout = LibraryLayoutMode.GRID },
-                                        label = { Text("封面网格") },
-                                        modifier = Modifier.testTag("library-layout-grid")
-                                    )
-                                    androidx.compose.material3.FilterChip(
-                                        selected = libraryLayout == LibraryLayoutMode.LIST,
-                                        onClick = { libraryLayout = LibraryLayoutMode.LIST },
-                                        label = { Text("列表") },
-                                        modifier = Modifier.testTag("library-layout-list")
-                                    )
+                                if (libraryMessage.isNotBlank()) {
+                                    Text(libraryMessage, style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
-                                if (libraryMessage.isNotBlank()) Text(libraryMessage)
                             }
                             if (visible.isEmpty()) {
                                 item { Text("没有匹配作品。打开小说或漫画详情即可收藏，阅读后自动记录。") }
                             } else if (libraryLayout == LibraryLayoutMode.GRID) {
-                                val rows = visible.chunked(2)
+                                val rows = visible.chunked(3)
                                 items(rows, key = { "library-grid-row:" + it.first().id }) { row ->
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                                         verticalAlignment = androidx.compose.ui.Alignment.Top
                                     ) {
                                         row.forEach { work ->
@@ -1924,15 +1974,19 @@ private fun TsubakiNextApp(
                             
                                 }
                                 BrowseSection.MANGA -> {
-                                item {
-                                    val usedMiB = offlineStorageSnapshot.usedBytes / (1024L * 1024L)
-                                    val limitMiB = offlineStorageSnapshot.limitBytes / (1024L * 1024L)
-                                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        SectionCard(
-                                            title = "离线章节管理",
-                                            detail = "已保存 ${offlineStorageSnapshot.chapters.size} 章 · ${usedMiB} / ${limitMiB} MiB"
-                                        )
-                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    item {
+                                        val usedMiB = offlineStorageSnapshot.usedBytes / (1024L * 1024L)
+                                        val limitMiB = offlineStorageSnapshot.limitBytes / (1024L * 1024L)
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                "离线 ${offlineStorageSnapshot.chapters.size} 章 · ${usedMiB}/${limitMiB} MiB",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                            Spacer(Modifier.weight(1f))
                                             TextButton(
                                                 modifier = Modifier.testTag("manga-offline-manager-toggle"),
                                                 onClick = {
@@ -1940,64 +1994,72 @@ private fun TsubakiNextApp(
                                                     offlineManagerExpanded = !offlineManagerExpanded
                                                 }
                                             ) {
-                                                Text(if (offlineManagerExpanded) "收起离线列表" else "管理离线章节")
+                                                Text(if (offlineManagerExpanded) "收起离线" else "管理离线")
                                             }
                                             if (offlineManagerExpanded) {
                                                 TextButton(
                                                     onClick = { refreshOfflineStorage() },
                                                     enabled = !offlineStorageBusy
-                                                ) { Text(if (offlineStorageBusy) "正在刷新……" else "刷新") }
+                                                ) {
+                                                    Text(if (offlineStorageBusy) "刷新中" else "刷新")
+                                                }
                                             }
                                         }
-                                        if (offlineManagerExpanded) {
+                                    }
+                                    if (offlineManagerExpanded) {
+                                        item {
                                             if (offlineStorageMessage.isNotBlank()) {
-                                                Text(offlineStorageMessage, color = MaterialTheme.colorScheme.error)
+                                                Text(
+                                                    offlineStorageMessage,
+                                                    color = MaterialTheme.colorScheme.error,
+                                                    style = MaterialTheme.typography.bodySmall
+                                                )
                                             }
                                             if (offlineStorageSnapshot.chapters.isEmpty() && !offlineStorageBusy) {
                                                 Text(
-                                                    "还没有离线章节。可以在章节列表中点击“下载离线”。",
+                                                    "还没有离线章节。可以在章节列表中点击下载图标。",
                                                     style = MaterialTheme.typography.bodySmall,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
                                             }
                                         }
-                                    }
-                                }
-                                if (offlineManagerExpanded) {
-                                    items(offlineStorageSnapshot.chapters, key = { "offline:" + it.chapterKey }) { saved ->
-                                        val sizeLabel = if (saved.bytes < 1024L * 1024L) {
-                                            "${saved.bytes / 1024L} KiB"
-                                        } else {
-                                            "${saved.bytes / (1024L * 1024L)} MiB"
-                                        }
-                                        Card(modifier = Modifier.fillMaxWidth().testTag("manga-offline-item-${saved.chapterKey}")) {
+                                        items(
+                                            offlineStorageSnapshot.chapters,
+                                            key = { "offline:" + it.chapterKey }
+                                        ) { saved ->
+                                            val sizeLabel = if (saved.bytes < 1024L * 1024L) {
+                                                "${saved.bytes / 1024L} KiB"
+                                            } else {
+                                                "${saved.bytes / (1024L * 1024L)} MiB"
+                                            }
                                             Row(
-                                                modifier = Modifier.fillMaxWidth().padding(12.dp),
-                                                horizontalArrangement = Arrangement.SpaceBetween
+                                                modifier = Modifier.fillMaxWidth()
+                                                    .testTag("manga-offline-item-${saved.chapterKey}")
+                                                    .padding(vertical = 5.dp),
+                                                verticalAlignment = Alignment.CenterVertically
                                             ) {
                                                 Column(
                                                     modifier = Modifier.weight(1f),
-                                                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                                                    verticalArrangement = Arrangement.spacedBy(2.dp)
                                                 ) {
-                                                    Text(saved.bookTitle, style = MaterialTheme.typography.titleSmall)
-                                                    Text(saved.chapterTitle)
+                                                    Text(saved.bookTitle, style = MaterialTheme.typography.bodyMedium)
+                                                    Text(saved.chapterTitle, style = MaterialTheme.typography.labelSmall)
                                                     Text(
                                                         "${saved.sourceName} · ${saved.pageCount} 页 · $sizeLabel",
-                                                        style = MaterialTheme.typography.bodySmall,
+                                                        style = MaterialTheme.typography.labelSmall,
                                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                                     )
                                                 }
-                                                Column {
-                                                    TextButton(
-                                                        modifier = Modifier.testTag("manga-offline-open-${saved.chapterKey}"),
-                                                        onClick = { openSavedOfflineChapter(saved) },
-                                                        enabled = !mangaBusy &&
-                                                            saved.sourceId.isNotBlank() && saved.sourceRevision.isNotBlank() &&
-                                                            saved.bookKey.isNotBlank() && saved.chapterUrl.isNotBlank()
-                                                    ) { Text("打开") }
-                                                    TextButton(
-                                                        modifier = Modifier.testTag("manga-offline-delete-${saved.chapterKey}"),
-                                                        onClick = {
+                                                TextButton(
+                                                    modifier = Modifier.testTag("manga-offline-open-${saved.chapterKey}"),
+                                                    onClick = { openSavedOfflineChapter(saved) },
+                                                    enabled = !mangaBusy && saved.sourceId.isNotBlank() &&
+                                                        saved.sourceRevision.isNotBlank() && saved.bookKey.isNotBlank() &&
+                                                        saved.chapterUrl.isNotBlank()
+                                                ) { Text("打开") }
+                                                TextButton(
+                                                    modifier = Modifier.testTag("manga-offline-delete-${saved.chapterKey}"),
+                                                    onClick = {
                                                         scope.launch {
                                                             val deleted = offlineChapterStore.delete(saved.chapterKey)
                                                             if (deleted) {
@@ -2007,20 +2069,14 @@ private fun TsubakiNextApp(
                                                             refreshOfflineStorage()
                                                         }
                                                     },
-                                                        enabled = !offlineStorageBusy
-                                                    ) { Text("删除") }
-                                                }
+                                                    enabled = !offlineStorageBusy
+                                                ) { Text("删除") }
                                             }
+                                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                                         }
                                     }
-                                }
-                                item {
-                                    SectionCard(
-                                        title = "漫画来源 · 原生 CSS / Mihon 双引擎",
-                                        detail = "原生 JSON/CSS 来源与 Mihon CatalogueSource 分开执行；搜索、详情、章节、图片地址、图片下载与解码逐级验收。"
-                                    )
-                                }
-                                item {
+                                                                if (selectedMangaDetail == null) {
+item {
                                     TextButton(
                                         modifier = Modifier.testTag("manga-source-selector"),
                                         onClick = { mangaSourceMenuExpanded = true },
@@ -2076,29 +2132,34 @@ private fun TsubakiNextApp(
                                         }
                                     )
                                     if (mangaDiscoveryMode == MangaDiscoveryMode.SEARCH) {
-                                        TextField(
-                                            value = mangaKeyword,
-                                            onValueChange = { mangaKeyword = it },
-                                            modifier = Modifier.fillMaxWidth().testTag("manga-search-query"),
-                                            label = { Text("漫画名称") },
-                                            singleLine = true
-                                        )
-                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            Button(
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            OutlinedTextField(
+                                                value = mangaKeyword,
+                                                onValueChange = { mangaKeyword = it },
+                                                modifier = Modifier.weight(1f).testTag("manga-search-query"),
+                                                placeholder = { Text("搜索漫画") },
+                                                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                                                singleLine = true
+                                            )
+                                            IconButton(
                                                 onClick = { selectedMangaSource?.let { runMangaSearch(it) } },
-                                                modifier = Modifier.weight(1f).testTag("manga-search-submit"),
+                                                modifier = Modifier.testTag("manga-search-submit"),
                                                 enabled = !mangaBusy && extensionInstallBusyPackage == null &&
                                                     selectedMangaSource != null && mangaKeyword.isNotBlank()
                                             ) {
-                                                Text("搜索漫画")
+                                                Icon(Icons.Filled.Search, contentDescription = "搜索漫画")
                                             }
-                                            TextButton(
+                                            IconButton(
                                                 onClick = { selectedMangaSource?.let { loadMangaSourceFilters(it) } },
                                                 modifier = Modifier.testTag("manga-search-filters"),
                                                 enabled = !mangaBusy && extensionInstallBusyPackage == null &&
                                                     selectedMangaSource != null && !extensionStartupBusy
                                             ) {
-                                                Text("分类 / 标签")
+                                                Icon(Icons.Filled.FilterList, contentDescription = "分类与标签")
                                             }
                                         }
                                         Text(
@@ -2116,28 +2177,42 @@ private fun TsubakiNextApp(
                                 }
                                 selectedMangaSource?.let { source ->
                                     item {
-                                        SectionCard("逐源完整验收", "先填上方搜索关键词，再输入有权阅读的作品准确名称和至少三页的章节准确名称。不会自动改用其他内容。")
-                                        TextField(value = acceptanceTitle, onValueChange = { acceptanceTitle = it },
-                                            label = { Text("作品准确名称") }, enabled = !mangaBusy,
-                                            modifier = Modifier.fillMaxWidth(), singleLine = true)
-                                        TextField(value = acceptanceChapter, onValueChange = { acceptanceChapter = it },
-                                            label = { Text("章节准确名称") }, enabled = !mangaBusy,
-                                            modifier = Modifier.fillMaxWidth(), singleLine = true)
-                                        Button(onClick = { runMangaAcceptance(source) },
-                                            enabled = !mangaBusy && !extensionStartupBusy && extensionInstallBusyPackage == null &&
-                                                mangaKeyword.isNotBlank() && acceptanceTitle.isNotBlank() && acceptanceChapter.isNotBlank()) {
-                                            Text("执行五级验收（连续三页）")
+                                        TextButton(
+                                            onClick = { mangaAdvancedExpanded = !mangaAdvancedExpanded },
+                                            modifier = Modifier.testTag("manga-advanced-tools-toggle")
+                                        ) {
+                                            Text(if (mangaAdvancedExpanded) "收起来源验收工具" else "来源验收工具")
                                         }
-                                        MangaAcceptanceReport.decode(source.mangaAcceptanceJson)?.let { report ->
-                                            Text(if (report.passed) "最近验收：PASS" else "最近验收：FAIL / " + report.failedStage + " / " + report.failureCode)
-                                            Text("作品：" + report.title + " · " + report.chapter, style = MaterialTheme.typography.bodySmall)
-                                            Text("已通过：" + report.passedStages.joinToString(" → "), style = MaterialTheme.typography.bodySmall)
-                                            Text("搜索 ${report.searchCount} 条 · 章节 ${report.chapterCount} · 页数 ${report.pageCount}", style = MaterialTheme.typography.bodySmall)
-                                            report.pages.forEach { page ->
-                                                Text("第 ${page.index + 1} 页 · ${page.width}×${page.height} · ${page.bytes} B · SHA-256 ${page.sha256.take(16)}…",
-                                                    style = MaterialTheme.typography.bodySmall)
+                                    }
+                                    if (mangaAdvancedExpanded) {
+                                        item {
+                                            SectionCard("逐源完整验收", "先填上方搜索关键词，再输入有权阅读的作品准确名称和至少三页的章节准确名称。不会自动改用其他内容。")
+                                            TextField(value = acceptanceTitle, onValueChange = { acceptanceTitle = it },
+                                                label = { Text("作品准确名称") }, enabled = !mangaBusy,
+                                                modifier = Modifier.fillMaxWidth().testTag("manga-acceptance-title"), singleLine = true)
+                                            TextField(value = acceptanceChapter, onValueChange = { acceptanceChapter = it },
+                                                label = { Text("章节准确名称") }, enabled = !mangaBusy,
+                                                modifier = Modifier.fillMaxWidth().testTag("manga-acceptance-chapter"), singleLine = true)
+                                            Button(onClick = { runMangaAcceptance(source) },
+                                                modifier = Modifier.testTag("manga-acceptance-submit"),
+                                                enabled = !mangaBusy && !extensionStartupBusy && extensionInstallBusyPackage == null &&
+                                                    mangaKeyword.isNotBlank() && acceptanceTitle.isNotBlank() && acceptanceChapter.isNotBlank()) {
+                                                Text("执行五级验收（连续三页）")
                                             }
-                                            Text(java.text.DateFormat.getDateTimeInstance().format(java.util.Date(report.checkedAtEpochMs)), style = MaterialTheme.typography.bodySmall)
+                                            MangaAcceptanceReport.decode(source.mangaAcceptanceJson)?.let { report ->
+                                                Text(
+                                                    if (report.passed) "最近验收：PASS" else "最近验收：FAIL / " + report.failedStage + " / " + report.failureCode,
+                                                    modifier = Modifier.testTag("manga-acceptance-report-status")
+                                                )
+                                                Text("作品：" + report.title + " · " + report.chapter, style = MaterialTheme.typography.bodySmall)
+                                                Text("已通过：" + report.passedStages.joinToString(" → "), style = MaterialTheme.typography.bodySmall)
+                                                Text("搜索 ${report.searchCount} 条 · 章节 ${report.chapterCount} · 页数 ${report.pageCount}", style = MaterialTheme.typography.bodySmall)
+                                                report.pages.forEach { page ->
+                                                    Text("第 ${page.index + 1} 页 · ${page.width}×${page.height} · ${page.bytes} B · SHA-256 ${page.sha256.take(16)}…",
+                                                        style = MaterialTheme.typography.bodySmall)
+                                                }
+                                                Text(java.text.DateFormat.getDateTimeInstance().format(java.util.Date(report.checkedAtEpochMs)), style = MaterialTheme.typography.bodySmall)
+                                            }
                                         }
                                     }
                                 }
@@ -2149,20 +2224,29 @@ private fun TsubakiNextApp(
                                         )
                                     }
                                 }
-                                items(mangaSearchResults) { hit ->
-                                    WorkSearchResultCard(
-                                        familyLabel = "漫画",
-                                        title = hit.title,
-                                        author = hit.author,
-                                        latestChapter = hit.latestChapter,
-                                        coverUrl = hit.coverUrl,
-                                        cardTestTag = "manga-result-${hit.title}",
-                                        openTestTag = "manga-result-open-${hit.title}",
-                                        openLabel = "打开漫画",
-                                        enabled = !mangaBusy && extensionInstallBusyPackage == null &&
-                                            selectedMangaSource != null,
-                                        onOpen = { selectedMangaSource?.let { openManga(it, hit) } }
-                                    )
+                                val mangaResultRows = mangaSearchResults.chunked(3)
+                                items(mangaResultRows, key = { row -> "manga-grid:" + row.firstOrNull()?.detailUrl.orEmpty() }) { row ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.Top
+                                    ) {
+                                        row.forEach { hit ->
+                                            MangaSearchGridItem(
+                                                modifier = Modifier.weight(1f),
+                                                title = hit.title,
+                                                author = hit.author,
+                                                latestChapter = hit.latestChapter,
+                                                coverUrl = hit.coverUrl,
+                                                cardTestTag = "manga-result-${hit.title}",
+                                                openTestTag = "manga-result-open-${hit.title}",
+                                                enabled = !mangaBusy && extensionInstallBusyPackage == null &&
+                                                    selectedMangaSource != null,
+                                                onOpen = { selectedMangaSource?.let { openManga(it, hit) } }
+                                            )
+                                        }
+                                        repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                                    }
                                 }
                                 selectedMangaSource?.let { source ->
                                     if (mangaSearchPage > 0) {
@@ -2207,6 +2291,16 @@ private fun TsubakiNextApp(
                                         }
                                     }
                                 }
+                                } else {
+                                    item {
+                                        Text(
+                                            mangaStatusMessage,
+                                            modifier = Modifier.testTag("manga-status-message"),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
                                 selectedMangaDetail?.let { detail ->
                                     item {
                                         val work = mangaWork
@@ -2216,7 +2310,14 @@ private fun TsubakiNextApp(
                                             isFavorite = favorite,
                                             onFavorite = { work?.let { saveFavorite(it, !favorite) } },
                                             sourceName = work?.sourceName ?: selectedMangaSource?.name.orEmpty(),
-                                            chapterCount = mangaChapters.size
+                                            chapterCount = mangaChapters.size,
+                                            onBack = {
+                                                selectedMangaDetail = null
+                                                mangaChapters = emptyList()
+                                                mangaWork = null
+                                                mangaChapterQuery = ""
+                                                mangaChapterReadFilter = MangaChapterReadFilter.ALL
+                                            }
                                         )
                                     }
                                 }
@@ -2284,114 +2385,69 @@ private fun TsubakiNextApp(
                                         }
                                     }
                                     val offlineBusy = mangaOfflineBusyChapter == offlineKey
-                                    Card(modifier = Modifier.fillMaxWidth().testTag("manga-chapter-${chapter.title}")) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth().padding(12.dp),
-                                            horizontalArrangement = Arrangement.SpaceBetween
-                                        ) {
-                                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                                Text(chapter.title)
-                                                val metadata = buildList {
-                                                    chapter.chapterNumber?.let { add("第" + it.toString().removeSuffix(".0") + "话") }
-                                                    chapter.scanlator?.takeIf(String::isNotBlank)?.let(::add)
-                                                    chapter.uploadedAtEpochMs?.takeIf { it > 0L }?.let {
-                                                        add(java.text.DateFormat.getDateInstance().format(java.util.Date(it)))
-                                                    }
-                                                    if (chapter.locked) add("锁定")
-                                                }.joinToString(" · ")
-                                                if (metadata.isNotBlank()) {
-                                                    Text(metadata, style = MaterialTheme.typography.bodySmall)
-                                                }
-                                                val progressLabel = when {
-                                                    chapterProgress == null -> "未读"
-                                                    chapterProgress.completed -> if (chapterProgress.pageCount > 0) {
-                                                        "已读 · 最近 ${chapterProgress.page + 1}/${chapterProgress.pageCount} 页"
-                                                    } else {
-                                                        "已读"
-                                                    }
-                                                    chapterProgress.pageCount > 0 -> "阅读中 · ${chapterProgress.page + 1}/${chapterProgress.pageCount} 页"
-                                                    else -> "未读"
-                                                }
-                                                Text(
-                                                    progressLabel,
-                                                    modifier = Modifier.testTag("manga-chapter-progress-${chapter.title}"),
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = if (chapterProgress?.completed == true) {
-                                                        MaterialTheme.colorScheme.primary
-                                                    } else {
-                                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                                    }
-                                                )
-                                                Text(
-                                                    chapter.url,
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                )
-                                            }
-                                            Column {
-                                                TextButton(
-                                                    modifier = Modifier.testTag("manga-chapter-offline-${chapter.title}"),
-                                                    onClick = {
-                                                        val source = selectedMangaSource ?: return@TextButton
-                                                        if (offlineSaved) deleteOfflineMangaChapter(source, chapter)
-                                                        else downloadMangaChapter(source, chapter)
-                                                    },
-                                                    enabled = !mangaBusy && mangaOfflineBusyChapter == null &&
-                                                        selectedMangaSource != null && offlineKey.isNotBlank() && !chapter.locked
-                                                ) {
-                                                    Text(
-                                                        when {
-                                                            offlineBusy -> offlineStatus ?: "正在下载"
-                                                            offlineSaved -> "删除离线"
-                                                            offlineStatus?.startsWith("下载中") == true -> offlineStatus
-                                                            else -> "下载离线"
-                                                        }
-                                                    )
-                                                }
-                                                if (offlineStatus != null && !offlineBusy) {
-                                                    Text(offlineStatus, style = MaterialTheme.typography.labelSmall,
-                                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                                }
-                                                TextButton(
-                                                    modifier = Modifier.testTag("manga-chapter-read-state-${chapter.title}"),
-                                                    onClick = {
-                                                        val work = mangaWork?.takeIf {
-                                                            it.family == "MANGA" && it.sourceId == selectedMangaSource?.id
-                                                        } ?: return@TextButton
-                                                        val completed = chapterProgress?.completed != true
-                                                        val at = System.currentTimeMillis()
-                                                        scope.launch {
-                                                            try {
-                                                                withContext(Dispatchers.IO) {
-                                                                    database.libraryDao().setMangaChapterReadState(
-                                                                        work, chapter.url, chapter.title, completed, at
-                                                                    )
-                                                                }
-                                                                mangaStatusMessage = if (completed) "已标记为已读" else "已标记为未读"
-                                                            } catch (_: Exception) {
-                                                                mangaStatusMessage = "章节状态保存失败，请重试"
-                                                            }
-                                                        }
-                                                    },
-                                                    enabled = !mangaBusy && mangaWork != null &&
-                                                        selectedMangaSource != null &&
-                                                        mangaWork?.sourceId == selectedMangaSource?.id
-                                                ) {
-                                                    Text(if (chapterProgress?.completed == true) "标为未读" else "标为已读")
-                                                }
-                                                TextButton(
-                                                    modifier = Modifier.testTag("manga-chapter-open-${chapter.title}"),
-                                                    onClick = {
-                                                        selectedMangaSource?.let { openMangaChapter(it, chapter) }
-                                                    },
-                                                    enabled = !mangaBusy && extensionInstallBusyPackage == null &&
-                                                        selectedMangaSource != null
-                                                ) {
-                                                    Text("开始阅读")
-                                                }
-                                            }
+                                    val metadata = buildList {
+                                        chapter.chapterNumber?.let { add("第" + it.toString().removeSuffix(".0") + "话") }
+                                        chapter.scanlator?.takeIf(String::isNotBlank)?.let(::add)
+                                        chapter.uploadedAtEpochMs?.takeIf { it > 0L }?.let {
+                                            add(java.text.DateFormat.getDateInstance().format(java.util.Date(it)))
                                         }
+                                        if (chapter.locked) add("锁定")
+                                    }.joinToString(" · ")
+                                    val progressLabel = when {
+                                        chapterProgress == null -> "未读"
+                                        chapterProgress.completed -> if (chapterProgress.pageCount > 0) {
+                                            "已读 · 最近 ${chapterProgress.page + 1}/${chapterProgress.pageCount} 页"
+                                        } else "已读"
+                                        chapterProgress.pageCount > 0 ->
+                                            "阅读中 · ${chapterProgress.page + 1}/${chapterProgress.pageCount} 页"
+                                        else -> "未读"
                                     }
+                                    MangaChapterRow(
+                                        title = chapter.title,
+                                        metadata = metadata,
+                                        progressLabel = progressLabel,
+                                        completed = chapterProgress?.completed == true,
+                                        offlineStatus = offlineStatus,
+                                        offlineSaved = offlineSaved,
+                                        offlineBusy = offlineBusy,
+                                        offlineEnabled = !mangaBusy && mangaOfflineBusyChapter == null &&
+                                            selectedMangaSource != null && offlineKey.isNotBlank() && !chapter.locked,
+                                        readStateEnabled = !mangaBusy && mangaWork != null &&
+                                            selectedMangaSource != null && mangaWork?.sourceId == selectedMangaSource?.id,
+                                        openEnabled = !mangaBusy && extensionInstallBusyPackage == null &&
+                                            selectedMangaSource != null,
+                                        onOffline = {
+                                            selectedMangaSource?.let { source ->
+                                                if (offlineSaved) deleteOfflineMangaChapter(source, chapter)
+                                                else downloadMangaChapter(source, chapter)
+                                            }
+                                        },
+                                        onReadState = {
+                                            val work = mangaWork?.takeIf {
+                                                it.family == "MANGA" && it.sourceId == selectedMangaSource?.id
+                                            }
+                                            if (work != null) {
+                                                val completed = chapterProgress?.completed != true
+                                                val at = System.currentTimeMillis()
+                                                scope.launch {
+                                                    try {
+                                                        withContext(Dispatchers.IO) {
+                                                            database.libraryDao().setMangaChapterReadState(
+                                                                work, chapter.url, chapter.title, completed, at
+                                                            )
+                                                        }
+                                                        mangaStatusMessage = if (completed) "已标记为已读" else "已标记为未读"
+                                                    } catch (_: Exception) {
+                                                        mangaStatusMessage = "章节状态保存失败，请重试"
+                                                    }
+                                                }
+                                            }
+                                        },
+                                        onOpen = {
+                                            selectedMangaSource?.let { openMangaChapter(it, chapter) }
+                                        }
+                                    )
+
                                 }
                                 if (mangaPages.isNotEmpty()) {
                                     item {
@@ -2762,7 +2818,14 @@ private fun TsubakiNextApp(
                                             verticalArrangement = Arrangement.spacedBy(6.dp)
                                         ) {
                                             Text(source.name, style = MaterialTheme.typography.titleMedium)
-                                            if (source.classification == "MANGA_NATIVE_JSON") {
+                                            if (source.classification == "MANGA_NATIVE_JSON" &&
+                                                source.ruleCompatibility == "GODA_NATIVE_V1") {
+                                                Text(
+                                                    "内置 GoDa 专用 API 引擎 · 原生解析，不运行扩展 APK",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            } else if (source.classification == "MANGA_NATIVE_JSON") {
                                                 TextButton(onClick = { openNativeEditor(source) }, enabled = !mangaBusy && !editorBusy) { Text("编辑 JSON 规则") }
                                             }
                                             Text(
@@ -2899,6 +2962,12 @@ private fun TsubakiNextApp(
 
                         AppTab.More -> {
                             item {
+                                TextButton(
+                                    onClick = { selectedTab = AppTab.History },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { Text("阅读历史") }
+                            }
+                            item {
                                 SectionCard(
                                     title = "离线章节",
                                     detail = "已保存 ${offlineStorageSnapshot.chapters.size} 章；管理漫画章节离线副本和本地占用空间。"
@@ -2968,15 +3037,15 @@ private fun BrowseSectionNavigation(
     selected: BrowseSection,
     onSelected: (BrowseSection) -> Unit
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    TabRow(
+        selectedTabIndex = BrowseSection.entries.indexOf(selected).coerceAtLeast(0),
+        modifier = Modifier.fillMaxWidth().testTag("browse-section-tabs")
     ) {
         BrowseSection.entries.forEach { section ->
-            androidx.compose.material3.FilterChip(
+            Tab(
                 selected = selected == section,
                 onClick = { onSelected(section) },
-                label = { Text(section.title) },
+                text = { Text(section.title) },
                 modifier = Modifier.testTag("browse-section-${section.name.lowercase()}")
             )
         }
@@ -2985,17 +3054,15 @@ private fun BrowseSectionNavigation(
 
 @Composable
 private fun SectionCard(title: String, detail: String) {
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(7.dp)
-        ) {
-            Text(title, style = MaterialTheme.typography.titleLarge)
-            Text(
-                detail,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp)
+    ) {
+        Text(title, style = MaterialTheme.typography.titleMedium)
+        Text(
+            detail,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }

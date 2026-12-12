@@ -2,6 +2,15 @@ package io.github.hgwdwi.tsubakireader.next.reader
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
+import kotlin.math.roundToInt
+import androidx.compose.ui.graphics.Color
+import androidx.compose.material.icons.filled.ZoomIn
+import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.filled.NavigateNext
+import androidx.compose.material.icons.filled.NavigateBefore
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -56,6 +65,7 @@ fun MangaReaderScreen(initialSession: MangaReaderSession, onClose: () -> Unit,
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
     var zoom by remember(session.chapterKey, mode) { mutableStateOf(1f) }
+    var controlsVisible by remember { mutableStateOf(true) }
     val scope = rememberCoroutineScope()
     BackHandler { if (!busy) onClose() }
 
@@ -137,55 +147,141 @@ fun MangaReaderScreen(initialSession: MangaReaderSession, onClose: () -> Unit,
     }
 
     Scaffold(
+        containerColor = Color.Black,
+        contentColor = Color.White,
         topBar = {
-            TopAppBar(title = {
-                Column {
-                    Text(session.bookTitle, maxLines = 1)
-                    Text(toolbarSession.chapter.title, style = MaterialTheme.typography.labelSmall, maxLines = 1)
-                }
-            }, navigationIcon = { TextButton(onClick = onClose, enabled = !busy) { Text("返回") } })
+            if (controlsVisible) {
+                TopAppBar(
+                    title = {
+                        Column {
+                            Text(session.bookTitle, maxLines = 1)
+                            Text(toolbarSession.chapter.title,
+                                style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                        }
+                    },
+                    navigationIcon = {
+                        TextButton(onClick = onClose, enabled = !busy) {
+                            Icon(Icons.Filled.ArrowBack, contentDescription = null)
+                            Text("返回")
+                        }
+                    },
+                    actions = {
+                        IconButton(onClick = { controlsVisible = false }) {
+                            Icon(Icons.Filled.VisibilityOff, contentDescription = "隐藏工具栏")
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = Color(0xE6161616),
+                        titleContentColor = Color.White,
+                        navigationIconContentColor = Color.White,
+                        actionIconContentColor = Color.White
+                    )
+                )
+            }
         },
         bottomBar = {
-            Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    TextButton(onClick = { switchChapter(toolbarSession.chapterIndex - 1) }, enabled = !busy && toolbarSession.chapterIndex > 0) { Text("前一列表章") }
-                    TextButton(onClick = { jumpText = (toolbarPosition + 1).toString(); jumpDialog = true }, enabled = !busy) {
-                        Text(pageCounterLabel(toolbarPosition, toolbarSession.pages.size, mode.isDoublePage))
-                    }
-                    TextButton(onClick = { switchChapter(toolbarSession.chapterIndex + 1) }, enabled = !busy && toolbarSession.chapterIndex < toolbarSession.chapters.lastIndex) { Text("后一列表章") }
-                }
-                Row(
-                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+            if (controlsVisible) {
+                Surface(
+                    color = Color(0xE6161616),
+                    contentColor = Color.White,
+                    tonalElevation = 4.dp
                 ) {
-                    MangaReadingMode.entries.forEach { option ->
-                        TextButton(onClick = {
-                            if (option == MangaReadingMode.WEBTOON) {
-                                continuousSession = session
-                                continuousPosition = position
-                            } else if (mode == MangaReadingMode.WEBTOON) {
-                                session = continuousSession
-                                position = continuousPosition
+                    Column(
+                        Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 5.dp)
+                    ) {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            TextButton(
+                                onClick = { switchChapter(toolbarSession.chapterIndex - 1) },
+                                enabled = !busy && toolbarSession.chapterIndex > 0
+                            ) {
+                                Icon(Icons.Filled.NavigateBefore, contentDescription = null, tint = Color.White)
+                                Text("前一列表章", color = Color.White)
                             }
-                            mode = option
-                            store.saveMode(option)
-                            zoom = 1f
-                        }, enabled = !busy && mode != option) {
-                            Text(option.label, maxLines = 1)
+                            TextButton(
+                                modifier = Modifier.testTag("manga-reader-page-counter"),
+                                onClick = { jumpText = (toolbarPosition + 1).toString(); jumpDialog = true },
+                                enabled = !busy
+                            ) {
+                                Text(
+                                    pageCounterLabel(toolbarPosition, toolbarSession.pages.size, mode.isDoublePage),
+                                    color = Color.White
+                                )
+                            }
+                            TextButton(
+                                onClick = { switchChapter(toolbarSession.chapterIndex + 1) },
+                                enabled = !busy && toolbarSession.chapterIndex < toolbarSession.chapters.lastIndex
+                            ) {
+                                Text("后一列表章", color = Color.White)
+                                Icon(Icons.Filled.NavigateNext, contentDescription = null, tint = Color.White)
+                            }
                         }
-                    }
-                }
-                if (mode != MangaReadingMode.VERTICAL && mode != MangaReadingMode.WEBTOON) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                        TextButton(onClick = { movePage(-1); zoom = 1f }, enabled = readerPageIndex > 0 && !busy) { Text("上一页") }
-                        TextButton(onClick = { zoom = if (zoom >= 3f) 1f else zoom + 1f }) { Text("缩放 ${zoom.toInt()}×") }
-                        TextButton(onClick = { movePage(1); zoom = 1f }, enabled = readerPageIndex < readerPageCount - 1 && !busy) { Text("下一页") }
+                        Slider(
+                            value = readerPageIndex.toFloat(),
+                            onValueChange = { jump = it.roundToInt().coerceIn(0, readerPageCount - 1) },
+                            valueRange = 0f..(readerPageCount - 1).coerceAtLeast(1).toFloat(),
+                            enabled = !busy && readerPageCount > 1,
+                            modifier = Modifier.fillMaxWidth().height(28.dp)
+                        )
+                        Row(
+                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            MangaReadingMode.entries.forEach { option ->
+                                FilterChip(
+                                    selected = mode == option,
+                                    onClick = {
+                                        if (option == MangaReadingMode.WEBTOON) {
+                                            continuousSession = session
+                                            continuousPosition = position
+                                        } else if (mode == MangaReadingMode.WEBTOON) {
+                                            session = continuousSession
+                                            position = continuousPosition
+                                        }
+                                        mode = option
+                                        store.saveMode(option)
+                                        zoom = 1f
+                                    },
+                                    enabled = !busy,
+                                    label = { Text(option.label, maxLines = 1) }
+                                )
+                            }
+                        }
+                        if (mode != MangaReadingMode.VERTICAL && mode != MangaReadingMode.WEBTOON) {
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceEvenly,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                TextButton(
+                                    onClick = { movePage(-1); zoom = 1f },
+                                    enabled = readerPageIndex > 0 && !busy
+                                ) { Text("上一页", color = Color.White) }
+                                TextButton(
+                                    onClick = { zoom = if (zoom >= 3f) 1f else zoom + 1f }
+                                ) {
+                                    Icon(Icons.Filled.ZoomIn, contentDescription = null, tint = Color.White)
+                                    Text("缩放 ${zoom.toInt()}×", color = Color.White)
+                                }
+                                TextButton(
+                                    onClick = { movePage(1); zoom = 1f },
+                                    enabled = readerPageIndex < readerPageCount - 1 && !busy
+                                ) { Text("下一页", color = Color.White) }
+                            }
+                        }
                     }
                 }
             }
         }
     ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding)) {
+        Box(
+            Modifier.fillMaxSize().padding(padding).background(Color.Black)
+        ) {
+            Column(Modifier.fillMaxSize()) {
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(8.dp))
             key(session.chapterKey, mode) {
@@ -243,6 +339,15 @@ fun MangaReaderScreen(initialSession: MangaReaderSession, onClose: () -> Unit,
                             ReaderImage(store, session, index, vertical = false, zoom = if (index == position) zoom else 1f)
                         }
                     }
+                }
+            }
+            }
+            if (!controlsVisible) {
+                TextButton(
+                    onClick = { controlsVisible = true },
+                    modifier = Modifier.align(Alignment.TopEnd).padding(10.dp)
+                ) {
+                    Text("显示工具栏", color = Color.White)
                 }
             }
         }

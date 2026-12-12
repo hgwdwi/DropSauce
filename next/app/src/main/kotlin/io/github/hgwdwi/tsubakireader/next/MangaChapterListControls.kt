@@ -5,8 +5,17 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -99,5 +108,94 @@ internal fun MangaChapterListControls(
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+    }
+}
+
+@Composable
+internal fun MangaChapterRow(
+    title: String,
+    metadata: String,
+    progressLabel: String,
+    completed: Boolean,
+    offlineStatus: String?,
+    offlineSaved: Boolean,
+    offlineBusy: Boolean,
+    offlineEnabled: Boolean,
+    readStateEnabled: Boolean,
+    openEnabled: Boolean,
+    onOffline: () -> Unit,
+    onReadState: () -> Unit,
+    onOpen: () -> Unit,
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth().testTag("manga-chapter-$title")
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 5.dp),
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(title, style = MaterialTheme.typography.bodyMedium, maxLines = 2)
+                if (metadata.isNotBlank()) {
+                    Text(
+                        metadata,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                    )
+                }
+                Text(
+                    progressLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (completed) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.testTag("manga-chapter-progress-$title"),
+                    maxLines = 1,
+                )
+                if (!offlineStatus.isNullOrBlank() && !offlineBusy) {
+                    Text(
+                        offlineStatus,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            IconButton(
+                onClick = onOffline,
+                enabled = offlineEnabled,
+                modifier = Modifier.testTag("manga-chapter-offline-$title"),
+            ) {
+                Icon(
+                    Icons.Filled.Download,
+                    contentDescription = when {
+                        offlineBusy -> "离线处理中"
+                        offlineSaved -> "删除离线副本"
+                        else -> "下载离线"
+                    },
+                )
+            }
+            IconButton(
+                onClick = onReadState,
+                enabled = readStateEnabled,
+                modifier = Modifier.testTag("manga-chapter-read-state-$title"),
+            ) {
+                Icon(
+                    if (completed) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
+                    contentDescription = if (completed) "标为未读" else "标为已读",
+                )
+            }
+            IconButton(
+                onClick = onOpen,
+                enabled = openEnabled,
+                modifier = Modifier.testTag("manga-chapter-open-$title"),
+            ) {
+                Icon(Icons.Filled.PlayArrow, contentDescription = "开始阅读")
+            }
+        }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
     }
 }

@@ -34,6 +34,11 @@ PY
         grep -q 'LIVE_INDEX entries=' "$out/live-evidence.log" || rc=1
         test "$(grep -c 'LIVE_RASTER page=' "$out/live-evidence.log" || true)" -eq 3 || rc=1
     fi
+    if [[ "$cls" == "GoDaNativeLiveTest" ]]; then
+        grep -q 'LIVE_GODA_NATIVE_PASS title=脑洞学生会 chapter=第179话' "$out/live-evidence.log" || rc=1
+        grep -q 'verification=MANGA_ACCEPTANCE_PASSED' "$out/live-evidence.log" || rc=1
+        grep -q 'enableGate=PASS third_party_executed=NO' "$out/live-evidence.log" || rc=1
+    fi
     if [[ "$cls" == "MihonSourcePersistenceDeviceTest" ]]; then
         grep -q 'LIVE_MIHON_SOURCE_PERSISTENCE_PASS reopen=PASS disabled=PASS' "$out/live-evidence.log" || rc=1
     fi
@@ -66,6 +71,8 @@ run_class MangaDiscoveryControlsUiTest 3
 run_class MangaChapterListControlsUiTest 1
 run_class LibraryDatabaseTest 7
 run_class MangaLiveNetworkTest 2
+run_class GoDaNativeLiveTest 1
+run_class GoDaNativeMainActivityLiveTest 1
 run_class NovelCatalogLiveTest 1
 printf 'OVERALL_EXIT=%s\n' "$overall" | tee -a next/acceptance/RESULT.txt
 exit "$overall"
