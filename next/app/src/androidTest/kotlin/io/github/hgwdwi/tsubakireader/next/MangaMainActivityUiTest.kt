@@ -267,14 +267,18 @@ class MangaMainActivityUiTest {
                     "/search" -> Triple(
                         "200 OK",
                         "text/html; charset=utf-8",
-                        """
-                            <html><body>
-                              <a class="result" href="/comic/fixture">
-                                <span class="title">Fixture Manga</span>
-                                <span class="latest">第1话</span>
-                              </a>
-                            </body></html>
-                        """.trimIndent().encodeToByteArray()
+                        buildString {
+                            append("<html><body>")
+                            repeat(30) { index ->
+                                val title = if (index == 0) "Fixture Manga" else "Fixture Manga ${index + 1}"
+                                append(
+                                    """<a class="result" href="/comic/fixture?item=${index + 1}">""" +
+                                        """<span class="title">${title}</span>""" +
+                                        """<span class="latest">第1话</span></a>"""
+                                )
+                            }
+                            append("</body></html>")
+                        }.encodeToByteArray()
                     )
                     "/comic/fixture" -> Triple(
                         "200 OK",
