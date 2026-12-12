@@ -80,7 +80,7 @@ class MihonLiveAppUiTest {
             }
 
             // Navigate to the actual Manga tab and load the official catalog.
-            composeRule.onNodeWithText("漫画", useUnmergedTree = true).performClick()
+            composeRule.onNodeWithTag("navigation-tab-manga").performClick()
             composeRule.waitUntil(15_000) {
                 composeRule.onAllNodesWithText("Mihon / Keiyoushi 扩展目录")
                     .fetchSemanticsNodes().isNotEmpty()
