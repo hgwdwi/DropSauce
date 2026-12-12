@@ -14,6 +14,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.launch
@@ -30,9 +31,9 @@ class MangaReaderStoreTest {
         val peak = AtomicInteger()
         val completed = AtomicInteger()
 
-        kotlinx.coroutines.coroutineScope {
+        coroutineScope {
             (0 until 8).map {
-                kotlinx.coroutines.async(Dispatchers.Default) {
+                async(Dispatchers.Default) {
                     scheduler.withPermit {
                         val now = active.incrementAndGet()
                         peak.updateAndGet { previous -> maxOf(previous, now) }
