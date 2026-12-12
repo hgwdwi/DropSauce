@@ -2920,7 +2920,7 @@ item {
                                     }
                                 }
                                 items(sources, key = { it.id }) { source ->
-                                    Card(modifier = Modifier.fillMaxWidth()) {
+                                    Card(modifier = Modifier.fillMaxWidth().testTag("novel-source-${source.id}")) {
                                         Column(
                                             modifier = Modifier.padding(14.dp),
                                             verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -2954,6 +2954,7 @@ item {
                                                 if (source.classification == "NOVEL_LEGADO") {
                                                     TextButton(
                                                         onClick = { runSourceTest(source) },
+                                                        modifier = Modifier.testTag("novel-source-test-${source.id}"),
                                                         enabled = !busy
                                                     ) {
                                                         Text("测试连接")
@@ -2963,7 +2964,8 @@ item {
                                                             selectedSourceId = source.id
                                                             browseSection = BrowseSection.NOVELS
                                                             selectedTab = AppTab.Browse
-                                                        }
+                                                        },
+                                                        modifier = Modifier.testTag("novel-source-use-${source.id}")
                                                     ) {
                                                         Text("用于搜索")
                                                     }
@@ -2983,7 +2985,8 @@ item {
                                                                     }
                                                                 }
                                                             },
-                                                            enabled = !busy
+                                                            enabled = !busy,
+                                                            modifier = Modifier.testTag("novel-source-enabled-${source.id}")
                                                         )
                                                     }
                                                 } else if (source.classification == "MANGA_MIHO_APK" &&

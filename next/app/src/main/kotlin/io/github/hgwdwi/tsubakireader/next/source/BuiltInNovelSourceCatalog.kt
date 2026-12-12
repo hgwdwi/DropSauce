@@ -1,10 +1,13 @@
 package io.github.hgwdwi.tsubakireader.next.source
 
 /**
- * First-party authored, static-rule light-novel source presets.
+ * Native static-only ESJ Zone adapter.
  *
- * ESJ Zone is exposed as a tag-search source, not a claim of unrestricted full-text search.
- * Its source rules use only HTTPS GET and CSS selectors; imported JavaScript is never executed.
+ * Selector patterns were checked against the public ESJ Zone DOM and short CSS-rule patterns
+ * in jiwangyihao/source-j-legado (MPL-2.0):
+ * https://github.com/jiwangyihao/source-j-legado/blob/main/esjzone.json
+ * This file does not redistribute that complete source pack or any of its JavaScript rules.
+ * Search is tag-based, not unrestricted full-text search. Only HTTPS GET and CSS are used.
  */
 object BuiltInNovelSourceCatalog {
     private val sourcePack = """
@@ -14,7 +17,7 @@ object BuiltInNovelSourceCatalog {
             "bookSourceUrl": "https://www.esjzone.one",
             "bookSourceType": 0,
             "bookSourceGroup": "内置轻小说",
-            "bookSourceComment": "内置静态 CSS/GET 适配。搜索关键词按 ESJ Zone 标签查询；部分章节可能要求登录或受站点访问限制。不会执行站点脚本、绕过登录或访问付费内容。",
+            "bookSourceComment": "内置静态 CSS/GET 适配。选择器参考公开页面结构及 jiwangyihao/source-j-legado 的短 CSS 规则片段（MPL-2.0）；不转载完整书源包或 JavaScript。关键词按标签查询；部分章节可能要求登录或受站点访问限制。不绕过登录或付费内容。",
             "enabled": false,
             "searchUrl": "/tags/{{key}}/{{page}}.html",
             "ruleSearch": {

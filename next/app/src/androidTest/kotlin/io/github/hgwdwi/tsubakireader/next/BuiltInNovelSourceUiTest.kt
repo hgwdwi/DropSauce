@@ -1,0 +1,48 @@
+package io.github.hgwdwi.tsubakireader.next
+
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.github.hgwdwi.tsubakireader.next.source.BuiltInNovelSourceCatalog
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class BuiltInNovelSourceUiTest {
+    @get:Rule
+    val composeRule = createAndroidComposeRule<MainActivity>()
+
+    @Test
+    fun firstLaunchSeedsBuiltInEsjSourceAndMakesItSelectableForSearch() {
+        val source = BuiltInNovelSourceCatalog.records().single()
+        val sourceCardTag = "novel-source-${source.id}"
+
+        composeRule.waitUntil(20_000) {
+            composeRule.onAllNodesWithTag("navigation-tab-browse").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("navigation-tab-browse").performClick()
+
+        val mainList = composeRule.onNodeWithTag("main-list")
+        mainList.performScrollToNode(hasTestTag("browse-section-sources"))
+        composeRule.onNodeWithTag("browse-section-sources").performClick()
+
+        composeRule.waitUntil(20_000) {
+            composeRule.onAllNodesWithTag(sourceCardTag).fetchSemanticsNodes().isNotEmpty()
+        }
+        mainList.performScrollToNode(hasTestTag(sourceCardTag))
+        composeRule.onNodeWithTag(sourceCardTag).fetchSemanticsNode()
+        composeRule.onNodeWithText("ESJ Zone 标签搜索（内置）").fetchSemanticsNode()
+        composeRule.onNodeWithText("IMPORTED_UNVERIFIED").fetchSemanticsNode()
+        composeRule.onNodeWithTag("novel-source-test-${source.id}").fetchSemanticsNode()
+
+        composeRule.onNodeWithTag("novel-source-use-${source.id}").performClick()
+        composeRule.onNodeWithText("小说搜索").fetchSemanticsNode()
+        composeRule.onNodeWithText("ESJ Zone 标签搜索（内置）").fetchSemanticsNode()
+    }
+}
