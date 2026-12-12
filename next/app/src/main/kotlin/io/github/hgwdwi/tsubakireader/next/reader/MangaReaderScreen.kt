@@ -26,7 +26,8 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
@@ -553,8 +554,8 @@ private fun TiledReaderImage(
     LaunchedEffect(state, page.pageKey, page.info.tileCount) {
         snapshotFlow { state.firstVisibleItemIndex to state.firstVisibleItemScrollOffset }
             .distinctUntilChanged()
-            .debounce(250)
-            .collect { (tileIndex, scrollOffset) ->
+            .collectLatest { (tileIndex, scrollOffset) ->
+                delay(250)
                 store.saveTileScrollPosition(page.pageKey, tileIndex, scrollOffset, page.info.tileCount)
             }
     }
