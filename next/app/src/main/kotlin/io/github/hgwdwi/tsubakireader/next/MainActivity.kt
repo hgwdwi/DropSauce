@@ -1974,7 +1974,6 @@ private fun TsubakiNextApp(
                             
                                 }
                                 BrowseSection.MANGA -> {
-                                if (selectedMangaDetail == null) {
                                     item {
                                         val usedMiB = offlineStorageSnapshot.usedBytes / (1024L * 1024L)
                                         val limitMiB = offlineStorageSnapshot.limitBytes / (1024L * 1024L)
@@ -2076,7 +2075,8 @@ private fun TsubakiNextApp(
                                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                                         }
                                     }
-                                item {
+                                                                if (selectedMangaDetail == null) {
+item {
                                     TextButton(
                                         modifier = Modifier.testTag("manga-source-selector"),
                                         onClick = { mangaSourceMenuExpanded = true },
