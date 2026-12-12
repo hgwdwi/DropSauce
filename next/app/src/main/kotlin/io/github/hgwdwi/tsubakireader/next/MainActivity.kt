@@ -2108,6 +2108,17 @@ private fun TsubakiNextApp(
                             }
                             items(displayedMangaChapters, key = { "manga-chapter:" + it.url }) { chapter ->
                                 val chapterProgress = mangaChapterProgressByUrl[chapter.url]
+                                val offlineKey = mangaWork?.takeIf { it.sourceId == selectedMangaSource?.id }?.let { work ->
+                                    offlineChapterStore.chapterKey(
+                                        work.sourceId, selectedMangaSource?.sourcePackHash.orEmpty(),
+                                        work.detailUrl, chapter.url
+                                    )
+                                }.orEmpty()
+                                val offlineStatus = mangaOfflineProgress[chapter.url]
+                                val offlineSaved = remember(offlineKey, offlineStatus) {
+                                    offlineKey.isNotBlank() && offlineChapterStore.isDownloaded(offlineKey)
+                                }
+                                val offlineBusy = mangaOfflineBusyChapter == chapter.url
                                 Card(modifier = Modifier.fillMaxWidth().testTag("manga-chapter-${chapter.title}")) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth().padding(12.dp),
@@ -2153,6 +2164,29 @@ private fun TsubakiNextApp(
                                             )
                                         }
                                         Column {
+                                            TextButton(
+                                                modifier = Modifier.testTag("manga-chapter-offline-${chapter.title}"),
+                                                onClick = {
+                                                    val source = selectedMangaSource ?: return@TextButton
+                                                    if (offlineSaved) deleteOfflineMangaChapter(source, chapter)
+                                                    else downloadMangaChapter(source, chapter)
+                                                },
+                                                enabled = !mangaBusy && mangaOfflineBusyChapter == null &&
+                                                    selectedMangaSource != null && offlineKey.isNotBlank() && !chapter.locked
+                                            ) {
+                                                Text(
+                                                    when {
+                                                        offlineBusy -> offlineStatus ?: "正在下载"
+                                                        offlineSaved -> "删除离线"
+                                                        offlineStatus?.startsWith("下载中") == true -> offlineStatus
+                                                        else -> "下载离线"
+                                                    }
+                                                )
+                                            }
+                                            if (offlineStatus != null && !offlineBusy) {
+                                                Text(offlineStatus, style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            }
                                             TextButton(
                                                 modifier = Modifier.testTag("manga-chapter-read-state-${chapter.title}"),
                                                 onClick = {
