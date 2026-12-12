@@ -1,6 +1,7 @@
 package io.github.hgwdwi.tsubakireader.next.data
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -64,7 +65,11 @@ fun LibraryCoverCard(
     onOpen: (Boolean) -> Unit,
     onFavorite: () -> Unit
 ) {
-    Card(modifier = modifier.testTag("library-grid-card-${work.id}")) {
+    Card(
+        modifier = modifier
+            .testTag("library-grid-card-${work.id}")
+            .clickable(enabled = available && !busy) { onOpen(false) }
+    ) {
         Column {
             val cover = work.coverUrl?.takeIf(String::isNotBlank)
             if (cover == null) {
@@ -114,19 +119,15 @@ fun LibraryCoverCard(
                     Text("来源不可用", style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.error)
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     TextButton(
                         onClick = { onOpen(true) },
                         enabled = available && !busy && work.lastChapterUrl.isNotBlank()
                     ) { Text("续读") }
                     TextButton(
-                        onClick = { onOpen(false) },
-                        enabled = available && !busy
-                    ) { Text("目录") }
-                    TextButton(
                         onClick = onFavorite,
                         enabled = !busy
-                    ) { Text(if (work.favorite) "★" else "☆") }
+                    ) { Text(if (work.favorite) "★ 已收藏" else "☆ 收藏") }
                 }
             }
         }
