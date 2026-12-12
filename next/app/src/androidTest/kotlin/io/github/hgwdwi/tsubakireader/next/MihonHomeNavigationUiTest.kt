@@ -1,6 +1,9 @@
 package io.github.hgwdwi.tsubakireader.next
 
+import android.content.ContentValues
 import android.graphics.Bitmap
+import android.os.Environment
+import android.provider.MediaStore
 import android.util.Log
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
@@ -15,8 +18,6 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import java.io.File
-import java.io.FileOutputStream
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -90,22 +91,36 @@ class MihonHomeNavigationUiTest {
 
     private fun captureScreenshot(name: String) {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val directory = context.getExternalFilesDir("qa-screenshots")
-            ?: error("App-specific external files directory is unavailable")
-        check(directory.exists() || directory.mkdirs()) {
-            "Could not create screenshot directory: ${directory.absolutePath}"
-        }
-        val output = File(directory, "$name.png")
         val bitmap = composeRule.onRoot().captureToImage().asAndroidBitmap()
+        val values = ContentValues().apply {
+            put(MediaStore.Images.Media.DISPLAY_NAME, "$name.png")
+            put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+            put(
+                MediaStore.Images.Media.RELATIVE_PATH,
+                "${Environment.DIRECTORY_PICTURES}/DropSauce-QA"
+            )
+            put(MediaStore.Images.Media.IS_PENDING, 1)
+        }
+        val resolver = context.contentResolver
+        val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+            ?: error("Could not create persistent QA screenshot: $name")
         try {
-            FileOutputStream(output).use { stream ->
-                check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)) {
-                    "Could not encode screenshot: ${output.name}"
-                }
+            val written = resolver.openOutputStream(uri)?.use { stream ->
+                bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)
+            } ?: false
+            check(written) { "Could not encode screenshot: $name.png" }
+            val completed = ContentValues().apply {
+                put(MediaStore.Images.Media.IS_PENDING, 0)
             }
+            check(resolver.update(uri, completed, null, null) == 1) {
+                "Could not finalize screenshot: $name.png"
+            }
+        } catch (error: Throwable) {
+            resolver.delete(uri, null, null)
+            throw error
         } finally {
             bitmap.recycle()
         }
-            Log.i("MangaAcceptance", "SCREENSHOT_SAVED name=$name path=${output.absolutePath} bytes=${output.length()}")
+        Log.i("MangaAcceptance", "SCREENSHOT_SAVED name=$name uri=$uri")
     }
 }

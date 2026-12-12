@@ -25,33 +25,27 @@ run_class() {
     local reports="next/app/build/outputs/androidTest-results/connected/debug"
     if [[ -d "$reports" ]]; then cp -a "$reports" "$out/reports"; fi
 
-    # Pull screenshots immediately: later connected-test invocations may reinstall the app.
+    # Screenshots are written through MediaStore to shared Pictures storage so they
+    # survive Gradle's connected-test app teardown and remain pullable after the test.
     local screenshot_dest="next/acceptance/screenshots"
     if [[ "$cls" == "MangaMainActivityUiTest" || "$cls" == "MihonHomeNavigationUiTest" ]]; then
         mkdir -p "$screenshot_dest"
         local screenshot_name screenshot_path
         if [[ "$cls" == "MangaMainActivityUiTest" ]]; then
-            screenshot_name="manga-search-results"
-            screenshot_path="$(sed -n "s/.*SCREENSHOT_SAVED name=${screenshot_name} path=\\([^ ]*\\) bytes=.*/\\1/p" "$out/live-evidence.log" | head -n 1)"
-            if [[ -z "$screenshot_path" ]]; then
-                echo "SCREENSHOT_PATH_MISSING=$screenshot_name" | tee -a "$out/runner.log"
-                rc=1
-            else
-                adb pull "$screenshot_path" "$screenshot_dest/$screenshot_name.png" || rc=1
-                test -s "$screenshot_dest/$screenshot_name.png" || rc=1
-            fi
+            screenshot_names=("manga-search-results")
         else
-            for screenshot_name in library-default library-filter-expanded browse-overview browse-extensions browse-manga; do
-                screenshot_path="$(sed -n "s/.*SCREENSHOT_SAVED name=${screenshot_name} path=\\([^ ]*\\) bytes=.*/\\1/p" "$out/live-evidence.log" | head -n 1)"
-                if [[ -z "$screenshot_path" ]]; then
-                    echo "SCREENSHOT_PATH_MISSING=$screenshot_name" | tee -a "$out/runner.log"
-                    rc=1
-                    continue
-                fi
-                adb pull "$screenshot_path" "$screenshot_dest/$screenshot_name.png" || rc=1
-                test -s "$screenshot_dest/$screenshot_name.png" || rc=1
-            done
+            screenshot_names=("library-default" "library-filter-expanded" "browse-overview" "browse-extensions" "browse-manga")
         fi
+        for screenshot_name in "${screenshot_names[@]}"; do
+            screenshot_path="/sdcard/Pictures/DropSauce-QA/$screenshot_name.png"
+            if ! adb shell test -s "$screenshot_path" >/dev/null 2>&1; then
+                echo "SCREENSHOT_FILE_MISSING=$screenshot_name path=$screenshot_path" | tee -a "$out/runner.log"
+                rc=1
+                continue
+            fi
+            adb pull "$screenshot_path" "$screenshot_dest/$screenshot_name.png" || rc=1
+            test -s "$screenshot_dest/$screenshot_name.png" || rc=1
+        done
     fi
     # A successful Gradle task alone is not evidence that the requested class ran.
     python3 - "$out/reports" "$cls" "$expected" <<'PY' || rc=1
