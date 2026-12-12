@@ -283,16 +283,32 @@ class MangaMainActivityUiTest {
         }
         val output = File(directory, "$name.png")
         val bitmap = composeRule.onRoot().captureToImage().asAndroidBitmap()
-        try {
-            FileOutputStream(output).use { stream ->
-                check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)) {
+        val pngBytes = try {
+            ByteArrayOutputStream().use { buffer ->
+                check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, buffer)) {
                     "Could not encode screenshot: ${output.name}"
                 }
+                buffer.toByteArray()
             }
         } finally {
             bitmap.recycle()
         }
-            Log.i("MangaAcceptance", "SCREENSHOT_SAVED name=$name path=${output.absolutePath} bytes=${output.length()}")
+        FileOutputStream(output).use { it.write(pngBytes) }
+
+        // CI pulls screenshots from logcat because run-as may no longer see the app package
+        // after instrumentation finishes and Gradle reinstalls the APK for the next test class.
+        val chunks = android.util.Base64.encodeToString(pngBytes, android.util.Base64.NO_WRAP)
+            .chunked(1800)
+        chunks.forEachIndexed { index, chunk ->
+            Log.i(
+                "MangaAcceptance",
+                "SCREENSHOT_CHUNK name=$name part=${index + 1}/${chunks.size} data=$chunk"
+            )
+        }
+        Log.i(
+            "MangaAcceptance",
+            "SCREENSHOT_SAVED name=$name bytes=${pngBytes.size} chunks=${chunks.size}"
+        )
     }
 
     private fun textForTag(tag: String): String {
