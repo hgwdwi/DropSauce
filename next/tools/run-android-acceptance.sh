@@ -17,7 +17,7 @@ run_class() {
     mkdir -p "$out"
     adb logcat -c
     local rc=0
-    printf 'TEST_CLASS=%s TIMEOUT_SECONDS=%s\\n' "$cls" "$timeout_seconds" | tee "$out/runner.log"
+    printf 'TEST_CLASS=%s TIMEOUT_SECONDS=%s\n' "$cls" "$timeout_seconds" | tee "$out/runner.log"
     timeout --signal=TERM --kill-after=15s "${timeout_seconds}s" ./gradlew -p next --no-daemon :app:connectedDebugAndroidTest \
         "-Pandroid.testInstrumentationRunnerArguments.class=io.github.hgwdwi.tsubakireader.next.$cls" \
         -Pandroid.testInstrumentationRunnerArguments.liveNetwork=true 2>&1 | tee "$out/gradle.log" || rc=$?
