@@ -5,7 +5,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.test.assertExists
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -55,6 +54,6 @@ class MangaChapterListControlsUiTest {
 
         composeRule.onNodeWithTag("manga-chapter-search").performTextInput("第七话")
         composeRule.runOnIdle { assertEquals("第七话", query) }
-        composeRule.onNodeWithTag("manga-chapter-visible-count").assertExists().assertTextContains("显示 1 / 8 章")
+        composeRule.onNodeWithTag("manga-chapter-visible-count").assertTextContains("显示 1 / 8 章")
     }
 }
