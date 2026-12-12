@@ -9,6 +9,9 @@ import java.nio.file.StandardCopyOption
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
@@ -59,20 +62,27 @@ class MangaReaderStore(context: Context) {
                     CACHE_LOCK.withLock { target.delete() }
                 }
 
-                val cachedBytes = CACHE_LOCK.withLock {
-                    if (!target.isFile) {
-                        null
-                    } else if (target.length() !in 1..MAX_IMAGE_BYTES.toLong()) {
-                        target.delete()
-                        null
-                    } else {
-                        try {
-                            target.readBytes()
-                        } catch (_: Exception) {
+                // Only inspect file metadata under the global lock. Reading up to 20 MiB
+                // and decoding happen outside it so unrelated cached pages remain independent.
+                val cacheCandidate = CACHE_LOCK.withLock {
+                    when {
+                        !target.isFile -> false
+                        target.length() !in 1..MAX_IMAGE_BYTES.toLong() -> {
                             target.delete()
-                            null
+                            false
                         }
+                        else -> true
                     }
+                }
+                val cachedBytes = if (cacheCandidate) {
+                    runCatching { target.readBytes() }
+                        .getOrNull()
+                        ?.takeIf { it.size in 1..MAX_IMAGE_BYTES }
+                } else {
+                    null
+                }
+                if (cacheCandidate && cachedBytes == null) {
+                    CACHE_LOCK.withLock { target.delete() }
                 }
 
                 val cachedBitmap = cachedBytes?.let { bytes ->
@@ -85,7 +95,9 @@ class MangaReaderStore(context: Context) {
 
                 if (cachedBitmap != null) {
                     CACHE_LOCK.withLock {
-                        if (target.isFile) target.setLastModified(System.currentTimeMillis())
+                        if (CACHE_EPOCH.get() == requestEpoch && target.isFile) {
+                            target.setLastModified(System.currentTimeMillis())
+                        }
                     }
                     cachedBitmap
                 } else {
@@ -105,30 +117,30 @@ class MangaReaderStore(context: Context) {
                     try {
                         coroutineContext.ensureActive()
                         if (CACHE_EPOCH.get() == requestEpoch) {
+                            val temp = File(directory, "$key.part")
                             try {
+                                // Write the potentially large encoded image before taking CACHE_LOCK.
+                                temp.writeBytes(bytes)
+                                coroutineContext.ensureActive()
                                 CACHE_LOCK.withLock {
                                     // clearCache() invalidates writes from requests that began before it.
                                     if (CACHE_EPOCH.get() == requestEpoch) {
-                                        val temp = File(directory, "$key.part")
-                                        try {
-                                            temp.writeBytes(bytes)
-                                            Files.move(
-                                                temp.toPath(),
-                                                target.toPath(),
-                                                StandardCopyOption.REPLACE_EXISTING,
-                                                StandardCopyOption.ATOMIC_MOVE
-                                            )
-                                            target.setLastModified(System.currentTimeMillis())
-                                            pruneLocked()
-                                        } finally {
-                                            temp.delete()
-                                        }
+                                        Files.move(
+                                            temp.toPath(),
+                                            target.toPath(),
+                                            StandardCopyOption.REPLACE_EXISTING,
+                                            StandardCopyOption.ATOMIC_MOVE
+                                        )
+                                        target.setLastModified(System.currentTimeMillis())
+                                        pruneLocked()
                                     }
                                 }
                             } catch (e: CancellationException) {
                                 throw e
                             } catch (_: Exception) {
                                 // Cache failure must not prevent reading an otherwise valid image.
+                            } finally {
+                                temp.delete()
                             }
                         }
                         coroutineContext.ensureActive()
@@ -141,18 +153,23 @@ class MangaReaderStore(context: Context) {
             }
         }
 
-    suspend fun prefetch(session: MangaReaderSession, position: Int) {
-        for (next in prefetchPositions(position, session.pages.size)) {
-            coroutineContext.ensureActive()
-            // Keep only encoded files, not decoded bitmaps, for off-screen prefetch.
-            try {
-                image(session, next).recycle()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                // A visible page has its own retry action.
+    suspend fun prefetch(session: MangaReaderSession, position: Int) = coroutineScope {
+        // Fetch the next two logical pages together. DOWNLOAD_SLOTS still enforces the
+        // global limit of two simultaneous network/decode operations.
+        prefetchPositions(position, session.pages.size).map { next ->
+            async {
+                coroutineContext.ensureActive()
+                // Keep only encoded files, not decoded bitmaps, for off-screen prefetch.
+                try {
+                    image(session, next).recycle()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // A visible page has its own retry action.
+                }
             }
-        }
+        }.awaitAll()
+        Unit
     }
 
     suspend fun clearCache() {
