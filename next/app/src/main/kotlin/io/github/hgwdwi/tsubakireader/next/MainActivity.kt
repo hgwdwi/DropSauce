@@ -1756,31 +1756,19 @@ private fun TsubakiNextApp(
                                         Text(if (busy) "处理中……" else "搜索小说")
                                     }
                                 }
-                                items(searchResults) { hit ->
-                                    Card(modifier = Modifier.fillMaxWidth()) {
-                                        Column(
-                                            modifier = Modifier.padding(14.dp),
-                                            verticalArrangement = Arrangement.spacedBy(5.dp)
-                                        ) {
-                                            Text(hit.title, style = MaterialTheme.typography.titleMedium)
-                                            Text(
-                                                hit.author ?: "作者未知",
-                                                style = MaterialTheme.typography.bodySmall
-                                            )
-                                            if (!hit.latestChapter.isNullOrBlank()) {
-                                                Text(
-                                                    "最新：" + hit.latestChapter,
-                                                    style = MaterialTheme.typography.bodySmall
-                                                )
-                                            }
-                                            TextButton(
-                                                onClick = { selectedSource?.let { openBook(it, hit) } },
-                                                enabled = !busy
-                                            ) {
-                                                Text("查看详情与目录")
-                                            }
-                                        }
-                                    }
+                                items(searchResults, key = { "novel-result:" + it.detailUrl }) { hit ->
+                                    WorkSearchResultCard(
+                                        familyLabel = "小说",
+                                        title = hit.title,
+                                        author = hit.author,
+                                        latestChapter = hit.latestChapter,
+                                        coverUrl = hit.coverUrl,
+                                        cardTestTag = "novel-result-${hit.title}",
+                                        openTestTag = "novel-result-open-${hit.title}",
+                                        openLabel = "查看详情与目录",
+                                        enabled = !busy && selectedSource != null,
+                                        onOpen = { selectedSource?.let { openBook(it, hit) } }
+                                    )
                                 }
                                 selectedDetail?.let { detail ->
                                     item {
@@ -1799,29 +1787,17 @@ private fun TsubakiNextApp(
                                 }
                                 if (chapters.isNotEmpty()) {
                                     item {
-                                        Text("章节目录", style = MaterialTheme.typography.titleLarge)
+                                        ChapterSectionHeading(
+                                            title = "章节目录",
+                                            detail = "${chapters.size} 章"
+                                        )
                                     }
-                                    items(chapters) { chapter ->
-                                        Card(modifier = Modifier.fillMaxWidth()) {
-                                            Row(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .padding(horizontal = 14.dp, vertical = 8.dp),
-                                                horizontalArrangement = Arrangement.SpaceBetween
-                                            ) {
-                                                Text(
-                                                    chapter.title,
-                                                    modifier = Modifier.weight(1f),
-                                                    style = MaterialTheme.typography.bodyMedium
-                                                )
-                                                TextButton(
-                                                    onClick = { selectedSource?.let { openChapter(it, chapter) } },
-                                                    enabled = !busy
-                                                ) {
-                                                    Text("阅读")
-                                                }
-                                            }
-                                        }
+                                    items(chapters, key = { "novel-chapter:" + it.url }) { chapter ->
+                                        NovelChapterRow(
+                                            title = chapter.title,
+                                            enabled = !busy && selectedSource != null,
+                                            onRead = { selectedSource?.let { openChapter(it, chapter) } }
+                                        )
                                     }
                                 }
                                 readingContent?.let { content ->
@@ -2116,31 +2092,20 @@ private fun TsubakiNextApp(
                                         )
                                     }
                                 }
-                                items(mangaSearchResults) { hit ->
-                                    Card(modifier = Modifier.fillMaxWidth().testTag("manga-result-${hit.title}")) {
-                                        Column(
-                                            modifier = Modifier.padding(14.dp),
-                                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                                        ) {
-                                            Text(hit.title, style = MaterialTheme.typography.titleMedium)
-                                            Text(
-                                                listOfNotNull(hit.author, hit.latestChapter).joinToString(" · "),
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                            hit.coverUrl?.let { Text("封面：" + it, style = MaterialTheme.typography.bodySmall) }
-                                            TextButton(
-                                                modifier = Modifier.testTag("manga-result-open-${hit.title}"),
-                                                onClick = {
-                                                    selectedMangaSource?.let { openManga(it, hit) }
-                                                },
-                                                enabled = !mangaBusy && extensionInstallBusyPackage == null &&
-                                                    selectedMangaSource != null
-                                            ) {
-                                                Text("打开漫画")
-                                            }
-                                        }
-                                    }
+                                items(mangaSearchResults, key = { "manga-result:" + it.detailUrl }) { hit ->
+                                    WorkSearchResultCard(
+                                        familyLabel = "漫画",
+                                        title = hit.title,
+                                        author = hit.author,
+                                        latestChapter = hit.latestChapter,
+                                        coverUrl = hit.coverUrl,
+                                        cardTestTag = "manga-result-${hit.title}",
+                                        openTestTag = "manga-result-open-${hit.title}",
+                                        openLabel = "打开漫画",
+                                        enabled = !mangaBusy && extensionInstallBusyPackage == null &&
+                                            selectedMangaSource != null,
+                                        onOpen = { selectedMangaSource?.let { openManga(it, hit) } }
+                                    )
                                 }
                                 selectedMangaSource?.let { source ->
                                     if (mangaSearchPage > 0) {
@@ -2205,16 +2170,18 @@ private fun TsubakiNextApp(
                                                 modifier = Modifier.fillMaxWidth(),
                                                 horizontalArrangement = Arrangement.SpaceBetween
                                             ) {
-                                                Text(
-                                                    "章节目录 · ${displayedMangaChapters.size}/${mangaChapters.size} 章",
-                                                    style = MaterialTheme.typography.titleLarge
+                                                ChapterSectionHeading(
+                                                    title = "章节目录",
+                                                    detail = "${displayedMangaChapters.size}/${mangaChapters.size} 章",
+                                                    trailing = {
+                                                        TextButton(
+                                                            modifier = Modifier.testTag("manga-chapter-order"),
+                                                            onClick = { mangaChapterReversed = !mangaChapterReversed }
+                                                        ) {
+                                                            Text(if (mangaChapterReversed) "恢复源顺序" else "倒序显示")
+                                                        }
+                                                    }
                                                 )
-                                                TextButton(
-                                                    modifier = Modifier.testTag("manga-chapter-order"),
-                                                    onClick = { mangaChapterReversed = !mangaChapterReversed }
-                                                ) {
-                                                    Text(if (mangaChapterReversed) "恢复源顺序" else "倒序显示")
-                                                }
                                             }
                                             MangaChapterListControls(
                                                 query = mangaChapterQuery,
