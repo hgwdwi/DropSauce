@@ -8,6 +8,8 @@ import io.github.hgwdwi.tsubakireader.next.data.LibraryFilter
 import io.github.hgwdwi.tsubakireader.next.data.LibrarySort
 import io.github.hgwdwi.tsubakireader.next.data.LibraryControls
 import io.github.hgwdwi.tsubakireader.next.data.LibraryWorkCard
+import io.github.hgwdwi.tsubakireader.next.data.LibraryCoverCard
+import io.github.hgwdwi.tsubakireader.next.data.LibraryLayoutMode
 import io.github.hgwdwi.tsubakireader.next.data.filterLibrary
 import io.github.hgwdwi.tsubakireader.next.data.chapterFingerprint
 import io.github.hgwdwi.tsubakireader.next.reader.MangaReaderScreen
@@ -391,6 +393,7 @@ private fun TsubakiNextApp(
     val sources by database.sourceDao().observeAll().collectAsState(initial = emptyList())
     val library by database.libraryDao().observeAll().collectAsState(initial = emptyList())
     var libraryQuery by remember { mutableStateOf("") }
+    var libraryLayout by remember { mutableStateOf(LibraryLayoutMode.GRID) }
     var libraryFilter by remember { mutableStateOf(LibraryFilter.ALL) }
     var librarySort by remember { mutableStateOf(LibrarySort.RECENT) }
     var libraryCategory by remember { mutableStateOf<String?>(null) }
@@ -1541,23 +1544,76 @@ private fun TsubakiNextApp(
                     when (selectedTab) {
                         AppTab.Library -> {
                             val visible = filterLibrary(library, libraryFilter, librarySort, libraryQuery, libraryCategory)
-                            val locked = libraryBusy || busy || mangaBusy || extensionInstallBusyPackage != null || extensionStartupBusy
+                            val locked = libraryBusy || busy || mangaBusy ||
+                                extensionInstallBusyPackage != null || extensionStartupBusy
                             item {
-                                SectionCard("统一书架", "作品 ${library.size} · 收藏 ${library.count { it.favorite }} · 最近阅读 ${library.count { it.lastReadAt > 0 }}")
-                                LibraryControls(libraryQuery, { libraryQuery = it }, libraryFilter, { libraryFilter = it },
+                                SectionCard(
+                                    title = "统一书架",
+                                    detail = "作品 ${library.size} · 收藏 ${library.count { it.favorite }} · 最近阅读 ${library.count { it.lastReadAt > 0 }}"
+                                )
+                                LibraryControls(
+                                    libraryQuery, { libraryQuery = it }, libraryFilter, { libraryFilter = it },
                                     librarySort, { librarySort = it }, library.map { it.category }.distinct().sorted(),
-                                    libraryCategory, { libraryCategory = it })
+                                    libraryCategory, { libraryCategory = it }
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    androidx.compose.material3.FilterChip(
+                                        selected = libraryLayout == LibraryLayoutMode.GRID,
+                                        onClick = { libraryLayout = LibraryLayoutMode.GRID },
+                                        label = { Text("封面网格") },
+                                        modifier = Modifier.testTag("library-layout-grid")
+                                    )
+                                    androidx.compose.material3.FilterChip(
+                                        selected = libraryLayout == LibraryLayoutMode.LIST,
+                                        onClick = { libraryLayout = LibraryLayoutMode.LIST },
+                                        label = { Text("列表") },
+                                        modifier = Modifier.testTag("library-layout-list")
+                                    )
+                                }
                                 if (libraryMessage.isNotBlank()) Text(libraryMessage)
                             }
-                            if (visible.isEmpty()) item { Text("没有匹配作品。打开小说或漫画详情即可收藏，阅读后自动记录。") }
-                            items(visible, key = { "library:" + it.id }) { work ->
-                                LibraryWorkCard(work, workSource(work) != null, locked,
-                                    onOpen = { resume -> loadLibraryWork(work, resume) },
-                                    onFavorite = { saveFavorite(work, !work.favorite) },
-                                    onCheck = { loadLibraryWork(work, false, true) },
-                                    onCategory = { category -> scope.launch { database.libraryDao().categorize(work.id, category) } },
-                                    onDelete = { scope.launch { database.libraryDao().delete(work.id) } })
-                                if (work.hasUpdate) TextButton(onClick = { scope.launch { database.libraryDao().acknowledgeUpdate(work.id) } }, enabled = !locked) { Text("标记已查看") }
+                            if (visible.isEmpty()) {
+                                item { Text("没有匹配作品。打开小说或漫画详情即可收藏，阅读后自动记录。") }
+                            } else if (libraryLayout == LibraryLayoutMode.GRID) {
+                                val rows = visible.chunked(2)
+                                items(rows, key = { "library-grid-row:" + it.first().id }) { row ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        verticalAlignment = androidx.compose.ui.Alignment.Top
+                                    ) {
+                                        row.forEach { work ->
+                                            LibraryCoverCard(
+                                                modifier = Modifier.weight(1f),
+                                                work = work,
+                                                available = workSource(work) != null,
+                                                busy = locked,
+                                                onOpen = { resume -> loadLibraryWork(work, resume) },
+                                                onFavorite = { saveFavorite(work, !work.favorite) }
+                                            )
+                                        }
+                                        if (row.size == 1) Spacer(Modifier.weight(1f))
+                                    }
+                                }
+                            } else {
+                                items(visible, key = { "library:" + it.id }) { work ->
+                                    LibraryWorkCard(
+                                        work, workSource(work) != null, locked,
+                                        onOpen = { resume -> loadLibraryWork(work, resume) },
+                                        onFavorite = { saveFavorite(work, !work.favorite) },
+                                        onCheck = { loadLibraryWork(work, false, true) },
+                                        onCategory = { category ->
+                                            scope.launch { database.libraryDao().categorize(work.id, category) }
+                                        },
+                                        onDelete = { scope.launch { database.libraryDao().delete(work.id) } }
+                                    )
+                                    if (work.hasUpdate) {
+                                        TextButton(
+                                            onClick = { scope.launch { database.libraryDao().acknowledgeUpdate(work.id) } },
+                                            enabled = !locked
+                                        ) { Text("标记已查看") }
+                                    }
+                                }
                             }
                         }
 
