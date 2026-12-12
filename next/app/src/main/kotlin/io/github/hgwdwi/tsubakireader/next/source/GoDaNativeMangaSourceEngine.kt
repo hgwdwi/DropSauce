@@ -629,7 +629,7 @@ object GoDaNativeSourcePreset {
 }"""
 
     fun record(): SourceRecordEntity {
-        val bytes = MangaCatalogManagement.singleNativeSource(RAW_JSON)
+        val bytes = ("[" + RAW_JSON + "]").encodeToByteArray()
         val record = MangaSourcePackImporter.parse(bytes).first.single()
         return record.copy(ruleCompatibility = "GODA_NATIVE_V1")
     }
