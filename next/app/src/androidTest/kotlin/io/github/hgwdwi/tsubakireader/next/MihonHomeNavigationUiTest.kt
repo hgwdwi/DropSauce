@@ -1,6 +1,5 @@
 package io.github.hgwdwi.tsubakireader.next
 
-import androidx.compose.ui.test.assertExists
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
@@ -25,39 +24,39 @@ class MihonHomeNavigationUiTest {
         }
 
         val mainList = composeRule.onNodeWithTag("main-list")
-        composeRule.onNodeWithTag("library-layout-grid").assertExists()
-        composeRule.onNodeWithTag("library-layout-list").assertExists()
+        composeRule.onNodeWithTag("library-layout-grid").fetchSemanticsNode()
+        composeRule.onNodeWithTag("library-layout-list").fetchSemanticsNode()
         composeRule.onNodeWithTag("library-layout-list").performClick()
         composeRule.onNodeWithTag("library-layout-grid").performClick()
         listOf("library", "updates", "history", "browse", "more").forEach { tab ->
-            composeRule.onNodeWithTag("navigation-tab-$tab").assertExists()
+            composeRule.onNodeWithTag("navigation-tab-$tab").fetchSemanticsNode()
         }
 
         composeRule.onNodeWithTag("navigation-tab-updates").performClick()
-        composeRule.onNodeWithText("目录更新").assertExists()
+        composeRule.onNodeWithText("目录更新").fetchSemanticsNode()
 
         composeRule.onNodeWithTag("navigation-tab-history").performClick()
-        composeRule.onNodeWithText("最近阅读").assertExists()
+        composeRule.onNodeWithText("最近阅读").fetchSemanticsNode()
 
         composeRule.onNodeWithTag("navigation-tab-browse").performClick()
         mainList.performScrollToNode(hasTestTag("browse-section-novels"))
-        composeRule.onNodeWithTag("browse-section-novels").assertExists()
-        composeRule.onNodeWithTag("browse-section-manga").assertExists()
-        composeRule.onNodeWithTag("browse-section-extensions").assertExists()
-        composeRule.onNodeWithTag("browse-section-sources").assertExists()
+        composeRule.onNodeWithTag("browse-section-novels").fetchSemanticsNode()
+        composeRule.onNodeWithTag("browse-section-manga").fetchSemanticsNode()
+        composeRule.onNodeWithTag("browse-section-extensions").fetchSemanticsNode()
+        composeRule.onNodeWithTag("browse-section-sources").fetchSemanticsNode()
 
         composeRule.onNodeWithTag("browse-section-extensions").performClick()
-        composeRule.onNodeWithText("Mihon / Keiyoushi 扩展目录").assertExists()
+        composeRule.onNodeWithText("Mihon / Keiyoushi 扩展目录").fetchSemanticsNode()
 
         composeRule.onNodeWithTag("browse-section-manga").performClick()
         mainList.performScrollToNode(hasTestTag("manga-source-selector"))
-        composeRule.onNodeWithTag("manga-source-selector").assertExists()
+        composeRule.onNodeWithTag("manga-source-selector").fetchSemanticsNode()
 
         mainList.performScrollToNode(hasTestTag("browse-section-sources"))
         composeRule.onNodeWithTag("browse-section-sources").performClick()
-        composeRule.onNodeWithText("社区轻小说书源目录").assertExists()
+        composeRule.onNodeWithText("社区轻小说书源目录").fetchSemanticsNode()
 
         composeRule.onNodeWithTag("navigation-tab-more").performClick()
-        composeRule.onNodeWithText("完整备份 v1").assertExists()
+        composeRule.onNodeWithText("完整备份 v1").fetchSemanticsNode()
     }
 }
