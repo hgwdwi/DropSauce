@@ -2871,6 +2871,20 @@ private fun TsubakiNextApp(
                         AppTab.More -> {
                             item {
                                 SectionCard(
+                                    title = "离线章节",
+                                    detail = "已保存 ${offlineStorageSnapshot.chapters.size} 章；管理漫画章节离线副本和本地占用空间。"
+                                )
+                                TextButton(
+                                    onClick = {
+                                        browseSection = BrowseSection.MANGA
+                                        offlineManagerExpanded = true
+                                        refreshOfflineStorage()
+                                        selectedTab = AppTab.Browse
+                                    }
+                                ) { Text("管理离线章节") }
+                            }
+                            item {
+                                SectionCard(
                                     title = "完整备份 v1",
                                     detail = "包括小说、待审核来源与原生漫画来源定义、统一书架、收藏、分类、阅读进度和漫画阅读模式。恢复采用合并策略，不覆盖现有记录；恢复的来源全部停用并清除旧验收信任。"
                                 )
