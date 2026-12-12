@@ -60,11 +60,14 @@ class GoDaNativeLiveTest {
         composeRule.onNodeWithTag("manga-acceptance-submit").performClick()
 
         composeRule.waitUntil(120_000) {
-            val message = textForTag("manga-status-message")
-            message.contains("五级验收通过") ||
-                message.contains("验收失败") ||
-                message.contains("未能完成")
+            runBlocking {
+                database.sourceDao().getAll().singleOrNull { it.id == preset.id }?.let { row ->
+                    row.verificationState == "MANGA_ACCEPTANCE_PASSED" ||
+                        row.verificationState == "MANGA_ACCEPTANCE_FAILED"
+                } == true
+            }
         }
+        mainList.performScrollToNode(hasTestTag("manga-status-message"))
         val status = textForTag("manga-status-message")
         assertTrue("App acceptance did not pass: " + status, status.contains("五级验收通过"))
 
