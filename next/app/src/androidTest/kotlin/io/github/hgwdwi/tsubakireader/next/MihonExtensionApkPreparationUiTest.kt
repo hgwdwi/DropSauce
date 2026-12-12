@@ -25,7 +25,7 @@ import org.junit.runner.RunWith
 
 /**
  * Downloads the official GoDa APK and verifies its package, version, API and repository signer.
- * It deliberately stops before the install/load action: no third-party code is executed.
+ * It opens and cancels the in-app execution confirmation: no third-party code is executed.
  */
 @RunWith(AndroidJUnit4::class)
 class MihonExtensionApkPreparationUiTest {
@@ -125,7 +125,12 @@ class MihonExtensionApkPreparationUiTest {
             }
             val confirmation = tagText(detailsTag)
             assertTrue("Confirmation must identify the exact package", confirmation.contains(packageName))
-            assertTrue("Confirmation must identify the exact version", confirmation.contains("106040"))
+            assertTrue("Confirmation must identify version 1.6.40", confirmation.contains("1.6.40"))
+            assertTrue("Confirmation must identify version code 106040", confirmation.contains("106040"))
+            assertTrue("Confirmation must identify extension API 1.6", confirmation.contains("API：1.6"))
+            assertTrue("Confirmation must display the pinned repository signer", confirmation.contains(
+                "9add655a78e96c4ec7a53ef89dccb557cb5d767489fac5e785d671a5a75d4da2"
+            ))
             assertTrue("Confirmation must display the complete APK SHA-256", confirmation.contains(digest))
             assertTrue("Confirmation must warn that third-party code runs in-process", confirmation.contains("第三方代码"))
             composeRule.onNodeWithTag(confirmTag).assertIsEnabled()
