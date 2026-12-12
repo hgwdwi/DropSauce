@@ -149,7 +149,7 @@ internal fun MangaDetailPanel(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).testTag("manga-detail-alternative-titles"),
                 )
             }
         }
