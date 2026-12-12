@@ -2,7 +2,6 @@ package io.github.hgwdwi.tsubakireader.next
 
 import android.util.Log
 import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.test.fetchSemanticsNode
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -82,7 +81,7 @@ class MihonExtensionCatalogUiTest {
         val nodes = composeRule.onAllNodesWithTag("extension-catalog-count").fetchSemanticsNodes()
         val node = nodes.singleOrNull() ?: return null
         val label = node.config[SemanticsProperties.Text].joinToString("") { it.text }
-        val match = Regex("""显示\\s*(\\d+)\\s*/\\s*(\\d+)\\s*个漫画扩展""").find(label)
+        val match = Regex("""显示\s*(\d+)\s*/\s*(\d+)\s*个漫画扩展""").find(label)
             ?: return null
         match.groupValues[1].toInt() to match.groupValues[2].toInt()
     }.getOrNull()
