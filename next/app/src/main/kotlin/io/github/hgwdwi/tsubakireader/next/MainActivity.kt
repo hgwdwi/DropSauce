@@ -1676,6 +1676,83 @@ private fun TsubakiNextApp(
 
                         AppTab.Manga -> {
                             item {
+                                val usedMiB = offlineStorageSnapshot.usedBytes / (1024L * 1024L)
+                                val limitMiB = offlineStorageSnapshot.limitBytes / (1024L * 1024L)
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    SectionCard(
+                                        title = "离线章节管理",
+                                        detail = "已保存 ${offlineStorageSnapshot.chapters.size} 章 · ${usedMiB} / ${limitMiB} MiB"
+                                    )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        TextButton(
+                                            modifier = Modifier.testTag("manga-offline-manager-toggle"),
+                                            onClick = {
+                                                if (!offlineManagerExpanded) refreshOfflineStorage()
+                                                offlineManagerExpanded = !offlineManagerExpanded
+                                            }
+                                        ) {
+                                            Text(if (offlineManagerExpanded) "收起离线列表" else "管理离线章节")
+                                        }
+                                        if (offlineManagerExpanded) {
+                                            TextButton(
+                                                onClick = { refreshOfflineStorage() },
+                                                enabled = !offlineStorageBusy
+                                            ) { Text(if (offlineStorageBusy) "正在刷新……" else "刷新") }
+                                        }
+                                    }
+                                    if (offlineManagerExpanded) {
+                                        if (offlineStorageMessage.isNotBlank()) {
+                                            Text(offlineStorageMessage, color = MaterialTheme.colorScheme.error)
+                                        }
+                                        if (offlineStorageSnapshot.chapters.isEmpty() && !offlineStorageBusy) {
+                                            Text(
+                                                "还没有离线章节。可以在章节列表中点击“下载离线”。",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            if (offlineManagerExpanded) {
+                                items(offlineStorageSnapshot.chapters, key = { "offline:" + it.chapterKey }) { saved ->
+                                    val sizeLabel = if (saved.bytes < 1024L * 1024L) {
+                                        "${saved.bytes / 1024L} KiB"
+                                    } else {
+                                        "${saved.bytes / (1024L * 1024L)} MiB"
+                                    }
+                                    Card(modifier = Modifier.fillMaxWidth().testTag("manga-offline-item-${saved.chapterKey}")) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth().padding(12.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Column(
+                                                modifier = Modifier.weight(1f),
+                                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                                            ) {
+                                                Text(saved.bookTitle, style = MaterialTheme.typography.titleSmall)
+                                                Text(saved.chapterTitle)
+                                                Text(
+                                                    "${saved.sourceName} · ${saved.pageCount} 页 · $sizeLabel",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                            TextButton(
+                                                modifier = Modifier.testTag("manga-offline-delete-${saved.chapterKey}"),
+                                                onClick = {
+                                                    scope.launch {
+                                                        offlineChapterStore.delete(saved.chapterKey)
+                                                        refreshOfflineStorage()
+                                                    }
+                                                },
+                                                enabled = !offlineStorageBusy
+                                            ) { Text("删除") }
+                                        }
+                                    }
+                                }
+                            }
+                            item {
                                 SectionCard(
                                     title = "Mihon / Keiyoushi 扩展目录",
                                     detail = "读取仓库索引、校验 APK 包名/版本/API/签名；用户再次确认后才会在椿阅私有目录加载漫画扩展。不会调用 Android 系统安装器。GoDa（eu.kanade.tachiyomi.extension.zh.baozimhorg）仅限可确认的调试模拟器；真机运行时会阻止写入并加载其代码。"
