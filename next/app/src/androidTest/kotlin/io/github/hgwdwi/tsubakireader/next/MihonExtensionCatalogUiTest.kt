@@ -2,6 +2,7 @@ package io.github.hgwdwi.tsubakireader.next
 
 import android.util.Log
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -52,11 +53,10 @@ class MihonExtensionCatalogUiTest {
         mainList.performScrollToNode(hasTestTag("extension-catalog-language-filter"))
         composeRule.onNodeWithTag("extension-catalog-language-filter").performClick()
         composeRule.onNodeWithTag("extension-language-option-chinese").performClick()
-        composeRule.waitUntil(30_000) {
-            readCatalogCountOrNull()?.first?.let { it > 0 } == true
-        }
+        composeRule.onNodeWithTag("extension-catalog-language-filter").assertTextEquals("中文")
         val chinese = readCatalogCount()
-        assertTrue("Chinese language filter exceeded the unfiltered catalogue", chinese.first <= initial.second)
+        assertTrue("Chinese language filter returned no results", chinese.first > 0)
+        assertTrue("Chinese language filter did not narrow the catalogue", chinese.first < initial.second)
 
         mainList.performScrollToNode(hasTestTag("extension-catalog-query"))
         composeRule.onNodeWithTag("extension-catalog-query")
@@ -79,10 +79,12 @@ class MihonExtensionCatalogUiTest {
 
     private fun readCatalogCountOrNull(): Pair<Int, Int>? = runCatching {
         val nodes = composeRule.onAllNodesWithTag("extension-catalog-count").fetchSemanticsNodes()
-        val node = nodes.singleOrNull() ?: return null
-        val label = node.config[SemanticsProperties.Text].joinToString("") { it.text }
+        val node = nodes.singleOrNull() ?: return@runCatching null
+        val label = node.config.getOrNull(SemanticsProperties.Text)
+            ?.joinToString("") { it.text }
+            ?: return@runCatching null
         val match = Regex("""显示\s*(\d+)\s*/\s*(\d+)\s*个漫画扩展""").find(label)
-            ?: return null
+            ?: return@runCatching null
         match.groupValues[1].toInt() to match.groupValues[2].toInt()
     }.getOrNull()
 }
