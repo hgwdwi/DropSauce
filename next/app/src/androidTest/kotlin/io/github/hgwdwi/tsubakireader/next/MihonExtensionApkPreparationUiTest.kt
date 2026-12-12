@@ -65,6 +65,16 @@ class MihonExtensionApkPreparationUiTest {
             mainList.performScrollToNode(hasTestTag("extension-catalog-load"))
             composeRule.onNodeWithTag("extension-catalog-load").performClick()
             composeRule.waitUntil(90_000) {
+                val status = tagText("extension-catalog-status")
+                status.contains("个扩展条目") ||
+                    (status.isNotBlank() && status != "尚未加载 Mihon 扩展仓库" &&
+                        !status.contains("正在读取"))
+            }
+            val catalogStatus = tagText("extension-catalog-status")
+            assertTrue("Keiyoushi catalogue load failed: $catalogStatus",
+                catalogStatus.contains("个扩展条目"))
+            mainList.performScrollToNode(hasTestTag("extension-catalog-query"))
+            composeRule.waitUntil(15_000) {
                 composeRule.onAllNodesWithTag("extension-catalog-query")
                     .fetchSemanticsNodes().isNotEmpty()
             }
