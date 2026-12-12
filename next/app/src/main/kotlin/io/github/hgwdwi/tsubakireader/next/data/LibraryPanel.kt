@@ -1,10 +1,18 @@
 package io.github.hgwdwi.tsubakireader.next.data
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import coil3.compose.AsyncImage
 
 @Composable
 fun LibraryControls(
@@ -33,12 +41,106 @@ fun LibraryControls(
                 }
             }
         }
-        Box {
-            TextButton(onClick = { menu = "category" }) { Text(category ?: "全部分类") }
-            DropdownMenu(expanded = menu == "category", onDismissRequest = { menu = "" }) {
-                DropdownMenuItem(text = { Text("全部分类") }, onClick = { onCategory(null); menu = "" })
-                categories.forEach { value ->
-                    DropdownMenuItem(text = { Text(value.ifBlank { "未分类" }) }, onClick = { onCategory(value); menu = "" })
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        FilterChip(
+            selected = category == null,
+            onClick = { onCategory(null) },
+            label = { Text("全部") },
+            modifier = Modifier.testTag("library-category-all")
+        )
+        categories.forEach { value ->
+            val label = value.ifBlank { "未分类" }
+            FilterChip(
+                selected = category == value,
+                onClick = { onCategory(value) },
+                label = { Text(label) },
+                modifier = Modifier.testTag("library-category-${value.ifBlank { "uncategorized" }}")
+            )
+        }
+    }
+}
+
+enum class LibraryLayoutMode(val label: String) {
+    GRID("封面网格"),
+    LIST("列表")
+}
+
+@Composable
+fun LibraryCoverCard(
+    modifier: Modifier = Modifier,
+    work: LibraryWork,
+    available: Boolean,
+    busy: Boolean,
+    onOpen: (Boolean) -> Unit,
+    onFavorite: () -> Unit
+) {
+    Card(
+        modifier = modifier
+            .testTag("library-grid-card-${work.id}")
+            .clickable(enabled = available && !busy) { onOpen(false) }
+    ) {
+        Column {
+            val cover = work.coverUrl?.takeIf(String::isNotBlank)
+            if (cover == null) {
+                Box(
+                    modifier = Modifier.fillMaxWidth().aspectRatio(2f / 3f)
+                        .background(MaterialTheme.colorScheme.surfaceVariant),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("暂无封面", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            } else {
+                AsyncImage(
+                    model = cover,
+                    contentDescription = "${work.title}封面",
+                    modifier = Modifier.fillMaxWidth().aspectRatio(2f / 3f),
+                    contentScale = ContentScale.Crop
+                )
+            }
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(9.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    work.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 2
+                )
+                Text(
+                    (if (work.family == "MANGA") "漫画" else "小说") + " · " + work.sourceName,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1
+                )
+                if (work.lastChapterTitle.isNotBlank()) {
+                    Text(
+                        work.lastChapterTitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1
+                    )
+                }
+                if (work.hasUpdate) {
+                    Text("目录有变化", style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary)
+                }
+                if (!available) {
+                    Text("来源不可用", style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(
+                        onClick = { onOpen(true) },
+                        enabled = available && !busy && work.lastChapterUrl.isNotBlank()
+                    ) { Text("续读") }
+                    TextButton(
+                        onClick = onFavorite,
+                        enabled = !busy
+                    ) { Text(if (work.favorite) "★ 已收藏" else "☆ 收藏") }
                 }
             }
         }
@@ -60,36 +162,62 @@ fun LibraryWorkCard(work: LibraryWork, available: Boolean, busy: Boolean,
         text = { Text("移除此作品的收藏及书架续读记录，不删除来源或漫画缓存。") },
         confirmButton = { TextButton(onClick = { onDelete(); removing = false }) { Text("移除") } },
         dismissButton = { TextButton(onClick = { removing = false }) { Text("取消") } })
+    val cover = work.coverUrl?.takeIf(String::isNotBlank)
     Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(work.title, style = MaterialTheme.typography.titleMedium)
-            Text((if (work.family == "MANGA") "漫画" else "小说") + " · " + work.sourceName +
-                " · " + work.category.ifBlank { "未分类" }, style = MaterialTheme.typography.bodySmall)
-            if (work.family == "MANGA") {
-                listOfNotNull(work.author, work.artist).filter(String::isNotBlank)
-                    .joinToString(" · ").takeIf(String::isNotBlank)?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-                if (work.genresText.isNotBlank() || !work.publicationStatus.isNullOrBlank()) {
-                    Text(listOfNotNull(work.publicationStatus, work.genresText.takeIf(String::isNotBlank))
-                        .joinToString(" · "), style = MaterialTheme.typography.bodySmall)
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            if (cover == null) {
+                Box(
+                    modifier = Modifier.width(76.dp).height(112.dp)
+                        .background(MaterialTheme.colorScheme.surfaceVariant),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("无封面", style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
+            } else {
+                AsyncImage(
+                    model = cover,
+                    contentDescription = "${work.title}封面",
+                    modifier = Modifier.width(76.dp).height(112.dp),
+                    contentScale = ContentScale.Crop
+                )
             }
-            if (work.lastChapterTitle.isNotBlank()) {
-                Text("上次：" + work.lastChapterTitle +
-                    if (work.pageCount > 0) " · ${work.page + 1}/${work.pageCount} 页" else "")
-            }
-            if (work.hasUpdate) Text("目录发生变化", color = MaterialTheme.colorScheme.primary)
-            if (work.lastCheckedAt > 0) Text("最近检查：${work.chapterCount} 章 · " +
-                java.text.DateFormat.getDateTimeInstance().format(java.util.Date(work.lastCheckedAt)), style = MaterialTheme.typography.bodySmall)
-            if (!available) Text("原来源未加载或已失效；保留记录，不自动换源", color = MaterialTheme.colorScheme.error)
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                TextButton(onClick = { onOpen(true) }, enabled = available && !busy && work.lastChapterUrl.isNotBlank()) { Text("续读") }
-                TextButton(onClick = { onOpen(false) }, enabled = available && !busy) { Text("目录") }
-                TextButton(onClick = onFavorite, enabled = !busy) { Text(if (work.favorite) "取消收藏" else "收藏") }
-            }
-            Row {
-                TextButton(onClick = onCheck, enabled = available && !busy) { Text("检查目录") }
-                TextButton(onClick = { editing = true }, enabled = !busy) { Text("分类") }
-                TextButton(onClick = { removing = true }, enabled = !busy) { Text("移除") }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(work.title, style = MaterialTheme.typography.titleMedium, maxLines = 2)
+                Text((if (work.family == "MANGA") "漫画" else "小说") + " · " + work.sourceName +
+                    " · " + work.category.ifBlank { "未分类" }, style = MaterialTheme.typography.bodySmall)
+                if (work.family == "MANGA") {
+                    listOfNotNull(work.author, work.artist).filter(String::isNotBlank)
+                        .joinToString(" · ").takeIf(String::isNotBlank)?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                    if (work.genresText.isNotBlank() || !work.publicationStatus.isNullOrBlank()) {
+                        Text(listOfNotNull(work.publicationStatus, work.genresText.takeIf(String::isNotBlank))
+                            .joinToString(" · "), style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+                if (work.lastChapterTitle.isNotBlank()) {
+                    Text("上次：" + work.lastChapterTitle +
+                        if (work.pageCount > 0) " · ${work.page + 1}/${work.pageCount} 页" else "")
+                }
+                if (work.hasUpdate) Text("目录发生变化", color = MaterialTheme.colorScheme.primary)
+                if (work.lastCheckedAt > 0) Text("最近检查：${work.chapterCount} 章 · " +
+                    java.text.DateFormat.getDateTimeInstance().format(java.util.Date(work.lastCheckedAt)), style = MaterialTheme.typography.bodySmall)
+                if (!available) Text("原来源未加载或已失效；保留记录，不自动换源", color = MaterialTheme.colorScheme.error)
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(onClick = { onOpen(true) }, enabled = available && !busy && work.lastChapterUrl.isNotBlank()) { Text("续读") }
+                    TextButton(onClick = { onOpen(false) }, enabled = available && !busy) { Text("目录") }
+                    TextButton(onClick = onFavorite, enabled = !busy) { Text(if (work.favorite) "取消收藏" else "收藏") }
+                }
+                Row {
+                    TextButton(onClick = onCheck, enabled = available && !busy) { Text("检查目录") }
+                    TextButton(onClick = { editing = true }, enabled = !busy) { Text("分类") }
+                    TextButton(onClick = { removing = true }, enabled = !busy) { Text("移除") }
+                }
             }
         }
     }
