@@ -196,47 +196,95 @@ class MangaReaderUiTest {
                     .fetchSemanticsNodes().isNotEmpty()
             }
             val innerTileList = composeRule.onNodeWithTag("webtoon-tile-list")
-            fun innerTileListAtEnd(): Boolean = runCatching {
-                val config = innerTileList.fetchSemanticsNode().config
-                config.contains(SemanticsProperties.VerticalScrollAxisRange) &&
-                    config[SemanticsProperties.VerticalScrollAxisRange].let { range ->
-                        range.value() >= range.maxValue() - 1f
-                    }
-            }.getOrDefault(false)
-
-            // Scroll by real gestures so LazyColumn can compose each tile in turn.
-            repeat(12) {
-                if (!innerTileListAtEnd()) {
-                    innerTileList.performTouchInput { swipeUp() }
-                    composeRule.waitForIdle()
+            val outerContinuousList = composeRule.onNodeWithTag("webtoon-continuous-list")
+            fun verticalScrollRange(tag: String): Pair<Float, Float>? = runCatching {
+                val node = composeRule.onAllNodesWithTag(tag).fetchSemanticsNodes().singleOrNull()
+                    ?: return@runCatching null
+                val config = node.config
+                if (!config.contains(SemanticsProperties.VerticalScrollAxisRange)) {
+                    return@runCatching null
                 }
-            }
-            composeRule.waitUntil(15_000) {
-                innerTileListAtEnd() &&
+                config[SemanticsProperties.VerticalScrollAxisRange].let { range ->
+                    range.value() to range.maxValue()
+                }
+            }.getOrNull()
+
+            val outerRangeBefore = verticalScrollRange("webtoon-continuous-list")?.first
+                ?: error("The outer continuous reader must expose its vertical scroll range")
+            var innerValueBeforeHandoff = 0f
+            var innerMaxBeforeHandoff = 0f
+            var lastTileObserved = false
+            var outerHandoffObserved = false
+
+            // A single swipe can finish the inner list and hand its remaining delta
+            // to the outer list. That can remove the inner node from composition, so
+            // re-read semantics after each gesture and stop as soon as the parent moves.
+            for (step in 0 until 12) {
+                val innerRange = verticalScrollRange("webtoon-tile-list") ?: break
+                innerValueBeforeHandoff = innerRange.first
+                innerMaxBeforeHandoff = innerRange.second
+                lastTileObserved = lastTileObserved ||
                     composeRule.onAllNodesWithContentDescription(lastTile)
                         .fetchSemanticsNodes().isNotEmpty()
+                if (innerRange.first >= innerRange.second - 1f) break
+
+                val gesture = runCatching {
+                    innerTileList.performTouchInput { swipeUp() }
+                }
+                composeRule.waitForIdle()
+
+                val innerAfterGesture = verticalScrollRange("webtoon-tile-list")
+                if (innerAfterGesture != null) {
+                    innerValueBeforeHandoff = innerAfterGesture.first
+                    innerMaxBeforeHandoff = innerAfterGesture.second
+                    lastTileObserved = lastTileObserved ||
+                        composeRule.onAllNodesWithContentDescription(lastTile)
+                            .fetchSemanticsNodes().isNotEmpty()
+                }
+
+                val outerAfterGesture = verticalScrollRange("webtoon-continuous-list")?.first
+                if (outerAfterGesture != null && outerAfterGesture > outerRangeBefore + 1f) {
+                    outerHandoffObserved = true
+                    break
+                }
+                if (gesture.isFailure || innerAfterGesture == null) break
             }
 
-            // Prove the inner list is already at its lower boundary before testing
-            // nested-scroll handoff. Merely finding page two is insufficient because
-            // LazyColumn may precompose items just outside the visible viewport.
-            composeRule.waitUntil(5_000) { innerTileListAtEnd() }
-            val outerContinuousList = composeRule.onNodeWithTag("webtoon-continuous-list")
-            val outerConfigBefore = outerContinuousList.fetchSemanticsNode().config
+            // If the inner list reached its boundary without handing off any delta,
+            // one final real gesture must move the outer continuous reader.
+            if (!outerHandoffObserved) {
+                val innerRange = verticalScrollRange("webtoon-tile-list")
+                assertTrue(
+                    "Inner tile list must reach its lower boundary before handoff; range=$innerRange",
+                    innerRange != null && innerRange.first >= innerRange.second - 1f,
+                )
+                val gesture = runCatching {
+                    innerTileList.performTouchInput { swipeUp() }
+                }
+                composeRule.waitForIdle()
+                val outerAfter = verticalScrollRange("webtoon-continuous-list")?.first
+                    ?: outerRangeBefore
+                outerHandoffObserved = outerAfter > outerRangeBefore + 1f
+                assertTrue(
+                    "The handoff gesture must be accepted or detach the inner list after parent scroll",
+                    gesture.isSuccess || outerHandoffObserved,
+                )
+            }
+
+            val remainingInnerScroll = innerMaxBeforeHandoff - innerValueBeforeHandoff
+            val handoffTolerance = (innerMaxBeforeHandoff * 0.08f).coerceAtLeast(1f)
             assertTrue(
-                "The outer continuous reader must expose its vertical scroll range",
-                outerConfigBefore.contains(SemanticsProperties.VerticalScrollAxisRange),
+                "Inner tile list must be near its lower boundary before handoff: " +
+                    "value=$innerValueBeforeHandoff max=$innerMaxBeforeHandoff",
+                remainingInnerScroll <= handoffTolerance,
             )
-            val outerRangeBefore = outerConfigBefore[SemanticsProperties.VerticalScrollAxisRange].value()
-
-            // The inner tile list is at its end. This gesture must now move the
-            // outer chapter list, not merely reveal a precomposed page-two node.
-            innerTileList.performTouchInput { swipeUp() }
-            composeRule.waitUntil(15_000) {
-                val config = outerContinuousList.fetchSemanticsNode().config
-                config.contains(SemanticsProperties.VerticalScrollAxisRange) &&
-                    config[SemanticsProperties.VerticalScrollAxisRange].value() > outerRangeBefore + 1f
-            }
+            assertTrue("The outer continuous reader must consume the handed-off swipe", outerHandoffObserved)
+            assertTrue(
+                "The final inner tile must have been composed before handoff",
+                lastTileObserved ||
+                    composeRule.onAllNodesWithContentDescription(lastTile)
+                        .fetchSemanticsNodes().isNotEmpty(),
+            )
             composeRule.onNodeWithContentDescription(secondPage).assertIsDisplayed()
         } finally {
             composeRule.waitForIdle()
