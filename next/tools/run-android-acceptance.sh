@@ -2,6 +2,14 @@
 set -Eeuo pipefail
 mkdir -p next/acceptance
 overall=0
+{
+    echo "EMULATOR_DNS1=$(adb shell getprop net.dns1 | tr -d '\\r')"
+    echo "EMULATOR_DNS2=$(adb shell getprop net.dns2 | tr -d '\\r')"
+    echo "--- raw.githubusercontent.com ---"
+    adb shell toybox nslookup raw.githubusercontent.com || true
+    echo "--- www.peppercarrot.com ---"
+    adb shell toybox nslookup www.peppercarrot.com || true
+} > next/acceptance/emulator-network-dns.log 2>&1
 run_class() {
     local cls="$1" expected="$2"
     local out="next/acceptance/$cls"
