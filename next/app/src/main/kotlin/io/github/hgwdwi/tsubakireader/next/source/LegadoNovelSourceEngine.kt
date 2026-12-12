@@ -341,7 +341,12 @@ class LegadoNovelSourceEngine(
 
     private fun normalizeContent(value: String): String {
         val plain = if (Regex("</?[A-Za-z][^>]*>").containsMatchIn(value)) {
-            Jsoup.parse(value).text()
+            Jsoup.parse(value).apply {
+                select("script, style, noscript").remove()
+                select("br").forEach { it.before(TextNode("\n")) }
+                select("p, div, li, section, article, h1, h2, h3, h4, h5, h6, blockquote, pre, tr")
+                    .forEach { it.appendText("\n") }
+            }.wholeText()
         } else {
             value
         }
