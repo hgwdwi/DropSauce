@@ -69,11 +69,10 @@ class MangaReaderStore(context: Context) {
      * Loads one page without serializing unrelated pages behind a network request.
      *
      * A striped per-key mutex coalesces duplicate requests for the same page, while a
-     * shared semaphore bounds simultaneous network/decode work. Cache metadata and
-     * pruning remain protected by a short global lock; that lock is never held while
-     * waiting for a source or decoding an image.
+     * shared semaphore bounds simultaneous network fetches. Cache metadata and pruning
+     * remain protected by a short global lock; that lock is never held while waiting for
+     * a source or decoding a Bitmap.
      */
-    /** Loads and validates encoded page bytes without allocating a decoded Bitmap. */
     suspend fun imageBytes(
         session: MangaReaderSession,
         position: Int,
