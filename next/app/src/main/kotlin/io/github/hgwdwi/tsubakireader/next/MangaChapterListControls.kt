@@ -149,13 +149,20 @@ internal fun MangaChapterRow(
                     )
                 }
                 Text(
-                    progressLabel + (offlineStatus?.takeIf(String::isNotBlank)?.let { " · $it" } ?: ""),
+                    progressLabel,
                     style = MaterialTheme.typography.labelSmall,
                     color = if (completed) MaterialTheme.colorScheme.primary
                         else MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.testTag("manga-chapter-progress-$title"),
                     maxLines = 1,
                 )
+                if (!offlineStatus.isNullOrBlank() && !offlineBusy) {
+                    Text(
+                        offlineStatus,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
             IconButton(
                 onClick = onOffline,
