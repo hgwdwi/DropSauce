@@ -38,6 +38,20 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
+import androidx.compose.ui.Alignment
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TabRow
+import androidx.compose.material3.Tab
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material.icons.filled.ViewList
+import androidx.compose.material.icons.filled.Update
+import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.Explore
+import androidx.compose.material.icons.filled.Bookmarks
+import androidx.compose.material.icons.Icons
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenu
@@ -376,12 +390,12 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class AppTab(val title: String, val glyph: String, val subtitle: String) {
-    Library("书架", "▦", "收藏作品，管理分类与阅读进度"),
-    Updates("更新", "↻", "查看已收藏作品的目录变化"),
-    History("历史", "◷", "从最近阅读的位置继续"),
-    Browse("发现", "⌕", "通过小说、漫画书源探索作品"),
-    More("更多", "⋯", "离线内容、备份与应用设置")
+private enum class AppTab(val title: String) {
+    Library("书架"),
+    Updates("更新"),
+    History("阅读历史"),
+    Browse("发现"),
+    More("更多")
 }
 
 private enum class BrowseSection(val title: String) {
@@ -391,6 +405,7 @@ private enum class BrowseSection(val title: String) {
     SOURCES("书源")
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun TsubakiNextApp(
     database: ReaderDatabase,
@@ -1574,21 +1589,58 @@ private fun TsubakiNextApp(
                 dismissButton = { TextButton(enabled = !editorBusy, onClick = { editorOpen = false }) { Text("取消") } }
             )
         }
+        val navigationTabs = listOf(AppTab.Library, AppTab.Updates, AppTab.Browse, AppTab.More)
         Scaffold(
+            topBar = {
+                TopAppBar(
+                    title = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(if (selectedTab == AppTab.History) "阅读历史" else selectedTab.title)
+                            if (selectedTab == AppTab.Library) {
+                                Text(
+                                    "  ${library.size}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    },
+                    actions = {
+                        if (selectedTab == AppTab.Library) {
+                            IconButton(
+                                onClick = {
+                                    libraryLayout = if (libraryLayout == LibraryLayoutMode.GRID) {
+                                        LibraryLayoutMode.LIST
+                                    } else LibraryLayoutMode.GRID
+                                },
+                                modifier = Modifier.testTag("library-layout-toggle")
+                            ) {
+                                Icon(
+                                    imageVector = if (libraryLayout == LibraryLayoutMode.GRID) {
+                                        Icons.Filled.ViewList
+                                    } else Icons.Filled.GridView,
+                                    contentDescription = if (libraryLayout == LibraryLayoutMode.GRID) "切换列表" else "切换网格"
+                                )
+                            }
+                        }
+                    }
+                )
+            },
             bottomBar = {
                 NavigationBar {
-                    AppTab.entries.forEach { tab ->
+                    navigationTabs.forEach { tab ->
+                        val icon = when (tab) {
+                            AppTab.Library -> Icons.Filled.Bookmarks
+                            AppTab.Updates -> Icons.Filled.Update
+                            AppTab.Browse -> Icons.Filled.Explore
+                            else -> Icons.Filled.MoreHoriz
+                        }
                         NavigationBarItem(
                             modifier = Modifier.testTag("navigation-tab-${tab.name.lowercase()}"),
-                            selected = selectedTab == tab,
+                            selected = selectedTab == tab || (tab == AppTab.More && selectedTab == AppTab.History),
                             onClick = { if (!libraryBusy) selectedTab = tab },
                             enabled = !libraryBusy,
-                            icon = {
-                                Text(
-                                    tab.glyph,
-                                    style = MaterialTheme.typography.titleMedium
-                                )
-                            },
+                            icon = { Icon(icon, contentDescription = tab.title) },
                             label = { Text(tab.title, maxLines = 1) }
                         )
                     }
@@ -1602,67 +1654,33 @@ private fun TsubakiNextApp(
                 color = MaterialTheme.colorScheme.background
             ) {
                 LazyColumn(
-                    modifier = Modifier.fillMaxSize().padding(horizontal = 18.dp).testTag("main-list"),
+                    modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp).testTag("main-list"),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    item {
-                        Column(
-                            modifier = Modifier.padding(top = 18.dp, bottom = 8.dp),
-                            verticalArrangement = Arrangement.spacedBy(3.dp)
-                        ) {
-                            Text(
-                                "椿阅 Next",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                            Text(selectedTab.title, style = MaterialTheme.typography.headlineMedium)
-                            Text(
-                                selectedTab.subtitle,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-
                     when (selectedTab) {
                         AppTab.Library -> {
                             val visible = filterLibrary(library, libraryFilter, librarySort, libraryQuery, libraryCategory)
                             val locked = libraryBusy || busy || mangaBusy ||
                                 extensionInstallBusyPackage != null || extensionStartupBusy
                             item {
-                                SectionCard(
-                                    title = "统一书架",
-                                    detail = "作品 ${library.size} · 收藏 ${library.count { it.favorite }} · 最近阅读 ${library.count { it.lastReadAt > 0 }}"
-                                )
                                 LibraryControls(
                                     libraryQuery, { libraryQuery = it }, libraryFilter, { libraryFilter = it },
                                     librarySort, { librarySort = it }, library.map { it.category }.distinct().sorted(),
                                     libraryCategory, { libraryCategory = it }
                                 )
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    androidx.compose.material3.FilterChip(
-                                        selected = libraryLayout == LibraryLayoutMode.GRID,
-                                        onClick = { libraryLayout = LibraryLayoutMode.GRID },
-                                        label = { Text("封面网格") },
-                                        modifier = Modifier.testTag("library-layout-grid")
-                                    )
-                                    androidx.compose.material3.FilterChip(
-                                        selected = libraryLayout == LibraryLayoutMode.LIST,
-                                        onClick = { libraryLayout = LibraryLayoutMode.LIST },
-                                        label = { Text("列表") },
-                                        modifier = Modifier.testTag("library-layout-list")
-                                    )
+                                if (libraryMessage.isNotBlank()) {
+                                    Text(libraryMessage, style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
-                                if (libraryMessage.isNotBlank()) Text(libraryMessage)
                             }
                             if (visible.isEmpty()) {
                                 item { Text("没有匹配作品。打开小说或漫画详情即可收藏，阅读后自动记录。") }
                             } else if (libraryLayout == LibraryLayoutMode.GRID) {
-                                val rows = visible.chunked(2)
+                                val rows = visible.chunked(3)
                                 items(rows, key = { "library-grid-row:" + it.first().id }) { row ->
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                                         verticalAlignment = androidx.compose.ui.Alignment.Top
                                     ) {
                                         row.forEach { work ->
@@ -2173,20 +2191,29 @@ private fun TsubakiNextApp(
                                         )
                                     }
                                 }
-                                items(mangaSearchResults) { hit ->
-                                    WorkSearchResultCard(
-                                        familyLabel = "漫画",
-                                        title = hit.title,
-                                        author = hit.author,
-                                        latestChapter = hit.latestChapter,
-                                        coverUrl = hit.coverUrl,
-                                        cardTestTag = "manga-result-${hit.title}",
-                                        openTestTag = "manga-result-open-${hit.title}",
-                                        openLabel = "打开漫画",
-                                        enabled = !mangaBusy && extensionInstallBusyPackage == null &&
-                                            selectedMangaSource != null,
-                                        onOpen = { selectedMangaSource?.let { openManga(it, hit) } }
-                                    )
+                                val mangaResultRows = mangaSearchResults.chunked(3)
+                                items(mangaResultRows, key = { row -> "manga-grid:" + row.firstOrNull()?.url.orEmpty() }) { row ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.Top
+                                    ) {
+                                        row.forEach { hit ->
+                                            MangaSearchGridItem(
+                                                modifier = Modifier.weight(1f),
+                                                title = hit.title,
+                                                author = hit.author,
+                                                latestChapter = hit.latestChapter,
+                                                coverUrl = hit.coverUrl,
+                                                cardTestTag = "manga-result-${hit.title}",
+                                                openTestTag = "manga-result-open-${hit.title}",
+                                                enabled = !mangaBusy && extensionInstallBusyPackage == null &&
+                                                    selectedMangaSource != null,
+                                                onOpen = { selectedMangaSource?.let { openManga(it, hit) } }
+                                            )
+                                        }
+                                        repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                                    }
                                 }
                                 selectedMangaSource?.let { source ->
                                     if (mangaSearchPage > 0) {
@@ -2930,6 +2957,12 @@ private fun TsubakiNextApp(
 
                         AppTab.More -> {
                             item {
+                                TextButton(
+                                    onClick = { selectedTab = AppTab.History },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { Text("阅读历史") }
+                            }
+                            item {
                                 SectionCard(
                                     title = "离线章节",
                                     detail = "已保存 ${offlineStorageSnapshot.chapters.size} 章；管理漫画章节离线副本和本地占用空间。"
@@ -2999,15 +3032,15 @@ private fun BrowseSectionNavigation(
     selected: BrowseSection,
     onSelected: (BrowseSection) -> Unit
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    TabRow(
+        selectedTabIndex = BrowseSection.entries.indexOf(selected).coerceAtLeast(0),
+        modifier = Modifier.fillMaxWidth().testTag("browse-section-tabs")
     ) {
         BrowseSection.entries.forEach { section ->
-            androidx.compose.material3.FilterChip(
+            Tab(
                 selected = selected == section,
                 onClick = { onSelected(section) },
-                label = { Text(section.title) },
+                text = { Text(section.title) },
                 modifier = Modifier.testTag("browse-section-${section.name.lowercase()}")
             )
         }
