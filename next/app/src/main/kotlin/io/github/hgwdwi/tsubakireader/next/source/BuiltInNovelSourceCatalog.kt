@@ -41,7 +41,7 @@ object BuiltInNovelSourceCatalog {
               "chapterUrl": "@css:@href"
             },
             "ruleContent": {
-              "content": "@css:div.forum-content.mt-3@text||@css:div.d_post_content.j_d_post_content@text"
+              "content": "@css:div.forum-content.mt-3,div.d_post_content.j_d_post_content@all"
             }
           }
         ]
