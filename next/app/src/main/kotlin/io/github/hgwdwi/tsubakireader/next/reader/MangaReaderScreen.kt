@@ -544,45 +544,54 @@ private fun TiledReaderImage(
     // Keep the tile list bounded inside the outer chapter list. Compose's nested-scroll
     // chain hands off further downward motion to the outer list at the final tile.
     val viewportHeight = (configuration.screenHeightDp - 220).coerceAtLeast(320).dp
-    val restoredPosition = remember(page.pageKey, page.info.tileCount) {
-        store.restoreTileScrollPosition(page.pageKey, page.info.tileCount)
-    }
-    val state = rememberLazyListState(
-        initialFirstVisibleItemIndex = restoredPosition.first,
-        initialFirstVisibleItemScrollOffset = restoredPosition.second,
-    )
-    LaunchedEffect(state, page.pageKey, page.info.tileCount) {
-        snapshotFlow { state.firstVisibleItemIndex to state.firstVisibleItemScrollOffset }
-            .distinctUntilChanged()
-            .collectLatest { (tileIndex, scrollOffset) ->
-                delay(250)
-                store.saveTileScrollPosition(page.pageKey, tileIndex, scrollOffset, page.info.tileCount)
-            }
-    }
-    DisposableEffect(state, page.pageKey, page.info.tileCount) {
-        onDispose {
-            store.saveTileScrollPosition(
-                page.pageKey,
-                state.firstVisibleItemIndex,
-                state.firstVisibleItemScrollOffset,
-                page.info.tileCount,
-            )
+    key(page.pageKey, page.info.geometryKey) {
+        val restoredPosition = remember {
+            store.restoreTileScrollPosition(page.pageKey, page.info.geometryKey, page.info.tileCount)
         }
-    }
-    LazyColumn(
-        state = state,
-        modifier = modifier.fillMaxWidth().height(viewportHeight).testTag("webtoon-tile-list"),
-    ) {
-        items(
-            count = page.info.tileCount,
-            key = { index -> "$pageDescription:tile:$index" },
-        ) { tileIndex ->
-            ReaderImageTile(
-                bytes = page.bytes,
-                info = page.info,
-                tileIndex = tileIndex,
-                pageDescription = pageDescription,
-            )
+        val state = rememberLazyListState(
+            initialFirstVisibleItemIndex = restoredPosition.first,
+            initialFirstVisibleItemScrollOffset = restoredPosition.second,
+        )
+        LaunchedEffect(state, page.pageKey, page.info.geometryKey) {
+            snapshotFlow { state.firstVisibleItemIndex to state.firstVisibleItemScrollOffset }
+                .distinctUntilChanged()
+                .collectLatest { (tileIndex, scrollOffset) ->
+                    delay(250)
+                    store.saveTileScrollPosition(
+                        page.pageKey,
+                        page.info.geometryKey,
+                        tileIndex,
+                        scrollOffset,
+                        page.info.tileCount,
+                    )
+                }
+        }
+        DisposableEffect(state, page.pageKey, page.info.geometryKey) {
+            onDispose {
+                store.saveTileScrollPosition(
+                    page.pageKey,
+                    page.info.geometryKey,
+                    state.firstVisibleItemIndex,
+                    state.firstVisibleItemScrollOffset,
+                    page.info.tileCount,
+                )
+            }
+        }
+        LazyColumn(
+            state = state,
+            modifier = modifier.fillMaxWidth().height(viewportHeight).testTag("webtoon-tile-list"),
+        ) {
+            items(
+                count = page.info.tileCount,
+                key = { index -> "$pageDescription:tile:$index" },
+            ) { tileIndex ->
+                ReaderImageTile(
+                    bytes = page.bytes,
+                    info = page.info,
+                    tileIndex = tileIndex,
+                    pageDescription = pageDescription,
+                )
+            }
         }
     }
 }
