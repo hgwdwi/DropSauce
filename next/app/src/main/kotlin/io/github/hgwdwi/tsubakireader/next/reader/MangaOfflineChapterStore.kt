@@ -188,7 +188,8 @@ class MangaOfflineChapterStore(context: Context) {
                 require(fields.size == 3)
                 val number = fields[0].toInt()
                 val url = String(Base64.getUrlDecoder().decode(fields[1]), Charsets.UTF_8)
-                val referer = String(Base64.getUrlDecoder().decode(fields[2]), Charsets.UTF_8).ifBlank { null }
+                val referer = String(Base64.getUrlDecoder().decode(fields[2]), Charsets.UTF_8)
+                    .takeIf { it.isNotBlank() }
                 require(number >= 0 && url.isNotBlank())
                 MangaPageRef(number, url, referer)
             }.also { refs ->
