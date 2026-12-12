@@ -206,24 +206,27 @@ class MangaReaderUiTest {
             // nested-scroll handoff. Merely finding page two is insufficient because
             // LazyColumn may precompose items just outside the visible viewport.
             composeRule.waitUntil(5_000) {
-                val range = innerTileList.fetchSemanticsNode().config
-                    .getOrNull(SemanticsProperties.VerticalScrollAxisRange)
-                range != null && range.value() >= range.maxValue() - 1f
+                val config = innerTileList.fetchSemanticsNode().config
+                config.contains(SemanticsProperties.VerticalScrollAxisRange) &&
+                    config[SemanticsProperties.VerticalScrollAxisRange].let { range ->
+                        range.value() >= range.maxValue() - 1f
+                    }
             }
             val outerContinuousList = composeRule.onNodeWithTag("webtoon-continuous-list")
-            val outerRangeBefore = outerContinuousList.fetchSemanticsNode().config
-                .getOrNull(SemanticsProperties.VerticalScrollAxisRange)
-                ?.value?.invoke()
-            assertNotNull("The outer continuous reader must expose its vertical scroll range", outerRangeBefore)
+            val outerConfigBefore = outerContinuousList.fetchSemanticsNode().config
+            assertTrue(
+                "The outer continuous reader must expose its vertical scroll range",
+                outerConfigBefore.contains(SemanticsProperties.VerticalScrollAxisRange),
+            )
+            val outerRangeBefore = outerConfigBefore[SemanticsProperties.VerticalScrollAxisRange].value()
 
             // The inner tile list is at its end. This gesture must now move the
             // outer chapter list, not merely reveal a precomposed page-two node.
             innerTileList.performTouchInput { swipeUp() }
             composeRule.waitUntil(15_000) {
-                val current = outerContinuousList.fetchSemanticsNode().config
-                    .getOrNull(SemanticsProperties.VerticalScrollAxisRange)
-                    ?.value?.invoke()
-                current != null && current > outerRangeBefore!! + 1f
+                val config = outerContinuousList.fetchSemanticsNode().config
+                config.contains(SemanticsProperties.VerticalScrollAxisRange) &&
+                    config[SemanticsProperties.VerticalScrollAxisRange].value() > outerRangeBefore + 1f
             }
             composeRule.onNodeWithContentDescription(secondPage).assertIsDisplayed()
         } finally {
