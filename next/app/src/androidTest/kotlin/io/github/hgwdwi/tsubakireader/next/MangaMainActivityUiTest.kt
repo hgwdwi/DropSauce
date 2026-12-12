@@ -150,6 +150,11 @@ class MangaMainActivityUiTest {
                 textForTag("manga-status-message").contains("搜索完成，第 1 页找到 30 条")
             }
 
+            val resultCardTag = "manga-result-Fixture Manga"
+            mainList.performScrollToNode(hasTestTag(resultCardTag))
+            composeRule.onNodeWithTag(resultCardTag).fetchSemanticsNode()
+            composeRule.onNodeWithTag("$resultCardTag-cover-placeholder").fetchSemanticsNode()
+
             val resultTag = "manga-result-open-Fixture Manga"
             mainList.performScrollToNode(hasTestTag(resultTag))
             composeRule.onNodeWithTag(resultTag).performClick()
@@ -158,6 +163,8 @@ class MangaMainActivityUiTest {
                 textForTag("manga-status-message").contains("章节加载完成，共 1 章")
             }
 
+            mainList.performScrollToNode(hasTestTag("chapter-section-heading-章节目录"))
+            composeRule.onNodeWithTag("chapter-section-heading-章节目录").fetchSemanticsNode()
             mainList.performScrollToNode(hasTestTag("manga-detail-panel"))
             composeRule.onNodeWithTag("manga-detail-panel").fetchSemanticsNode()
             composeRule.onNodeWithTag("manga-detail-title").fetchSemanticsNode()
