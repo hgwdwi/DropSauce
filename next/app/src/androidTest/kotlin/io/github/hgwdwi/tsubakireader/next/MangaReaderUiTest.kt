@@ -124,7 +124,7 @@ class MangaReaderUiTest {
                     .fetchSemanticsNodes().isNotEmpty()
             }
             composeRule.waitUntil(5_000) {
-                store.restoreTileScrollPosition(session.cacheKey(0), info.tileCount).first == info.tileCount - 1
+                store.restoreTileScrollPosition(session.cacheKey(0), info.geometryKey, info.tileCount).first == info.tileCount - 1
             }
             composeRule.runOnIdle { showReader.value = false }
             composeRule.waitUntil(5_000) {
