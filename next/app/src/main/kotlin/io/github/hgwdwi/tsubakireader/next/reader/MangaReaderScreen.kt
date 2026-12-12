@@ -36,6 +36,7 @@ fun MangaReaderScreen(initialSession: MangaReaderSession, onClose: () -> Unit,
     initialPage: Int? = null, onProgress: (MangaReaderSession, Int) -> Unit = { _, _ -> }) {
     val context = LocalContext.current
     val store = remember(context.applicationContext) { MangaReaderStore(context) }
+    val offlineStore = remember(context.applicationContext) { MangaOfflineChapterStore(context) }
     var session by remember(initialSession) { mutableStateOf(initialSession) }
     var mode by remember { mutableStateOf(store.mode()) }
     var position by remember(session.chapterKey) { mutableStateOf(
@@ -81,7 +82,12 @@ fun MangaReaderScreen(initialSession: MangaReaderSession, onClose: () -> Unit,
         scope.launch {
             try {
                 val refs = withContext(Dispatchers.IO) {
-                    previous.engine.loadPages(previous.source, previous.chapters[index])
+                    val chapter = previous.chapters[index]
+                    val offlineKey = offlineStore.chapterKey(
+                        previous.source.id, previous.revision, previous.bookKey, chapter.url
+                    )
+                    offlineStore.loadPageRefs(offlineKey)
+                        ?: previous.engine.loadPages(previous.source, chapter)
                 }
                 session = previous.withChapter(index, refs)
             } catch (e: CancellationException) { throw e }

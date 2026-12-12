@@ -23,6 +23,7 @@ import kotlin.coroutines.coroutineContext
 class MangaReaderStore(context: Context) {
     private val app = context.applicationContext
     private val directory = File(app.cacheDir, "manga-reader-v1")
+    private val offline = MangaOfflineChapterStore(app)
     private val prefs = app.getSharedPreferences("manga-reader-progress-v1", Context.MODE_PRIVATE)
 
     fun mode(): MangaReadingMode = runCatching {
@@ -56,6 +57,19 @@ class MangaReaderStore(context: Context) {
             val keyLock = KEY_LOCKS[(key.hashCode() and Int.MAX_VALUE) % KEY_LOCKS.size]
 
             keyLock.withLock {
+                // Persistent chapter files take precedence over the evictable reader cache
+                // and remain readable even when the source is temporarily unavailable.
+                val offlineBytes = offline.readPage(session, position)
+                if (offlineBytes != null) {
+                    val offlineBitmap = try {
+                        MangaImageDecoder.decode(offlineBytes)
+                    } catch (_: Exception) {
+                        null
+                    }
+                    if (offlineBitmap != null) return@withLock offlineBitmap
+                    offline.delete(session.chapterKey)
+                }
+
                 Files.createDirectories(directory.toPath())
 
                 if (refresh) {

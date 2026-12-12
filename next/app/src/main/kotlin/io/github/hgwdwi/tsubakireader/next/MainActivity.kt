@@ -13,6 +13,7 @@ import io.github.hgwdwi.tsubakireader.next.data.chapterFingerprint
 import io.github.hgwdwi.tsubakireader.next.reader.MangaReaderScreen
 import io.github.hgwdwi.tsubakireader.next.reader.MangaReaderSession
 import io.github.hgwdwi.tsubakireader.next.reader.MangaReaderStore
+import io.github.hgwdwi.tsubakireader.next.reader.MangaOfflineChapterStore
 import io.github.hgwdwi.tsubakireader.next.reader.MangaReadingMode
 import io.github.hgwdwi.tsubakireader.next.reader.normalizeReaderPages
 import androidx.activity.ComponentActivity
@@ -114,6 +115,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val database = ReaderDatabase.get(applicationContext)
+        val offlineChapterStore = MangaOfflineChapterStore(applicationContext)
         val novelEngine = LegadoNovelSourceEngine()
         val mangaEngine = MangaCssSourceEngine()
         val extensionCatalogClient = MihonExtensionCatalogClient()
@@ -299,6 +301,7 @@ class MainActivity : ComponentActivity() {
 
             TsubakiNextApp(
                 database = database,
+                offlineChapterStore = offlineChapterStore,
                 novelEngine = novelEngine,
                 mangaEngine = mangaEngine,
                 extensionCatalogClient = extensionCatalogClient,
@@ -356,6 +359,7 @@ private enum class AppTab(val title: String, val glyph: String) {
 @Composable
 private fun TsubakiNextApp(
     database: ReaderDatabase,
+    offlineChapterStore: MangaOfflineChapterStore,
     novelEngine: LegadoNovelSourceEngine,
     mangaEngine: MangaCssSourceEngine,
     extensionCatalogClient: MihonExtensionCatalogClient,
@@ -460,6 +464,8 @@ private fun TsubakiNextApp(
     var mangaPages by remember { mutableStateOf(emptyList<MangaPageRef>()) }
     var mangaPreviewBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
     var mangaReaderSession by remember { mutableStateOf<MangaReaderSession?>(null) }
+    var mangaOfflineBusyChapter by remember { mutableStateOf<String?>(null) }
+    var mangaOfflineProgress by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
 
     var extensionRepoUrl by remember { mutableStateOf(MangaCatalogManagement.DEFAULT_INDEX) }
     var extensionCatalog by remember { mutableStateOf<MihonExtensionCatalogSnapshot?>(null) }
@@ -1093,8 +1099,12 @@ private fun TsubakiNextApp(
         if (mangaBusy || extensionInstallBusyPackage != null || extensionStartupBusy) return
         val detail = selectedMangaDetail ?: return
         val work = mangaWork?.takeIf { it.sourceId == source.id } ?: return
+        val offlineKey = offlineChapterStore.chapterKey(
+            source.id, source.sourcePackHash, work.detailUrl, chapter.url
+        )
+        if (mangaOfflineBusyChapter == offlineKey) return
         val chapterSnapshot = mangaChapters.toList()
-        val chapterIndex = chapterSnapshot.indexOf(chapter)
+        val chapterIndex = chapterSnapshot.indexOfFirst { it.url == chapter.url }
         if (chapterIndex < 0 || detail.sourceId != source.id) return
         scope.launch {
             mangaBusy = true
@@ -1103,26 +1113,90 @@ private fun TsubakiNextApp(
             mangaPreviewBitmap = null
             runCatching {
                 withContext(Dispatchers.IO) {
-                    val pages = mangaEngineFor(source).loadPages(descriptor(source), chapter)
+                    val engine = mangaEngineFor(source)
+                    val storedPages = offlineChapterStore.loadPageRefs(offlineKey)
+                    val pages = storedPages ?: engine.loadPages(descriptor(source), chapter)
                     val progress = database.libraryDao().getChapterProgress(work.id, chapter.url)
-                    pages to progress
+                    Triple(pages, progress, engine) to (storedPages != null)
                 }
             }.onSuccess { loaded ->
-                val normalized = runCatching { normalizeReaderPages(loaded.first) }.getOrElse {
+                val normalized = runCatching { normalizeReaderPages(loaded.first.first) }.getOrElse {
                     mangaStatusMessage = it.message ?: "页面列表无效"
                     mangaBusy = false
                     return@launch
                 }
                 mangaPages = normalized
-                mangaResumePage = loaded.second?.page
+                mangaResumePage = loaded.first.second?.page
                 mangaReaderSession = MangaReaderSession(descriptor(source), source.sourcePackHash,
-                    mangaEngineFor(source), detail.title, work.detailUrl,
+                    loaded.first.third, detail.title, work.detailUrl,
                     chapterSnapshot, chapterIndex, normalized)
-                mangaStatusMessage = "已打开漫画阅读器，共 " + normalized.size + " 页；正常阅读不会替代逐源验收"
+                mangaStatusMessage = if (loaded.second) {
+                    "已从本地离线章节打开，共 ${normalized.size} 页"
+                } else {
+                    "已打开漫画阅读器，共 ${normalized.size} 页；正常阅读不会替代逐源验收"
+                }
             }.onFailure { error ->
                 mangaStatusMessage = error.message ?: "漫画图片解析失败"
             }
             mangaBusy = false
+        }
+    }
+
+    fun downloadMangaChapter(source: SourceRecordEntity, chapter: MangaChapter) {
+        if (mangaBusy || mangaOfflineBusyChapter != null || chapter.locked ||
+            extensionInstallBusyPackage != null || extensionStartupBusy) return
+        val detail = selectedMangaDetail ?: return
+        val work = mangaWork?.takeIf { it.sourceId == source.id } ?: return
+        val offlineKey = offlineChapterStore.chapterKey(
+            source.id, source.sourcePackHash, work.detailUrl, chapter.url
+        )
+        val chapterSnapshot = mangaChapters.toList()
+        val chapterIndex = chapterSnapshot.indexOfFirst { it.url == chapter.url }
+        if (chapterIndex < 0 || detail.sourceId != source.id) return
+        mangaOfflineBusyChapter = offlineKey
+        mangaOfflineProgress = mangaOfflineProgress + (offlineKey to "正在解析目录")
+        scope.launch {
+            try {
+                val engine = mangaEngineFor(source)
+                val session = withContext(Dispatchers.IO) {
+                    val refs = normalizeReaderPages(engine.loadPages(descriptor(source), chapter))
+                    MangaReaderSession(
+                        descriptor(source), source.sourcePackHash, engine, detail.title,
+                        work.detailUrl, chapterSnapshot, chapterIndex, refs
+                    )
+                }
+                val report = offlineChapterStore.download(session) { completed, total, bytes ->
+                    withContext(Dispatchers.Main) {
+                        val mib = bytes / (1024L * 1024L)
+                        mangaOfflineProgress = mangaOfflineProgress +
+                            (offlineKey to "下载中 $completed/$total · ${mib} MiB")
+                    }
+                }
+                val sizeMiB = report.bytes / (1024L * 1024L)
+                mangaOfflineProgress = mangaOfflineProgress + (offlineKey to "离线可读")
+                mangaStatusMessage = if (report.alreadyDownloaded) {
+                    "该章节已存在离线副本"
+                } else {
+                    "离线下载完成：${report.pageCount} 页，约 ${sizeMiB} MiB"
+                }
+            } catch (error: kotlinx.coroutines.CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                mangaOfflineProgress = mangaOfflineProgress + (offlineKey to "下载失败")
+                mangaStatusMessage = error.message ?: "离线下载失败；未生成可用离线章节"
+            } finally {
+                if (mangaOfflineBusyChapter == offlineKey) mangaOfflineBusyChapter = null
+            }
+        }
+    }
+
+    fun deleteOfflineMangaChapter(source: SourceRecordEntity, chapter: MangaChapter) {
+        val work = mangaWork?.takeIf { it.sourceId == source.id } ?: return
+        val key = offlineChapterStore.chapterKey(source.id, source.sourcePackHash, work.detailUrl, chapter.url)
+        scope.launch {
+            val deleted = withContext(Dispatchers.IO) { offlineChapterStore.delete(key) }
+            mangaOfflineProgress = mangaOfflineProgress + (key to "已删除离线副本")
+            mangaStatusMessage = if (deleted) "已删除该章节的持久化离线文件" else "离线副本不存在或已删除"
         }
     }
 
@@ -2037,6 +2111,27 @@ private fun TsubakiNextApp(
                             }
                             items(displayedMangaChapters, key = { "manga-chapter:" + it.url }) { chapter ->
                                 val chapterProgress = mangaChapterProgressByUrl[chapter.url]
+                                val offlineKey = mangaWork?.takeIf { it.sourceId == selectedMangaSource?.id }?.let { work ->
+                                    offlineChapterStore.chapterKey(
+                                        work.sourceId, selectedMangaSource?.sourcePackHash.orEmpty(),
+                                        work.detailUrl, chapter.url
+                                    )
+                                }.orEmpty()
+                                val offlineStatus = mangaOfflineProgress[offlineKey]
+                                var offlineSaved by remember(offlineKey) { mutableStateOf(false) }
+                                // Manifest and file checks can touch thousands of page files;
+                                // keep them off the Compose main thread and refresh only when
+                                // a download completes or a saved chapter is deleted.
+                                LaunchedEffect(
+                                    offlineKey,
+                                    offlineStatus == "离线可读",
+                                    offlineStatus == "已删除离线副本"
+                                ) {
+                                    offlineSaved = offlineKey.isNotBlank() && withContext(Dispatchers.IO) {
+                                        offlineChapterStore.isDownloaded(offlineKey)
+                                    }
+                                }
+                                val offlineBusy = mangaOfflineBusyChapter == offlineKey
                                 Card(modifier = Modifier.fillMaxWidth().testTag("manga-chapter-${chapter.title}")) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth().padding(12.dp),
@@ -2082,6 +2177,29 @@ private fun TsubakiNextApp(
                                             )
                                         }
                                         Column {
+                                            TextButton(
+                                                modifier = Modifier.testTag("manga-chapter-offline-${chapter.title}"),
+                                                onClick = {
+                                                    val source = selectedMangaSource ?: return@TextButton
+                                                    if (offlineSaved) deleteOfflineMangaChapter(source, chapter)
+                                                    else downloadMangaChapter(source, chapter)
+                                                },
+                                                enabled = !mangaBusy && mangaOfflineBusyChapter == null &&
+                                                    selectedMangaSource != null && offlineKey.isNotBlank() && !chapter.locked
+                                            ) {
+                                                Text(
+                                                    when {
+                                                        offlineBusy -> offlineStatus ?: "正在下载"
+                                                        offlineSaved -> "删除离线"
+                                                        offlineStatus?.startsWith("下载中") == true -> offlineStatus
+                                                        else -> "下载离线"
+                                                    }
+                                                )
+                                            }
+                                            if (offlineStatus != null && !offlineBusy) {
+                                                Text(offlineStatus, style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            }
                                             TextButton(
                                                 modifier = Modifier.testTag("manga-chapter-read-state-${chapter.title}"),
                                                 onClick = {

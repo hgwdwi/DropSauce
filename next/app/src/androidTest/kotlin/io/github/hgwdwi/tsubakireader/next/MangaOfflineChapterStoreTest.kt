@@ -1,0 +1,124 @@
+package io.github.hgwdwi.tsubakireader.next
+
+import android.graphics.Bitmap
+import android.graphics.Color
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import io.github.hgwdwi.tsubakireader.next.reader.MangaOfflineChapterStore
+import io.github.hgwdwi.tsubakireader.next.reader.MangaReaderSession
+import io.github.hgwdwi.tsubakireader.next.reader.MangaReaderStore
+import io.github.hgwdwi.tsubakireader.next.source.*
+import java.io.ByteArrayOutputStream
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class MangaOfflineChapterStoreTest {
+    @Test fun completedChapterPersistsPageRefsAndReaderUsesOfflineImages() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val offline = MangaOfflineChapterStore(context)
+        val reader = MangaReaderStore(context)
+        val bytes = fixturePng()
+        val requests = AtomicInteger()
+        val engine = fixtureEngine { requests.incrementAndGet(); bytes }
+        val session = fixtureSession(engine, "offline-persist")
+
+        offline.delete(session.chapterKey)
+        reader.clearCache()
+        try {
+            val report = offline.download(session)
+            assertEquals(3, report.pageCount)
+            assertFalse(report.alreadyDownloaded)
+            assertTrue(offline.isDownloaded(session))
+            assertEquals(session.pages, offline.loadPageRefs(session.chapterKey))
+
+            // A new store instance models an app/process restart; the files remain under filesDir.
+            val reopened = MangaOfflineChapterStore(context)
+            assertTrue(reopened.isDownloaded(session))
+            reader.image(session, 0).recycle()
+            reader.image(session, 2).recycle()
+            assertEquals("Offline reader must not call the source engine again", 3, requests.get())
+        } finally {
+            offline.delete(session.chapterKey)
+            reader.clearCache()
+        }
+    }
+
+    @Test fun failedChapterDownloadDoesNotPublishPartialOfflineChapter() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val offline = MangaOfflineChapterStore(context)
+        val session = fixtureSession(fixtureEngine { page ->
+            if (page.pageNumber == 1) error("fixture network failure")
+            fixturePng()
+        }, "offline-partial")
+        offline.delete(session.chapterKey)
+        try {
+            val failure = runCatching { offline.download(session) }.exceptionOrNull()
+            assertNotNull("A failed page must fail the chapter transaction", failure)
+            assertFalse("A partial staging directory must not be visible as a download",
+                offline.isDownloaded(session.chapterKey))
+            assertNull(offline.loadPageRefs(session.chapterKey))
+        } finally {
+            offline.delete(session.chapterKey)
+        }
+    }
+
+    @Test fun deletingOfflineChapterReturnsReaderToNetworkFallback() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val offline = MangaOfflineChapterStore(context)
+        val reader = MangaReaderStore(context)
+        val bytes = fixturePng()
+        val requests = AtomicInteger()
+        val session = fixtureSession(fixtureEngine { requests.incrementAndGet(); bytes }, "offline-delete")
+        offline.delete(session.chapterKey)
+        reader.clearCache()
+        try {
+            offline.download(session)
+            assertEquals(3, requests.get())
+            assertTrue(offline.delete(session.chapterKey))
+            assertFalse(offline.isDownloaded(session.chapterKey))
+            reader.clearCache()
+            reader.image(session, 0).recycle()
+            assertEquals("After deleting offline files, the reader should fetch from the source", 4, requests.get())
+        } finally {
+            offline.delete(session.chapterKey)
+            reader.clearCache()
+        }
+    }
+
+    private fun fixtureSession(engine: MangaSourceEngine, sourceId: String): MangaReaderSession {
+        val source = SourceDescriptor(sourceId, "Offline fixture", "https://example.org", "{}", false)
+        val chapter = MangaChapter("Offline chapter", "https://example.org/chapter/1", 0)
+        return MangaReaderSession(
+            source, "revision-1", engine, "Offline fixture book", "https://example.org/book",
+            listOf(chapter), 0,
+            (0..2).map { MangaPageRef(it, "https://example.org/page/$it.png", "https://example.org/book") }
+        )
+    }
+
+    private fun fixtureEngine(fetch: suspend (MangaPageRef) -> ByteArray): MangaSourceEngine =
+        object : MangaSourceEngine {
+            override val engineId = "offline-fixture"
+            override suspend fun test(source: SourceDescriptor): SourceTestReport = error("unused")
+            override suspend fun search(source: SourceDescriptor, request: MangaSearchRequest): List<MangaSearchHit> = error("unused")
+            override suspend fun loadDetail(source: SourceDescriptor, detailUrl: String): MangaDetail = error("unused")
+            override suspend fun loadChapters(source: SourceDescriptor, detail: MangaDetail): List<MangaChapter> = error("unused")
+            override suspend fun loadPages(source: SourceDescriptor, chapter: MangaChapter): List<MangaPageRef> = error("unused")
+            override suspend fun fetchImage(source: SourceDescriptor, page: MangaPageRef): ByteArray = fetch(page)
+        }
+
+    private fun fixturePng(): ByteArray {
+        val bitmap = Bitmap.createBitmap(32, 48, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.CYAN) }
+        return ByteArrayOutputStream().use { output ->
+            try {
+                check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, output))
+                output.toByteArray()
+            } finally {
+                bitmap.recycle()
+            }
+        }
+    }
+}
