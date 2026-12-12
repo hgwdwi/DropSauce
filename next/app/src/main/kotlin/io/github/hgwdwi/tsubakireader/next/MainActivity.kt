@@ -1200,6 +1200,7 @@ private fun TsubakiNextApp(
                 } else {
                     "离线下载完成：${report.pageCount} 页，约 ${sizeMiB} MiB"
                 }
+                refreshOfflineStorage()
             } catch (error: kotlinx.coroutines.CancellationException) {
                 throw error
             } catch (error: Exception) {
@@ -1218,6 +1219,7 @@ private fun TsubakiNextApp(
             val deleted = withContext(Dispatchers.IO) { offlineChapterStore.delete(key) }
             mangaOfflineProgress = mangaOfflineProgress + (key to "已删除离线副本")
             mangaStatusMessage = if (deleted) "已删除该章节的持久化离线文件" else "离线副本不存在或已删除"
+            refreshOfflineStorage()
         }
     }
 
