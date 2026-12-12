@@ -20,7 +20,7 @@ class BuiltInNovelSourceUiTest {
     val composeRule = createAndroidComposeRule<MainActivity>()
 
     @Test
-    fun firstLaunchSeedsBuiltInEsjSourceAndMakesItSelectableForSearch() {
+    fun firstLaunchSeedsBuiltInEsjSourceButRequiresVerificationBeforeSearch() {
         val source = BuiltInNovelSourceCatalog.records().single()
         val sourceCardTag = "novel-source-${source.id}"
 
@@ -42,13 +42,13 @@ class BuiltInNovelSourceUiTest {
         composeRule.onNodeWithText("分类：NOVEL_LEGADO · 规则兼容：BASIC_CSS_GET · 状态：IMPORTED_UNVERIFIED").fetchSemanticsNode()
         composeRule.onNodeWithTag("novel-source-enabled-${source.id}").fetchSemanticsNode()
         composeRule.onNodeWithTag("novel-source-test-${source.id}").fetchSemanticsNode()
-        composeRule.onNodeWithTag("novel-source-enabled-${source.id}").fetchSemanticsNode()
         composeRule.onNodeWithTag("novel-source-use-${source.id}").assertIsNotEnabled()
 
         mainList.performScrollToNode(hasTestTag("browse-section-novels"))
         composeRule.onNodeWithTag("browse-section-novels").performClick()
-        composeRule.onNodeWithText("小说搜索").fetchSemanticsNode()
-        composeRule.onNodeWithText("选择小说书源").assertIsNotEnabled()
+        mainList.performScrollToNode(hasTestTag("novel-search-title"))
+        composeRule.onNodeWithTag("novel-search-title").fetchSemanticsNode()
+        composeRule.onNodeWithTag("novel-source-selector").assertIsNotEnabled()
         composeRule.onNodeWithTag("novel-source-empty-state").fetchSemanticsNode()
     }
 }

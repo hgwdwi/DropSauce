@@ -1931,9 +1931,10 @@ private fun TsubakiNextApp(
                             when (browseSection) {
                                 BrowseSection.NOVELS -> {
                                 item {
-                                    Text("小说搜索", style = MaterialTheme.typography.titleLarge)
+                                    Text("小说搜索", modifier = Modifier.testTag("novel-search-title"), style = MaterialTheme.typography.titleLarge)
                                     TextButton(
                                         onClick = { sourceMenuExpanded = true },
+                                        modifier = Modifier.testTag("novel-source-selector"),
                                         enabled = !busy && !libraryBusy && availableNovelSources.isNotEmpty()
                                     ) {
                                         Text(selectedSource?.name ?: "选择小说书源")
