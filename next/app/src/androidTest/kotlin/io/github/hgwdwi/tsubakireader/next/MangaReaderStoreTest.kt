@@ -13,6 +13,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
@@ -22,6 +23,47 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class MangaReaderStoreTest {
+    @Test fun readerImageDecodeSchedulerCapsConcurrentBitmapAllocations() = runBlocking {
+        val scheduler = ReaderImageDecodeScheduler(maxConcurrentDecodes = 2)
+        val active = AtomicInteger()
+        val peak = AtomicInteger()
+        val completed = AtomicInteger()
+
+        kotlinx.coroutines.coroutineScope {
+            (0 until 8).map {
+                kotlinx.coroutines.async(Dispatchers.Default) {
+                    scheduler.withPermit {
+                        val now = active.incrementAndGet()
+                        peak.updateAndGet { previous -> maxOf(previous, now) }
+                        try {
+                            delay(40)
+                            completed.incrementAndGet()
+                        } finally {
+                            active.decrementAndGet()
+                        }
+                    }
+                }
+            }.awaitAll()
+        }
+
+        assertEquals(8, completed.get())
+        assertEquals("The two-permit budget should be fully utilized", 2, peak.get())
+        assertEquals(0, active.get())
+    }
+
+    @Test fun readerTileScrollPositionPersistsPerImageAndClampsToValidRange() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val store = MangaReaderStore(context)
+        val key = "tile-position-regression-fixture-20261212"
+
+        store.saveTilePosition(key, 4, 5)
+        assertEquals(4, store.restoreTilePosition(key, 5))
+        store.saveTilePosition(key, 99, 5)
+        assertEquals("Saved positions must clamp to the last available tile", 4, store.restoreTilePosition(key, 5))
+        store.saveTilePosition(key, -10, 5)
+        assertEquals("Saved positions must clamp to the first tile", 0, store.restoreTilePosition(key, 5))
+    }
+
     @Test fun readerBitmapLeaseRecyclesNativeBitmapExactlyOnce() {
         val bitmap = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888)
         val lease = ReaderBitmapLease(bitmap)
