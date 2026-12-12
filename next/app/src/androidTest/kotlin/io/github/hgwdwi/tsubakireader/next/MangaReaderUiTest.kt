@@ -333,8 +333,10 @@ class MangaReaderUiTest {
             pages = engine.pagesFor(chapter),
         )
         val pageFile = File(context.filesDir, "manga-offline-v1/${session.chapterKey}/0.img")
-        offlineStore.delete(session.chapterKey)
-        runBlocking { offlineStore.download(session) }
+        runBlocking {
+            offlineStore.delete(session.chapterKey)
+            offlineStore.download(session)
+        }
         assertTrue("The downloaded page must exist before simulating deletion", pageFile.delete())
 
         try {
