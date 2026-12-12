@@ -79,8 +79,10 @@ class MihonLiveAppUiTest {
                     .fetchSemanticsNodes().isNotEmpty()
             }
 
-            // Navigate to the actual Manga tab and load the official catalog.
-            composeRule.onNodeWithTag("navigation-tab-manga").performClick()
+            // Navigate to Browse > Manga and load the official catalog.
+            composeRule.onNodeWithTag("navigation-tab-browse").performClick()
+            mainList.performScrollToNode(hasTestTag("browse-section-manga"))
+            composeRule.onNodeWithTag("browse-section-manga").performClick()
             composeRule.waitUntil(15_000) {
                 composeRule.onAllNodesWithText("Mihon / Keiyoushi 扩展目录")
                     .fetchSemanticsNodes().isNotEmpty()
@@ -142,7 +144,7 @@ class MihonLiveAppUiTest {
             mainList.performScrollToNode(hasTestTag("manga-source-selector"))
             assertTagContains("manga-source-selector", sourceName)
 
-            // Search and open the exact title through the normal Manga tab controls.
+            // Search and open the exact title through the normal Browse > Manga controls.
             mainList.performScrollToNode(hasTestTag("manga-search-query"))
             val searchField = composeRule.onNodeWithTag("manga-search-query")
             searchField.performTextInput(keyword)
@@ -233,7 +235,7 @@ class MihonLiveAppUiTest {
             waitForReaderPage(3, 11, 90_000)
             Log.i(TAG, "LIVE_APP_UI_PROGRESS_RESTORE_PASS page=3")
 
-            // Return to the Manga tab and use the app's own uninstall confirmation.
+            // Return to Browse > Manga and use the app's own uninstall confirmation.
             composeRule.onNodeWithText("返回").performClick()
             val uninstallTag = "uninstall-extension-$packageName"
             mainList.performScrollToNode(hasTestTag(uninstallTag))
