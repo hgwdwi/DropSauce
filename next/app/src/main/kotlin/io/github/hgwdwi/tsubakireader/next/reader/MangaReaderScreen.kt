@@ -243,14 +243,25 @@ private fun ReaderImage(
 ) {
     var image by remember(session.chapterKey, index) { mutableStateOf<ImageBitmap?>(null) }
     var failed by remember(session.chapterKey, index) { mutableStateOf(false) }
+    var failureMessage by remember(session.chapterKey, index) { mutableStateOf("") }
     var retry by remember(session.chapterKey, index) { mutableStateOf(0) }
     var pan by remember(session.chapterKey, index, zoom) { mutableStateOf(Offset.Zero) }
     LaunchedEffect(session.chapterKey, index, retry) {
         failed = false
+        failureMessage = ""
         image = null
-        try { image = store.image(session, index, refresh = retry > 0).asImageBitmap() }
-        catch (e: CancellationException) { throw e }
-        catch (_: Exception) { failed = true }
+        try {
+            image = store.image(session, index, refresh = retry > 0).asImageBitmap()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: OfflineChapterImageUnavailableException) {
+            failed = true
+            failureMessage = e.message
+                ?: "离线章节图片缺失或损坏，请返回离线管理重新下载该章节"
+        } catch (_: Exception) {
+            failed = true
+            failureMessage = "第 ${session.pages[index].pageNumber + 1} 页加载失败"
+        }
     }
     val bitmap = image
     if (bitmap != null) {
@@ -280,8 +291,10 @@ private fun ReaderImage(
         Box(if (vertical) modifier.fillMaxWidth().height(320.dp) else modifier.fillMaxSize(),
             contentAlignment = Alignment.Center) {
             if (failed) Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("第 ${index + 1} 页加载失败")
-                Button(onClick = { retry++ }) { Text("重试本页") }
+                Text(failureMessage.ifBlank { "第 ${session.pages[index].pageNumber + 1} 页加载失败" })
+                if (session.engine !== OfflineOnlyMangaSourceEngine) {
+                    Button(onClick = { retry++ }) { Text("重试本页") }
+                }
             } else CircularProgressIndicator()
         }
     }
