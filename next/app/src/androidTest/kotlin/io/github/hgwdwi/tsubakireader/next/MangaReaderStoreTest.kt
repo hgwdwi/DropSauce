@@ -64,7 +64,7 @@ class MangaReaderStoreTest {
         store.saveTileScrollPosition(key, geometry, 99, -10, 5)
         assertEquals("Index and offset must be clamped", 4 to 0,
             store.restoreTileScrollPosition(key, geometry, 5))
-        store.saveTileScrollPosition(key, geometry, 2, 80, 4)
+        store.saveTileScrollPosition(key, "1200x10000:sample=1:tile=2048:count=4", 2, 80, 4)
         assertEquals("A changed tile count invalidates the saved geometry", 0 to 0,
             store.restoreTileScrollPosition(key, geometry, 5))
         store.saveTileScrollPosition(key, "1200x12001:sample=1:tile=2048:count=5", 3, 90, 5)
