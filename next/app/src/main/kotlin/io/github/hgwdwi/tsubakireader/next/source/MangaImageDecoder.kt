@@ -117,9 +117,10 @@ object MangaImageDecoder {
 
         val top = tileIndex.toLong() * info.sourceTileHeight
         val bottom = minOf(info.sourceHeight.toLong(), top + info.sourceTileHeight)
-        // One source-pixel overlap prevents visible hairline seams after scaling.
-        val rectTop = maxOf(0L, top - if (tileIndex > 0) 1L else 0L).toInt()
-        val rectBottom = minOf(info.sourceHeight.toLong(), bottom + if (tileIndex < info.tileCount - 1) 1L else 0L).toInt()
+        // sourceTileHeight is a multiple of sampleSize, so exact adjacent regions
+        // share aligned boundaries without duplicated overlap rows.
+        val rectTop = top.toInt()
+        val rectBottom = bottom.toInt()
 
         val decoder = BitmapRegionDecoder.newInstance(bytes, 0, bytes.size, false)
             ?: error("当前图片格式不支持分块解码")
