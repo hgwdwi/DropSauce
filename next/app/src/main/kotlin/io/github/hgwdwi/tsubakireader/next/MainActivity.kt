@@ -2139,17 +2139,21 @@ private fun TsubakiNextApp(
                                         SectionCard("逐源完整验收", "先填上方搜索关键词，再输入有权阅读的作品准确名称和至少三页的章节准确名称。不会自动改用其他内容。")
                                         TextField(value = acceptanceTitle, onValueChange = { acceptanceTitle = it },
                                             label = { Text("作品准确名称") }, enabled = !mangaBusy,
-                                            modifier = Modifier.fillMaxWidth(), singleLine = true)
+                                            modifier = Modifier.fillMaxWidth().testTag("manga-acceptance-title"), singleLine = true)
                                         TextField(value = acceptanceChapter, onValueChange = { acceptanceChapter = it },
                                             label = { Text("章节准确名称") }, enabled = !mangaBusy,
-                                            modifier = Modifier.fillMaxWidth(), singleLine = true)
+                                            modifier = Modifier.fillMaxWidth().testTag("manga-acceptance-chapter"), singleLine = true)
                                         Button(onClick = { runMangaAcceptance(source) },
+                                            modifier = Modifier.testTag("manga-acceptance-submit"),
                                             enabled = !mangaBusy && !extensionStartupBusy && extensionInstallBusyPackage == null &&
                                                 mangaKeyword.isNotBlank() && acceptanceTitle.isNotBlank() && acceptanceChapter.isNotBlank()) {
                                             Text("执行五级验收（连续三页）")
                                         }
                                         MangaAcceptanceReport.decode(source.mangaAcceptanceJson)?.let { report ->
-                                            Text(if (report.passed) "最近验收：PASS" else "最近验收：FAIL / " + report.failedStage + " / " + report.failureCode)
+                                            Text(
+                                                if (report.passed) "最近验收：PASS" else "最近验收：FAIL / " + report.failedStage + " / " + report.failureCode,
+                                                modifier = Modifier.testTag("manga-acceptance-report-status")
+                                            )
                                             Text("作品：" + report.title + " · " + report.chapter, style = MaterialTheme.typography.bodySmall)
                                             Text("已通过：" + report.passedStages.joinToString(" → "), style = MaterialTheme.typography.bodySmall)
                                             Text("搜索 ${report.searchCount} 条 · 章节 ${report.chapterCount} · 页数 ${report.pageCount}", style = MaterialTheme.typography.bodySmall)
