@@ -14,7 +14,9 @@ import io.github.hgwdwi.tsubakireader.next.reader.MangaReaderScreen
 import io.github.hgwdwi.tsubakireader.next.reader.MangaReaderSession
 import io.github.hgwdwi.tsubakireader.next.reader.MangaReaderStore
 import io.github.hgwdwi.tsubakireader.next.reader.MangaOfflineChapterStore
+import io.github.hgwdwi.tsubakireader.next.reader.MangaOfflineChapterInfo
 import io.github.hgwdwi.tsubakireader.next.reader.MangaOfflineStorageSnapshot
+import io.github.hgwdwi.tsubakireader.next.reader.OfflineOnlyMangaSourceEngine
 import io.github.hgwdwi.tsubakireader.next.reader.MangaReadingMode
 import io.github.hgwdwi.tsubakireader.next.reader.normalizeReaderPages
 import androidx.activity.ComponentActivity
@@ -1212,6 +1214,44 @@ private fun TsubakiNextApp(
         }
     }
 
+    fun openSavedOfflineChapter(saved: MangaOfflineChapterInfo) {
+        if (mangaBusy || mangaOfflineBusyChapter != null) return
+        if (saved.sourceId.isBlank() || saved.sourceRevision.isBlank() ||
+            saved.bookKey.isBlank() || saved.chapterUrl.isBlank()) {
+            mangaStatusMessage = "该离线章节缺少恢复元数据，无法独立打开"
+            return
+        }
+        scope.launch {
+            mangaBusy = true
+            mangaStatusMessage = "正在从本地离线文件打开章节……"
+            try {
+                val session = withContext(Dispatchers.IO) {
+                    val refs = offlineChapterStore.loadPageRefs(saved.chapterKey)
+                        ?: error("离线章节文件不完整或已损坏")
+                    val source = SourceDescriptor(
+                        saved.sourceId, saved.sourceName, "offline://local", "{}", false
+                    )
+                    val chapter = MangaChapter(saved.chapterTitle, saved.chapterUrl, 0)
+                    MangaReaderSession(
+                        source, saved.sourceRevision, OfflineOnlyMangaSourceEngine,
+                        saved.bookTitle, saved.bookKey, listOf(chapter), 0, refs
+                    )
+                }
+                mangaPages = session.pages
+                mangaResumePage = null
+                mangaPreviewBitmap = null
+                mangaReaderSession = session
+                mangaStatusMessage = "已从离线管理打开：${saved.bookTitle} · ${saved.chapterTitle}"
+            } catch (error: kotlinx.coroutines.CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                mangaStatusMessage = error.message ?: "无法打开离线章节"
+            } finally {
+                mangaBusy = false
+            }
+        }
+    }
+
     fun deleteOfflineMangaChapter(source: SourceRecordEntity, chapter: MangaChapter) {
         val work = mangaWork?.takeIf { it.sourceId == source.id } ?: return
         val key = offlineChapterStore.chapterKey(source.id, source.sourcePackHash, work.detailUrl, chapter.url)
@@ -1738,9 +1778,17 @@ private fun TsubakiNextApp(
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
                                             }
-                                            TextButton(
-                                                modifier = Modifier.testTag("manga-offline-delete-${saved.chapterKey}"),
-                                                onClick = {
+                                            Column {
+                                                TextButton(
+                                                    modifier = Modifier.testTag("manga-offline-open-${saved.chapterKey}"),
+                                                    onClick = { openSavedOfflineChapter(saved) },
+                                                    enabled = !mangaBusy &&
+                                                        saved.sourceId.isNotBlank() && saved.sourceRevision.isNotBlank() &&
+                                                        saved.bookKey.isNotBlank() && saved.chapterUrl.isNotBlank()
+                                                ) { Text("打开") }
+                                                TextButton(
+                                                    modifier = Modifier.testTag("manga-offline-delete-${saved.chapterKey}"),
+                                                    onClick = {
                                                     scope.launch {
                                                         val deleted = offlineChapterStore.delete(saved.chapterKey)
                                                         if (deleted) {
@@ -1750,8 +1798,9 @@ private fun TsubakiNextApp(
                                                         refreshOfflineStorage()
                                                     }
                                                 },
-                                                enabled = !offlineStorageBusy
-                                            ) { Text("删除") }
+                                                    enabled = !offlineStorageBusy
+                                                ) { Text("删除") }
+                                            }
                                         }
                                     }
                                 }
