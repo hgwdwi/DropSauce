@@ -7,7 +7,15 @@ import androidx.test.platform.app.InstrumentationRegistry
 import io.github.hgwdwi.tsubakireader.next.reader.*
 import io.github.hgwdwi.tsubakireader.next.source.*
 import java.io.ByteArrayOutputStream
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -58,4 +66,143 @@ class MangaReaderStoreTest {
             store.clearCache()
         }
     }
+    @Test fun concurrentRequestsForSamePageShareOneNetworkFetch() = runBlocking {
+        val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+        val store = MangaReaderStore(ctx)
+        store.clearCache()
+        val bytes = fixturePng()
+        val requests = AtomicInteger()
+        val engine = fixtureEngine {
+            requests.incrementAndGet()
+            delay(120)
+            bytes
+        }
+        val session = fixtureSession(engine, "same-page-concurrency")
+
+        try {
+            val first = async(Dispatchers.IO) { store.image(session, 0).recycle() }
+            val second = async(Dispatchers.IO) { store.image(session, 0).recycle() }
+            first.await()
+            second.await()
+            assertEquals("Concurrent reads of one page must share the in-flight result", 1, requests.get())
+        } finally {
+            store.clearCache()
+        }
+    }
+
+    @Test fun differentPagesLoadInParallelWithAtMostTwoConcurrentDownloads() = runBlocking {
+        val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+        val store = MangaReaderStore(ctx)
+        store.clearCache()
+        val bytes = fixturePng()
+        val started = CountDownLatch(2)
+        val release = CountDownLatch(1)
+        val active = AtomicInteger()
+        val peak = AtomicInteger()
+        val requests = AtomicInteger()
+        val engine = fixtureEngine {
+            requests.incrementAndGet()
+            val now = active.incrementAndGet()
+            peak.updateAndGet { previous -> maxOf(previous, now) }
+            started.countDown()
+            try {
+                check(release.await(10, TimeUnit.SECONDS)) { "Timed out waiting for parallel image release" }
+            } finally {
+                active.decrementAndGet()
+            }
+            bytes
+        }
+        val session = fixtureSession(engine, "bounded-parallel-pages", pageCount = 16)
+        val selected = mutableListOf<Int>()
+        val stripes = mutableSetOf<Int>()
+        for (index in session.pages.indices) {
+            val stripe = (session.cacheKey(index).hashCode() and Int.MAX_VALUE) % 64
+            if (stripes.add(stripe)) selected += index
+            if (selected.size == 3) break
+        }
+        assertEquals("Fixture must contain three distinct page-lock stripes", 3, selected.size)
+
+        try {
+            val jobs = selected.map { index ->
+                async(Dispatchers.IO) { store.image(session, index).recycle() }
+            }
+            val twoStarted = withContext(Dispatchers.IO) { started.await(3, TimeUnit.SECONDS) }
+            release.countDown()
+            jobs.forEach { it.await() }
+
+            assertTrue("Two unrelated pages should start concurrently", twoStarted)
+            assertEquals(3, requests.get())
+            assertEquals("The shared download semaphore must cap concurrency at two", 2, peak.get())
+        } finally {
+            release.countDown()
+            store.clearCache()
+        }
+    }
+
+    @Test fun clearCachePreventsOlderInflightFetchFromRepopulatingCache() = runBlocking {
+        val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+        val store = MangaReaderStore(ctx)
+        store.clearCache()
+        val bytes = fixturePng()
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val requests = AtomicInteger()
+        val engine = fixtureEngine {
+            if (requests.incrementAndGet() == 1) {
+                started.complete(Unit)
+                release.await()
+            }
+            bytes
+        }
+        val session = fixtureSession(engine, "cache-clear-race")
+
+        try {
+            val pending = async(Dispatchers.IO) { store.image(session, 0).recycle() }
+            started.await()
+            store.clearCache()
+            release.complete(Unit)
+            pending.await()
+
+            // The first request began before clearCache(); it must not recreate the file.
+            store.image(session, 0).recycle()
+            assertEquals("A post-clear read must fetch again instead of seeing a stale cache write", 2, requests.get())
+        } finally {
+            release.complete(Unit)
+            store.clearCache()
+        }
+    }
+
+    private fun fixtureSession(engine: MangaSourceEngine, sourceId: String, pageCount: Int = 3): MangaReaderSession {
+        val source = SourceDescriptor(sourceId, "Fixture", "https://example.org", "{}", false)
+        val chapter = MangaChapter("Chapter 1", "https://example.org/chapter/1", 0)
+        return MangaReaderSession(
+            source, "revision-1", engine, "Fixture Book", "https://example.org/book",
+            listOf(chapter), 0,
+            (0 until pageCount).map { MangaPageRef(it, "https://example.org/page/$it.png") }
+        )
+    }
+
+    private fun fixtureEngine(fetch: suspend (MangaPageRef) -> ByteArray): MangaSourceEngine =
+        object : MangaSourceEngine {
+            override val engineId = "fixture-parallel"
+            override suspend fun test(source: SourceDescriptor): SourceTestReport = error("unused")
+            override suspend fun search(source: SourceDescriptor, request: MangaSearchRequest): List<MangaSearchHit> = error("unused")
+            override suspend fun loadDetail(source: SourceDescriptor, detailUrl: String): MangaDetail = error("unused")
+            override suspend fun loadChapters(source: SourceDescriptor, detail: MangaDetail): List<MangaChapter> = error("unused")
+            override suspend fun loadPages(source: SourceDescriptor, chapter: MangaChapter): List<MangaPageRef> = error("unused")
+            override suspend fun fetchImage(source: SourceDescriptor, page: MangaPageRef): ByteArray = fetch(page)
+        }
+
+    private fun fixturePng(): ByteArray {
+        val bitmap = Bitmap.createBitmap(32, 48, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.BLUE) }
+        return ByteArrayOutputStream().use { output ->
+            try {
+                check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, output))
+                output.toByteArray()
+            } finally {
+                bitmap.recycle()
+            }
+        }
+    }
+
 }
