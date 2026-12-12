@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
@@ -28,6 +29,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
+import io.github.hgwdwi.tsubakireader.next.source.MangaImageDecoder
+import io.github.hgwdwi.tsubakireader.next.source.MangaImageInfo
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -411,6 +414,16 @@ private fun MangaDoublePageSpread(
     }
 }
 
+private data class TiledReaderPage(
+    val bytes: ByteArray,
+    val info: MangaImageInfo,
+)
+
+private data class ReaderImageLoadResult(
+    val bitmap: ReaderBitmapLease? = null,
+    val tiledPage: TiledReaderPage? = null,
+)
+
 @Composable
 private fun ReaderImage(
     store: MangaReaderStore,
@@ -422,64 +435,177 @@ private fun ReaderImage(
     pageDescription: String? = null,
 ) {
     var image by remember(session.chapterKey, index) { mutableStateOf<ReaderBitmapLease?>(null) }
+    var tiledPage by remember(session.chapterKey, index) { mutableStateOf<TiledReaderPage?>(null) }
     var failed by remember(session.chapterKey, index) { mutableStateOf(false) }
     var failureMessage by remember(session.chapterKey, index) { mutableStateOf("") }
     var retry by remember(session.chapterKey, index) { mutableStateOf(0) }
     var pan by remember(session.chapterKey, index, zoom) { mutableStateOf(Offset.Zero) }
-    LaunchedEffect(session.chapterKey, index, retry) {
+
+    LaunchedEffect(session.chapterKey, index, retry, vertical) {
         failed = false
         failureMessage = ""
         image = null
+        tiledPage = null
         try {
-            image = ReaderBitmapLease(store.image(session, index, refresh = retry > 0))
+            val loaded = withContext(Dispatchers.IO) {
+                val bytes = store.imageBytes(session, index, refresh = retry > 0)
+                val info = MangaImageDecoder.inspect(bytes)
+                if (vertical && info.requiresTiling) {
+                    ReaderImageLoadResult(tiledPage = TiledReaderPage(bytes, info))
+                } else {
+                    ReaderImageLoadResult(bitmap = ReaderBitmapLease(MangaImageDecoder.decode(bytes)))
+                }
+            }
+            image = loaded.bitmap
+            tiledPage = loaded.tiledPage
         } catch (e: CancellationException) {
             throw e
         } catch (e: OfflineChapterImageUnavailableException) {
             failed = true
             failureMessage = e.message
                 ?: "离线章节图片缺失或损坏，请返回离线管理重新下载该章节"
-        } catch (_: Exception) {
+        } catch (e: Exception) {
             failed = true
-            failureMessage = "第 ${session.pages[index].pageNumber + 1} 页加载失败"
+            failureMessage = e.message?.takeIf { it.isNotBlank() }
+                ?: "第 ${session.pages[index].pageNumber + 1} 页加载失败"
         }
     }
-    // Each decoded bitmap is owned by this page composable. LazyColumn disposes
-    // off-screen pages; release their native pixel memory as soon as they leave composition.
+
+    // Each full-page bitmap is owned by this page composable. Tiled pages use a
+    // separate lease per visible region and never allocate the complete tall image.
     val lease = image
     ReaderBitmapLeaseEffect(lease)
     val bitmap = lease?.imageBitmap
-    if (bitmap != null) {
-        if (vertical) {
-            Image(bitmap, contentDescription = pageDescription ?: "第 ${session.pages[index].pageNumber + 1} 页",
-                modifier = modifier.fillMaxWidth().aspectRatio(bitmap.width.toFloat() / bitmap.height),
-                contentScale = ContentScale.FillWidth)
-        } else {
-            Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Image(bitmap, contentDescription = pageDescription ?: "第 ${session.pages[index].pageNumber + 1} 页",
-                    modifier = Modifier.fillMaxSize().graphicsLayer {
-                        scaleX = zoom; scaleY = zoom
-                        translationX = pan.x; translationY = pan.y
-                        clip = true
-                    }.pointerInput(zoom) {
-                        if (zoom > 1f) detectDragGestures { change, delta ->
-                            change.consume()
-                            val maxX = size.width * (zoom - 1f) / 2
-                            val maxY = size.height * (zoom - 1f) / 2
-                            pan = Offset((pan.x + delta.x).coerceIn(-maxX, maxX),
-                                (pan.y + delta.y).coerceIn(-maxY, maxY))
-                        }
-                    }, contentScale = ContentScale.Fit)
+    val pageLabel = pageDescription ?: "第 ${session.pages[index].pageNumber + 1} 页"
+
+    when {
+        vertical && tiledPage != null -> {
+            TiledReaderImage(
+                page = tiledPage!!,
+                pageDescription = pageLabel,
+                modifier = modifier,
+            )
+        }
+        bitmap != null -> {
+            if (vertical) {
+                Image(bitmap, contentDescription = pageLabel,
+                    modifier = modifier.fillMaxWidth().aspectRatio(bitmap.width.toFloat() / bitmap.height),
+                    contentScale = ContentScale.FillWidth)
+            } else {
+                Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Image(bitmap, contentDescription = pageLabel,
+                        modifier = Modifier.fillMaxSize().graphicsLayer {
+                            scaleX = zoom; scaleY = zoom
+                            translationX = pan.x; translationY = pan.y
+                            clip = true
+                        }.pointerInput(zoom) {
+                            if (zoom > 1f) detectDragGestures { change, delta ->
+                                change.consume()
+                                val maxX = size.width * (zoom - 1f) / 2
+                                val maxY = size.height * (zoom - 1f) / 2
+                                pan = Offset((pan.x + delta.x).coerceIn(-maxX, maxX),
+                                    (pan.y + delta.y).coerceIn(-maxY, maxY))
+                            }
+                        }, contentScale = ContentScale.Fit)
+                }
             }
         }
+        else -> {
+            Box(if (vertical) modifier.fillMaxWidth().height(320.dp) else modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center) {
+                if (failed) Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(failureMessage.ifBlank { "第 ${session.pages[index].pageNumber + 1} 页加载失败" })
+                    if (session.engine !== OfflineOnlyMangaSourceEngine) {
+                        Button(onClick = { retry++ }) { Text("重试本页") }
+                    }
+                } else CircularProgressIndicator()
+            }
+        }
+    }
+}
+
+@Composable
+private fun TiledReaderImage(
+    page: TiledReaderPage,
+    pageDescription: String,
+    modifier: Modifier = Modifier,
+) {
+    val configuration = LocalConfiguration.current
+    // Keep the tile list bounded inside the outer chapter list. Compose's nested-scroll
+    // chain hands off further downward motion to the outer list at the final tile.
+    val viewportHeight = (configuration.screenHeightDp - 220).coerceAtLeast(320).dp
+    val state = rememberLazyListState()
+    LazyColumn(
+        state = state,
+        modifier = modifier.fillMaxWidth().height(viewportHeight).testTag("webtoon-tile-list"),
+    ) {
+        items(
+            count = page.info.tileCount,
+            key = { index -> "$pageDescription:tile:$index" },
+        ) { tileIndex ->
+            ReaderImageTile(
+                bytes = page.bytes,
+                info = page.info,
+                tileIndex = tileIndex,
+                pageDescription = pageDescription,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ReaderImageTile(
+    bytes: ByteArray,
+    info: MangaImageInfo,
+    tileIndex: Int,
+    pageDescription: String,
+) {
+    var lease by remember(bytes, tileIndex) { mutableStateOf<ReaderBitmapLease?>(null) }
+    var failed by remember(bytes, tileIndex) { mutableStateOf(false) }
+    var retry by remember(bytes, tileIndex) { mutableIntStateOf(0) }
+    val expectedHeight = info.sourceHeightForTile(tileIndex)
+    val expectedAspectRatio = info.sourceWidth.toFloat() / expectedHeight.toFloat()
+
+    LaunchedEffect(bytes, tileIndex, retry) {
+        lease = null
+        failed = false
+        try {
+            val bitmap = withContext(Dispatchers.IO) {
+                MangaImageDecoder.decodeRegion(bytes, info, tileIndex)
+            }
+            lease = ReaderBitmapLease(bitmap)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            failed = true
+        }
+    }
+
+    val currentLease = lease
+    ReaderBitmapLeaseEffect(currentLease)
+    val bitmap = currentLease?.imageBitmap
+    val description = "$pageDescription · 图块 ${tileIndex + 1}/${info.tileCount}"
+
+    if (bitmap != null) {
+        Image(
+            bitmap = bitmap,
+            contentDescription = description,
+            modifier = Modifier.fillMaxWidth().aspectRatio(bitmap.width.toFloat() / bitmap.height),
+            contentScale = ContentScale.FillWidth,
+        )
     } else {
-        Box(if (vertical) modifier.fillMaxWidth().height(320.dp) else modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center) {
-            if (failed) Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(failureMessage.ifBlank { "第 ${session.pages[index].pageNumber + 1} 页加载失败" })
-                if (session.engine !== OfflineOnlyMangaSourceEngine) {
-                    Button(onClick = { retry++ }) { Text("重试本页") }
+        Box(
+            modifier = Modifier.fillMaxWidth().aspectRatio(expectedAspectRatio),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (failed) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("图块加载失败")
+                    TextButton(onClick = { retry++ }) { Text("重试图块") }
                 }
-            } else CircularProgressIndicator()
+            } else {
+                CircularProgressIndicator()
+            }
         }
     }
 }
