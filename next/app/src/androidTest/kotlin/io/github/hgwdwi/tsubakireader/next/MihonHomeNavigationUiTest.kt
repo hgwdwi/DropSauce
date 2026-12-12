@@ -9,6 +9,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -25,9 +26,10 @@ class MihonHomeNavigationUiTest {
         }
 
         val mainList = composeRule.onNodeWithTag("main-list")
-        assert(composeRule.onAllNodesWithTag("library-category-filters").fetchSemanticsNodes().isEmpty()) {
-            "Mihon-style library should keep category chips collapsed by default"
-        }
+        assertTrue(
+            "Mihon-style library should keep category chips collapsed by default",
+            composeRule.onAllNodesWithTag("library-category-filters").fetchSemanticsNodes().isEmpty()
+        )
         composeRule.onNodeWithTag("library-search-toggle").performClick()
         composeRule.onNodeWithTag("library-search").fetchSemanticsNode()
         composeRule.onNodeWithTag("library-search-toggle").performClick()
