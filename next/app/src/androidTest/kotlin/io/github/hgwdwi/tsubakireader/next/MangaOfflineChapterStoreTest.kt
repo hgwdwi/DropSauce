@@ -94,7 +94,8 @@ class MangaOfflineChapterStoreTest {
             // Recreate a complete offline copy, then corrupt a still-present encoded image.
             offline.download(session)
             assertEquals(6, sourceRequests.get())
-            assertTrue(firstPage.writeBytes(byteArrayOf(0, 1, 2, 3)) > 0)
+            firstPage.writeBytes(byteArrayOf(0, 1, 2, 3))
+            assertTrue(firstPage.length() > 0L)
             reader.clearCache()
             val corruptFailure = runCatching { reader.image(offlineSession, 0).recycle() }.exceptionOrNull()
             assertTrue("Corrupt offline pages must raise the explicit recovery error",
