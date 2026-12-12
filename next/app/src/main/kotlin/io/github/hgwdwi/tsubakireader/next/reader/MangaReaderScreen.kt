@@ -5,11 +5,11 @@ import androidx.compose.foundation.Image
 import kotlin.math.roundToInt
 import androidx.compose.ui.graphics.Color
 import androidx.compose.material.icons.filled.ZoomIn
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.NavigateNext
 import androidx.compose.material.icons.filled.NavigateBefore
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.Icons
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.horizontalScroll
@@ -160,8 +160,14 @@ fun MangaReaderScreen(initialSession: MangaReaderSession, onClose: () -> Unit,
                         }
                     },
                     navigationIcon = {
-                        IconButton(onClick = onClose, enabled = !busy) {
-                            Icon(Icons.Filled.ArrowBack, contentDescription = "返回")
+                        TextButton(onClick = onClose, enabled = !busy) {
+                            Icon(Icons.Filled.ArrowBack, contentDescription = null)
+                            Text("返回")
+                        }
+                    },
+                    actions = {
+                        IconButton(onClick = { controlsVisible = false }) {
+                            Icon(Icons.Filled.VisibilityOff, contentDescription = "隐藏工具栏")
                         }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(
@@ -188,11 +194,12 @@ fun MangaReaderScreen(initialSession: MangaReaderSession, onClose: () -> Unit,
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            IconButton(
+                            TextButton(
                                 onClick = { switchChapter(toolbarSession.chapterIndex - 1) },
                                 enabled = !busy && toolbarSession.chapterIndex > 0
                             ) {
-                                Icon(Icons.Filled.NavigateBefore, contentDescription = "上一章")
+                                Icon(Icons.Filled.NavigateBefore, contentDescription = null, tint = Color.White)
+                                Text("前一列表章", color = Color.White)
                             }
                             TextButton(
                                 modifier = Modifier.testTag("manga-reader-page-counter"),
@@ -204,11 +211,12 @@ fun MangaReaderScreen(initialSession: MangaReaderSession, onClose: () -> Unit,
                                     color = Color.White
                                 )
                             }
-                            IconButton(
+                            TextButton(
                                 onClick = { switchChapter(toolbarSession.chapterIndex + 1) },
                                 enabled = !busy && toolbarSession.chapterIndex < toolbarSession.chapters.lastIndex
                             ) {
-                                Icon(Icons.Filled.NavigateNext, contentDescription = "下一章")
+                                Text("后一列表章", color = Color.White)
+                                Icon(Icons.Filled.NavigateNext, contentDescription = null, tint = Color.White)
                             }
                         }
                         Slider(
@@ -272,9 +280,6 @@ fun MangaReaderScreen(initialSession: MangaReaderSession, onClose: () -> Unit,
     ) { padding ->
         Box(
             Modifier.fillMaxSize().padding(padding).background(Color.Black)
-                .pointerInput(Unit) {
-                    detectTapGestures(onTap = { controlsVisible = !controlsVisible })
-                }
         ) {
             Column(Modifier.fillMaxSize()) {
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -336,6 +341,14 @@ fun MangaReaderScreen(initialSession: MangaReaderSession, onClose: () -> Unit,
                     }
                 }
             }
+            }
+            if (!controlsVisible) {
+                TextButton(
+                    onClick = { controlsVisible = true },
+                    modifier = Modifier.align(Alignment.TopEnd).padding(10.dp)
+                ) {
+                    Text("显示工具栏", color = Color.White)
+                }
             }
         }
     }
