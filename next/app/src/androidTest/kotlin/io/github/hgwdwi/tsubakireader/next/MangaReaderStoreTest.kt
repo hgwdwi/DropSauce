@@ -129,6 +129,46 @@ class MangaReaderStoreTest {
         }
     }
 
+    @Test fun regionTilesJoinAtExactSourceRowsWithoutDuplicatingOrDroppingPixels() {
+        val width = 1000
+        val height = 9000
+        fun rowColor(row: Int): Int =
+            Color.rgb(row and 0xff, (row shr 8) and 0xff, (row shr 16) and 0xff)
+
+        val source = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val bytes = try {
+            val row = IntArray(width)
+            for (y in 0 until height) {
+                row.fill(rowColor(y))
+                source.setPixels(row, 0, width, 0, y, width, 1)
+            }
+            ByteArrayOutputStream().use { output ->
+                check(source.compress(Bitmap.CompressFormat.PNG, 100, output))
+                output.toByteArray()
+            }
+        } finally {
+            source.recycle()
+        }
+
+        val info = MangaImageDecoder.inspect(bytes)
+        assertTrue(info.requiresTiling)
+        assertEquals("This fixture keeps native source rows for exact boundary checks", 1, info.sampleSize)
+        assertTrue(info.tileCount > 1)
+
+        for (tileIndex in 0 until info.tileCount) {
+            val tile = MangaImageDecoder.decodeRegion(bytes, info, tileIndex)
+            try {
+                val sourceTop = tileIndex * info.sourceTileHeight
+                val expectedHeight = info.sourceHeightForTile(tileIndex)
+                assertEquals("Each tile must contain only its own source rows", expectedHeight, tile.height)
+                assertEquals(rowColor(sourceTop), tile.getPixel(0, 0))
+                assertEquals(rowColor(sourceTop + expectedHeight - 1), tile.getPixel(0, tile.height - 1))
+            } finally {
+                tile.recycle()
+            }
+        }
+    }
+
     @Test fun decoderBuildsBoundedRegionsForTallWebtoonStrips() {
         val source = Bitmap.createBitmap(1200, 8000, Bitmap.Config.ARGB_8888)
         val bytes = try {
