@@ -277,8 +277,7 @@ class MangaMainActivityUiTest {
 
     private fun captureScreenshot(name: String) {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val directory = context.getExternalFilesDir("qa-screenshots")
-            ?: error("App-specific external files directory is unavailable")
+        val directory = File(context.filesDir, "qa-screenshots")
         check(directory.exists() || directory.mkdirs()) {
             "Could not create screenshot directory: ${directory.absolutePath}"
         }

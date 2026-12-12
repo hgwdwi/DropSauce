@@ -25,7 +25,7 @@ run_class() {
     local reports="next/app/build/outputs/androidTest-results/connected/debug"
     if [[ -d "$reports" ]]; then cp -a "$reports" "$out/reports"; fi
 
-    # Pull screenshots immediately: later connected-test invocations may reinstall the app.
+    # Export app-private screenshots immediately; later test invocations may reinstall the app.
     local screenshot_dest="next/acceptance/screenshots"
     if [[ "$cls" == "MangaMainActivityUiTest" || "$cls" == "MihonHomeNavigationUiTest" ]]; then
         mkdir -p "$screenshot_dest"
@@ -37,7 +37,7 @@ run_class() {
                 echo "SCREENSHOT_PATH_MISSING=$screenshot_name" | tee -a "$out/runner.log"
                 rc=1
             else
-                adb pull "$screenshot_path" "$screenshot_dest/$screenshot_name.png" || rc=1
+                adb exec-out run-as io.github.hgwdwi.tsubakireader.next cat "$screenshot_path" > "$screenshot_dest/$screenshot_name.png" || rc=1
                 test -s "$screenshot_dest/$screenshot_name.png" || rc=1
             fi
         else
@@ -48,7 +48,7 @@ run_class() {
                     rc=1
                     continue
                 fi
-                adb pull "$screenshot_path" "$screenshot_dest/$screenshot_name.png" || rc=1
+                adb exec-out run-as io.github.hgwdwi.tsubakireader.next cat "$screenshot_path" > "$screenshot_dest/$screenshot_name.png" || rc=1
                 test -s "$screenshot_dest/$screenshot_name.png" || rc=1
             done
         fi
