@@ -42,6 +42,16 @@ class MihonExtensionCatalogUiTest {
         composeRule.onNodeWithTag("extension-catalog-load").performClick()
 
         composeRule.waitUntil(90_000) {
+            val status = readCatalogStatus().orEmpty()
+            status.contains("个扩展条目") ||
+                (status.isNotBlank() && status != "尚未加载 Mihon 扩展仓库" &&
+                    !status.contains("正在读取"))
+        }
+        val catalogStatus = readCatalogStatus().orEmpty()
+        assertTrue("Keiyoushi catalogue load failed: $catalogStatus",
+            catalogStatus.contains("个扩展条目"))
+        mainList.performScrollToNode(hasTestTag("extension-catalog-query"))
+        composeRule.waitUntil(15_000) {
             composeRule.onAllNodesWithTag("extension-catalog-query").fetchSemanticsNodes().isNotEmpty()
         }
         mainList.performScrollToNode(hasTestTag("extension-catalog-count"))
@@ -76,6 +86,12 @@ class MihonExtensionCatalogUiTest {
                 "package_filtered=${packageFiltered.first} third_party_executed=NO"
         )
     }
+
+    private fun readCatalogStatus(): String? = runCatching {
+        val nodes = composeRule.onAllNodesWithTag("extension-catalog-status").fetchSemanticsNodes()
+        val node = nodes.singleOrNull() ?: return@runCatching null
+        node.config[SemanticsProperties.Text].joinToString("") { it.text }
+    }.getOrNull()
 
     private fun readCatalogCount(): Pair<Int, Int> =
         readCatalogCountOrNull() ?: error("Mihon catalogue count is not available")
