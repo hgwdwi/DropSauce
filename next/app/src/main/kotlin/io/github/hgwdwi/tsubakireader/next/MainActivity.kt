@@ -1782,7 +1782,7 @@ private fun TsubakiNextApp(
                                                 TextButton(
                                                     modifier = Modifier.testTag("manga-offline-open-${saved.chapterKey}"),
                                                     onClick = { openSavedOfflineChapter(saved) },
-                                                    enabled = !mangaBusy && !offlineStorageBusy &&
+                                                    enabled = !mangaBusy &&
                                                         saved.sourceId.isNotBlank() && saved.sourceRevision.isNotBlank() &&
                                                         saved.bookKey.isNotBlank() && saved.chapterUrl.isNotBlank()
                                                 ) { Text("打开") }
