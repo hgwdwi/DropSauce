@@ -301,6 +301,7 @@ class MainActivity : ComponentActivity() {
 
             TsubakiNextApp(
                 database = database,
+                offlineChapterStore = offlineChapterStore,
                 novelEngine = novelEngine,
                 mangaEngine = mangaEngine,
                 extensionCatalogClient = extensionCatalogClient,
@@ -358,6 +359,7 @@ private enum class AppTab(val title: String, val glyph: String) {
 @Composable
 private fun TsubakiNextApp(
     database: ReaderDatabase,
+    offlineChapterStore: MangaOfflineChapterStore,
     novelEngine: LegadoNovelSourceEngine,
     mangaEngine: MangaCssSourceEngine,
     extensionCatalogClient: MihonExtensionCatalogClient,
