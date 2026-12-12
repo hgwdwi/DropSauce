@@ -1868,6 +1868,12 @@ private fun TsubakiNextApp(
                                             Text("分类 / 标签")
                                         }
                                     }
+                                    Text(
+                                        mangaStatusMessage.ifBlank { "选择漫画来源后搜索" },
+                                        modifier = Modifier.testTag("manga-status-message"),
+                                        color = MaterialTheme.colorScheme.primary,
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
                                 } else {
                                     Text(
                                         if (mangaDiscoveryMode == MangaDiscoveryMode.POPULAR) "热门漫画" else "最新更新",
@@ -2184,14 +2190,6 @@ private fun TsubakiNextApp(
                                         }
                                     }
                                 }
-                            }
-                            item {
-                                Text(
-                                    mangaStatusMessage.ifBlank { "选择漫画来源后搜索" },
-                                    modifier = Modifier.testTag("manga-status-message"),
-                                    color = MaterialTheme.colorScheme.primary,
-                                    style = MaterialTheme.typography.bodySmall
-                                )
                             }
                             item {
                                 Text(
