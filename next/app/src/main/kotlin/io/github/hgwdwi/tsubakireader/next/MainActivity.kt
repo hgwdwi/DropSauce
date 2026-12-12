@@ -2116,7 +2116,7 @@ private fun TsubakiNextApp(
                                     }
                                 }
                                 val mangaResultRows = mangaSearchResults.chunked(3)
-                                items(mangaResultRows, key = { row -> "manga-grid:" + row.firstOrNull()?.url.orEmpty() }) { row ->
+                                items(mangaResultRows, key = { row -> "manga-grid:" + row.firstOrNull()?.detailUrl.orEmpty() }) { row ->
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
