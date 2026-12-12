@@ -1,6 +1,7 @@
 package io.github.hgwdwi.tsubakireader.next
 
 import android.graphics.Bitmap
+import android.util.Log
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasTestTag
@@ -105,5 +106,6 @@ class MihonHomeNavigationUiTest {
         } finally {
             bitmap.recycle()
         }
+            Log.i("MangaAcceptance", "SCREENSHOT_SAVED name=$name path=${output.absolutePath} bytes=${output.length()}")
     }
 }

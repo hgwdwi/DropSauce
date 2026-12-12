@@ -24,6 +24,35 @@ run_class() {
     adb logcat -d -s MangaAcceptance:I '*:S' > "$out/live-evidence.log" 2>&1 || true
     local reports="next/app/build/outputs/androidTest-results/connected/debug"
     if [[ -d "$reports" ]]; then cp -a "$reports" "$out/reports"; fi
+
+    # Pull screenshots immediately: later connected-test invocations may reinstall the app.
+    local screenshot_dest="next/acceptance/screenshots"
+    if [[ "$cls" == "MangaMainActivityUiTest" || "$cls" == "MihonHomeNavigationUiTest" ]]; then
+        mkdir -p "$screenshot_dest"
+        local screenshot_name screenshot_path
+        if [[ "$cls" == "MangaMainActivityUiTest" ]]; then
+            screenshot_name="manga-search-results"
+            screenshot_path="$(sed -n "s/.*SCREENSHOT_SAVED name=${screenshot_name} path=\\([^ ]*\\) bytes=.*/\\1/p" "$out/live-evidence.log" | head -n 1)"
+            if [[ -z "$screenshot_path" ]]; then
+                echo "SCREENSHOT_PATH_MISSING=$screenshot_name" | tee -a "$out/runner.log"
+                rc=1
+            else
+                adb pull "$screenshot_path" "$screenshot_dest/$screenshot_name.png" || rc=1
+                test -s "$screenshot_dest/$screenshot_name.png" || rc=1
+            fi
+        else
+            for screenshot_name in library-default library-filter-expanded browse-overview browse-extensions browse-manga; do
+                screenshot_path="$(sed -n "s/.*SCREENSHOT_SAVED name=${screenshot_name} path=\\([^ ]*\\) bytes=.*/\\1/p" "$out/live-evidence.log" | head -n 1)"
+                if [[ -z "$screenshot_path" ]]; then
+                    echo "SCREENSHOT_PATH_MISSING=$screenshot_name" | tee -a "$out/runner.log"
+                    rc=1
+                    continue
+                fi
+                adb pull "$screenshot_path" "$screenshot_dest/$screenshot_name.png" || rc=1
+                test -s "$screenshot_dest/$screenshot_name.png" || rc=1
+            done
+        fi
+    fi
     # A successful Gradle task alone is not evidence that the requested class ran.
     python3 - "$out/reports" "$cls" "$expected" <<'PY' || rc=1
 import pathlib, sys, xml.etree.ElementTree as ET
@@ -84,15 +113,6 @@ run_class MangaLiveNetworkTest 2
 run_class GoDaNativeLiveTest 1
 run_class GoDaNativeMainActivityLiveTest 1
 run_class NovelCatalogLiveTest 1
-
-# Collect real device screenshots captured by MihonHomeNavigationUiTest.
-SCREENSHOT_SOURCE="/sdcard/Android/data/io.github.hgwdwi.tsubakireader.next/files/qa-screenshots"
-SCREENSHOT_DEST="next/acceptance/screenshots"
-mkdir -p "$SCREENSHOT_DEST"
-for name in library-default library-filter-expanded browse-overview browse-extensions browse-manga manga-search-results; do
-    adb pull "$SCREENSHOT_SOURCE/$name.png" "$SCREENSHOT_DEST/$name.png"
-    test -s "$SCREENSHOT_DEST/$name.png"
-done
 
 printf 'OVERALL_EXIT=%s\n' "$overall" | tee -a next/acceptance/RESULT.txt
 exit "$overall"
