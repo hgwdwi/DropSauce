@@ -2267,7 +2267,14 @@ private fun TsubakiNextApp(
                                             isFavorite = favorite,
                                             onFavorite = { work?.let { saveFavorite(it, !favorite) } },
                                             sourceName = work?.sourceName ?: selectedMangaSource?.name.orEmpty(),
-                                            chapterCount = mangaChapters.size
+                                            chapterCount = mangaChapters.size,
+                                            onBack = {
+                                                selectedMangaDetail = null
+                                                mangaChapters = emptyList()
+                                                mangaWork = null
+                                                mangaChapterQuery = ""
+                                                mangaChapterReadFilter = MangaChapterReadFilter.ALL
+                                            }
                                         )
                                     }
                                 }
@@ -2335,114 +2342,69 @@ private fun TsubakiNextApp(
                                         }
                                     }
                                     val offlineBusy = mangaOfflineBusyChapter == offlineKey
-                                    Card(modifier = Modifier.fillMaxWidth().testTag("manga-chapter-${chapter.title}")) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth().padding(12.dp),
-                                            horizontalArrangement = Arrangement.SpaceBetween
-                                        ) {
-                                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                                Text(chapter.title)
-                                                val metadata = buildList {
-                                                    chapter.chapterNumber?.let { add("第" + it.toString().removeSuffix(".0") + "话") }
-                                                    chapter.scanlator?.takeIf(String::isNotBlank)?.let(::add)
-                                                    chapter.uploadedAtEpochMs?.takeIf { it > 0L }?.let {
-                                                        add(java.text.DateFormat.getDateInstance().format(java.util.Date(it)))
-                                                    }
-                                                    if (chapter.locked) add("锁定")
-                                                }.joinToString(" · ")
-                                                if (metadata.isNotBlank()) {
-                                                    Text(metadata, style = MaterialTheme.typography.bodySmall)
-                                                }
-                                                val progressLabel = when {
-                                                    chapterProgress == null -> "未读"
-                                                    chapterProgress.completed -> if (chapterProgress.pageCount > 0) {
-                                                        "已读 · 最近 ${chapterProgress.page + 1}/${chapterProgress.pageCount} 页"
-                                                    } else {
-                                                        "已读"
-                                                    }
-                                                    chapterProgress.pageCount > 0 -> "阅读中 · ${chapterProgress.page + 1}/${chapterProgress.pageCount} 页"
-                                                    else -> "未读"
-                                                }
-                                                Text(
-                                                    progressLabel,
-                                                    modifier = Modifier.testTag("manga-chapter-progress-${chapter.title}"),
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = if (chapterProgress?.completed == true) {
-                                                        MaterialTheme.colorScheme.primary
-                                                    } else {
-                                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                                    }
-                                                )
-                                                Text(
-                                                    chapter.url,
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                )
-                                            }
-                                            Column {
-                                                TextButton(
-                                                    modifier = Modifier.testTag("manga-chapter-offline-${chapter.title}"),
-                                                    onClick = {
-                                                        val source = selectedMangaSource ?: return@TextButton
-                                                        if (offlineSaved) deleteOfflineMangaChapter(source, chapter)
-                                                        else downloadMangaChapter(source, chapter)
-                                                    },
-                                                    enabled = !mangaBusy && mangaOfflineBusyChapter == null &&
-                                                        selectedMangaSource != null && offlineKey.isNotBlank() && !chapter.locked
-                                                ) {
-                                                    Text(
-                                                        when {
-                                                            offlineBusy -> offlineStatus ?: "正在下载"
-                                                            offlineSaved -> "删除离线"
-                                                            offlineStatus?.startsWith("下载中") == true -> offlineStatus
-                                                            else -> "下载离线"
-                                                        }
-                                                    )
-                                                }
-                                                if (offlineStatus != null && !offlineBusy) {
-                                                    Text(offlineStatus, style = MaterialTheme.typography.labelSmall,
-                                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                                }
-                                                TextButton(
-                                                    modifier = Modifier.testTag("manga-chapter-read-state-${chapter.title}"),
-                                                    onClick = {
-                                                        val work = mangaWork?.takeIf {
-                                                            it.family == "MANGA" && it.sourceId == selectedMangaSource?.id
-                                                        } ?: return@TextButton
-                                                        val completed = chapterProgress?.completed != true
-                                                        val at = System.currentTimeMillis()
-                                                        scope.launch {
-                                                            try {
-                                                                withContext(Dispatchers.IO) {
-                                                                    database.libraryDao().setMangaChapterReadState(
-                                                                        work, chapter.url, chapter.title, completed, at
-                                                                    )
-                                                                }
-                                                                mangaStatusMessage = if (completed) "已标记为已读" else "已标记为未读"
-                                                            } catch (_: Exception) {
-                                                                mangaStatusMessage = "章节状态保存失败，请重试"
-                                                            }
-                                                        }
-                                                    },
-                                                    enabled = !mangaBusy && mangaWork != null &&
-                                                        selectedMangaSource != null &&
-                                                        mangaWork?.sourceId == selectedMangaSource?.id
-                                                ) {
-                                                    Text(if (chapterProgress?.completed == true) "标为未读" else "标为已读")
-                                                }
-                                                TextButton(
-                                                    modifier = Modifier.testTag("manga-chapter-open-${chapter.title}"),
-                                                    onClick = {
-                                                        selectedMangaSource?.let { openMangaChapter(it, chapter) }
-                                                    },
-                                                    enabled = !mangaBusy && extensionInstallBusyPackage == null &&
-                                                        selectedMangaSource != null
-                                                ) {
-                                                    Text("开始阅读")
-                                                }
-                                            }
+                                    val metadata = buildList {
+                                        chapter.chapterNumber?.let { add("第" + it.toString().removeSuffix(".0") + "话") }
+                                        chapter.scanlator?.takeIf(String::isNotBlank)?.let(::add)
+                                        chapter.uploadedAtEpochMs?.takeIf { it > 0L }?.let {
+                                            add(java.text.DateFormat.getDateInstance().format(java.util.Date(it)))
                                         }
+                                        if (chapter.locked) add("锁定")
+                                    }.joinToString(" · ")
+                                    val progressLabel = when {
+                                        chapterProgress == null -> "未读"
+                                        chapterProgress.completed -> if (chapterProgress.pageCount > 0) {
+                                            "已读 · 最近 ${chapterProgress.page + 1}/${chapterProgress.pageCount} 页"
+                                        } else "已读"
+                                        chapterProgress.pageCount > 0 ->
+                                            "阅读中 · ${chapterProgress.page + 1}/${chapterProgress.pageCount} 页"
+                                        else -> "未读"
                                     }
+                                    MangaChapterRow(
+                                        title = chapter.title,
+                                        metadata = metadata,
+                                        progressLabel = progressLabel,
+                                        completed = chapterProgress?.completed == true,
+                                        offlineStatus = offlineStatus,
+                                        offlineSaved = offlineSaved,
+                                        offlineBusy = offlineBusy,
+                                        offlineEnabled = !mangaBusy && mangaOfflineBusyChapter == null &&
+                                            selectedMangaSource != null && offlineKey.isNotBlank() && !chapter.locked,
+                                        readStateEnabled = !mangaBusy && mangaWork != null &&
+                                            selectedMangaSource != null && mangaWork?.sourceId == selectedMangaSource?.id,
+                                        openEnabled = !mangaBusy && extensionInstallBusyPackage == null &&
+                                            selectedMangaSource != null,
+                                        onOffline = {
+                                            selectedMangaSource?.let { source ->
+                                                if (offlineSaved) deleteOfflineMangaChapter(source, chapter)
+                                                else downloadMangaChapter(source, chapter)
+                                            }
+                                        },
+                                        onReadState = {
+                                            val work = mangaWork?.takeIf {
+                                                it.family == "MANGA" && it.sourceId == selectedMangaSource?.id
+                                            }
+                                            if (work != null) {
+                                                val completed = chapterProgress?.completed != true
+                                                val at = System.currentTimeMillis()
+                                                scope.launch {
+                                                    try {
+                                                        withContext(Dispatchers.IO) {
+                                                            database.libraryDao().setMangaChapterReadState(
+                                                                work, chapter.url, chapter.title, completed, at
+                                                            )
+                                                        }
+                                                        mangaStatusMessage = if (completed) "已标记为已读" else "已标记为未读"
+                                                    } catch (_: Exception) {
+                                                        mangaStatusMessage = "章节状态保存失败，请重试"
+                                                    }
+                                                }
+                                            }
+                                        },
+                                        onOpen = {
+                                            selectedMangaSource?.let { openMangaChapter(it, chapter) }
+                                        }
+                                    )
+
                                 }
                                 if (mangaPages.isNotEmpty()) {
                                     item {
