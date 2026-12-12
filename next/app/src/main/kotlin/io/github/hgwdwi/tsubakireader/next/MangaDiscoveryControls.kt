@@ -12,7 +12,8 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Divider
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -35,28 +36,25 @@ internal fun MangaDiscoveryModeSelector(
     mode: MangaDiscoveryMode,
     onModeChange: (MangaDiscoveryMode) -> Unit
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    val modes = MangaDiscoveryMode.entries
+    TabRow(
+        selectedTabIndex = modes.indexOf(mode).coerceAtLeast(0),
+        modifier = Modifier.fillMaxWidth().testTag("manga-discovery-tabs")
     ) {
-        FilterChip(
-            selected = mode == MangaDiscoveryMode.SEARCH,
-            onClick = { onModeChange(MangaDiscoveryMode.SEARCH) },
-            label = { Text("搜索") },
-            modifier = Modifier.testTag("manga-discovery-search")
-        )
-        FilterChip(
-            selected = mode == MangaDiscoveryMode.POPULAR,
-            onClick = { onModeChange(MangaDiscoveryMode.POPULAR) },
-            label = { Text("热门") },
-            modifier = Modifier.testTag("manga-discovery-popular")
-        )
-        FilterChip(
-            selected = mode == MangaDiscoveryMode.LATEST,
-            onClick = { onModeChange(MangaDiscoveryMode.LATEST) },
-            label = { Text("最新") },
-            modifier = Modifier.testTag("manga-discovery-latest")
-        )
+        modes.forEach { option ->
+            Tab(
+                selected = mode == option,
+                onClick = { onModeChange(option) },
+                text = { Text(option.label) },
+                modifier = Modifier.testTag(
+                    when (option) {
+                        MangaDiscoveryMode.SEARCH -> "manga-discovery-search"
+                        MangaDiscoveryMode.POPULAR -> "manga-discovery-popular"
+                        MangaDiscoveryMode.LATEST -> "manga-discovery-latest"
+                    }
+                )
+            )
+        }
     }
 }
 
