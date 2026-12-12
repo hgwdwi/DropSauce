@@ -49,6 +49,8 @@ run_class MangaReaderStoreTest 14
 run_class MangaOfflineChapterStoreTest 4
 run_class MangaReaderUiTest 8
 run_class MangaMainActivityUiTest 1
+run_class BrowseResultCardsUiTest 1
+run_class MihonHomeNavigationUiTest 1
 run_class MangaDiscoveryControlsUiTest 3
 run_class MangaChapterListControlsUiTest 1
 run_class LibraryDatabaseTest 7
