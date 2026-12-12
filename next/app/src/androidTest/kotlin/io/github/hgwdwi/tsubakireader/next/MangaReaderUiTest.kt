@@ -214,6 +214,8 @@ class MangaReaderUiTest {
             assertEquals("The second chapter starts with its own progress key", 0, store.restore(secondSession))
             assertTrue("The next chapter should be loaded only when the reader approaches the end",
                 engine.loadedChapters.contains("第二话"))
+            assertTrue("The third chapter must not load before the reader approaches the end of chapter two",
+                !engine.loadedChapters.contains("第三话"))
         } finally {
             composeRule.waitForIdle()
             runBlocking {
