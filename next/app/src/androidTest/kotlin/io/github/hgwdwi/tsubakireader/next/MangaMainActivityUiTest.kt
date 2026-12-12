@@ -153,7 +153,7 @@ class MangaMainActivityUiTest {
             val resultCardTag = "manga-result-Fixture Manga"
             mainList.performScrollToNode(hasTestTag(resultCardTag))
             composeRule.onNodeWithTag(resultCardTag).fetchSemanticsNode()
-            composeRule.onNodeWithTag("$resultCardTag-cover-placeholder").fetchSemanticsNode()
+            composeRule.onNodeWithTag("$resultCardTag-cover-placeholder", useUnmergedTree = true).fetchSemanticsNode()
 
             val resultTag = "manga-result-open-Fixture Manga"
             mainList.performScrollToNode(hasTestTag(resultTag))
