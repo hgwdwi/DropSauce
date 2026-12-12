@@ -8,6 +8,9 @@ import java.io.IOException
  * manager. All page bytes must come from MangaOfflineChapterStore; a missing/corrupt page
  * fails clearly instead of silently attempting a source request.
  */
+internal class OfflineChapterImageUnavailableException :
+    IOException("离线章节图片缺失或损坏，请返回离线管理重新下载该章节")
+
 internal object OfflineOnlyMangaSourceEngine : MangaSourceEngine {
     override val engineId: String = "offline-only"
 
@@ -33,5 +36,5 @@ internal object OfflineOnlyMangaSourceEngine : MangaSourceEngine {
     ): List<MangaPageRef> = throw UnsupportedOperationException("离线阅读器不支持页面列表解析")
 
     override suspend fun fetchImage(source: SourceDescriptor, page: MangaPageRef): ByteArray =
-        throw IOException("离线章节图片缺失或损坏；请重新下载该章节")
+        throw OfflineChapterImageUnavailableException()
 }
