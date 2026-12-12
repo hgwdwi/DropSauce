@@ -207,6 +207,10 @@ class MangaMainActivityUiTest {
             assertEquals(3, finalProgress?.pageCount)
             assertTrue(finalProgress?.completed == true)
 
+            // Remove the evictable reader cache so the manager-open path must read the
+            // persistent offline chapter files, not images left by the earlier session.
+            runBlocking { readerStore.clearCache() }
+
             // The Manga tab exposes the saved chapter independently of the active source
             // and can remove it without touching the library/progress record.
             composeRule.onNodeWithText("返回").performClick()
