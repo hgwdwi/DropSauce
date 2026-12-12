@@ -16,8 +16,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -423,7 +421,7 @@ private fun ReaderImage(
     modifier: Modifier = Modifier,
     pageDescription: String? = null,
 ) {
-    var image by remember(session.chapterKey, index) { mutableStateOf<ImageBitmap?>(null) }
+    var image by remember(session.chapterKey, index) { mutableStateOf<ReaderBitmapLease?>(null) }
     var failed by remember(session.chapterKey, index) { mutableStateOf(false) }
     var failureMessage by remember(session.chapterKey, index) { mutableStateOf("") }
     var retry by remember(session.chapterKey, index) { mutableStateOf(0) }
@@ -433,7 +431,7 @@ private fun ReaderImage(
         failureMessage = ""
         image = null
         try {
-            image = store.image(session, index, refresh = retry > 0).asImageBitmap()
+            image = ReaderBitmapLease(store.image(session, index, refresh = retry > 0))
         } catch (e: CancellationException) {
             throw e
         } catch (e: OfflineChapterImageUnavailableException) {
@@ -445,7 +443,13 @@ private fun ReaderImage(
             failureMessage = "第 ${session.pages[index].pageNumber + 1} 页加载失败"
         }
     }
-    val bitmap = image
+    // Each decoded bitmap is owned by this page composable. LazyColumn disposes
+    // off-screen pages; release their native pixel memory as soon as they leave composition.
+    val lease = image
+    DisposableEffect(lease) {
+        onDispose { lease?.close() }
+    }
+    val bitmap = lease?.imageBitmap
     if (bitmap != null) {
         if (vertical) {
             Image(bitmap, contentDescription = pageDescription ?: "第 ${session.pages[index].pageNumber + 1} 页",
