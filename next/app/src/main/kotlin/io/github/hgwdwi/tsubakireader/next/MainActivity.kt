@@ -1967,6 +1967,107 @@ private fun TsubakiNextApp(
                                 }
                                 BrowseSection.MANGA -> {
                                 if (selectedMangaDetail == null) {
+                                    item {
+                                        val usedMiB = offlineStorageSnapshot.usedBytes / (1024L * 1024L)
+                                        val limitMiB = offlineStorageSnapshot.limitBytes / (1024L * 1024L)
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                "离线 ${offlineStorageSnapshot.chapters.size} 章 · ${usedMiB}/${limitMiB} MiB",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                            Spacer(Modifier.weight(1f))
+                                            TextButton(
+                                                modifier = Modifier.testTag("manga-offline-manager-toggle"),
+                                                onClick = {
+                                                    if (!offlineManagerExpanded) refreshOfflineStorage()
+                                                    offlineManagerExpanded = !offlineManagerExpanded
+                                                }
+                                            ) {
+                                                Text(if (offlineManagerExpanded) "收起离线" else "管理离线")
+                                            }
+                                            if (offlineManagerExpanded) {
+                                                TextButton(
+                                                    onClick = { refreshOfflineStorage() },
+                                                    enabled = !offlineStorageBusy
+                                                ) {
+                                                    Text(if (offlineStorageBusy) "刷新中" else "刷新")
+                                                }
+                                            }
+                                        }
+                                    }
+                                    if (offlineManagerExpanded) {
+                                        item {
+                                            if (offlineStorageMessage.isNotBlank()) {
+                                                Text(
+                                                    offlineStorageMessage,
+                                                    color = MaterialTheme.colorScheme.error,
+                                                    style = MaterialTheme.typography.bodySmall
+                                                )
+                                            }
+                                            if (offlineStorageSnapshot.chapters.isEmpty() && !offlineStorageBusy) {
+                                                Text(
+                                                    "还没有离线章节。可以在章节列表中点击下载图标。",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                        }
+                                        items(
+                                            offlineStorageSnapshot.chapters,
+                                            key = { "offline:" + it.chapterKey }
+                                        ) { saved ->
+                                            val sizeLabel = if (saved.bytes < 1024L * 1024L) {
+                                                "${saved.bytes / 1024L} KiB"
+                                            } else {
+                                                "${saved.bytes / (1024L * 1024L)} MiB"
+                                            }
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth()
+                                                    .testTag("manga-offline-item-${saved.chapterKey}")
+                                                    .padding(vertical = 5.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Column(
+                                                    modifier = Modifier.weight(1f),
+                                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                                ) {
+                                                    Text(saved.bookTitle, style = MaterialTheme.typography.bodyMedium)
+                                                    Text(saved.chapterTitle, style = MaterialTheme.typography.labelSmall)
+                                                    Text(
+                                                        "${saved.sourceName} · ${saved.pageCount} 页 · $sizeLabel",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
+                                                }
+                                                TextButton(
+                                                    modifier = Modifier.testTag("manga-offline-open-${saved.chapterKey}"),
+                                                    onClick = { openSavedOfflineChapter(saved) },
+                                                    enabled = !mangaBusy && saved.sourceId.isNotBlank() &&
+                                                        saved.sourceRevision.isNotBlank() && saved.bookKey.isNotBlank() &&
+                                                        saved.chapterUrl.isNotBlank()
+                                                ) { Text("打开") }
+                                                TextButton(
+                                                    modifier = Modifier.testTag("manga-offline-delete-${saved.chapterKey}"),
+                                                    onClick = {
+                                                        scope.launch {
+                                                            val deleted = offlineChapterStore.delete(saved.chapterKey)
+                                                            if (deleted) {
+                                                                mangaOfflineProgress = mangaOfflineProgress +
+                                                                    (saved.chapterKey to "已删除离线副本")
+                                                            }
+                                                            refreshOfflineStorage()
+                                                        }
+                                                    },
+                                                    enabled = !offlineStorageBusy
+                                                ) { Text("删除") }
+                                            }
+                                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                                        }
+                                    }
                                 item {
                                     TextButton(
                                         modifier = Modifier.testTag("manga-source-selector"),
