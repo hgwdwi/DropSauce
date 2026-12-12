@@ -28,6 +28,7 @@ import io.github.hgwdwi.tsubakireader.next.reader.OfflineOnlyMangaSourceEngine
 import io.github.hgwdwi.tsubakireader.next.source.MangaChapter
 import io.github.hgwdwi.tsubakireader.next.source.MangaDetail
 import io.github.hgwdwi.tsubakireader.next.source.MangaPageRef
+import io.github.hgwdwi.tsubakireader.next.source.MangaImageDecoder
 import io.github.hgwdwi.tsubakireader.next.source.MangaSearchHit
 import io.github.hgwdwi.tsubakireader.next.source.MangaSearchRequest
 import io.github.hgwdwi.tsubakireader.next.source.MangaSourceEngine
@@ -63,6 +64,69 @@ class MangaReaderUiTest {
         composeRule.runOnIdle { showPage.value = false }
         composeRule.waitForIdle()
         assertTrue("Leaving composition must deterministically recycle the bitmap", bitmap.isRecycled)
+    }
+
+    @Test
+    fun verticalReaderUsesLazyRegionTilesForTallWebtoonImages() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val store = MangaReaderStore(context)
+        runBlocking {
+            store.clearCache()
+            store.saveMode(MangaReadingMode.VERTICAL)
+        }
+
+        val tallImage = png(900, 10_000, Color.CYAN)
+        val info = MangaImageDecoder.inspect(tallImage)
+        assertTrue("The fixture must exercise the tiled reader path", info.requiresTiling)
+        val engine = ReaderFixtureEngine(mapOf(0 to tallImage), pageCount = 1)
+        val source = SourceDescriptor(
+            id = "reader-tiled-ui-fixture",
+            name = "Reader tiled UI fixture",
+            baseUrl = "https://reader-tiled-ui.example/",
+            rawConfiguration = "{}",
+            enabled = false,
+        )
+        val chapter = MangaChapter("长图测试", "https://reader-tiled-ui.example/chapter/1", 0)
+        val session = MangaReaderSession(
+            source = source,
+            revision = "tiled-ui-v1",
+            engine = engine,
+            bookTitle = "长图分块测试漫画",
+            bookKey = "https://reader-tiled-ui.example/comic",
+            chapters = listOf(chapter),
+            chapterIndex = 0,
+            pages = engine.pagesFor(chapter),
+        )
+
+        try {
+            composeRule.setContent {
+                MaterialTheme {
+                    MangaReaderScreen(initialSession = session, onClose = {})
+                }
+            }
+            val firstTile = "第 1 页 · 图块 1/${info.tileCount}"
+            val lastTile = "第 1 页 · 图块 ${info.tileCount}/${info.tileCount}"
+            composeRule.waitUntil(15_000) {
+                composeRule.onAllNodesWithContentDescription(firstTile)
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            assertTrue("The full-page image must not be rendered alongside the tiles",
+                composeRule.onAllNodesWithContentDescription("第 1 页")
+                    .fetchSemanticsNodes().isEmpty())
+
+            composeRule.onNodeWithTag("webtoon-tile-list")
+                .performScrollToNode(hasContentDescription(lastTile))
+            composeRule.waitUntil(15_000) {
+                composeRule.onAllNodesWithContentDescription(lastTile)
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+        } finally {
+            composeRule.waitForIdle()
+            runBlocking {
+                store.saveMode(MangaReadingMode.VERTICAL)
+                store.clearCache()
+            }
+        }
     }
 
     @Test
@@ -486,8 +550,10 @@ class MangaReaderUiTest {
         }
     }
 
-    private fun png(color: Int): ByteArray {
-        val bitmap = Bitmap.createBitmap(240, 320, Bitmap.Config.ARGB_8888)
+    private fun png(color: Int): ByteArray = png(240, 320, color)
+
+    private fun png(width: Int, height: Int, color: Int): ByteArray {
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         bitmap.eraseColor(color)
         return ByteArrayOutputStream().use { output ->
             try {
