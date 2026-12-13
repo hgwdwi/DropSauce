@@ -78,6 +78,8 @@ PY
         test "$(grep -c 'LIVE_NOVEL_PACK id=' "$out/live-evidence.log" || true)" -eq 5 || rc=1
         grep -q 'LIVE_NOVEL_BUILTIN_PASS' "$out/live-evidence.log" || rc=1
         grep -q 'LIVE_NOVELIA_BUILTIN_PASS' "$out/live-evidence.log" || rc=1
+        test "$(grep -c 'LIVE_NOVELIA_TRANSLATION_PASS selected=' "$out/live-evidence.log" || true)" -eq 4 || rc=1
+        grep -q 'LIVE_NOVELIA_BILINGUAL_PASS' "$out/live-evidence.log" || rc=1
     fi
     if [[ "$cls" == "MangaLiveNetworkTest" ]]; then
         grep -q 'LIVE_INDEX entries=' "$out/live-evidence.log" || rc=1
@@ -111,7 +113,7 @@ run_class LegadoRuleAndroidCompatibilityTest 1
 run_class MangaReaderStoreTest 14
 run_class MangaOfflineChapterStoreTest 4
 run_class MangaReaderUiTest 8
-run_class NovelReaderUiTest 2
+run_class NovelReaderUiTest 3
 run_class MangaMainActivityUiTest 1
 run_class BrowseResultCardsUiTest 1
 run_class MihonHomeNavigationUiTest 1
