@@ -13,8 +13,12 @@ import androidx.compose.ui.test.swipeUp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.hgwdwi.tsubakireader.next.source.NovelChapter
 import io.github.hgwdwi.tsubakireader.next.source.NovelContent
+import io.github.hgwdwi.tsubakireader.next.source.NovelContentMode
+import io.github.hgwdwi.tsubakireader.next.source.NovelReadingOptions
+import io.github.hgwdwi.tsubakireader.next.source.NovelTranslationEngine
 import java.util.concurrent.CopyOnWriteArrayList
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -83,6 +87,42 @@ class NovelReaderUiTest {
             assertTrue(closed == 1)
         }
     }
+
+
+    @Test
+    fun translationPanelCanSelectGptAndBilingualMode() {
+        composeRule.setContent {
+            var options by remember { mutableStateOf(NovelReadingOptions()) }
+            MaterialTheme {
+                NovelReaderScreen(
+                    workTitle = "翻译设置测试",
+                    chapter = chapter,
+                    content = content,
+                    initialProgressPermille = 0,
+                    canPrevious = false,
+                    canNext = false,
+                    onClose = {},
+                    onPrevious = {},
+                    onNext = {},
+                    onProgress = { _, _ -> },
+                    readingOptions = options,
+                    showTranslationSettings = true,
+                    onReadingOptionsChange = { options = it }
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("novel-reader-translation-settings").performClick()
+        composeRule.onNodeWithTag("novel-reader-translation-panel").assertIsDisplayed()
+        composeRule.onNodeWithTag("novel-reader-engine-selector").performClick()
+        composeRule.onNodeWithTag("novel-reader-engine-GPT").performClick()
+        composeRule.onNodeWithTag("novel-reader-mode-selector").performClick()
+        composeRule.onNodeWithTag("novel-reader-mode-BILINGUAL").performClick()
+
+        composeRule.onNodeWithText("GPT").assertIsDisplayed()
+        composeRule.onNodeWithText("中日对照").assertIsDisplayed()
+    }
+
 
     @Test
     fun scrollingReportsProgressAndCloseFlushesLatestPosition() {

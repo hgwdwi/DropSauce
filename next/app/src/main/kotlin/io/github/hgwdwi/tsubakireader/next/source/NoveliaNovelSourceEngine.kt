@@ -259,6 +259,12 @@ class NoveliaNovelSourceEngine(
     override suspend fun loadContent(
         source: SourceDescriptor,
         chapter: NovelChapter
+    ): NovelContent = loadContent(source, chapter, NovelReadingOptions())
+
+    override suspend fun loadContent(
+        source: SourceDescriptor,
+        chapter: NovelChapter,
+        options: NovelReadingOptions
     ): NovelContent {
         val url = validateChapterUrl(chapter.url)
         val root = fetchJson(url).asObject("章节正文响应")
@@ -269,27 +275,82 @@ class NoveliaNovelSourceEngine(
             throw IllegalStateException("该章节受站点权限或付费限制；阅读器不会尝试绕过")
         }
 
-        val translated = listOf("sakuraParagraphs", "baiduParagraphs", "youdaoParagraphs")
-            .asSequence()
-            .map { root.stringArray(it) }
-            .firstOrNull { it.isNotEmpty() }
         val original = root.stringArray("paragraphs")
-        val plainContent = root.firstString("content", "text")
-        val paragraphs = translated ?: original
-        val text = when {
-            paragraphs.isNotEmpty() -> paragraphs.joinToString("\n\n")
-            plainContent.isNotBlank() -> plainContent
-            else -> ""
+        val fallbackOrder = listOf(
+            options.translationEngine,
+            NovelTranslationEngine.SAKURA,
+            NovelTranslationEngine.GPT,
+            NovelTranslationEngine.YOUDAO,
+            NovelTranslationEngine.BAIDU
+        ).distinct()
+        val availableTranslation = fallbackOrder.mapNotNull { candidate ->
+            root.stringArray(candidate.responseField)
+                .takeIf { it.isNotEmpty() }
+                ?.let { candidate to it }
+        }.firstOrNull()
+        val actualEngine = availableTranslation?.first
+        val translated = availableTranslation?.second.orEmpty()
+
+        val text = when (options.contentMode) {
+            NovelContentMode.CHINESE -> when {
+                translated.isNotEmpty() -> translated.joinToString("\n\n")
+                original.isNotEmpty() -> "【日文原文】\n" + original.joinToString("\n\n")
+                else -> ""
+            }
+            NovelContentMode.JAPANESE -> when {
+                original.isNotEmpty() -> original.joinToString("\n\n")
+                translated.isNotEmpty() -> translated.joinToString("\n\n")
+                else -> ""
+            }
+            NovelContentMode.BILINGUAL -> {
+                when {
+                    original.isNotEmpty() && translated.isNotEmpty() -> buildList {
+                        repeat(maxOf(original.size, translated.size)) { index ->
+                            original.getOrNull(index)?.let(::add)
+                            translated.getOrNull(index)?.let(::add)
+                        }
+                    }.joinToString("\n\n")
+                    translated.isNotEmpty() -> translated.joinToString("\n\n")
+                    original.isNotEmpty() -> original.joinToString("\n\n")
+                    else -> ""
+                }
+            }
         }
-        require(text.isNotBlank()) { "章节没有可读取的翻译或原文" }
-        val rendered = if (translated == null && original.isNotEmpty()) "【日文原文】\n" + text else text
+        require(text.isNotBlank()) { "该章节没有可读取的原文或翻译" }
+
+        val notice = when {
+            options.contentMode == NovelContentMode.JAPANESE &&
+                original.isEmpty() && translated.isNotEmpty() ->
+                "本章没有日文原文，已回退显示\${actualEngine?.label ?: "现有"}译文"
+            options.contentMode != NovelContentMode.JAPANESE &&
+                translated.isEmpty() && original.isNotEmpty() ->
+                "本章没有可用的中文机翻，已回退显示日文原文"
+            actualEngine != null && actualEngine != options.translationEngine &&
+                options.contentMode != NovelContentMode.JAPANESE ->
+                "本章没有\${options.translationEngine.label}译文，已回退到\${actualEngine.label}"
+            options.contentMode == NovelContentMode.BILINGUAL &&
+                original.isEmpty() && translated.isNotEmpty() ->
+                "本章缺少日文原文，当前仅显示中文译文"
+            options.contentMode == NovelContentMode.BILINGUAL &&
+                translated.isEmpty() && original.isNotEmpty() ->
+                "本章缺少中文译文，当前仅显示日文原文"
+            else -> null
+        }
+        val engineLabel = when {
+            options.contentMode == NovelContentMode.JAPANESE && original.isNotEmpty() -> "日文原文"
+            actualEngine != null -> actualEngine.label
+            else -> "日文原文"
+        }
         return NovelContent(
             title = chapter.title,
-            text = rendered,
+            text = text,
             nextPageUrl = null,
             previousPageUrl = null,
             pagesLoaded = 1,
-            isTruncated = false
+            isTruncated = false,
+            translationEngineLabel = engineLabel,
+            contentModeLabel = options.contentMode.label,
+            translationNotice = notice
         )
     }
 

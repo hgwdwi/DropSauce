@@ -1,5 +1,6 @@
 package io.github.hgwdwi.tsubakireader.next
 
+import android.content.Context
 import android.os.Build
 import android.os.Bundle
 import android.util.Log
@@ -140,6 +141,9 @@ import io.github.hgwdwi.tsubakireader.next.source.NovelDetail
 import io.github.hgwdwi.tsubakireader.next.source.NovelSearchHit
 import io.github.hgwdwi.tsubakireader.next.source.NovelSearchRequest
 import io.github.hgwdwi.tsubakireader.next.source.NovelContent
+import io.github.hgwdwi.tsubakireader.next.source.NovelReadingOptions
+import io.github.hgwdwi.tsubakireader.next.source.NovelTranslationEngine
+import io.github.hgwdwi.tsubakireader.next.source.NovelContentMode
 import io.github.hgwdwi.tsubakireader.next.source.SourceDescriptor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -449,6 +453,27 @@ private fun TsubakiNextApp(
     onExportFullBackup: () -> Unit,
     onImportFullBackup: () -> Unit
 ) {
+    val appContext = LocalContext.current.applicationContext
+    val novelReadingPreferences = remember(appContext) {
+        appContext.getSharedPreferences("novel-reading-options", Context.MODE_PRIVATE)
+    }
+    var novelReadingOptions by remember(novelReadingPreferences) {
+        mutableStateOf(
+            NovelReadingOptions(
+                translationEngine = runCatching {
+                    NovelTranslationEngine.valueOf(
+                        novelReadingPreferences.getString("translation_engine", "SAKURA") ?: "SAKURA"
+                    )
+                }.getOrDefault(NovelTranslationEngine.SAKURA),
+                contentMode = runCatching {
+                    NovelContentMode.valueOf(
+                        novelReadingPreferences.getString("content_mode", "CHINESE") ?: "CHINESE"
+                    )
+                }.getOrDefault(NovelContentMode.CHINESE)
+            )
+        )
+    }
+    var novelTranslationStatus by remember { mutableStateOf("") }
     var selectedTab by remember { mutableStateOf(AppTab.Library) }
     var browseSection by remember { mutableStateOf(BrowseSection.NOVELS) }
     val sources by database.sourceDao().observeAll().collectAsState(initial = emptyList())
@@ -770,7 +795,7 @@ private fun TsubakiNextApp(
             readingContent = null
             runCatching {
                 withContext(Dispatchers.IO) {
-                    novelEngine.loadContent(descriptor(source), chapter)
+                    novelEngine.loadContent(descriptor(source), chapter, novelReadingOptions)
                 }
             }.onSuccess { content ->
                 val at = System.currentTimeMillis()
@@ -783,6 +808,7 @@ private fun TsubakiNextApp(
                 )
                 novelWork = updatedWork
                 readingContent = content
+                novelTranslationStatus = content.translationNotice.orEmpty()
                 withContext(Dispatchers.IO) {
                     database.sourceDao().updateVerificationState(source.id, "CONTENT_PASSED")
                     database.libraryDao().recordRead(
@@ -797,6 +823,45 @@ private fun TsubakiNextApp(
                 statusMessage = "正文读取成功；阅读进度将自动保存"
             }.onFailure { error ->
                 statusMessage = error.message ?: "正文加载失败"
+            }
+            busy = false
+        }
+    }
+
+    fun changeNovelReadingOptions(options: NovelReadingOptions) {
+        if (options == novelReadingOptions) return
+        val previous = novelReadingOptions
+        novelReadingOptions = options
+        novelReadingPreferences.edit()
+            .putString("translation_engine", options.translationEngine.name)
+            .putString("content_mode", options.contentMode.name)
+            .apply()
+
+        val chapter = currentChapter ?: return
+        val work = novelWork ?: return
+        val source = availableNovelSources.firstOrNull { it.id == work.sourceId } ?: return
+        if (!NoveliaNovelSourceEngine.supports(descriptor(source))) return
+
+        scope.launch {
+            busy = true
+            novelTranslationStatus = "正在切换翻译设置并重新加载本章……"
+            val result = runCatching {
+                withContext(Dispatchers.IO) {
+                    novelEngine.loadContent(descriptor(source), chapter, options)
+                }
+            }
+            result.onSuccess { content ->
+                if (currentChapter?.url == chapter.url && novelWork?.id == work.id) {
+                    readingContent = content
+                    novelTranslationStatus = content.translationNotice ?: "已应用：\${options.translationEngine.label} · \${options.contentMode.label}"
+                }
+            }.onFailure { error ->
+                novelReadingOptions = previous
+                novelReadingPreferences.edit()
+                    .putString("translation_engine", previous.translationEngine.name)
+                    .putString("content_mode", previous.contentMode.name)
+                    .apply()
+                novelTranslationStatus = "切换失败，已恢复原设置：\${error.message ?: "章节加载失败"}"
             }
             busy = false
         }
@@ -1477,7 +1542,7 @@ private fun TsubakiNextApp(
                             if (chapter == null) statusMessage = "原章节未找到，请手动选择目录"
                             else {
                                 val content = withContext(Dispatchers.IO) {
-                                    novelEngine.loadContent(descriptor(source), chapter)
+                                    novelEngine.loadContent(descriptor(source), chapter, novelReadingOptions)
                                 }
                                 val savedProgress = if (work.pageCount == NOVEL_PROGRESS_STEPS) {
                                     work.page.coerceIn(0, NOVEL_PROGRESS_STEPS)
@@ -1493,6 +1558,7 @@ private fun TsubakiNextApp(
                                 novelWork = resumedWork
                                 currentChapter = chapter
                                 readingContent = content
+                                novelTranslationStatus = content.translationNotice.orEmpty()
                                 withContext(Dispatchers.IO) {
                                     dao.recordRead(
                                         resumedWork, chapter.url, chapter.title,
@@ -1660,6 +1726,13 @@ private fun TsubakiNextApp(
                 chapter = activeNovelChapter,
                 content = activeNovelContent,
                 initialProgressPermille = initialProgress,
+                readingOptions = novelReadingOptions,
+                showTranslationSettings = readerSource?.let {
+                    NoveliaNovelSourceEngine.supports(descriptor(it))
+                } == true,
+                isLoadingTranslation = busy,
+                translationStatus = novelTranslationStatus,
+                onReadingOptionsChange = ::changeNovelReadingOptions,
                 canPrevious = currentChapterIndex > 0 && !busy,
                 canNext = currentChapterIndex >= 0 && currentChapterIndex < chapters.lastIndex && !busy,
                 onClose = { readingContent = null },

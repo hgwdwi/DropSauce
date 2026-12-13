@@ -128,6 +128,85 @@ class NoveliaNovelSourceEngineTest {
         assertEquals(4, transport.requests.size)
     }
 
+
+    @Test
+    fun supportsGptBaiduAndYoudaoTranslationEngines() = runBlocking {
+        val cases = listOf(
+            Triple(NovelTranslationEngine.GPT, """{"paragraphs":["日本語"],"gptParagraphs":["GPT 中文"]}""", "GPT 中文"),
+            Triple(NovelTranslationEngine.BAIDU, """{"paragraphs":["日本語"],"baiduParagraphs":["百度中文"]}""", "百度中文"),
+            Triple(NovelTranslationEngine.YOUDAO, """{"paragraphs":["日本語"],"youdaoParagraphs":["有道中文"]}""", "有道中文")
+        )
+        cases.forEach { (engineChoice, payload, expected) ->
+            val transport = FakeTransport { payload }
+            val content = NoveliaNovelSourceEngine(transport).loadContent(
+                source,
+                NovelChapter("测试章", "https://n.novelia.cc/api/novel/syosetu/n3583hs/chapter/ch-1", 0),
+                NovelReadingOptions(engineChoice, NovelContentMode.CHINESE)
+            )
+            assertEquals(engineChoice.label, content.translationEngineLabel)
+            assertEquals(expected, content.text)
+        }
+    }
+
+    @Test
+    fun bilingualModeAlternatesJapaneseAndSelectedTranslationByParagraph() = runBlocking {
+        val transport = FakeTransport {
+            """{"paragraphs":["日本語一","日本語二"],"sakuraParagraphs":["中文一","中文二"]}"""
+        }
+        val content = NoveliaNovelSourceEngine(transport).loadContent(
+            source,
+            NovelChapter("双语章", "https://n.novelia.cc/api/novel/syosetu/n3583hs/chapter/ch-1", 0),
+            NovelReadingOptions(NovelTranslationEngine.SAKURA, NovelContentMode.BILINGUAL)
+        )
+        assertEquals("日本語一\n\n中文一\n\n日本語二\n\n中文二", content.text)
+        assertEquals("中日对照", content.contentModeLabel)
+        assertNull(content.translationNotice)
+    }
+
+    @Test
+    fun missingPreferredTranslationFallsBackWithVisibleNotice() = runBlocking {
+        val transport = FakeTransport {
+            """{"paragraphs":["日本語"],"gptParagraphs":["GPT 回退译文"]}"""
+        }
+        val content = NoveliaNovelSourceEngine(transport).loadContent(
+            source,
+            NovelChapter("回退章", "https://n.novelia.cc/api/novel/syosetu/n3583hs/chapter/ch-1", 0),
+            NovelReadingOptions(NovelTranslationEngine.SAKURA, NovelContentMode.CHINESE)
+        )
+        assertEquals("GPT 回退译文", content.text)
+        assertEquals("GPT", content.translationEngineLabel)
+        assertTrue(content.translationNotice.orEmpty().contains("没有Sakura译文"))
+    }
+
+    @Test
+    fun japaneseOnlyModeUsesOriginalWithoutDependingOnTranslations() = runBlocking {
+        val transport = FakeTransport {
+            """{"paragraphs":["日本語の本文"],"sakuraParagraphs":["中文译文"]}"""
+        }
+        val content = NoveliaNovelSourceEngine(transport).loadContent(
+            source,
+            NovelChapter("原文章", "https://n.novelia.cc/api/novel/syosetu/n3583hs/chapter/ch-1", 0),
+            NovelReadingOptions(NovelTranslationEngine.BAIDU, NovelContentMode.JAPANESE)
+        )
+        assertEquals("日本語の本文", content.text)
+        assertEquals("日文原文", content.translationEngineLabel)
+        assertEquals("仅日文原文", content.contentModeLabel)
+    }
+
+    @Test
+    fun bilingualModeDegradesGracefullyWhenOnlyOneLanguageIsAvailable() = runBlocking {
+        val transport = FakeTransport {
+            """{"paragraphs":["只有日文"]}"""
+        }
+        val content = NoveliaNovelSourceEngine(transport).loadContent(
+            source,
+            NovelChapter("缺译文", "https://n.novelia.cc/api/novel/syosetu/n3583hs/chapter/ch-1", 0),
+            NovelReadingOptions(NovelTranslationEngine.SAKURA, NovelContentMode.BILINGUAL)
+        )
+        assertEquals("只有日文", content.text)
+        assertTrue(content.translationNotice.orEmpty().contains("缺少中文译文"))
+    }
+
     @Test
     fun dispatchOnlySelectsNativeAdapterForItsOwnBuiltInRecord() {
         assertTrue(NoveliaNovelSourceEngine.supports(source))

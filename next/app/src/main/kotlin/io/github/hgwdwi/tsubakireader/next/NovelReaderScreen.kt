@@ -1,6 +1,7 @@
 package io.github.hgwdwi.tsubakireader.next
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -10,6 +11,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -38,6 +41,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.hgwdwi.tsubakireader.next.source.NovelChapter
 import io.github.hgwdwi.tsubakireader.next.source.NovelContent
+import io.github.hgwdwi.tsubakireader.next.source.NovelContentMode
+import io.github.hgwdwi.tsubakireader.next.source.NovelReadingOptions
+import io.github.hgwdwi.tsubakireader.next.source.NovelTranslationEngine
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -57,11 +63,19 @@ internal fun NovelReaderScreen(
     onClose: () -> Unit,
     onPrevious: () -> Unit,
     onNext: () -> Unit,
-    onProgress: (chapterUrl: String, progressPermille: Int) -> Unit
+    onProgress: (chapterUrl: String, progressPermille: Int) -> Unit,
+    readingOptions: NovelReadingOptions = NovelReadingOptions(),
+    showTranslationSettings: Boolean = false,
+    isLoadingTranslation: Boolean = false,
+    translationStatus: String = "",
+    onReadingOptionsChange: (NovelReadingOptions) -> Unit = {}
 ) {
     val scrollState = rememberScrollState()
     var fontSize by remember { mutableFloatStateOf(18f) }
     var typographyExpanded by remember { mutableStateOf(false) }
+    var translationSettingsExpanded by remember { mutableStateOf(false) }
+    var translationEngineMenuExpanded by remember { mutableStateOf(false) }
+    var contentModeMenuExpanded by remember { mutableStateOf(false) }
     var progressPermille by remember { mutableIntStateOf(initialProgressPermille.coerceIn(0, 1000)) }
     var progressRestored by remember { mutableStateOf(false) }
     val latestOnProgress by rememberUpdatedState(onProgress)
@@ -128,6 +142,13 @@ internal fun NovelReaderScreen(
                     }
                 },
                 actions = {
+                    if (showTranslationSettings) {
+                        TextButton(
+                            onClick = { translationSettingsExpanded = !translationSettingsExpanded },
+                            enabled = !isLoadingTranslation,
+                            modifier = Modifier.testTag("novel-reader-translation-settings")
+                        ) { Text(if (isLoadingTranslation) "切换中…" else "译文") }
+                    }
                     TextButton(
                         onClick = { typographyExpanded = !typographyExpanded },
                         modifier = Modifier.testTag("novel-reader-settings")
@@ -181,6 +202,94 @@ internal fun NovelReaderScreen(
             modifier = Modifier.fillMaxSize().padding(insets),
             verticalArrangement = Arrangement.spacedBy(0.dp)
         ) {
+            if (translationSettingsExpanded && showTranslationSettings) {
+                Surface(
+                    tonalElevation = 2.dp,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)
+                        .testTag("novel-reader-translation-panel")
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text("翻译引擎", style = MaterialTheme.typography.labelLarge)
+                            Box {
+                                TextButton(
+                                    onClick = { translationEngineMenuExpanded = true },
+                                    enabled = !isLoadingTranslation,
+                                    modifier = Modifier.testTag("novel-reader-engine-selector")
+                                ) { Text(readingOptions.translationEngine.label) }
+                                DropdownMenu(
+                                    expanded = translationEngineMenuExpanded,
+                                    onDismissRequest = { translationEngineMenuExpanded = false }
+                                ) {
+                                    NovelTranslationEngine.entries.forEach { engine ->
+                                        DropdownMenuItem(
+                                            text = { Text(engine.label) },
+                                            modifier = Modifier.testTag("novel-reader-engine-\${engine.name}"),
+                                            onClick = {
+                                                translationEngineMenuExpanded = false
+                                                if (engine != readingOptions.translationEngine) {
+                                                    saveCurrentPosition()
+                                                    onReadingOptionsChange(readingOptions.copy(translationEngine = engine))
+                                                }
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text("正文显示", style = MaterialTheme.typography.labelLarge)
+                            Box {
+                                TextButton(
+                                    onClick = { contentModeMenuExpanded = true },
+                                    enabled = !isLoadingTranslation,
+                                    modifier = Modifier.testTag("novel-reader-mode-selector")
+                                ) { Text(readingOptions.contentMode.label) }
+                                DropdownMenu(
+                                    expanded = contentModeMenuExpanded,
+                                    onDismissRequest = { contentModeMenuExpanded = false }
+                                ) {
+                                    NovelContentMode.entries.forEach { mode ->
+                                        DropdownMenuItem(
+                                            text = { Text(mode.label) },
+                                            modifier = Modifier.testTag("novel-reader-mode-\${mode.name}"),
+                                            onClick = {
+                                                contentModeMenuExpanded = false
+                                                if (mode != readingOptions.contentMode) {
+                                                    saveCurrentPosition()
+                                                    onReadingOptionsChange(readingOptions.copy(contentMode = mode))
+                                                }
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        if (translationStatus.isNotBlank()) {
+                            Text(
+                                translationStatus,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.testTag("novel-reader-translation-status")
+                            )
+                        }
+                        Text(
+                            "切换后会重新加载当前章节，并保留阅读进度。",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
             if (typographyExpanded) {
                 Column(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp),
@@ -223,6 +332,26 @@ internal fun NovelReaderScreen(
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth().testTag("novel-reader-chapter-title")
                 )
+                val contentLabels = listOfNotNull(
+                    content.translationEngineLabel,
+                    content.contentModeLabel
+                ).joinToString(" · ")
+                if (contentLabels.isNotBlank()) {
+                    Text(
+                        contentLabels,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.fillMaxWidth().testTag("novel-reader-content-label")
+                    )
+                }
+                content.translationNotice?.takeIf(String::isNotBlank)?.let { notice ->
+                    Text(
+                        notice,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.tertiary,
+                        modifier = Modifier.fillMaxWidth().testTag("novel-reader-content-notice")
+                    )
+                }
                 SelectionContainer {
                     Text(
                         content.text,

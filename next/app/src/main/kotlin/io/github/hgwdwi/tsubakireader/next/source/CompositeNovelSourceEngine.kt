@@ -25,4 +25,10 @@ class CompositeNovelSourceEngine(
 
     override suspend fun loadContent(source: SourceDescriptor, chapter: NovelChapter): NovelContent =
         delegate(source).loadContent(source, chapter)
+
+    override suspend fun loadContent(
+        source: SourceDescriptor,
+        chapter: NovelChapter,
+        options: NovelReadingOptions
+    ): NovelContent = delegate(source).loadContent(source, chapter, options)
 }
