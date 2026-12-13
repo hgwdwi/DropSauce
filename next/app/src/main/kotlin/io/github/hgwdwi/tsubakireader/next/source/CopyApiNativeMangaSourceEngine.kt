@@ -171,7 +171,7 @@ class CopyApiNativeMangaSourceEngine(
                 require(output.size < MAX_CHAPTERS) { "章节数量超过 2000 条安全上限" }
                 val page = api<ChapterListDto>(
                     config,
-                    "comic/\$pathWord/group/\${group.pathWord}/chapters",
+                    "comic/$pathWord/group/${group.pathWord}/chapters",
                     listOf(
                         "limit" to CHAPTER_PAGE_SIZE.toString(),
                         "offset" to offset.toString()
@@ -213,7 +213,7 @@ class CopyApiNativeMangaSourceEngine(
             Provider.RELA -> {
                 val result = api<ChapterResultDto>(
                     config,
-                    "comic/\${identifiers.first}/chapter/\${identifiers.second}",
+                    "comic/${identifiers.first}/chapter/${identifiers.second}",
                     listOf("platform" to "1")
                 )
                 if (result.isLock) return emptyList()
@@ -266,7 +266,7 @@ class CopyApiNativeMangaSourceEngine(
     }
 
     private suspend fun getComic(config: Config, pathWord: String): ComicDetailsDto =
-        api(config, "comic2/\$pathWord", listOf("platform" to "1"))
+        api(config, "comic2/$pathWord", listOf("platform" to "1"))
 
     private suspend fun loadCopyMangaImages(config: Config, chapterUrl: String): List<ImageDto> {
         val desktopHeaders = mapOf(
@@ -618,7 +618,7 @@ class OkHttpNativeMangaApiTransport(
             if (!response.isSuccessful) {
                 throw MangaSourceException(
                     "HTTP",
-                    "HTTP \${response.code}：\${response.request.url.host}"
+                    "HTTP ${response.code}：${response.request.url.host}"
                 )
             }
             val body = response.body
@@ -752,7 +752,7 @@ private data class ChapterDto(
         order: Int
     ): MangaChapter {
         val url = config.chapterUrl(comicPathWord, uuid)
-        val chapterTitle = if (group.pathWord == "default") name else "\${group.name}：$name"
+        val chapterTitle = if (group.pathWord == "default") name else "${group.name}：$name"
         return MangaChapter(
             title = chapterTitle,
             url = url,
