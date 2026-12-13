@@ -100,7 +100,7 @@ class CopyApiNativeMangaSourceEngineTest {
                 chapterApi to envelope(chapterList),
                 chapterPage to desktopHtml
             ),
-            byteResponses = imageUrls.associateWith { byteArrayOf(1, 2, 3, 4) }
+            byteResponses = imageUrls.mapIndexed { index, url -> url to byteArrayOf((index + 1).toByte(), 2, 3, 4) }.toMap()
         )
         val engine = CopyApiNativeMangaSourceEngine(transport)
         val report = MangaAcceptance { 720 to 960 }.run(
@@ -188,7 +188,7 @@ class CopyApiNativeMangaSourceEngineTest {
                 chapterApi to envelope(chapterList),
                 pageApi to envelope(pageResult)
             ),
-            byteResponses = imageUrls.associateWith { byteArrayOf(5, 6, 7, 8) }
+            byteResponses = imageUrls.mapIndexed { index, url -> url to byteArrayOf((index + 5).toByte(), 6, 7, 8) }.toMap()
         )
         val engine = CopyApiNativeMangaSourceEngine(transport)
         val report = MangaAcceptance { 720 to 960 }.run(
