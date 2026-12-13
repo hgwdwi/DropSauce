@@ -90,10 +90,11 @@ object MangaSourcePackImporter {
                 originalEnabled = false,
                 enabled = false,
                 classification = "MANGA_NATIVE_JSON",
-                ruleCompatibility = if (obj.string("engine") == GoDaNativeMangaSourceEngine.ENGINE_ID) {
-                    "GODA_NATIVE_V1"
-                } else {
-                    "NATIVE_MANGA_CSS_V1"
+                ruleCompatibility = when (obj.string("engine")) {
+                    GoDaNativeMangaSourceEngine.ENGINE_ID -> "GODA_NATIVE_V1"
+                    "copy-manga-native-v1" -> "COPY_API_NATIVE_V1"
+                    "rela-manga-native-v1" -> "RELA_API_NATIVE_V1"
+                    else -> "NATIVE_MANGA_CSS_V1"
                 },
                 verificationState = if (validUrl) {
                     SourceVerification.IMPORTED_UNVERIFIED.name
