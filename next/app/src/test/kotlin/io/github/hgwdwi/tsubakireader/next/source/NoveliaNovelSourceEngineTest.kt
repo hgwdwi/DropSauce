@@ -25,7 +25,7 @@ class NoveliaNovelSourceEngineTest {
     }
 
     @Test
-    fun searchBuildsPagedNonR18RequestAndParsesApiItems() = runBlocking {
+    fun searchBuildsPagedRequestAndParsesApiItems() = runBlocking {
         val transport = FakeTransport {
             """{"items":[{"providerId":"syosetu","novelId":"n3583hs","titleZh":"测试小说","titleJp":"テスト小説","authors":[{"name":"测试作者"}],"cover":"/cover/test.webp"}]}"""
         }
@@ -41,7 +41,7 @@ class NoveliaNovelSourceEngineTest {
         assertEquals("1", request.queryParameter("page"))
         assertEquals("20", request.queryParameter("pageSize"))
         assertEquals("中文 测试", request.queryParameter("query"))
-        assertEquals("1", request.queryParameter("level"))
+        assertEquals("0", request.queryParameter("level"))
         assertEquals("0", request.queryParameter("type"))
     }
 
@@ -54,7 +54,7 @@ class NoveliaNovelSourceEngineTest {
         val hits = NoveliaNovelSourceEngine(transport).search(source, NovelSearchRequest(""))
         assertEquals("首页推荐小说", hits.single().title)
         assertEquals("", transport.requests.single().toHttpUrl().queryParameter("query"))
-        assertEquals("1", transport.requests.single().toHttpUrl().queryParameter("level"))
+        assertEquals("0", transport.requests.single().toHttpUrl().queryParameter("level"))
     }
 
     @Test
@@ -170,9 +170,26 @@ class NoveliaNovelSourceEngineTest {
             NovelChapter("双语章", "https://n.novelia.cc/api/novel/syosetu/n3583hs/chapter/ch-1", 0),
             NovelReadingOptions(NovelTranslationEngine.SAKURA, NovelContentMode.BILINGUAL)
         )
-        assertEquals("日本語一\n\n中文一\n\n日本語二\n\n中文二", content.text)
+        assertEquals("中文一\n\n日本語一\n\n中文二\n\n日本語二", content.text)
         assertEquals("中日对照", content.contentModeLabel)
         assertNull(content.translationNotice)
+    }
+
+
+    @Test
+    fun bilingualModePreservesParagraphAlignmentAcrossEmptyTranslationEntries() = runBlocking {
+        val transport = FakeTransport {
+            """{"paragraphs":["日本語一","日本語二","日本語三"],"sakuraParagraphs":["中文一","","中文三"]}"""
+        }
+        val content = NoveliaNovelSourceEngine(transport).loadContent(
+            source,
+            NovelChapter("空段落对齐", "https://n.novelia.cc/api/novel/syosetu/n3583hs/chapter/ch-1", 0),
+            NovelReadingOptions(NovelTranslationEngine.SAKURA, NovelContentMode.BILINGUAL)
+        )
+        assertEquals(
+            "中文一\n\n日本語一\n\n日本語二\n\n中文三\n\n日本語三",
+            content.text
+        )
     }
 
     @Test

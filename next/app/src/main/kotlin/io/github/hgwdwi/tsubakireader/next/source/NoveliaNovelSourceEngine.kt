@@ -206,7 +206,7 @@ class NoveliaNovelSourceEngine(
             .addQueryParameter("query", request.keyword)
             .addQueryParameter("provider", PROVIDERS)
             .addQueryParameter("type", "0")
-            .addQueryParameter("level", "1")
+            .addQueryParameter("level", "0")
             .addQueryParameter("translate", "0")
             .addQueryParameter("sort", "0")
             .build()
@@ -316,59 +316,62 @@ class NoveliaNovelSourceEngine(
         ).distinct()
         val availableTranslation = fallbackOrder.mapNotNull { candidate ->
             root.stringArray(candidate.responseField)
-                .takeIf { it.isNotEmpty() }
+                .takeIf { paragraphs -> paragraphs.any { it.isNotBlank() } }
                 ?.let { candidate to it }
         }.firstOrNull()
         val actualEngine = availableTranslation?.first
+        // Keep empty entries so translation and original paragraphs stay aligned by index.
         val translated = availableTranslation?.second.orEmpty()
+        val hasOriginal = original.any { it.isNotBlank() }
+        val hasTranslation = translated.any { it.isNotBlank() }
+        fun renderParagraphs(paragraphs: List<String>): String =
+            paragraphs.filter { it.isNotBlank() }.joinToString("\n\n")
 
         val text = when (options.contentMode) {
             NovelContentMode.CHINESE -> when {
-                translated.isNotEmpty() -> translated.joinToString("\n\n")
-                original.isNotEmpty() -> "【日文原文】\n" + original.joinToString("\n\n")
+                hasTranslation -> renderParagraphs(translated)
+                hasOriginal -> "【日文原文】\n" + renderParagraphs(original)
                 else -> ""
             }
             NovelContentMode.JAPANESE -> when {
-                original.isNotEmpty() -> original.joinToString("\n\n")
-                translated.isNotEmpty() -> translated.joinToString("\n\n")
+                hasOriginal -> renderParagraphs(original)
+                hasTranslation -> renderParagraphs(translated)
                 else -> ""
             }
-            NovelContentMode.BILINGUAL -> {
-                when {
-                    original.isNotEmpty() && translated.isNotEmpty() -> buildList {
-                        repeat(maxOf(original.size, translated.size)) { index ->
-                            original.getOrNull(index)?.let(::add)
-                            translated.getOrNull(index)?.let(::add)
-                        }
-                    }.joinToString("\n\n")
-                    translated.isNotEmpty() -> translated.joinToString("\n\n")
-                    original.isNotEmpty() -> original.joinToString("\n\n")
-                    else -> ""
-                }
+            NovelContentMode.BILINGUAL -> when {
+                hasOriginal && hasTranslation -> buildList {
+                    repeat(maxOf(original.size, translated.size)) { index ->
+                        translated.getOrNull(index)?.takeIf { it.isNotBlank() }?.let { add(it) }
+                        original.getOrNull(index)?.takeIf { it.isNotBlank() }?.let { add(it) }
+                    }
+                }.joinToString("\n\n")
+                hasTranslation -> renderParagraphs(translated)
+                hasOriginal -> renderParagraphs(original)
+                else -> ""
             }
         }
         require(text.isNotBlank()) { "该章节没有可读取的原文或翻译" }
 
-        val notice = when {
-            options.contentMode == NovelContentMode.JAPANESE &&
-                original.isEmpty() && translated.isNotEmpty() ->
-                "本章没有日文原文，已回退显示" + (actualEngine?.label ?: "现有") + "译文"
-            actualEngine != null && actualEngine != options.translationEngine &&
-                options.contentMode != NovelContentMode.JAPANESE ->
-                "本章没有" + options.translationEngine.label + "译文，已回退到" + actualEngine.label
-            options.contentMode == NovelContentMode.BILINGUAL &&
-                original.isEmpty() && translated.isNotEmpty() ->
-                "本章缺少日文原文，当前仅显示中文译文"
-            options.contentMode == NovelContentMode.BILINGUAL &&
-                translated.isEmpty() && original.isNotEmpty() ->
-                "本章缺少中文译文，当前仅显示日文原文"
-            options.contentMode == NovelContentMode.CHINESE &&
-                translated.isEmpty() && original.isNotEmpty() ->
-                "本章没有可用的中文机翻，已回退显示日文原文"
-            else -> null
+        val notices = buildList {
+            if (options.contentMode == NovelContentMode.JAPANESE &&
+                !hasOriginal && hasTranslation
+            ) add("本章没有日文原文，已回退显示" + (actualEngine?.label ?: "现有") + "译文")
+            if (options.contentMode != NovelContentMode.JAPANESE &&
+                actualEngine != null && actualEngine != options.translationEngine
+            ) add("本章没有" + options.translationEngine.label + "译文，已回退到" + actualEngine.label)
+            if (options.contentMode == NovelContentMode.BILINGUAL && !hasOriginal && hasTranslation) {
+                add("本章缺少日文原文，当前仅显示中文译文")
+            }
+            if (options.contentMode == NovelContentMode.BILINGUAL && !hasTranslation && hasOriginal) {
+                add("本章缺少中文译文，当前仅显示日文原文")
+            }
+            if (options.contentMode == NovelContentMode.CHINESE && !hasTranslation && hasOriginal) {
+                add("本章没有可用的中文机翻，已回退显示日文原文")
+            }
         }
+        val notice = notices.distinct().joinToString("；").ifBlank { null }
         val engineLabel = when {
-            options.contentMode == NovelContentMode.JAPANESE && original.isNotEmpty() -> "日文原文"
+            options.contentMode == NovelContentMode.JAPANESE && hasOriginal -> "日文原文"
             actualEngine != null -> actualEngine.label
             else -> "日文原文"
         }
@@ -450,8 +453,7 @@ class NoveliaNovelSourceEngine(
     private fun JsonObject.array(name: String): JsonArray? = this[name] as? JsonArray
 
     private fun JsonObject.stringArray(name: String): List<String> =
-        (this[name] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.trim() }
-            ?.filter { it.isNotBlank() }.orEmpty()
+        (this[name] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.trim() }.orEmpty()
 
     private fun JsonObject.authorText(): String? {
         val authors = this["authors"] ?: this["author"] ?: return null
