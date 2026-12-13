@@ -114,30 +114,58 @@ class NoveliaNovelSourceEngine(
             val hits = search(source, NovelSearchRequest(CHECK_KEYWORD))
             require(hits.isNotEmpty()) { "Novelia 首页书籍列表没有返回可读结果" }
 
-            stage = "DETAIL"
-            val detail = loadDetail(source, hits.first().detailUrl)
-
-            stage = "TOC"
-            val chapters = loadChapters(source, detail)
-            require(chapters.isNotEmpty()) { "详情已打开，但目录没有可读章节" }
-
-            stage = "CONTENT"
             var accepted: Pair<NovelChapter, NovelContent>? = null
+            var inspectedChapterCount = 0
             val failures = mutableListOf<String>()
-            chapters.take(MAX_CONTENT_TEST_CHAPTERS).forEach { chapter ->
-                if (accepted == null) {
-                    val attempt = runCatching { loadContent(source, chapter) }
-                    val content = attempt.getOrNull()
-                    if (content != null && content.text.isNotBlank()) {
-                        accepted = chapter to content
-                    } else {
-                        failures += attempt.exceptionOrNull()?.message ?: "正文为空"
-                    }
+            for (hit in hits.take(MAX_CONTENT_TEST_BOOKS)) {
+                val detail = try {
+                    stage = "DETAIL"
+                    loadDetail(source, hit.detailUrl)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    failures += (hit.title + "：详情失败 " + (error.message ?: "未知错误"))
+                    continue
                 }
+
+                val chapters = try {
+                    stage = "TOC"
+                    loadChapters(source, detail)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    failures += (hit.title + "：目录失败 " + (error.message ?: "未知错误"))
+                    continue
+                }
+                if (chapters.isEmpty()) {
+                    failures += (hit.title + "：目录为空")
+                    continue
+                }
+
+                for (chapter in chapters.take(MAX_CONTENT_TEST_CHAPTERS)) {
+                    inspectedChapterCount++
+                    val content = try {
+                        stage = "CONTENT"
+                        loadContent(source, chapter)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (error: Exception) {
+                        failures += (chapter.title + "：" + (error.message ?: "正文读取失败"))
+                        continue
+                    }
+                    if (content.text.isNotBlank()) {
+                        accepted = chapter to content
+                        break
+                    }
+                    failures += (chapter.title + "：正文为空")
+                }
+                if (accepted != null) break
             }
+
             val result = accepted ?: throw IllegalStateException(
-                "前 " + minOf(chapters.size, MAX_CONTENT_TEST_CHAPTERS) +
-                    " 章均未取得可读正文；" + failures.joinToString("；").take(400)
+                "抽检前 " + minOf(hits.size, MAX_CONTENT_TEST_BOOKS) + " 部作品、" +
+                    inspectedChapterCount + " 章均未取得可读正文；" +
+                    failures.joinToString("；").take(500)
             )
             SourceTestReport(
                 sourceId = source.id,
@@ -145,8 +173,9 @@ class NoveliaNovelSourceEngine(
                 verification = SourceVerification.CONTENT_PASSED,
                 stage = "CONTENT",
                 checkedAtEpochMs = checkedAt,
-                safeMessage = "完整链路通过：搜索 " + hits.size + " 条，目录 " + chapters.size +
-                    " 章，正文通过「" + result.first.title + "」（" + result.second.text.length + " 字）"
+                safeMessage = "完整链路通过：搜索 " + hits.size + " 条，抽检 " +
+                    inspectedChapterCount + " 章，正文通过「" + result.first.title +
+                    "」（" + result.second.text.length + " 字）"
             )
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -448,6 +477,7 @@ class NoveliaNovelSourceEngine(
         (this[name] as? JsonPrimitive)?.doubleOrNull
 
     companion object {
+        const val MAX_CONTENT_TEST_BOOKS = 5
         const val MAX_CONTENT_TEST_CHAPTERS = 5
         const val PAGE_SIZE = 20
         const val PROVIDERS = "kakuyomu,syosetu,novelup,hameln,pixiv,alphapolis"
