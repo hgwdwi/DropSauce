@@ -69,7 +69,7 @@ class CopyApiNativeMangaSourceEngineTest {
         """.trimIndent()
         val details = """{"comic":$comic,"groups":{"default":{"path_word":"default","name":"默认"}}}"""
         val page0List = (501 downTo 2).joinToString(prefix = "[", postfix = "]") { number ->
-            """{"uuid":"chapter-$number","name":"第$number话","comic_path_word":"test-comic"}"""
+            """{"uuid":"chapter-$number","name":"第" + number + "话","comic_path_word":"test-comic"}"""
         }
         val page1List = """[{"uuid":"chapter-1","name":"第1话","comic_path_word":"test-comic"}]"""
         val transport = FakeTransport(
