@@ -101,6 +101,93 @@ class MangaLiveNetworkTest {
         assertEquals(3, digests.size)
     }
 
+    @Test fun realCopyMangaNativeApiToReaderPipeline(): Unit = runBlocking {
+        assumeTrue("Live network explicitly enabled", liveEnabled())
+        val record = NativeCopyApiMangaSourcePresets.records().first()
+        assertFalse("Built-in Copy Manga source must remain disabled until user verification", record.enabled)
+        exerciseNativeApiSource(record, CopyApiNativeMangaSourceEngine(), "COPY")
+    }
+
+    @Test fun realReLaMangaNativeApiToReaderPipeline(): Unit = runBlocking {
+        assumeTrue("Live network explicitly enabled", liveEnabled())
+        val record = NativeCopyApiMangaSourcePresets.records().last()
+        assertFalse("Built-in ReLa Manga source must remain disabled until user verification", record.enabled)
+        exerciseNativeApiSource(record, CopyApiNativeMangaSourceEngine(), "RELA")
+    }
+
+    private suspend fun exerciseNativeApiSource(
+        record: io.github.hgwdwi.tsubakireader.next.data.SourceRecordEntity,
+        engine: MangaSourceEngine,
+        label: String
+    ) {
+        val source = SourceDescriptor(
+            id = record.id,
+            name = record.name,
+            baseUrl = record.sourceUrl,
+            rawConfiguration = record.rawJson,
+            enabled = record.enabled
+        )
+        val test = engine.test(source)
+        assertEquals(label + " API connectivity failed: " + test.safeMessage,
+            SourceVerification.CONNECTIVITY_PASSED, test.verification)
+
+        val popular = engine.browsePage(
+            source,
+            MangaBrowseRequest(mode = MangaDiscoveryMode.POPULAR, page = 1)
+        )
+        assertTrue(label + " popular feed returned no entries", popular.hits.isNotEmpty())
+        val firstHit = popular.hits.first()
+        val search = engine.searchPage(source, MangaSearchRequest(firstHit.title))
+        assertTrue(label + " title search returned no entries for " + firstHit.title, search.hits.isNotEmpty())
+
+        var selectedTitle: String? = null
+        var selectedChapter: MangaChapter? = null
+        var selectedPages: List<MangaPageRef> = emptyList()
+        var chaptersChecked = 0
+        for (hit in popular.hits.take(5)) {
+            val detail = runCatching { engine.loadDetail(source, hit.detailUrl) }.getOrNull() ?: continue
+            val chapters = runCatching { engine.loadChapters(source, detail) }.getOrDefault(emptyList())
+            chaptersChecked += chapters.size
+            for (chapter in chapters.take(20)) {
+                val pages = runCatching { engine.loadPages(source, chapter) }.getOrDefault(emptyList())
+                if (pages.size >= 3) {
+                    selectedTitle = detail.title
+                    selectedChapter = chapter
+                    selectedPages = pages
+                    break
+                }
+            }
+            if (selectedChapter != null) break
+        }
+        val chapter = selectedChapter ?: error(label + " did not expose an accessible chapter with three pages")
+        assertTrue(label + " selected title is blank", !selectedTitle.isNullOrBlank())
+        assertTrue(label + " returned too few pages", selectedPages.size >= 3)
+
+        val digests = mutableSetOf<String>()
+        selectedPages.take(3).forEachIndexed { index, page ->
+            val bytes = engine.fetchImage(source, page)
+            val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
+                .joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
+            assertTrue(label + " repeated image / possible placeholder", digests.add(digest))
+            val bitmap = MangaImageDecoder.decode(bytes)
+            try {
+                assertTrue(label + " image width is implausibly small", bitmap.width >= 200)
+                assertTrue(label + " image height is implausibly small", bitmap.height >= 200)
+                Log.i(TAG, "LIVE_NATIVE_${label}_RASTER page=${index + 1} bytes=${bytes.size} " +
+                    "decoded=${bitmap.width}x${bitmap.height} sha256=$digest")
+            } finally {
+                bitmap.recycle()
+            }
+        }
+        assertEquals(3, digests.size)
+        Log.i(
+            TAG,
+            "LIVE_NATIVE_${label}_PASS title=${selectedTitle} chapter=${chapter.title} " +
+                "searchHits=${search.hits.size} chaptersChecked=$chaptersChecked pages=3 uniqueImages=3 " +
+                "verificationDisabled=true third_party_executed=NO"
+        )
+    }
+
     private fun liveEnabled() = InstrumentationRegistry.getArguments().getString("liveNetwork") == "true"
     companion object {
         const val INDEX = "https://raw.githubusercontent.com/keiyoushi/extensions/repo/index.pb"
