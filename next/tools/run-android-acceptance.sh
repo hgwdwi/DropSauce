@@ -95,6 +95,10 @@ PY
     if [[ "$cls" == "MangaLiveNetworkTest" ]]; then
         grep -q 'LIVE_INDEX entries=' "$out/live-evidence.log" || rc=1
         test "$(grep -c 'LIVE_RASTER page=' "$out/live-evidence.log" || true)" -eq 3 || rc=1
+        grep -q 'LIVE_NATIVE_COPY_PASS ' "$out/live-evidence.log" || rc=1
+        grep -q 'LIVE_NATIVE_RELA_PASS ' "$out/live-evidence.log" || rc=1
+        test "$(grep -c 'LIVE_NATIVE_COPY_RASTER page=' "$out/live-evidence.log" || true)" -eq 3 || rc=1
+        test "$(grep -c 'LIVE_NATIVE_RELA_RASTER page=' "$out/live-evidence.log" || true)" -eq 3 || rc=1
     fi
     if [[ "$cls" == "GoDaNativeLiveTest" ]]; then
         grep -q 'LIVE_GODA_NATIVE_PASS title=脑洞学生会 chapter=第179话' "$out/live-evidence.log" || rc=1
@@ -124,7 +128,7 @@ run_class LegadoRuleAndroidCompatibilityTest 1
 run_class MangaReaderStoreTest 14
 run_class MangaOfflineChapterStoreTest 4
 run_class MangaReaderUiTest 8
-run_class MangaMainActivityUiTest 1
+run_class MangaMainActivityUiTest 2
 run_class BrowseResultCardsUiTest 1
 run_class MihonHomeNavigationUiTest 1
 run_class BuiltInNovelSourceUiTest 1
@@ -133,7 +137,7 @@ run_class MihonExtensionApkPreparationUiTest 1
 run_class MangaDiscoveryControlsUiTest 3
 run_class MangaChapterListControlsUiTest 1
 run_class LibraryDatabaseTest 7
-run_class MangaLiveNetworkTest 2
+run_class MangaLiveNetworkTest 4
 run_class GoDaNativeLiveTest 1
 run_class GoDaNativeMainActivityLiveTest 1
 run_class NovelCatalogLiveTest 1
