@@ -2966,6 +2966,20 @@ item {
                                                     style = MaterialTheme.typography.bodySmall,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
+                                            } else if (source.classification == "MANGA_NATIVE_JSON" &&
+                                                source.ruleCompatibility == "COPY_API_NATIVE_V1") {
+                                                Text(
+                                                    "拷贝漫画专用原生 API 引擎 · 不运行第三方扩展 APK",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            } else if (source.classification == "MANGA_NATIVE_JSON" &&
+                                                source.ruleCompatibility == "RELA_API_NATIVE_V1") {
+                                                Text(
+                                                    "热辣漫画专用原生 API 引擎 · 不运行第三方扩展 APK",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
                                             } else if (source.classification == "MANGA_NATIVE_JSON") {
                                                 TextButton(onClick = { openNativeEditor(source) }, enabled = !mangaBusy && !editorBusy) { Text("编辑 JSON 规则") }
                                             }
