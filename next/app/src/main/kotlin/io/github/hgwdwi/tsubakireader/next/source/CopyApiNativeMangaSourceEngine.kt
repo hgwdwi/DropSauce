@@ -165,10 +165,13 @@ class CopyApiNativeMangaSourceEngine(
         val output = ArrayList<MangaChapter>()
         details.groups.values.forEach { group ->
             require(isSafePathWord(group.pathWord)) { "章节分组标识无效" }
+            val groupChapters = ArrayList<CopyApiChapterDto>()
             var offset = 0
             var total = Int.MAX_VALUE
             while (offset < total) {
-                require(output.size < MAX_CHAPTERS) { "章节数量超过 2000 条安全上限" }
+                require(output.size + groupChapters.size < MAX_CHAPTERS) {
+                    "章节数量超过 2000 条安全上限"
+                }
                 val page = api<CopyApiChapterListDto>(
                     config,
                     "comic/$pathWord/group/${group.pathWord}/chapters",
@@ -185,17 +188,19 @@ class CopyApiNativeMangaSourceEngine(
                         "章节标识无效"
                     }
                 }
-                page.list.asReversed().forEach { chapter ->
-                    if (output.size < MAX_CHAPTERS) {
-                        output += chapter.toMangaChapter(
-                            group = group,
-                            config = config,
-                            order = output.size
-                        )
-                    }
+                require(output.size + groupChapters.size + page.list.size <= MAX_CHAPTERS) {
+                    "来源章节总量超过 2000 条安全上限"
                 }
+                groupChapters += page.list
                 offset += page.list.size
                 if (offset >= total) break
+            }
+            groupChapters.asReversed().forEach { chapter ->
+                output += chapter.toMangaChapter(
+                    group = group,
+                    config = config,
+                    order = output.size
+                )
             }
         }
         return output.distinctBy { it.url }
