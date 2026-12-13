@@ -57,13 +57,13 @@ class NativeMangaMainActivityLiveTest {
         expected.forEach { source ->
             composeRule.onNodeWithTag("manga-source-selector").performClick()
             composeRule.waitUntil(15_000) {
-                composeRule.onAllNodesWithTag("manga-source-option-\${source.id}")
+                composeRule.onAllNodesWithTag("manga-source-option-" + source.id)
                     .fetchSemanticsNodes().isNotEmpty()
             }
-            composeRule.onNodeWithTag("manga-source-option-\${source.id}").performClick()
+            composeRule.onNodeWithTag("manga-source-option-" + source.id).performClick()
 
             val queryNodes = composeRule.onAllNodesWithTag("manga-search-query").fetchSemanticsNodes()
-            assertTrue("Manga search field is not visible for \${source.name}", queryNodes.isNotEmpty())
+            assertTrue("Manga search field is not visible for " + source.name, queryNodes.isNotEmpty())
             if (source == expected.first()) {
                 composeRule.onNodeWithTag("manga-search-query").performTextInput(keyword)
             }
