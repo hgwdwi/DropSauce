@@ -10,12 +10,17 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextClear
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.hgwdwi.tsubakireader.next.data.ReaderDatabase
+import io.github.hgwdwi.tsubakireader.next.source.CopyApiNativeMangaSourceEngine
+import io.github.hgwdwi.tsubakireader.next.source.MangaBrowseRequest
+import io.github.hgwdwi.tsubakireader.next.source.MangaDiscoveryMode
 import io.github.hgwdwi.tsubakireader.next.source.NativeCopyApiMangaSourcePresets
+import io.github.hgwdwi.tsubakireader.next.source.SourceDescriptor
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
@@ -53,8 +58,21 @@ class NativeMangaMainActivityLiveTest {
         mainList.performScrollToNode(hasTestTag("browse-section-manga"))
         composeRule.onNodeWithTag("browse-section-manga").performClick()
 
-        val keyword = "魔都精兵的奴隷"
+        val engine = CopyApiNativeMangaSourceEngine()
         expected.forEach { source ->
+            val descriptor = SourceDescriptor(
+                id = source.id,
+                name = source.name,
+                baseUrl = source.sourceUrl,
+                rawConfiguration = source.rawJson,
+                enabled = source.enabled
+            )
+            val keyword = engine.browsePage(
+                descriptor,
+                MangaBrowseRequest(mode = MangaDiscoveryMode.POPULAR, page = 1)
+            ).hits.firstOrNull()?.title ?: error("No popular titles available for " + source.name)
+
+            mainList.performScrollToNode(hasTestTag("manga-source-selector"))
             composeRule.onNodeWithTag("manga-source-selector").performClick()
             composeRule.waitUntil(15_000) {
                 composeRule.onAllNodesWithTag("manga-source-option-" + source.id)
@@ -62,12 +80,14 @@ class NativeMangaMainActivityLiveTest {
             }
             composeRule.onNodeWithTag("manga-source-option-" + source.id).performClick()
 
+            mainList.performScrollToNode(hasTestTag("manga-search-query"))
             val queryNodes = composeRule.onAllNodesWithTag("manga-search-query").fetchSemanticsNodes()
             assertTrue("Manga search field is not visible for " + source.name, queryNodes.isNotEmpty())
-            if (source == expected.first()) {
-                composeRule.onNodeWithTag("manga-search-query").performTextInput(keyword)
-            }
+            composeRule.onNodeWithTag("manga-search-query").performTextClear()
+            composeRule.onNodeWithTag("manga-search-query").performTextInput(keyword)
+            mainList.performScrollToNode(hasTestTag("manga-search-submit"))
             composeRule.onNodeWithTag("manga-search-submit").performClick()
+            mainList.performScrollToNode(hasTestTag("manga-status-message"))
             composeRule.waitUntil(45_000) {
                 runCatching {
                     composeRule.onNodeWithTag("manga-status-message").fetchSemanticsNode()
