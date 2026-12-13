@@ -45,6 +45,18 @@ class NoveliaNovelSourceEngineTest {
         assertEquals("0", request.queryParameter("type"))
     }
 
+
+    @Test
+    fun blankKeywordLoadsThePublicNoveliaHomeFeed() = runBlocking {
+        val transport = FakeTransport {
+            """{"items":[{"providerId":"syosetu","novelId":"n3583hs","titleZh":"首页推荐小说"}]}"""
+        }
+        val hits = NoveliaNovelSourceEngine(transport).search(source, NovelSearchRequest(""))
+        assertEquals("首页推荐小说", hits.single().title)
+        assertEquals("", transport.requests.single().toHttpUrl().queryParameter("query"))
+        assertEquals("1", transport.requests.single().toHttpUrl().queryParameter("level"))
+    }
+
     @Test
     fun loadsBookDetailsSkipsVolumeHeadingsAndPrefersChineseTranslation() = runBlocking {
         val detailUrl = "https://n.novelia.cc/api/novel/syosetu/n3583hs"

@@ -112,7 +112,7 @@ class NoveliaNovelSourceEngine(
         var stage = "SEARCH"
         return try {
             val hits = search(source, NovelSearchRequest(CHECK_KEYWORD))
-            require(hits.isNotEmpty()) { "搜索接口未返回测试关键词结果" }
+            require(hits.isNotEmpty()) { "Novelia 首页书籍列表没有返回可读结果" }
 
             stage = "DETAIL"
             val detail = loadDetail(source, hits.first().detailUrl)
@@ -166,7 +166,9 @@ class NoveliaNovelSourceEngine(
         source: SourceDescriptor,
         request: NovelSearchRequest
     ): List<NovelSearchHit> {
-        require(request.keyword.isNotBlank()) { "搜索关键词不能为空" }
+        // Novelia's home/list API intentionally uses an empty query; the search UI may still
+        // provide a non-empty keyword, while source verification uses the public general feed.
+        require(request.keyword.length <= 200) { "搜索关键词过长" }
         require(request.page >= 1) { "页码必须从 1 开始" }
         val url = BASE_URL.toHttpUrl().newBuilder()
             .addPathSegments("api/novel")
@@ -449,7 +451,7 @@ class NoveliaNovelSourceEngine(
         const val MAX_CONTENT_TEST_CHAPTERS = 5
         const val PAGE_SIZE = 20
         const val PROVIDERS = "kakuyomu,syosetu,novelup,hameln,pixiv,alphapolis"
-        const val CHECK_KEYWORD = "驯兽师少女的逃亡日记"
+        const val CHECK_KEYWORD = ""
         const val BASE_URL = "https://n.novelia.cc"
         const val HOST = "n.novelia.cc"
         const val BUILTIN_NAME = "Novelia 轻小说机翻（内置）"
