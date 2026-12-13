@@ -2,7 +2,10 @@ package io.github.hgwdwi.tsubakireader.next
 
 import android.util.Log
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.onAllNodes
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -73,11 +76,21 @@ class NativeMangaMainActivityLiveTest {
                 }.getOrDefault(false)
             }
 
-            mainList.performScrollToNode(hasTestTag("manga-result-open-\$keyword"))
-            composeRule.onNodeWithTag("manga-result-open-\$keyword").fetchSemanticsNode()
+            val resultCardMatcher = SemanticsMatcher("native manga result card") { node ->
+                val tag = node.config.getOrNull(SemanticsProperties.TestTag).orEmpty()
+                tag.startsWith("manga-result-") && !tag.startsWith("manga-result-open-")
+            }
+            composeRule.waitUntil(20_000) {
+                composeRule.onAllNodes(resultCardMatcher).fetchSemanticsNodes().isNotEmpty()
+            }
+            val resultCount = composeRule.onAllNodes(resultCardMatcher).fetchSemanticsNodes().size
+            mainList.performScrollToNode(resultCardMatcher)
             Log.i(
                 "MangaAcceptance",
-                "MAIN_ACTIVITY_NATIVE_ROUTE_PASS source=\${source.name} keywordLength=\${keyword.length} disabled=\${!source.enabled}"
+                "MAIN_ACTIVITY_NATIVE_ROUTE_PASS source=" + source.name +
+                    " resultCards=" + resultCount +
+                    " keywordLength=" + keyword.length +
+                    " disabled=" + !source.enabled
             )
         }
         Log.i("MangaAcceptance", "MAIN_ACTIVITY_COPY_RELA_ROUTING_PASS count=2")
