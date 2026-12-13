@@ -86,7 +86,8 @@ class NovelCatalogLiveTest {
             Log.i("MangaAcceptance", "LIVE_NOVEL_BUILTIN_PASS id=" + esj.id +
                 " stage=" + esjReport.stage + " " + esjReport.safeMessage)
 
-            val noveliaReport = NoveliaNovelSourceEngine().test(
+            val noveliaEngine = NoveliaNovelSourceEngine()
+            val noveliaReport = noveliaEngine.test(
                 SourceDescriptor(
                     id = novelia.id,
                     name = novelia.name,
