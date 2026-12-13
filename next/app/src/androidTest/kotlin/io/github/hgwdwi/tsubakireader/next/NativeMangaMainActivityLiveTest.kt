@@ -100,11 +100,11 @@ class NativeMangaMainActivityLiveTest {
                 val tag = node.config.getOrNull(SemanticsProperties.TestTag).orEmpty()
                 tag.startsWith("manga-result-") && !tag.startsWith("manga-result-open-")
             }
-            composeRule.waitUntil(20_000) {
+            mainList.performScrollToNode(resultCardMatcher)
+            composeRule.waitUntil(10_000) {
                 composeRule.onAllNodes(resultCardMatcher).fetchSemanticsNodes().isNotEmpty()
             }
             val resultCount = composeRule.onAllNodes(resultCardMatcher).fetchSemanticsNodes().size
-            mainList.performScrollToNode(resultCardMatcher)
             Log.i(
                 "MangaAcceptance",
                 "MAIN_ACTIVITY_NATIVE_ROUTE_PASS source=" + source.name +
