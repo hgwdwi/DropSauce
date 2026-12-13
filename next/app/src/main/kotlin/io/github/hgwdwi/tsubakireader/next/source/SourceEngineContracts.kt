@@ -66,6 +66,24 @@ data class NovelChapter(
     val order: Int
 )
 
+enum class NovelTranslationEngine(val label: String, val responseField: String) {
+    SAKURA("Sakura", "sakuraParagraphs"),
+    GPT("GPT", "gptParagraphs"),
+    BAIDU("百度", "baiduParagraphs"),
+    YOUDAO("有道", "youdaoParagraphs")
+}
+
+enum class NovelContentMode(val label: String) {
+    CHINESE("仅中文"),
+    JAPANESE("仅日文原文"),
+    BILINGUAL("中日对照")
+}
+
+data class NovelReadingOptions(
+    val translationEngine: NovelTranslationEngine = NovelTranslationEngine.SAKURA,
+    val contentMode: NovelContentMode = NovelContentMode.CHINESE
+)
+
 data class NovelContent(
     val title: String,
     val text: String,
@@ -73,7 +91,10 @@ data class NovelContent(
     val nextPageUrl: String?,
     val previousPageUrl: String?,
     val pagesLoaded: Int = 1,
-    val isTruncated: Boolean = false
+    val isTruncated: Boolean = false,
+    val translationEngineLabel: String? = null,
+    val contentModeLabel: String? = null,
+    val translationNotice: String? = null
 )
 
 interface NovelSourceEngine {
@@ -84,6 +105,13 @@ interface NovelSourceEngine {
     suspend fun loadDetail(source: SourceDescriptor, detailUrl: String): NovelDetail
     suspend fun loadChapters(source: SourceDescriptor, detail: NovelDetail): List<NovelChapter>
     suspend fun loadContent(source: SourceDescriptor, chapter: NovelChapter): NovelContent
+
+    /** Optional per-chapter presentation preferences; legacy sources may ignore them. */
+    suspend fun loadContent(
+        source: SourceDescriptor,
+        chapter: NovelChapter,
+        options: NovelReadingOptions
+    ): NovelContent = loadContent(source, chapter)
 }
 
 enum class MangaDiscoveryMode {

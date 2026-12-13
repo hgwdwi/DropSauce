@@ -15,7 +15,7 @@ run_class() {
     local out="next/acceptance/$cls"
     local timeout_seconds=240
     case "$cls" in
-        MangaReaderUiTest|MangaMainActivityUiTest|BrowseResultCardsUiTest|MihonHomeNavigationUiTest|BuiltInNovelSourceUiTest|MihonExtensionCatalogUiTest|MihonExtensionApkPreparationUiTest|MangaDiscoveryControlsUiTest|MangaChapterListControlsUiTest)
+        MangaReaderUiTest|NovelReaderUiTest|MangaMainActivityUiTest|BrowseResultCardsUiTest|MihonHomeNavigationUiTest|BuiltInNovelSourceUiTest|MihonExtensionCatalogUiTest|MihonExtensionApkPreparationUiTest|MangaDiscoveryControlsUiTest|MangaChapterListControlsUiTest)
             timeout_seconds=300
             ;;
         MangaLiveNetworkTest|GoDaNativeLiveTest|GoDaNativeMainActivityLiveTest|NovelCatalogLiveTest)
@@ -77,6 +77,9 @@ PY
     if [[ "$cls" == "NovelCatalogLiveTest" ]]; then
         test "$(grep -c 'LIVE_NOVEL_PACK id=' "$out/live-evidence.log" || true)" -eq 5 || rc=1
         grep -q 'LIVE_NOVEL_BUILTIN_PASS' "$out/live-evidence.log" || rc=1
+        grep -q 'LIVE_NOVELIA_BUILTIN_PASS' "$out/live-evidence.log" || rc=1
+        test "$(grep -c 'LIVE_NOVELIA_TRANSLATION_PASS selected=' "$out/live-evidence.log" || true)" -eq 4 || rc=1
+        grep -q 'LIVE_NOVELIA_BILINGUAL_PASS' "$out/live-evidence.log" || rc=1
     fi
     if [[ "$cls" == "MangaLiveNetworkTest" ]]; then
         grep -q 'LIVE_INDEX entries=' "$out/live-evidence.log" || rc=1
@@ -110,6 +113,7 @@ run_class LegadoRuleAndroidCompatibilityTest 1
 run_class MangaReaderStoreTest 14
 run_class MangaOfflineChapterStoreTest 4
 run_class MangaReaderUiTest 8
+run_class NovelReaderUiTest 3
 run_class MangaMainActivityUiTest 1
 run_class BrowseResultCardsUiTest 1
 run_class MihonHomeNavigationUiTest 1
@@ -118,7 +122,7 @@ run_class MihonExtensionCatalogUiTest 1
 run_class MihonExtensionApkPreparationUiTest 1
 run_class MangaDiscoveryControlsUiTest 3
 run_class MangaChapterListControlsUiTest 1
-run_class LibraryDatabaseTest 7
+run_class LibraryDatabaseTest 8
 run_class MangaLiveNetworkTest 2
 run_class GoDaNativeLiveTest 1
 run_class GoDaNativeMainActivityLiveTest 1

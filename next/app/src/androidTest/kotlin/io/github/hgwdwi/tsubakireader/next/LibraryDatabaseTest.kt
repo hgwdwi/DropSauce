@@ -267,6 +267,54 @@ class LibraryDatabaseTest {
     }
 
 
+    @Test fun novelReadingProgressSurvivesDatabaseCloseAndReopen() = runBlocking {
+        val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+        val databaseName = "novel-progress-reopen-${System.currentTimeMillis()}.db"
+        val work = LibraryWork.create(
+            family = "NOVEL",
+            sourceId = "novel-progress-fixture",
+            sourceName = "ESJ Zone",
+            detailUrl = "https://progress-test.invalid/book",
+            title = "小说进度持久化测试",
+            coverUrl = null,
+            author = "测试作者",
+            description = "测试简介"
+        )
+        val chapterUrl = "https://progress-test.invalid/chapter/7"
+        var db: ReaderDatabase? = null
+        try {
+            db = Room.databaseBuilder(ctx, ReaderDatabase::class.java, databaseName).build()
+            db.libraryDao().recordRead(
+                work, chapterUrl, "第七章",
+                page = 650, pages = 1000, at = 7000L
+            )
+            db.close()
+            db = null
+
+            db = Room.databaseBuilder(ctx, ReaderDatabase::class.java, databaseName).build()
+            val restored = requireNotNull(db.libraryDao().get(work.id))
+            assertEquals("NOVEL", restored.family)
+            assertEquals(chapterUrl, restored.lastChapterUrl)
+            assertEquals("第七章", restored.lastChapterTitle)
+            assertEquals(650, restored.page)
+            assertEquals(1000, restored.pageCount)
+            assertEquals(7000L, restored.lastReadAt)
+
+            // A delayed callback from a previous reader session must not overwrite newer progress.
+            db.libraryDao().recordRead(
+                work, "https://progress-test.invalid/chapter/2", "第二章",
+                page = 120, pages = 1000, at = 6000L
+            )
+            val afterStaleWrite = requireNotNull(db.libraryDao().get(work.id))
+            assertEquals(chapterUrl, afterStaleWrite.lastChapterUrl)
+            assertEquals(650, afterStaleWrite.page)
+            assertEquals(7000L, afterStaleWrite.lastReadAt)
+        } finally {
+            db?.close()
+            ctx.deleteDatabase(databaseName)
+        }
+    }
+
     @Test fun mihonExtensionRemovalPreservesShelfAndChapterProgressAcrossReinstall() = runBlocking {
         val ctx = InstrumentationRegistry.getInstrumentation().targetContext
         val databaseName = "mihon-uninstall-preserve-${System.currentTimeMillis()}.db"

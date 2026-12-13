@@ -15,6 +15,7 @@ import kotlinx.coroutines.runBlocking
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.hgwdwi.tsubakireader.next.source.BuiltInNovelSourceCatalog
+import io.github.hgwdwi.tsubakireader.next.source.NoveliaNovelSourceEngine
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -26,8 +27,11 @@ class BuiltInNovelSourceUiTest {
 
     @Test
     fun firstLaunchSeedsBuiltInEsjSourceAndOneTapTestEnablesIt() {
-        val source = BuiltInNovelSourceCatalog.records().single()
+        val builtIns = BuiltInNovelSourceCatalog.records()
+        val source = builtIns.single { it.name.startsWith("ESJ Zone") }
+        val novelia = builtIns.single { it.name == NoveliaNovelSourceEngine.BUILTIN_NAME }
         val sourceCardTag = "novel-source-${source.id}"
+        val noveliaCardTag = "novel-source-${novelia.id}"
 
         composeRule.waitUntil(20_000) {
             composeRule.onAllNodesWithTag("navigation-tab-browse").fetchSemanticsNodes().isNotEmpty()
@@ -41,7 +45,7 @@ class BuiltInNovelSourceUiTest {
         val database = ReaderDatabase.get(InstrumentationRegistry.getInstrumentation().targetContext)
         composeRule.waitUntil(20_000) {
             runBlocking(Dispatchers.IO) {
-                database.sourceDao().getAll().any { it.id == source.id }
+                database.sourceDao().getAll().map { it.id }.containsAll(builtIns.map { it.id })
             }
         }
         mainList.performScrollToNode(hasTestTag(sourceCardTag))
@@ -51,6 +55,14 @@ class BuiltInNovelSourceUiTest {
         composeRule.onNodeWithTag("novel-source-test-${source.id}").fetchSemanticsNode()
         composeRule.onNodeWithTag("novel-source-enabled-${source.id}").assertIsNotEnabled()
         composeRule.onNodeWithTag("novel-source-use-${source.id}").assertIsNotEnabled()
+
+        mainList.performScrollToNode(hasTestTag(noveliaCardTag))
+        composeRule.onNodeWithTag(noveliaCardTag).fetchSemanticsNode()
+        composeRule.onNodeWithText(NoveliaNovelSourceEngine.BUILTIN_NAME).fetchSemanticsNode()
+        composeRule.onNodeWithText("分类：NOVEL_LEGADO · 规则兼容：NOVELIA_API_V1 · 状态：IMPORTED_UNVERIFIED").fetchSemanticsNode()
+        composeRule.onNodeWithTag("novel-source-test-${novelia.id}").fetchSemanticsNode()
+        composeRule.onNodeWithTag("novel-source-enabled-${novelia.id}").assertIsNotEnabled()
+        composeRule.onNodeWithTag("novel-source-use-${novelia.id}").assertIsNotEnabled()
 
         mainList.performScrollToNode(hasTestTag("browse-section-novels"))
         composeRule.onNodeWithTag("browse-section-novels").performClick()
