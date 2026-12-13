@@ -79,6 +79,35 @@ class MangaMainActivityUiTest {
     }
 
     @Test
+    fun builtInNativeApiSourcesAreClearlyIdentifiedInSourceManager() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val database = ReaderDatabase.get(context)
+        val expected = io.github.hgwdwi.tsubakireader.next.source.NativeCopyApiMangaSourcePresets.records()
+        composeRule.waitUntil(30_000) {
+            runBlocking {
+                val ids = database.sourceDao().getAll().map { it.id }.toSet()
+                expected.all { it.id in ids }
+            }
+        }
+
+        composeRule.onNodeWithTag("navigation-tab-browse").performClick()
+        val mainList = composeRule.onNodeWithTag("main-list")
+        mainList.performScrollToNode(hasTestTag("browse-section-sources"))
+        composeRule.onNodeWithTag("browse-section-sources").performClick()
+
+        val copy = expected.first()
+        mainList.performScrollToNode(hasTestTag("novel-source-${copy.id}"))
+        composeRule.onNodeWithTag("novel-source-${copy.id}").fetchSemanticsNode()
+        composeRule.onNodeWithText("拷贝漫画专用原生 API 引擎 · 不运行第三方扩展 APK").fetchSemanticsNode()
+
+        val rela = expected.last()
+        mainList.performScrollToNode(hasTestTag("novel-source-${rela.id}"))
+        composeRule.onNodeWithTag("novel-source-${rela.id}").fetchSemanticsNode()
+        composeRule.onNodeWithText("热辣漫画专用原生 API 引擎 · 不运行第三方扩展 APK").fetchSemanticsNode()
+        Log.i("MangaAcceptance", "BUILTIN_COPY_RELA_SOURCE_MANAGER_UI_PASS labels=2 native_engine=YES")
+    }
+
+    @Test
     fun nativeSourceFlowsThroughSearchDetailReaderAndProgressResume() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val database = ReaderDatabase.get(context)
