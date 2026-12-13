@@ -3,6 +3,7 @@ package io.github.hgwdwi.tsubakireader.next.source
 import java.io.ByteArrayOutputStream
 import java.nio.charset.StandardCharsets
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
@@ -67,7 +68,7 @@ class OkHttpNoveliaApiTransport(
                     "Novelia API HTTP " + response.code
                 }
                 val body = response.body ?: error("Novelia API 响应为空")
-                require(body.contentLength() <= MAX_RESPONSE_BYTES || body.contentLength() < 0) {
+                require(body.contentLength() < 0L || body.contentLength() <= MAX_RESPONSE_BYTES.toLong()) {
                     "Novelia API 响应超过 8 MiB 限制"
                 }
                 val output = ByteArrayOutputStream()
@@ -84,7 +85,7 @@ class OkHttpNoveliaApiTransport(
                         output.write(buffer, 0, count)
                     }
                 }
-                output.toByteArray().toString(StandardCharsets.UTF_8)
+                String(output.toByteArray(), StandardCharsets.UTF_8)
             }
         }
     }
@@ -147,7 +148,9 @@ class NoveliaNovelSourceEngine(
                 safeMessage = "完整链路通过：搜索 " + hits.size + " 条，目录 " + chapters.size +
                     " 章，正文通过「" + result.first.title + "」（" + result.second.text.length + " 字）"
             )
-        } catch (error: Throwable) {
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
             SourceTestReport(
                 sourceId = source.id,
                 family = SourceFamily.NOVEL,
@@ -350,13 +353,13 @@ class NoveliaNovelSourceEngine(
         (this[name] as? JsonPrimitive)?.contentOrNull.orEmpty()
 
     private fun JsonObject.firstString(vararg names: String): String =
-        names.asSequence().map(::string).firstOrNull(String::isNotBlank).orEmpty()
+        names.asSequence().map { string(it) }.firstOrNull { it.isNotBlank() }.orEmpty()
 
     private fun JsonObject.array(name: String): JsonArray? = this[name] as? JsonArray
 
     private fun JsonObject.stringArray(name: String): List<String> =
         (this[name] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.trim() }
-            ?.filter(String::isNotBlank).orEmpty()
+            ?.filter { it.isNotBlank() }.orEmpty()
 
     private fun JsonObject.authorText(): String? {
         val authors = this["authors"] ?: this["author"] ?: return null
@@ -372,7 +375,7 @@ class NoveliaNovelSourceEngine(
                 is JsonObject -> value.firstString("name", "authorName", "nickname").ifBlank { null }
                 else -> null
             }
-        }.map(String::trim).filter(String::isNotBlank).distinct().joinToString("、").ifBlank { null }
+        }.map { it.trim() }.filter { it.isNotBlank() }.distinct().joinToString("、").ifBlank { null }
     }
 
     private fun JsonObject.boolean(name: String): Boolean? =
