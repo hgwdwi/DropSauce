@@ -67,10 +67,12 @@ class NativeMangaMainActivityLiveTest {
                 rawConfiguration = source.rawJson,
                 enabled = source.enabled
             )
-            val keyword = engine.browsePage(
-                descriptor,
-                MangaBrowseRequest(mode = MangaDiscoveryMode.POPULAR, page = 1)
-            ).hits.firstOrNull()?.title ?: error("No popular titles available for " + source.name)
+            val keyword = runBlocking {
+                engine.browsePage(
+                    descriptor,
+                    MangaBrowseRequest(mode = MangaDiscoveryMode.POPULAR, page = 1)
+                ).hits.firstOrNull()?.title
+            } ?: error("No popular titles available for " + source.name)
 
             mainList.performScrollToNode(hasTestTag("manga-source-selector"))
             composeRule.onNodeWithTag("manga-source-selector").performClick()
