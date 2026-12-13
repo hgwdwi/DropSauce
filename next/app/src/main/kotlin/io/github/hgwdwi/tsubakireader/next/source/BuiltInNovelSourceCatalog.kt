@@ -48,4 +48,6 @@ object BuiltInNovelSourceCatalog {
     """.trimIndent()
 
     fun records() = LegadoSourcePackImporter.parse(sourcePack.encodeToByteArray()).first
+
+    fun isBuiltIn(sourceId: String): Boolean = records().any { it.id == sourceId }
 }

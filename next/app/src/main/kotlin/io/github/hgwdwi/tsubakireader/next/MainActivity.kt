@@ -137,6 +137,7 @@ import io.github.hgwdwi.tsubakireader.next.source.NovelSearchHit
 import io.github.hgwdwi.tsubakireader.next.source.NovelSearchRequest
 import io.github.hgwdwi.tsubakireader.next.source.NovelContent
 import io.github.hgwdwi.tsubakireader.next.source.SourceDescriptor
+import io.github.hgwdwi.tsubakireader.next.source.SourceVerification
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -674,7 +675,23 @@ private fun TsubakiNextApp(
                     report.verification.name
                 )
             }
-            statusMessage = source.name + "：" + report.safeMessage
+            val isBuiltIn = BuiltInNovelSourceCatalog.isBuiltIn(source.id)
+            val autoEnable = isBuiltIn && report.verification == SourceVerification.CONTENT_PASSED
+            val enabledRows = if (autoEnable) {
+                withContext(Dispatchers.IO) {
+                    database.sourceDao().setEnabled(source.id, true)
+                }
+            } else 0
+            if (autoEnable && enabledRows > 0) {
+                selectedSourceId = source.id
+                browseSection = BrowseSection.NOVELS
+                selectedTab = AppTab.Browse
+                statusMessage = source.name + "：完整链路通过，已启用，可开始搜索"
+            } else if (autoEnable) {
+                statusMessage = source.name + "：完整链路通过，但自动启用失败，请检查来源状态"
+            } else {
+                statusMessage = source.name + "：" + report.safeMessage
+            }
             busy = false
         }
     }
@@ -2971,7 +2988,10 @@ item {
                                                         modifier = Modifier.testTag("novel-source-test-${source.id}"),
                                                         enabled = !busy
                                                     ) {
-                                                        Text("测试连接")
+                                                        Text(
+                                                            if (BuiltInNovelSourceCatalog.isBuiltIn(source.id)) "测试并启用"
+                                                            else "测试连接"
+                                                        )
                                                     }
                                                     TextButton(
                                                         onClick = {
