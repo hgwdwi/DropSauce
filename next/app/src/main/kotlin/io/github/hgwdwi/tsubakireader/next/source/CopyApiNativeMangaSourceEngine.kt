@@ -1,7 +1,7 @@
 package io.github.hgwdwi.tsubakireader.next.source
 
 import java.io.ByteArrayOutputStream
-import java.net.URI
+import io.github.hgwdwi.tsubakireader.next.data.SourceRecordEntity
 import java.security.MessageDigest
 import java.time.Instant
 import java.time.LocalDate
