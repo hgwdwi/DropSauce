@@ -9,6 +9,9 @@ import io.github.hgwdwi.tsubakireader.next.source.OkHttpRemoteSourcePackTranspor
 import io.github.hgwdwi.tsubakireader.next.source.BuiltInNovelSourceCatalog
 import io.github.hgwdwi.tsubakireader.next.source.LegadoNovelSourceEngine
 import io.github.hgwdwi.tsubakireader.next.source.NoveliaNovelSourceEngine
+import io.github.hgwdwi.tsubakireader.next.source.NovelReadingOptions
+import io.github.hgwdwi.tsubakireader.next.source.NovelTranslationEngine
+import io.github.hgwdwi.tsubakireader.next.source.NovelContentMode
 import io.github.hgwdwi.tsubakireader.next.source.SourceDescriptor
 import io.github.hgwdwi.tsubakireader.next.source.SourceVerification
 import io.github.hgwdwi.tsubakireader.next.source.RemoteNovelSourceCatalog
@@ -101,6 +104,42 @@ class NovelCatalogLiveTest {
                 noveliaReport.verification
             )
             assertEquals("CONTENT", noveliaReport.stage)
+
+            val liveNoveliaSource = SourceDescriptor(
+                id = novelia.id,
+                name = novelia.name,
+                baseUrl = novelia.sourceUrl,
+                rawConfiguration = novelia.rawJson,
+                enabled = false
+            )
+            val sampleHit = noveliaEngine.search(
+                liveNoveliaSource,
+                io.github.hgwdwi.tsubakireader.next.source.NovelSearchRequest(
+                    NoveliaNovelSourceEngine.CHECK_KEYWORD
+                )
+            ).first()
+            val sampleDetail = noveliaEngine.loadDetail(liveNoveliaSource, sampleHit.detailUrl)
+            val sampleChapter = noveliaEngine.loadChapters(liveNoveliaSource, sampleDetail).first()
+            NovelTranslationEngine.entries.forEach { selectedEngine ->
+                val selectedContent = noveliaEngine.loadContent(
+                    liveNoveliaSource,
+                    sampleChapter,
+                    NovelReadingOptions(selectedEngine, NovelContentMode.CHINESE)
+                )
+                assertTrue(selectedContent.text.isNotBlank())
+                Log.i("MangaAcceptance", "LIVE_NOVELIA_TRANSLATION_PASS selected=" +
+                    selectedEngine.name + " actual=" + selectedContent.translationEngineLabel)
+            }
+            val bilingualContent = noveliaEngine.loadContent(
+                liveNoveliaSource,
+                sampleChapter,
+                NovelReadingOptions(NovelTranslationEngine.SAKURA, NovelContentMode.BILINGUAL)
+            )
+            assertTrue(bilingualContent.text.isNotBlank())
+            assertEquals("中日对照", bilingualContent.contentModeLabel)
+            Log.i("MangaAcceptance", "LIVE_NOVELIA_BILINGUAL_PASS actual=" +
+                bilingualContent.translationEngineLabel)
+
             dao.updateVerificationState(novelia.id, noveliaReport.verification.name)
             assertEquals(1, dao.setEnabled(novelia.id, true))
             Log.i("MangaAcceptance", "LIVE_NOVELIA_BUILTIN_PASS id=" + novelia.id +

@@ -321,19 +321,19 @@ class NoveliaNovelSourceEngine(
         val notice = when {
             options.contentMode == NovelContentMode.JAPANESE &&
                 original.isEmpty() && translated.isNotEmpty() ->
-                "本章没有日文原文，已回退显示\${actualEngine?.label ?: "现有"}译文"
-            options.contentMode != NovelContentMode.JAPANESE &&
-                translated.isEmpty() && original.isNotEmpty() ->
-                "本章没有可用的中文机翻，已回退显示日文原文"
+                "本章没有日文原文，已回退显示" + (actualEngine?.label ?: "现有") + "译文"
             actualEngine != null && actualEngine != options.translationEngine &&
                 options.contentMode != NovelContentMode.JAPANESE ->
-                "本章没有\${options.translationEngine.label}译文，已回退到\${actualEngine.label}"
+                "本章没有" + options.translationEngine.label + "译文，已回退到" + actualEngine.label
             options.contentMode == NovelContentMode.BILINGUAL &&
                 original.isEmpty() && translated.isNotEmpty() ->
                 "本章缺少日文原文，当前仅显示中文译文"
             options.contentMode == NovelContentMode.BILINGUAL &&
                 translated.isEmpty() && original.isNotEmpty() ->
                 "本章缺少中文译文，当前仅显示日文原文"
+            options.contentMode == NovelContentMode.CHINESE &&
+                translated.isEmpty() && original.isNotEmpty() ->
+                "本章没有可用的中文机翻，已回退显示日文原文"
             else -> null
         }
         val engineLabel = when {

@@ -230,7 +230,7 @@ internal fun NovelReaderScreen(
                                     NovelTranslationEngine.entries.forEach { engine ->
                                         DropdownMenuItem(
                                             text = { Text(engine.label) },
-                                            modifier = Modifier.testTag("novel-reader-engine-\${engine.name}"),
+                                            modifier = Modifier.testTag("novel-reader-engine-" + engine.name),
                                             onClick = {
                                                 translationEngineMenuExpanded = false
                                                 if (engine != readingOptions.translationEngine) {
@@ -261,7 +261,7 @@ internal fun NovelReaderScreen(
                                     NovelContentMode.entries.forEach { mode ->
                                         DropdownMenuItem(
                                             text = { Text(mode.label) },
-                                            modifier = Modifier.testTag("novel-reader-mode-\${mode.name}"),
+                                            modifier = Modifier.testTag("novel-reader-mode-" + mode.name),
                                             onClick = {
                                                 contentModeMenuExpanded = false
                                                 if (mode != readingOptions.contentMode) {

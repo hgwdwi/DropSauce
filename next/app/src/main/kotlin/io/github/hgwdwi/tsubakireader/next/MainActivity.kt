@@ -853,7 +853,7 @@ private fun TsubakiNextApp(
             result.onSuccess { content ->
                 if (currentChapter?.url == chapter.url && novelWork?.id == work.id) {
                     readingContent = content
-                    novelTranslationStatus = content.translationNotice ?: "已应用：\${options.translationEngine.label} · \${options.contentMode.label}"
+                    novelTranslationStatus = content.translationNotice ?: ("已应用：" + options.translationEngine.label + " · " + options.contentMode.label)
                 }
             }.onFailure { error ->
                 novelReadingOptions = previous
@@ -861,7 +861,7 @@ private fun TsubakiNextApp(
                     .putString("translation_engine", previous.translationEngine.name)
                     .putString("content_mode", previous.contentMode.name)
                     .apply()
-                novelTranslationStatus = "切换失败，已恢复原设置：\${error.message ?: "章节加载失败"}"
+                novelTranslationStatus = "切换失败，已恢复原设置：" + (error.message ?: "章节加载失败")
             }
             busy = false
         }
