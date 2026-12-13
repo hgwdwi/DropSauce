@@ -18,7 +18,7 @@ run_class() {
         MangaReaderUiTest|MangaMainActivityUiTest|BrowseResultCardsUiTest|MihonHomeNavigationUiTest|BuiltInNovelSourceUiTest|MihonExtensionCatalogUiTest|MihonExtensionApkPreparationUiTest|MangaDiscoveryControlsUiTest|MangaChapterListControlsUiTest)
             timeout_seconds=300
             ;;
-        MangaLiveNetworkTest|GoDaNativeLiveTest|GoDaNativeMainActivityLiveTest|NovelCatalogLiveTest)
+        MangaLiveNetworkTest|NativeMangaMainActivityLiveTest|GoDaNativeLiveTest|GoDaNativeMainActivityLiveTest|NovelCatalogLiveTest)
             timeout_seconds=360
             ;;
     esac
@@ -100,6 +100,10 @@ PY
         test "$(grep -c 'LIVE_NATIVE_COPY_RASTER page=' "$out/live-evidence.log" || true)" -eq 3 || rc=1
         test "$(grep -c 'LIVE_NATIVE_RELA_RASTER page=' "$out/live-evidence.log" || true)" -eq 3 || rc=1
     fi
+    if [[ "$cls" == "NativeMangaMainActivityLiveTest" ]]; then
+        grep -q 'MAIN_ACTIVITY_COPY_RELA_ROUTING_PASS count=2' "$out/live-evidence.log" || rc=1
+        test "$(grep -c 'MAIN_ACTIVITY_NATIVE_ROUTE_PASS source=' "$out/live-evidence.log" || true)" -eq 2 || rc=1
+    fi
     if [[ "$cls" == "GoDaNativeLiveTest" ]]; then
         grep -q 'LIVE_GODA_NATIVE_PASS title=脑洞学生会 chapter=第179话' "$out/live-evidence.log" || rc=1
         grep -q 'verification=MANGA_ACCEPTANCE_PASSED' "$out/live-evidence.log" || rc=1
@@ -138,6 +142,7 @@ run_class MangaDiscoveryControlsUiTest 3
 run_class MangaChapterListControlsUiTest 1
 run_class LibraryDatabaseTest 7
 run_class MangaLiveNetworkTest 4
+run_class NativeMangaMainActivityLiveTest 1
 run_class GoDaNativeLiveTest 1
 run_class GoDaNativeMainActivityLiveTest 1
 run_class NovelCatalogLiveTest 1
