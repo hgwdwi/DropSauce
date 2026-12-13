@@ -2,6 +2,28 @@
 set -Eeuo pipefail
 mkdir -p next/acceptance
 overall=0
+
+wait_for_android_device() {
+    local deadline=$((SECONDS + 60))
+    timeout --signal=TERM --kill-after=5s 30s adb wait-for-device >/dev/null 2>&1 || true
+    while (( SECONDS < deadline )); do
+        local state boot
+        state="$(adb get-state 2>/dev/null || true)"
+        if [[ "$state" == "device" ]]; then
+            boot="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
+            if [[ "$boot" == "1" ]]; then return 0; fi
+        fi
+        sleep 2
+    done
+    echo "ANDROID_DEVICE_READY_TIMEOUT state=$(adb get-state 2>/dev/null || true)" >&2
+    return 1
+}
+
+if ! wait_for_android_device; then
+    echo "Android emulator did not reach online/boot-completed state" >&2
+    exit 1
+fi
+
 {
     echo "EMULATOR_DNS1=$(adb shell getprop net.dns1 | tr -d '\\r')"
     echo "EMULATOR_DNS2=$(adb shell getprop net.dns2 | tr -d '\\r')"
@@ -23,16 +45,46 @@ run_class() {
             ;;
     esac
     mkdir -p "$out"
-    adb logcat -G 8M >/dev/null 2>&1 || true
-    adb logcat -c
+    local reports="next/app/build/outputs/androidTest-results/connected/debug"
     local rc=0
     printf 'TEST_CLASS=%s TIMEOUT_SECONDS=%s\n' "$cls" "$timeout_seconds" | tee "$out/runner.log"
-    timeout --signal=TERM --kill-after=15s "${timeout_seconds}s" ./gradlew -p next --no-daemon :app:connectedDebugAndroidTest \
+    if ! wait_for_android_device; then
+        echo "ANDROID_DEVICE_NOT_READY_BEFORE_TEST=1" | tee -a "$out/runner.log"
+    fi
+    adb logcat -G 8M >/dev/null 2>&1 || true
+    adb logcat -c >/dev/null 2>&1 || true
+    timeout --signal=TERM --kill-after=15s "\${timeout_seconds}s" ./gradlew -p next --no-daemon :app:connectedDebugAndroidTest \
         "-Pandroid.testInstrumentationRunnerArguments.class=io.github.hgwdwi.tsubakireader.next.$cls" \
         -Pandroid.testInstrumentationRunnerArguments.liveNetwork=true 2>&1 | tee "$out/gradle.log" || rc=$?
     adb logcat -d -s MangaAcceptance:I '*:S' > "$out/live-evidence.log" 2>&1 || true
-    local reports="next/app/build/outputs/androidTest-results/connected/debug"
-    if [[ -d "$reports" ]]; then cp -a "$reports" "$out/reports"; fi
+
+    # Android Emulator occasionally drops its ADB transport during APK uninstall/reinstall.
+    # Retry only when Gradle records that exact infrastructure signature; assertion, network,
+    # and application failures remain hard failures. Keep the first attempt as audit evidence.
+    if [[ "$rc" != 0 ]] && grep -q 'adb: device offline' "$out/gradle.log"; then
+        cp -f "$out/gradle.log" "$out/gradle-attempt1.log"
+        cp -f "$out/live-evidence.log" "$out/live-evidence-attempt1.log"
+        if [[ -d "$reports" ]]; then
+            rm -rf "$out/reports-attempt1"
+            cp -a "$reports" "$out/reports-attempt1"
+        fi
+        echo "ANDROID_DEVICE_OFFLINE_RETRY=1" | tee -a "$out/runner.log"
+        if wait_for_android_device; then
+            adb logcat -c >/dev/null 2>&1 || true
+            local retry_rc=0
+            timeout --signal=TERM --kill-after=15s "\${timeout_seconds}s" ./gradlew -p next --no-daemon :app:connectedDebugAndroidTest \
+                "-Pandroid.testInstrumentationRunnerArguments.class=io.github.hgwdwi.tsubakireader.next.$cls" \
+                -Pandroid.testInstrumentationRunnerArguments.liveNetwork=true 2>&1 | tee "$out/gradle-retry.log" || retry_rc=$?
+            adb logcat -d -s MangaAcceptance:I '*:S' > "$out/live-evidence.log" 2>&1 || true
+            rc=$retry_rc
+        else
+            echo "ANDROID_DEVICE_OFFLINE_RETRY_FAILED=1" | tee -a "$out/runner.log"
+        fi
+    fi
+    if [[ -d "$reports" ]]; then
+        rm -rf "$out/reports"
+        cp -a "$reports" "$out/reports"
+    fi
 
     # Reassemble PNG screenshots from bounded logcat chunks; do not rely on run-as after instrumentation.
     local screenshot_dest="next/acceptance/screenshots"

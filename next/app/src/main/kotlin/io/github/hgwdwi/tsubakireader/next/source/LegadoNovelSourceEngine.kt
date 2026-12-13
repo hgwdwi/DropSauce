@@ -1,10 +1,12 @@
 package io.github.hgwdwi.tsubakireader.next.source
 
 import java.io.ByteArrayOutputStream
+import java.io.IOException
 import java.io.InputStream
 import java.net.URLEncoder
 import java.nio.charset.Charset
 import java.nio.charset.StandardCharsets
+import java.util.concurrent.TimeUnit
 import okhttp3.OkHttpClient
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Request
@@ -14,6 +16,7 @@ import org.jsoup.Jsoup
 import org.jsoup.nodes.Element
 import org.jsoup.nodes.TextNode
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
@@ -389,6 +392,10 @@ class OkHttpLegadoHtmlTransport(
     private val client: OkHttpClient = OkHttpClient.Builder()
         .followRedirects(true)
         .followSslRedirects(true)
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(20, TimeUnit.SECONDS)
+        .writeTimeout(20, TimeUnit.SECONDS)
+        .callTimeout(45, TimeUnit.SECONDS)
         .build()
 ) : LegadoHtmlTransport {
 
@@ -420,24 +427,37 @@ class OkHttpLegadoHtmlTransport(
             }
         }
 
-    private suspend fun execute(request: Request, charsetName: String?): String =
-        withContext(Dispatchers.IO) {
-            client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) {
-                    throw LegadoSourceException(
-                        "HTTP", "HTTP " + response.code + "：" + response.request.url.host
-                    )
+    private suspend fun execute(request: Request, charsetName: String?): String {
+        // GET requests used for reading/searching are idempotent. Retry one transient I/O
+        // failure so a brief emulator or upstream stall does not turn a healthy source into
+        // a false BASE_URL/SEARCH failure. Never automatically replay POST requests.
+        val maxAttempts = if (request.method.equals("GET", ignoreCase = true)) 2 else 1
+        for (attempt in 1..maxAttempts) {
+            try {
+                return withContext(Dispatchers.IO) {
+                    client.newCall(request).execute().use { response ->
+                        if (!response.isSuccessful) {
+                            throw LegadoSourceException(
+                                "HTTP", "HTTP " + response.code + "：" + response.request.url.host
+                            )
+                        }
+                        val body = response.body ?: throw LegadoSourceException("HTTP", "响应正文为空")
+                        val length = body.contentLength()
+                        require(length < 0 || length <= MAX_RESPONSE_BYTES) { "响应正文超过 8 MiB 限制" }
+                        val bytes = body.byteStream().use { readBoundedNovelResponse(it, MAX_RESPONSE_BYTES) }
+                        val charset = charsetName?.let { Charset.forName(it) }
+                            ?: body.contentType()?.charset(StandardCharsets.UTF_8)
+                            ?: StandardCharsets.UTF_8
+                        String(bytes, charset)
+                    }
                 }
-                val body = response.body ?: throw LegadoSourceException("HTTP", "响应正文为空")
-                val length = body.contentLength()
-                require(length < 0 || length <= MAX_RESPONSE_BYTES) { "响应正文超过 8 MiB 限制" }
-                val bytes = body.byteStream().use { readBoundedNovelResponse(it, MAX_RESPONSE_BYTES) }
-                val charset = charsetName?.let { Charset.forName(it) }
-                    ?: body.contentType()?.charset(StandardCharsets.UTF_8)
-                    ?: StandardCharsets.UTF_8
-                String(bytes, charset)
+            } catch (error: IOException) {
+                if (attempt == maxAttempts) throw error
+                delay(500L * attempt)
             }
         }
+        throw IllegalStateException("Unreachable HTTP retry state")
+    }
 
     private companion object {
         const val MAX_RESPONSE_BYTES = 8 * 1024 * 1024
