@@ -112,6 +112,8 @@ import io.github.hgwdwi.tsubakireader.next.source.MangaSourceEngine
 import io.github.hgwdwi.tsubakireader.next.source.MihonMangaSourceEngine
 import io.github.hgwdwi.tsubakireader.next.source.GoDaNativeMangaSourceEngine
 import io.github.hgwdwi.tsubakireader.next.source.GoDaNativeSourcePreset
+import io.github.hgwdwi.tsubakireader.next.source.CopyApiNativeMangaSourceEngine
+import io.github.hgwdwi.tsubakireader.next.source.NativeCopyApiMangaSourcePresets
 import io.github.hgwdwi.tsubakireader.next.source.BuiltInNovelSourceCatalog
 import io.github.hgwdwi.tsubakireader.next.source.PreparedMihonExtensionApk
 import io.github.hgwdwi.tsubakireader.next.source.MangaSourcePackExporter
@@ -168,6 +170,7 @@ class MainActivity : ComponentActivity() {
         val mihonExtensionRuntime = MihonExtensionRuntime(applicationContext)
         val mihonMangaEngine = MihonMangaSourceEngine()
         val goDaNativeEngine = GoDaNativeMangaSourceEngine()
+        val copyApiMangaEngine = CopyApiNativeMangaSourceEngine()
         val presetPreferences = getSharedPreferences("reader-source-presets", MODE_PRIVATE)
         if (!presetPreferences.getBoolean(GoDaNativeSourcePreset.PREFERENCE_KEY, false)) {
             lifecycleScope.launch(Dispatchers.IO) {
@@ -177,6 +180,19 @@ class MainActivity : ComponentActivity() {
                     presetPreferences.edit()
                         .putBoolean(GoDaNativeSourcePreset.PREFERENCE_KEY, true)
                         .apply()
+                }
+            }
+        }
+        if (!presetPreferences.getBoolean(NativeCopyApiMangaSourcePresets.PREFERENCE_KEY, false)) {
+            lifecycleScope.launch(Dispatchers.IO) {
+                runCatching {
+                    database.sourceDao().insertIfAbsent(NativeCopyApiMangaSourcePresets.records())
+                }.onSuccess {
+                    presetPreferences.edit()
+                        .putBoolean(NativeCopyApiMangaSourcePresets.PREFERENCE_KEY, true)
+                        .apply()
+                }.onFailure { error ->
+                    Log.w("TsubakiReaderNext", "内置原生漫画书源初始化失败", error)
                 }
             }
         }
@@ -360,6 +376,7 @@ class MainActivity : ComponentActivity() {
                 novelEngine = novelEngine,
                 mangaEngine = mangaEngine,
                 goDaNativeEngine = goDaNativeEngine,
+                copyApiMangaEngine = copyApiMangaEngine,
                 extensionCatalogClient = extensionCatalogClient,
                 extensionApkPreparer = extensionApkPreparer,
                 mihonExtensionRuntime = mihonExtensionRuntime,
@@ -427,6 +444,7 @@ private fun TsubakiNextApp(
     novelEngine: LegadoNovelSourceEngine,
     mangaEngine: MangaCssSourceEngine,
     goDaNativeEngine: GoDaNativeMangaSourceEngine,
+    copyApiMangaEngine: CopyApiNativeMangaSourceEngine,
     extensionCatalogClient: MihonExtensionCatalogClient,
     extensionApkPreparer: MihonExtensionApkPreparer,
     mihonExtensionRuntime: MihonExtensionRuntime,
@@ -657,6 +675,7 @@ private fun TsubakiNextApp(
 
     fun mangaEngineFor(source: SourceRecordEntity): MangaSourceEngine = when {
         source.classification == "MANGA_MIHO_APK" -> mihonMangaEngine
+        CopyApiNativeMangaSourceEngine.supports(descriptor(source)) -> copyApiMangaEngine
         GoDaNativeMangaSourceEngine.supports(descriptor(source)) -> goDaNativeEngine
         else -> mangaEngine
     }
