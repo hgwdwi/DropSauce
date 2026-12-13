@@ -15,6 +15,7 @@ import io.github.hgwdwi.tsubakireader.next.data.filterLibrary
 import io.github.hgwdwi.tsubakireader.next.data.mihonGridColumnCount
 import io.github.hgwdwi.tsubakireader.next.data.chapterFingerprint
 import io.github.hgwdwi.tsubakireader.next.reader.MangaReaderScreen
+import io.github.hgwdwi.tsubakireader.next.NovelReaderScreen
 import io.github.hgwdwi.tsubakireader.next.reader.MangaReaderSession
 import io.github.hgwdwi.tsubakireader.next.reader.MangaReaderStore
 import io.github.hgwdwi.tsubakireader.next.reader.MangaOfflineChapterStore
@@ -140,12 +141,12 @@ import io.github.hgwdwi.tsubakireader.next.source.NovelSearchHit
 import io.github.hgwdwi.tsubakireader.next.source.NovelSearchRequest
 import io.github.hgwdwi.tsubakireader.next.source.NovelContent
 import io.github.hgwdwi.tsubakireader.next.source.SourceDescriptor
-import io.github.hgwdwi.tsubakireader.next.source.SourceVerification
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private const val MAX_MANGA_SEARCH_PAGES = 200
+private const val NOVEL_PROGRESS_STEPS = 1000
 
 class MainActivity : ComponentActivity() {
     private val importStatus = mutableStateOf("尚未导入来源")
@@ -681,23 +682,7 @@ private fun TsubakiNextApp(
                     report.verification.name
                 )
             }
-            val isBuiltIn = BuiltInNovelSourceCatalog.isBuiltIn(source.id)
-            val autoEnable = isBuiltIn && report.verification == SourceVerification.CONTENT_PASSED
-            val enabledRows = if (autoEnable) {
-                withContext(Dispatchers.IO) {
-                    database.sourceDao().setEnabled(source.id, true)
-                }
-            } else 0
-            if (autoEnable && enabledRows > 0) {
-                selectedSourceId = source.id
-                browseSection = BrowseSection.NOVELS
-                selectedTab = AppTab.Browse
-                statusMessage = source.name + "：完整链路通过，已启用，可开始搜索"
-            } else if (autoEnable) {
-                statusMessage = source.name + "：完整链路通过，但自动启用失败，请检查来源状态"
-            } else {
-                statusMessage = source.name + "：" + report.safeMessage
-            }
+            statusMessage = source.name + "：" + report.safeMessage
             busy = false
         }
     }
@@ -747,7 +732,23 @@ private fun TsubakiNextApp(
             }.onSuccess { result ->
                 selectedDetail = result.first
                 chapters = result.second
-                novelWork = LibraryWork.create("NOVEL", source.id, source.name, hit.detailUrl, result.first.title, result.first.coverUrl)
+                val freshWork = LibraryWork.create(
+                    family = "NOVEL",
+                    sourceId = source.id,
+                    sourceName = source.name,
+                    detailUrl = hit.detailUrl,
+                    title = result.first.title,
+                    coverUrl = result.first.coverUrl,
+                    author = result.first.author,
+                    description = result.first.description
+                )
+                novelWork = library.firstOrNull { it.id == freshWork.id }?.copy(
+                    title = freshWork.title,
+                    coverUrl = freshWork.coverUrl,
+                    sourceName = freshWork.sourceName,
+                    author = freshWork.author,
+                    description = freshWork.description
+                ) ?: freshWork
                 statusMessage = "目录加载完成，共 " + result.second.size + " 章"
             }.onFailure { error ->
                 statusMessage = error.message ?: "详情或目录加载失败"
@@ -759,6 +760,9 @@ private fun TsubakiNextApp(
     fun openChapter(source: SourceRecordEntity, chapter: NovelChapter) {
         if (busy || libraryBusy || novelWork?.sourceId != source.id || chapter !in chapters) return
         val work = novelWork ?: return
+        val savedProgress = if (
+            work.lastChapterUrl == chapter.url && work.pageCount == NOVEL_PROGRESS_STEPS
+        ) work.page.coerceIn(0, NOVEL_PROGRESS_STEPS) else 0
         scope.launch {
             busy = true
             statusMessage = "正在加载正文……"
@@ -769,20 +773,61 @@ private fun TsubakiNextApp(
                     novelEngine.loadContent(descriptor(source), chapter)
                 }
             }.onSuccess { content ->
+                val at = System.currentTimeMillis()
+                val updatedWork = work.copy(
+                    lastChapterUrl = chapter.url,
+                    lastChapterTitle = chapter.title,
+                    page = savedProgress,
+                    pageCount = NOVEL_PROGRESS_STEPS,
+                    lastReadAt = at
+                )
+                novelWork = updatedWork
                 readingContent = content
                 withContext(Dispatchers.IO) {
-                    database.sourceDao().updateVerificationState(
-                        source.id,
-                        "CONTENT_PASSED"
+                    database.sourceDao().updateVerificationState(source.id, "CONTENT_PASSED")
+                    database.libraryDao().recordRead(
+                        updatedWork, chapter.url, chapter.title,
+                        savedProgress, NOVEL_PROGRESS_STEPS, at
                     )
-                    database.libraryDao().recordRead(work, chapter.url, chapter.title, 0, 0, System.currentTimeMillis())
-                    database.libraryDao().updateDirectory(work.id, chapters.size, chapterFingerprint(chapters.map { it.url }), System.currentTimeMillis())
+                    database.libraryDao().updateDirectory(
+                        updatedWork.id, chapters.size,
+                        chapterFingerprint(chapters.map { it.url }), at
+                    )
                 }
-                statusMessage = "正文读取成功；该来源已通过当前完整链路，可手动启用"
+                statusMessage = "正文读取成功；阅读进度将自动保存"
             }.onFailure { error ->
                 statusMessage = error.message ?: "正文加载失败"
             }
             busy = false
+        }
+    }
+
+    fun saveNovelProgress(chapterUrl: String, progressPermille: Int) {
+        val chapter = currentChapter?.takeIf { it.url == chapterUrl } ?: return
+        val work = novelWork ?: return
+        val safeProgress = progressPermille.coerceIn(0, NOVEL_PROGRESS_STEPS)
+        val at = System.currentTimeMillis()
+        val updatedWork = work.copy(
+            lastChapterUrl = chapter.url,
+            lastChapterTitle = chapter.title,
+            page = safeProgress,
+            pageCount = NOVEL_PROGRESS_STEPS,
+            lastReadAt = at
+        )
+        novelWork = updatedWork
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    database.libraryDao().recordRead(
+                        updatedWork, chapter.url, chapter.title,
+                        safeProgress, NOVEL_PROGRESS_STEPS, at
+                    )
+                }
+            } catch (error: kotlinx.coroutines.CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                libraryMessage = "小说阅读进度保存失败"
+            }
         }
     }
 
@@ -1414,7 +1459,13 @@ private fun TsubakiNextApp(
                     if (!checkOnly) {
                         selectedSourceId = source.id
                         selectedDetail = detail
-                        novelWork = work
+                        val refreshedWork = work.copy(
+                            title = detail.title,
+                            coverUrl = detail.coverUrl,
+                            author = detail.author?.trim()?.takeIf(String::isNotBlank)?.take(500),
+                            description = detail.description?.trim()?.takeIf(String::isNotBlank)?.take(8_000)
+                        )
+                        novelWork = refreshedWork
                         chapters = toc
                         searchResults = emptyList()
                         currentChapter = null
@@ -1425,11 +1476,30 @@ private fun TsubakiNextApp(
                             val chapter = toc.singleOrNull { it.url == work.lastChapterUrl }
                             if (chapter == null) statusMessage = "原章节未找到，请手动选择目录"
                             else {
-                                val content = withContext(Dispatchers.IO) { novelEngine.loadContent(descriptor(source), chapter) }
+                                val content = withContext(Dispatchers.IO) {
+                                    novelEngine.loadContent(descriptor(source), chapter)
+                                }
+                                val savedProgress = if (work.pageCount == NOVEL_PROGRESS_STEPS) {
+                                    work.page.coerceIn(0, NOVEL_PROGRESS_STEPS)
+                                } else 0
+                                val at = System.currentTimeMillis()
+                                val resumedWork = refreshedWork.copy(
+                                    lastChapterUrl = chapter.url,
+                                    lastChapterTitle = chapter.title,
+                                    page = savedProgress,
+                                    pageCount = NOVEL_PROGRESS_STEPS,
+                                    lastReadAt = at
+                                )
+                                novelWork = resumedWork
                                 currentChapter = chapter
                                 readingContent = content
-                                withContext(Dispatchers.IO) { dao.recordRead(work, chapter.url, chapter.title, 0, 0, System.currentTimeMillis()) }
-                                statusMessage = "已恢复上次章节"
+                                withContext(Dispatchers.IO) {
+                                    dao.recordRead(
+                                        resumedWork, chapter.url, chapter.title,
+                                        savedProgress, NOVEL_PROGRESS_STEPS, at
+                                    )
+                                }
+                                statusMessage = "已恢复上次章节和阅读位置"
                             }
                         }
                     }
@@ -1571,6 +1641,40 @@ private fun TsubakiNextApp(
                         }
                     }
                 })
+        }
+        return
+    }
+
+    val activeNovelContent = readingContent
+    val activeNovelChapter = currentChapter
+    val activeNovelWork = novelWork
+    if (activeNovelContent != null && activeNovelChapter != null && activeNovelWork != null) {
+        val initialProgress = if (
+            activeNovelWork.lastChapterUrl == activeNovelChapter.url &&
+            activeNovelWork.pageCount == NOVEL_PROGRESS_STEPS
+        ) activeNovelWork.page.coerceIn(0, NOVEL_PROGRESS_STEPS) else 0
+        val readerSource = availableNovelSources.firstOrNull { it.id == activeNovelWork.sourceId }
+        TsubakiTheme {
+            NovelReaderScreen(
+                workTitle = activeNovelWork.title,
+                chapter = activeNovelChapter,
+                content = activeNovelContent,
+                initialProgressPermille = initialProgress,
+                canPrevious = currentChapterIndex > 0 && !busy,
+                canNext = currentChapterIndex >= 0 && currentChapterIndex < chapters.lastIndex && !busy,
+                onClose = { readingContent = null },
+                onPrevious = {
+                    if (!busy) readerSource?.let { source ->
+                        chapters.getOrNull(currentChapterIndex - 1)?.let { openChapter(source, it) }
+                    }
+                },
+                onNext = {
+                    if (!busy) readerSource?.let { source ->
+                        chapters.getOrNull(currentChapterIndex + 1)?.let { openChapter(source, it) }
+                    }
+                },
+                onProgress = ::saveNovelProgress
+            )
         }
         return
     }
@@ -2050,59 +2154,6 @@ private fun TsubakiNextApp(
                                             enabled = !busy && selectedSource != null,
                                             onRead = { selectedSource?.let { openChapter(it, chapter) } }
                                         )
-                                    }
-                                }
-                                readingContent?.let { content ->
-                                    item {
-                                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                            Text(content.title, style = MaterialTheme.typography.titleLarge)
-                                            Text(
-                                                "本章已合并加载 " + content.pagesLoaded + " 页",
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                            if (content.isTruncated) {
-                                                Text(
-                                                    "本章超过 20 页，已暂停自动翻页；剩余内容地址：" +
-                                                        (content.nextPageUrl ?: ""),
-                                                    color = MaterialTheme.colorScheme.error,
-                                                    style = MaterialTheme.typography.bodySmall
-                                                )
-                                            }
-                                            Text(
-                                                content.text,
-                                                style = MaterialTheme.typography.bodyLarge
-                                            )
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.SpaceBetween
-                                            ) {
-                                                TextButton(
-                                                    onClick = {
-                                                        selectedSource?.let { source ->
-                                                            chapters.getOrNull(currentChapterIndex - 1)
-                                                                ?.let { openChapter(source, it) }
-                                                        }
-                                                    },
-                                                    enabled = !busy && currentChapterIndex > 0
-                                                ) {
-                                                    Text("上一章")
-                                                }
-                                                TextButton(
-                                                    onClick = {
-                                                        selectedSource?.let { source ->
-                                                            chapters.getOrNull(currentChapterIndex + 1)
-                                                                ?.let { openChapter(source, it) }
-                                                        }
-                                                    },
-                                                    enabled = !busy &&
-                                                        currentChapterIndex >= 0 &&
-                                                        currentChapterIndex < chapters.lastIndex
-                                                ) {
-                                                    Text("下一章")
-                                                }
-                                            }
-                                        }
                                     }
                                 }
                                 if (novelSources.isEmpty()) {
@@ -2994,10 +3045,7 @@ item {
                                                         modifier = Modifier.testTag("novel-source-test-${source.id}"),
                                                         enabled = !busy
                                                     ) {
-                                                        Text(
-                                                            if (BuiltInNovelSourceCatalog.isBuiltIn(source.id)) "测试并启用"
-                                                            else "测试连接"
-                                                        )
+                                                        Text("测试连接")
                                                     }
                                                     TextButton(
                                                         onClick = {

@@ -354,8 +354,13 @@ fun LibraryWorkCard(work: LibraryWork, available: Boolean, busy: Boolean,
                     }
                 }
                 if (work.lastChapterTitle.isNotBlank()) {
-                    Text("上次：" + work.lastChapterTitle +
-                        if (work.pageCount > 0) " · ${work.page + 1}/${work.pageCount} 页" else "")
+                    val progressLabel = when {
+                        work.family == "NOVEL" && work.pageCount == 1000 ->
+                            " · ${(work.page.coerceIn(0, 1000) * 100) / 1000}%"
+                        work.pageCount > 0 -> " · ${work.page + 1}/${work.pageCount} 页"
+                        else -> ""
+                    }
+                    Text("上次：" + work.lastChapterTitle + progressLabel)
                 }
                 if (work.hasUpdate) Text("目录发生变化", color = MaterialTheme.colorScheme.primary)
                 if (work.lastCheckedAt > 0) Text("最近检查：${work.chapterCount} 章 · " +
