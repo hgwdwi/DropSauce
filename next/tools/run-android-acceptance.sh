@@ -53,7 +53,7 @@ run_class() {
     fi
     adb logcat -G 8M >/dev/null 2>&1 || true
     adb logcat -c >/dev/null 2>&1 || true
-    timeout --signal=TERM --kill-after=15s "\${timeout_seconds}s" ./gradlew -p next --no-daemon :app:connectedDebugAndroidTest \
+    timeout --signal=TERM --kill-after=15s "${timeout_seconds}s" ./gradlew -p next --no-daemon :app:connectedDebugAndroidTest \
         "-Pandroid.testInstrumentationRunnerArguments.class=io.github.hgwdwi.tsubakireader.next.$cls" \
         -Pandroid.testInstrumentationRunnerArguments.liveNetwork=true 2>&1 | tee "$out/gradle.log" || rc=$?
     adb logcat -d -s MangaAcceptance:I '*:S' > "$out/live-evidence.log" 2>&1 || true
@@ -72,7 +72,7 @@ run_class() {
         if wait_for_android_device; then
             adb logcat -c >/dev/null 2>&1 || true
             local retry_rc=0
-            timeout --signal=TERM --kill-after=15s "\${timeout_seconds}s" ./gradlew -p next --no-daemon :app:connectedDebugAndroidTest \
+            timeout --signal=TERM --kill-after=15s "${timeout_seconds}s" ./gradlew -p next --no-daemon :app:connectedDebugAndroidTest \
                 "-Pandroid.testInstrumentationRunnerArguments.class=io.github.hgwdwi.tsubakireader.next.$cls" \
                 -Pandroid.testInstrumentationRunnerArguments.liveNetwork=true 2>&1 | tee "$out/gradle-retry.log" || retry_rc=$?
             adb logcat -d -s MangaAcceptance:I '*:S' > "$out/live-evidence.log" 2>&1 || true
