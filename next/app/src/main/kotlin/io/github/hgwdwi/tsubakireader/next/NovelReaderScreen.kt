@@ -66,7 +66,7 @@ internal fun NovelReaderScreen(
     var progressRestored by remember { mutableStateOf(false) }
     val latestOnProgress by rememberUpdatedState(onProgress)
 
-    LaunchedEffect(chapter.url, content.text, initialProgressPermille) {
+    LaunchedEffect(chapter.url, content.text) {
         progressRestored = false
         scrollState.scrollTo(0)
         withFrameNanos { }
