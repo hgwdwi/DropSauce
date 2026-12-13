@@ -104,6 +104,9 @@ import io.github.hgwdwi.tsubakireader.next.source.RemoteNovelSourcePreset
 import io.github.hgwdwi.tsubakireader.next.source.MangaAcceptance
 import io.github.hgwdwi.tsubakireader.next.source.MangaAcceptanceReport
 import io.github.hgwdwi.tsubakireader.next.source.LegadoNovelSourceEngine
+import io.github.hgwdwi.tsubakireader.next.source.NovelSourceEngine
+import io.github.hgwdwi.tsubakireader.next.source.NoveliaNovelSourceEngine
+import io.github.hgwdwi.tsubakireader.next.source.CompositeNovelSourceEngine
 import io.github.hgwdwi.tsubakireader.next.source.LegadoSourcePackExporter
 import io.github.hgwdwi.tsubakireader.next.source.LegadoSourcePackImporter
 import io.github.hgwdwi.tsubakireader.next.source.MangaCssSourceEngine
@@ -159,7 +162,10 @@ class MainActivity : ComponentActivity() {
             }
         }
         val offlineChapterStore = MangaOfflineChapterStore(applicationContext)
-        val novelEngine = LegadoNovelSourceEngine()
+        val novelEngine: NovelSourceEngine = CompositeNovelSourceEngine(
+            legado = LegadoNovelSourceEngine(),
+            novelia = NoveliaNovelSourceEngine()
+        )
         val mangaEngine = MangaCssSourceEngine()
         val extensionCatalogClient = MihonExtensionCatalogClient()
         val extensionApkPreparer = MihonExtensionApkPreparer(
@@ -425,7 +431,7 @@ private enum class BrowseSection(val title: String) {
 private fun TsubakiNextApp(
     database: ReaderDatabase,
     offlineChapterStore: MangaOfflineChapterStore,
-    novelEngine: LegadoNovelSourceEngine,
+    novelEngine: NovelSourceEngine,
     mangaEngine: MangaCssSourceEngine,
     goDaNativeEngine: GoDaNativeMangaSourceEngine,
     extensionCatalogClient: MihonExtensionCatalogClient,

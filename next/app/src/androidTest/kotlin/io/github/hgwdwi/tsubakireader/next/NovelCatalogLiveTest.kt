@@ -8,6 +8,7 @@ import io.github.hgwdwi.tsubakireader.next.data.ReaderDatabase
 import io.github.hgwdwi.tsubakireader.next.source.OkHttpRemoteSourcePackTransport
 import io.github.hgwdwi.tsubakireader.next.source.BuiltInNovelSourceCatalog
 import io.github.hgwdwi.tsubakireader.next.source.LegadoNovelSourceEngine
+import io.github.hgwdwi.tsubakireader.next.source.NoveliaNovelSourceEngine
 import io.github.hgwdwi.tsubakireader.next.source.SourceDescriptor
 import io.github.hgwdwi.tsubakireader.next.source.SourceVerification
 import io.github.hgwdwi.tsubakireader.next.source.RemoteNovelSourceCatalog
@@ -22,7 +23,7 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class NovelCatalogLiveTest {
-    @Test fun importsRealUpstreamPacksWithoutEnablingUnverifiedSources(): Unit = runBlocking {
+    @Test fun importsRealUpstreamPacksAndVerifiesOnlyBuiltIns(): Unit = runBlocking {
         assumeTrue("Live network explicitly enabled",
             InstrumentationRegistry.getArguments().getString("liveNetwork") == "true")
         val context = InstrumentationRegistry.getInstrumentation().targetContext
@@ -51,39 +52,68 @@ class NovelCatalogLiveTest {
                 Log.i("MangaAcceptance", "LIVE_NOVEL_PACK id=" + preset.id +
                     " bytes=" + bytes.size + " sha256=" + digest + " compatibility=" + first.compatibility)
             }
-            val builtIn = BuiltInNovelSourceCatalog.records().single()
-            assertEquals("BASIC_CSS_GET", builtIn.ruleCompatibility)
-            assertEquals("IMPORTED_UNVERIFIED", builtIn.verificationState)
-            assertEquals(1, dao.insertIfAbsent(listOf(builtIn)).count { it != -1L })
+            val builtIns = BuiltInNovelSourceCatalog.records()
+            assertEquals(2, builtIns.size)
+            val esj = builtIns.single { it.name.startsWith("ESJ Zone") }
+            val novelia = builtIns.single { it.name == NoveliaNovelSourceEngine.BUILTIN_NAME }
+            assertEquals("BASIC_CSS_GET", esj.ruleCompatibility)
+            assertEquals("NOVELIA_API_V1", novelia.ruleCompatibility)
+            assertTrue(builtIns.all { it.verificationState == "IMPORTED_UNVERIFIED" && !it.enabled })
+            assertEquals(2, dao.insertIfAbsent(builtIns).count { it != -1L })
 
-            val report = LegadoNovelSourceEngine().test(
+            val esjReport = LegadoNovelSourceEngine().test(
                 SourceDescriptor(
-                    id = builtIn.id,
-                    name = builtIn.name,
-                    baseUrl = builtIn.sourceUrl,
-                    rawConfiguration = builtIn.rawJson,
+                    id = esj.id,
+                    name = esj.name,
+                    baseUrl = esj.sourceUrl,
+                    rawConfiguration = esj.rawJson,
                     enabled = false
                 )
             )
             Log.i("MangaAcceptance", "LIVE_NOVEL_BUILTIN_DIAGNOSTIC verification=" +
-                report.verification.name + " stage=" + report.stage + " message=" + report.safeMessage)
+                esjReport.verification.name + " stage=" + esjReport.stage + " message=" + esjReport.safeMessage)
             assertEquals(
-                "内置 ESJ Zone 完整验收失败：" + report.stage + " / " + report.safeMessage,
+                "内置 ESJ Zone 完整验收失败：" + esjReport.stage + " / " + esjReport.safeMessage,
                 SourceVerification.CONTENT_PASSED,
-                report.verification
+                esjReport.verification
             )
-            assertEquals("CONTENT", report.stage)
-            dao.updateVerificationState(builtIn.id, report.verification.name)
-            assertEquals(1, dao.setEnabled(builtIn.id, true))
-            Log.i("MangaAcceptance", "LIVE_NOVEL_BUILTIN_PASS id=" + builtIn.id +
-                " stage=" + report.stage + " " + report.safeMessage)
+            assertEquals("CONTENT", esjReport.stage)
+            dao.updateVerificationState(esj.id, esjReport.verification.name)
+            assertEquals(1, dao.setEnabled(esj.id, true))
+            Log.i("MangaAcceptance", "LIVE_NOVEL_BUILTIN_PASS id=" + esj.id +
+                " stage=" + esjReport.stage + " " + esjReport.safeMessage)
+
+            val noveliaReport = NoveliaNovelSourceEngine().test(
+                SourceDescriptor(
+                    id = novelia.id,
+                    name = novelia.name,
+                    baseUrl = novelia.sourceUrl,
+                    rawConfiguration = novelia.rawJson,
+                    enabled = false
+                )
+            )
+            Log.i("MangaAcceptance", "LIVE_NOVELIA_BUILTIN_DIAGNOSTIC verification=" +
+                noveliaReport.verification.name + " stage=" + noveliaReport.stage +
+                " message=" + noveliaReport.safeMessage)
+            assertEquals(
+                "内置 Novelia 完整验收失败：" + noveliaReport.stage + " / " + noveliaReport.safeMessage,
+                SourceVerification.CONTENT_PASSED,
+                noveliaReport.verification
+            )
+            assertEquals("CONTENT", noveliaReport.stage)
+            dao.updateVerificationState(novelia.id, noveliaReport.verification.name)
+            assertEquals(1, dao.setEnabled(novelia.id, true))
+            Log.i("MangaAcceptance", "LIVE_NOVELIA_BUILTIN_PASS id=" + novelia.id +
+                " stage=" + noveliaReport.stage + " " + noveliaReport.safeMessage)
 
             val rows = dao.getAll()
-            assertEquals(6, rows.size)
-            val remoteRows = rows.filter { it.id != builtIn.id }
+            assertEquals(7, rows.size)
+            val builtInIds = builtIns.map { it.id }.toSet()
+            val remoteRows = rows.filter { it.id !in builtInIds }
             assertEquals(5, remoteRows.size)
             assertTrue(remoteRows.all { !it.enabled && it.verificationState == "IMPORTED_UNVERIFIED" })
-            assertTrue(rows.single { it.id == builtIn.id }.enabled)
+            assertTrue(rows.single { it.id == esj.id }.enabled)
+            assertTrue(rows.single { it.id == novelia.id }.enabled)
             Unit
         } finally { db.close() }
     }
