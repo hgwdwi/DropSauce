@@ -1,7 +1,7 @@
 package io.github.hgwdwi.tsubakireader.next
 
 import android.util.Log
-import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -90,13 +90,21 @@ class NativeMangaMainActivityLiveTest {
                 composeRule.onAllNodesWithTag("manga-status-message").fetchSemanticsNodes().isNotEmpty()
             }
             mainList.performScrollToNode(hasTestTag("manga-status-message"))
+            fun mangaStatusText(): String = composeRule
+                .onAllNodesWithTag("manga-status-message")
+                .fetchSemanticsNodes()
+                .joinToString(" ") { node ->
+                    node.config[SemanticsProperties.Text].joinToString(" ") { it.text }
+                }
             composeRule.waitUntil(45_000) {
-                runCatching {
-                    composeRule.onNodeWithTag("manga-status-message").fetchSemanticsNode()
-                    composeRule.onNodeWithTag("manga-status-message").assertTextContains("搜索完成")
-                    true
-                }.getOrDefault(false)
+                val status = mangaStatusText()
+                status.isNotBlank() && status != "正在搜索漫画……"
             }
+            val completedStatus = mangaStatusText()
+            assertTrue(
+                "Search did not complete successfully for " + source.name + ": " + completedStatus,
+                completedStatus.contains("搜索完成")
+            )
 
             val resultCardTag = "manga-result-" + keyword
             mainList.performScrollToNode(hasTestTag(resultCardTag))
