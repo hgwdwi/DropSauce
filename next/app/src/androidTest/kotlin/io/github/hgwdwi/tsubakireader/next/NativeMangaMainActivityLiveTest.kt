@@ -2,15 +2,12 @@ package io.github.hgwdwi.tsubakireader.next
 
 import android.util.Log
 import androidx.compose.ui.test.assertTextContains
-import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasTestTag
-import androidx.compose.ui.test.onAllNodes
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
-import androidx.compose.ui.test.performTextClear
+import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -85,7 +82,7 @@ class NativeMangaMainActivityLiveTest {
             mainList.performScrollToNode(hasTestTag("manga-search-query"))
             val queryNodes = composeRule.onAllNodesWithTag("manga-search-query").fetchSemanticsNodes()
             assertTrue("Manga search field is not visible for " + source.name, queryNodes.isNotEmpty())
-            composeRule.onNodeWithTag("manga-search-query").performTextClear()
+            composeRule.onNodeWithTag("manga-search-query").performTextClearance()
             composeRule.onNodeWithTag("manga-search-query").performTextInput(keyword)
             mainList.performScrollToNode(hasTestTag("manga-search-submit"))
             composeRule.onNodeWithTag("manga-search-submit").performClick()
@@ -98,15 +95,12 @@ class NativeMangaMainActivityLiveTest {
                 }.getOrDefault(false)
             }
 
-            val resultCardMatcher = SemanticsMatcher("native manga result card") { node ->
-                val tag = node.config.getOrNull(SemanticsProperties.TestTag).orEmpty()
-                tag.startsWith("manga-result-") && !tag.startsWith("manga-result-open-")
-            }
-            mainList.performScrollToNode(resultCardMatcher)
+            val resultCardTag = "manga-result-" + keyword
+            mainList.performScrollToNode(hasTestTag(resultCardTag))
             composeRule.waitUntil(10_000) {
-                composeRule.onAllNodes(resultCardMatcher).fetchSemanticsNodes().isNotEmpty()
+                composeRule.onAllNodesWithTag(resultCardTag).fetchSemanticsNodes().isNotEmpty()
             }
-            val resultCount = composeRule.onAllNodes(resultCardMatcher).fetchSemanticsNodes().size
+            val resultCount = composeRule.onAllNodesWithTag(resultCardTag).fetchSemanticsNodes().size
             Log.i(
                 "MangaAcceptance",
                 "MAIN_ACTIVITY_NATIVE_ROUTE_PASS source=" + source.name +
