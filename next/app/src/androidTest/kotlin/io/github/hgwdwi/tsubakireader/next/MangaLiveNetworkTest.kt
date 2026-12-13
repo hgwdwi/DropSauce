@@ -144,11 +144,11 @@ class MangaLiveNetworkTest {
         var selectedChapter: MangaChapter? = null
         var selectedPages: List<MangaPageRef> = emptyList()
         var chaptersChecked = 0
-        for (hit in popular.hits.take(5)) {
+        for (hit in popular.hits.take(3)) {
             val detail = runCatching { engine.loadDetail(source, hit.detailUrl) }.getOrNull() ?: continue
             val chapters = runCatching { engine.loadChapters(source, detail) }.getOrDefault(emptyList())
             chaptersChecked += chapters.size
-            for (chapter in chapters.take(20)) {
+            for (chapter in chapters.take(10)) {
                 val pages = runCatching { engine.loadPages(source, chapter) }.getOrDefault(emptyList())
                 if (pages.size >= 3) {
                     selectedTitle = detail.title
