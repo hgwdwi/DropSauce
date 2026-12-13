@@ -54,6 +54,31 @@ class MangaMainActivityUiTest {
     val composeRule = createAndroidComposeRule<MainActivity>()
 
     @Test
+    fun builtInCopyAndRelaSourcesAreSeededDisabledUntilTheirOwnAcceptancePasses() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val database = ReaderDatabase.get(context)
+        val expected = io.github.hgwdwi.tsubakireader.next.source.NativeCopyApiMangaSourcePresets.records()
+
+        composeRule.waitUntil(30_000) {
+            runBlocking {
+                val savedIds = database.sourceDao().getAll().map { it.id }.toSet()
+                expected.all { it.id in savedIds }
+            }
+        }
+        val saved = runBlocking {
+            val rows = database.sourceDao().getAll()
+            expected.map { preset -> rows.single { it.id == preset.id } }
+        }
+        assertEquals(listOf("拷贝漫画（原生）", "热辣漫画（原生）"), saved.map { it.name })
+        assertTrue("Built-in native manga sources must start disabled", saved.all { !it.enabled })
+        assertTrue(
+            "Built-in native manga sources must start unverified",
+            saved.all { it.verificationState == "IMPORTED_UNVERIFIED" }
+        )
+        Log.i("MangaAcceptance", "BUILTIN_COPY_RELA_SEED_PASS count=2 enabled=0 verification=IMPORTED_UNVERIFIED")
+    }
+
+    @Test
     fun nativeSourceFlowsThroughSearchDetailReaderAndProgressResume() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val database = ReaderDatabase.get(context)
