@@ -33,6 +33,66 @@ class CopyApiNativeMangaSourceEngineTest {
     }
 
     @Test
+    fun copyMangaReversesChapterOrderAcrossMultipleApiPages() = runBlocking {
+        val record = NativeCopyApiMangaSourcePresets.records().first()
+        val source = descriptor(record)
+        val detailUrl = "https://www.mangacopy.com/comic/test-comic"
+        val comicApi = apiUrl(
+            "https://api.copy4000.com/api/v3",
+            "comic2/test-comic",
+            listOf("platform" to "1")
+        )
+        val page0Url = apiUrl(
+            "https://api.copy4000.com/api/v3",
+            "comic/test-comic/group/default/chapters",
+            listOf("limit" to "500", "offset" to "0")
+        )
+        val page1Url = apiUrl(
+            "https://api.copy4000.com/api/v3",
+            "comic/test-comic/group/default/chapters",
+            listOf("limit" to "500", "offset" to "500")
+        )
+        val comic = """
+            {
+              "name":"分页顺序测试",
+              "path_word":"test-comic",
+              "cover":"https://img.example.test/test-comic.jpg",
+              "author":[],
+              "theme":[],
+              "females":[],
+              "males":[],
+              "brief":"分页章节顺序测试",
+              "status":{"value":0,"display":"连载中"},
+              "region":{"value":1,"display":"日本"},
+              "restrict":{"value":0,"display":"一般向"}
+            }
+        """.trimIndent()
+        val details = """{"comic":$comic,"groups":{"default":{"path_word":"default","name":"默认"}}}"""
+        val page0List = (501 downTo 2).joinToString(prefix = "[", postfix = "]") { number ->
+            """{"uuid":"chapter-$number","name":"第$number话","comic_path_word":"test-comic"}"""
+        }
+        val page1List = """[{"uuid":"chapter-1","name":"第1话","comic_path_word":"test-comic"}]"""
+        val transport = FakeTransport(
+            textResponses = mapOf(
+                comicApi to envelope(details),
+                page0Url to envelope("""{"list":$page0List,"total":501,"offset":0}"""),
+                page1Url to envelope("""{"list":$page1List,"total":501,"offset":500}""")
+            ),
+            byteResponses = emptyMap()
+        )
+        val engine = CopyApiNativeMangaSourceEngine(transport)
+        val detail = engine.loadDetail(source, detailUrl)
+        val chapters = engine.loadChapters(source, detail)
+
+        assertEquals(501, chapters.size)
+        assertEquals("第1话", chapters.first().title)
+        assertEquals("第501话", chapters.last().title)
+        assertEquals((0..500).toList(), chapters.map { it.order })
+        assertTrue(transport.requestedUrls.contains(page0Url))
+        assertTrue(transport.requestedUrls.contains(page1Url))
+    }
+
+    @Test
     fun copyMangaCompletesSearchDetailGroupedChaptersDecryptionAndThreeImageAcceptance() = runBlocking {
         val record = NativeCopyApiMangaSourcePresets.records().first()
         val source = descriptor(record)
