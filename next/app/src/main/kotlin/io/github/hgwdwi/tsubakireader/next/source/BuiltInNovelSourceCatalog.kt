@@ -1,13 +1,14 @@
 package io.github.hgwdwi.tsubakireader.next.source
 
 /**
- * Native static-only ESJ Zone adapter.
+ * Native static-only ESJ Zone adapter plus a native Novelia JSON API adapter.
  *
- * Selector patterns were checked against the public ESJ Zone DOM and short CSS-rule patterns
- * in jiwangyihao/source-j-legado (MPL-2.0):
- * https://github.com/jiwangyihao/source-j-legado/blob/main/esjzone.json
- * This file does not redistribute that complete source pack or any of its JavaScript rules.
- * Search is tag-based, not unrestricted full-text search. Only HTTPS GET and CSS are used.
+ * ESJ selector patterns were checked against the public ESJ Zone DOM and short CSS-rule
+ * patterns in jiwangyihao/source-j-legado (MPL-2.0). This file does not redistribute
+ * the complete source pack or its JavaScript rules.
+ *
+ * Novelia uses its public JSON API directly. It does not import or execute the upstream
+ * JavaScript-based Legado source.
  */
 object BuiltInNovelSourceCatalog {
     private val sourcePack = """
@@ -43,11 +44,24 @@ object BuiltInNovelSourceCatalog {
             "ruleContent": {
               "content": "@css:div.forum-content.mt-3,div.d_post_content.j_d_post_content@all"
             }
+          },
+          {
+            "bookSourceName": "Novelia 轻小说机翻（内置）",
+            "bookSourceUrl": "https://n.novelia.cc",
+            "bookSourceType": 0,
+            "bookSourceGroup": "内置轻小说",
+            "bookSourceComment": "原生 JSON API 适配；搜索仅使用一般向筛选。优先显示已有中文翻译，无翻译时回退日文原文。不登录、不执行第三方脚本、不绕过章节权限或付费限制。",
+            "enabled": false
           }
         ]
     """.trimIndent()
 
-    fun records() = LegadoSourcePackImporter.parse(sourcePack.encodeToByteArray()).first
+    fun records(): List<io.github.hgwdwi.tsubakireader.next.data.SourceRecordEntity> =
+        LegadoSourcePackImporter.parse(sourcePack.encodeToByteArray()).first.map { record ->
+            if (record.name == NoveliaNovelSourceEngine.BUILTIN_NAME) {
+                record.copy(ruleCompatibility = "NOVELIA_API_V1")
+            } else record
+        }
 
     fun isBuiltIn(sourceId: String): Boolean = records().any { it.id == sourceId }
 }
