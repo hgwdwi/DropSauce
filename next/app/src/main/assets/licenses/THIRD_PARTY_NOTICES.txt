@@ -16,3 +16,18 @@ This implementation adapts the GoDa source protocol, DTO layout, and chapter-ima
 The upstream files are licensed under the Apache License, Version 2.0. A copy of that license is included in this directory as keiyoushi-extensions-source-APACHE-2.0.txt.
 
 Changes made in this project: ported the public HTML/API flow and image-list decoder to the app's native MangaSourceEngine contract; added bounded HTTPS-only transport, response-size limits, source metadata mapping, and tests. No upstream extension APK is bundled or executed by this native engine.
+
+Native Copy Manga and ReLa Manga API adapters
+
+These native protocol adapters were implemented with reference to the public source definitions in:
+
+- Project: Keiyoushi/extensions-source
+- Repository: https://github.com/keiyoushi/extensions-source
+- Audited source revision: f8ef75b49256ddacb56b2595b1e5a5d1de0b4afc
+- Reference files:
+  - src/zh/kaobeimanhua/src/eu/kanade/tachiyomi/extension/zh/kaobeimanhua/Kaobeimanhua.kt
+  - src/zh/kaobeimanhua/src/eu/kanade/tachiyomi/extension/zh/kaobeimanhua/Dto.kt
+  - src/zh/relamanhua/src/eu/kanade/tachiyomi/extension/zh/relamanhua/Relamanhua.kt
+  - src/zh/relamanhua/src/eu/kanade/tachiyomi/extension/zh/relamanhua/Dto.kt
+
+The upstream project is licensed under the Apache License, Version 2.0; the license copy is included as keiyoushi-extensions-source-APACHE-2.0.txt. The adapters in this project implement the public HTTPS API and DTO contract in the native MangaSourceEngine interface, with bounded responses, HTTPS-only URL validation, and tests. No upstream extension APK or upstream executable code is bundled or run. ReLa Manga locked chapters return no pages; no login or access-control bypass is implemented.
