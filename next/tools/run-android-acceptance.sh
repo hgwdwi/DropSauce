@@ -102,7 +102,7 @@ PY
     fi
     if [[ "$cls" == "NativeMangaMainActivityLiveTest" ]]; then
         grep -q 'MAIN_ACTIVITY_COPY_RELA_ROUTING_PASS count=2' "$out/live-evidence.log" || rc=1
-        test "$(grep -c 'MAIN_ACTIVITY_NATIVE_ROUTE_PASS source=' "$out/live-evidence.log" || true)" -eq 2 || rc=1
+        test "$(grep -c 'MAIN_ACTIVITY_NATIVE_ROUTE_PASS source=.*resultCards=[1-9].*disabled=true' "$out/live-evidence.log" || true)" -eq 2 || rc=1
     fi
     if [[ "$cls" == "GoDaNativeLiveTest" ]]; then
         grep -q 'LIVE_GODA_NATIVE_PASS title=脑洞学生会 chapter=第179话' "$out/live-evidence.log" || rc=1
