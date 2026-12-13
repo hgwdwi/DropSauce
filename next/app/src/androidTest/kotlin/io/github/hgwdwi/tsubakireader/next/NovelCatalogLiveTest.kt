@@ -113,34 +113,42 @@ class NovelCatalogLiveTest {
                 rawConfiguration = novelia.rawJson,
                 enabled = false
             )
-            val sampleHit = noveliaEngine.search(
+            val homeHits = noveliaEngine.search(
                 liveNoveliaSource,
                 io.github.hgwdwi.tsubakireader.next.source.NovelSearchRequest(
                     NoveliaNovelSourceEngine.CHECK_KEYWORD
                 )
-            ).first()
-            val sampleDetail = noveliaEngine.loadDetail(liveNoveliaSource, sampleHit.detailUrl)
-            val sampleChapters = noveliaEngine.loadChapters(liveNoveliaSource, sampleDetail)
+            )
             var sampleChapter: io.github.hgwdwi.tsubakireader.next.source.NovelChapter? = null
             var sampleHasTranslation = false
-            for (candidate in sampleChapters.take(10)) {
-                val candidateContent = runCatching {
-                    noveliaEngine.loadContent(
-                        liveNoveliaSource,
-                        candidate,
-                        NovelReadingOptions(NovelTranslationEngine.SAKURA, NovelContentMode.CHINESE)
-                    )
-                }.getOrNull()
-                if (candidateContent != null && candidateContent.text.isNotBlank()) {
-                    if (sampleChapter == null) sampleChapter = candidate
-                    if (candidateContent.translationEngineLabel != "日文原文") {
+            for (hit in homeHits.take(3)) {
+                val detail = runCatching {
+                    noveliaEngine.loadDetail(liveNoveliaSource, hit.detailUrl)
+                }.getOrNull() ?: continue
+                val toc = runCatching {
+                    noveliaEngine.loadChapters(liveNoveliaSource, detail)
+                }.getOrNull().orEmpty()
+                for (candidate in toc.take(3)) {
+                    val candidateContent = runCatching {
+                        noveliaEngine.loadContent(
+                            liveNoveliaSource,
+                            candidate,
+                            NovelReadingOptions(NovelTranslationEngine.SAKURA, NovelContentMode.CHINESE)
+                        )
+                    }.getOrNull() ?: continue
+                    if (candidateContent.text.isNotBlank() &&
+                        candidateContent.translationEngineLabel != "日文原文"
+                    ) {
                         sampleChapter = candidate
                         sampleHasTranslation = true
                         break
                     }
                 }
+                if (sampleChapter != null) break
             }
-            val selectedChapter = requireNotNull(sampleChapter) { "Novelia 前 10 章没有可读正文" }
+            val selectedChapter = requireNotNull(sampleChapter) {
+                "Novelia 首页前三部作品的前 3 章没有找到可用中文译文"
+            }
             assertTrue("Novelia live sample should include at least one translated chapter", sampleHasTranslation)
 
             NovelTranslationEngine.entries.forEach { selectedEngine ->
