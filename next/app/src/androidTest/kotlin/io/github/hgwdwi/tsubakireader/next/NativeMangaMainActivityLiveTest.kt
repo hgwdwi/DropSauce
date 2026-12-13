@@ -86,6 +86,9 @@ class NativeMangaMainActivityLiveTest {
             composeRule.onNodeWithTag("manga-search-query").performTextInput(keyword)
             mainList.performScrollToNode(hasTestTag("manga-search-submit"))
             composeRule.onNodeWithTag("manga-search-submit").performClick()
+            composeRule.waitUntil(15_000) {
+                composeRule.onAllNodesWithTag("manga-status-message").fetchSemanticsNodes().isNotEmpty()
+            }
             mainList.performScrollToNode(hasTestTag("manga-status-message"))
             composeRule.waitUntil(45_000) {
                 runCatching {
