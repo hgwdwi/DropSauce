@@ -456,35 +456,38 @@ class CopyApiNativeMangaSourceEngine(
         return url.toString()
     }
 
-    private fun safePublicHttpsUrl(baseUrl: HttpUrl, raw: String): String {
-        val url = runCatching { baseUrl.resolve(raw.trim()) }
-            .getOrNull() ?: throw MangaSourceException("IMAGE_URL", "图片地址无效")
-        val host = url.host.lowercase()
-        require(url.isHttps && url.port == 443 && url.username.isEmpty() && url.password.isEmpty()) {
-            "图片地址必须使用 HTTPS"
-        }
-        require(host.contains('.') && host != "localhost" && !host.endsWith(".local")) {
-            "图片地址主机名无效"
-        }
-        require(!host.matches(Regex("""\d{1,3}(?:\.\d{1,3}){3}""")) && !host.contains(':')) {
-            "图片地址不允许使用 IP 字面量"
-        }
-        return url.toString()
-    }
-
-    private data class Config(
+    internal data class Config(
         val provider: Provider,
         val baseUrl: HttpUrl
-    )
+    ) {
+        fun detailUrl(pathWord: String): String = when (provider) {
+            Provider.COPY -> baseUrl.newBuilder()
+                .addPathSegment("comic").addPathSegment(pathWord).build().toString()
+            Provider.RELA -> baseUrl.newBuilder()
+                .addPathSegment("v2h5").addPathSegment("details")
+                .addPathSegment("comic").addPathSegment(pathWord).build().toString()
+        }
 
-    private enum class Provider(val displayName: String) {
+        fun chapterUrl(pathWord: String, uuid: String): String = when (provider) {
+            Provider.COPY -> baseUrl.newBuilder()
+                .addPathSegment("comic").addPathSegment(pathWord)
+                .addPathSegment("chapter").addPathSegment(uuid).build().toString()
+            Provider.RELA -> baseUrl.newBuilder()
+                .addPathSegment("v2h5").addPathSegment("comicContent")
+                .addPathSegment(pathWord).addPathSegment(uuid).build().toString()
+        }
+
+        fun safeImageUrl(raw: String): String = safePublicHttpsUrl(baseUrl, raw)
+    }
+
+    internal enum class Provider(val displayName: String) {
         COPY("拷贝漫画"),
         RELA("热辣漫画")
     }
 
     private data class Theme(val label: String, val slug: String?)
 
-    private companion object {
+    companion object {
         const val COPY_ENGINE_ID = "copy-manga-native-v1"
         const val RELA_ENGINE_ID = "rela-manga-native-v1"
         const val PAGE_SIZE = 30
@@ -772,6 +775,22 @@ private data class ChapterContentsDto(val contents: List<ImageDto> = emptyList()
 
 @Serializable
 private data class ImageDto(val url: String)
+
+private fun safePublicHttpsUrl(baseUrl: HttpUrl, raw: String): String {
+    val url = runCatching { baseUrl.resolve(raw.trim()) }
+        .getOrNull() ?: throw MangaSourceException("IMAGE_URL", "图片地址无效")
+    val host = url.host.lowercase()
+    require(url.isHttps && url.port == 443 && url.username.isEmpty() && url.password.isEmpty()) {
+        "图片地址必须使用 HTTPS"
+    }
+    require(host.contains('.') && host != "localhost" && !host.endsWith(".local")) {
+        "图片地址主机名无效"
+    }
+    require(!host.matches(Regex("""\d{1,3}(?:\.\d{1,3}){3}""")) && !host.contains(':')) {
+        "图片地址不允许使用 IP 字面量"
+    }
+    return url.toString()
+}
 
 private fun parseUploadDate(raw: String?): Long? {
     val value = raw?.trim().orEmpty()
