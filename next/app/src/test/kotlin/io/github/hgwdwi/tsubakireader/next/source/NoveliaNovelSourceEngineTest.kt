@@ -10,7 +10,7 @@ class NoveliaNovelSourceEngineTest {
         id = "novelia-test",
         name = NoveliaNovelSourceEngine.BUILTIN_NAME,
         baseUrl = NoveliaNovelSourceEngine.BASE_URL,
-        rawConfiguration = """{"bookSourceName":"Novelia 轻小说机翻（内置）","bookSourceUrl":"https://n.novelia.cc","bookSourceType":0}""",
+        rawConfiguration = """{"bookSourceName":"Novelia 轻小说机翻（内置）","bookSourceUrl":"https://books.fishhawk.top","bookSourceType":0}""",
         enabled = false
     )
 
@@ -35,12 +35,13 @@ class NoveliaNovelSourceEngineTest {
         assertEquals(1, result.size)
         assertEquals("测试小说", result.single().title)
         assertEquals("测试作者", result.single().author)
-        assertEquals("https://n.novelia.cc/api/novel/syosetu/n3583hs", result.single().detailUrl)
-        assertEquals("https://n.novelia.cc/cover/test.webp", result.single().coverUrl)
+        assertEquals("https://books.fishhawk.top/api/novel/syosetu/n3583hs", result.single().detailUrl)
+        assertEquals("https://books.fishhawk.top/cover/test.webp", result.single().coverUrl)
         val request = transport.requests.single().toHttpUrl()
         assertEquals("1", request.queryParameter("page"))
         assertEquals("20", request.queryParameter("pageSize"))
         assertEquals("中文 测试", request.queryParameter("query"))
+        assertEquals(NoveliaNovelSourceEngine.HOST, request.host)
         assertEquals("0", request.queryParameter("level"))
         assertEquals("0", request.queryParameter("type"))
     }
@@ -59,7 +60,7 @@ class NoveliaNovelSourceEngineTest {
 
     @Test
     fun loadsBookDetailsSkipsVolumeHeadingsAndPrefersChineseTranslation() = runBlocking {
-        val detailUrl = "https://n.novelia.cc/api/novel/syosetu/n3583hs"
+        val detailUrl = "https://books.fishhawk.top/api/novel/syosetu/n3583hs"
         val transport = FakeTransport { url ->
             if (url.endsWith("/chapter/ch-1")) {
                 """{"paragraphs":["日本語原文"],"sakuraParagraphs":["第一段中文","第二段中文"]}"""
@@ -97,7 +98,7 @@ class NoveliaNovelSourceEngineTest {
         }
         val chapter = NovelChapter(
             title = "原文测试",
-            url = "https://n.novelia.cc/api/novel/syosetu/n3583hs/chapter/ch-1",
+            url = "https://books.fishhawk.top/api/novel/syosetu/n3583hs/chapter/ch-1",
             order = 0
         )
         val content = NoveliaNovelSourceEngine(transport).loadContent(source, chapter)
@@ -112,7 +113,7 @@ class NoveliaNovelSourceEngineTest {
         }
         val chapter = NovelChapter(
             title = "受限章节",
-            url = "https://n.novelia.cc/api/novel/syosetu/n3583hs/chapter/ch-locked",
+            url = "https://books.fishhawk.top/api/novel/syosetu/n3583hs/chapter/ch-locked",
             order = 0
         )
         val failure = runCatching {
@@ -152,7 +153,7 @@ class NoveliaNovelSourceEngineTest {
             val transport = FakeTransport { payload }
             val content = NoveliaNovelSourceEngine(transport).loadContent(
                 source,
-                NovelChapter("测试章", "https://n.novelia.cc/api/novel/syosetu/n3583hs/chapter/ch-1", 0),
+                NovelChapter("测试章", "https://books.fishhawk.top/api/novel/syosetu/n3583hs/chapter/ch-1", 0),
                 NovelReadingOptions(engineChoice, NovelContentMode.CHINESE)
             )
             assertEquals(engineChoice.label, content.translationEngineLabel)
@@ -167,7 +168,7 @@ class NoveliaNovelSourceEngineTest {
         }
         val content = NoveliaNovelSourceEngine(transport).loadContent(
             source,
-            NovelChapter("双语章", "https://n.novelia.cc/api/novel/syosetu/n3583hs/chapter/ch-1", 0),
+            NovelChapter("双语章", "https://books.fishhawk.top/api/novel/syosetu/n3583hs/chapter/ch-1", 0),
             NovelReadingOptions(NovelTranslationEngine.SAKURA, NovelContentMode.BILINGUAL)
         )
         assertEquals("中文一\n\n日本語一\n\n中文二\n\n日本語二", content.text)
@@ -183,7 +184,7 @@ class NoveliaNovelSourceEngineTest {
         }
         val content = NoveliaNovelSourceEngine(transport).loadContent(
             source,
-            NovelChapter("空段落对齐", "https://n.novelia.cc/api/novel/syosetu/n3583hs/chapter/ch-1", 0),
+            NovelChapter("空段落对齐", "https://books.fishhawk.top/api/novel/syosetu/n3583hs/chapter/ch-1", 0),
             NovelReadingOptions(NovelTranslationEngine.SAKURA, NovelContentMode.BILINGUAL)
         )
         assertEquals(
@@ -199,7 +200,7 @@ class NoveliaNovelSourceEngineTest {
         }
         val content = NoveliaNovelSourceEngine(transport).loadContent(
             source,
-            NovelChapter("回退章", "https://n.novelia.cc/api/novel/syosetu/n3583hs/chapter/ch-1", 0),
+            NovelChapter("回退章", "https://books.fishhawk.top/api/novel/syosetu/n3583hs/chapter/ch-1", 0),
             NovelReadingOptions(NovelTranslationEngine.SAKURA, NovelContentMode.CHINESE)
         )
         assertEquals("GPT 回退译文", content.text)
@@ -214,7 +215,7 @@ class NoveliaNovelSourceEngineTest {
         }
         val content = NoveliaNovelSourceEngine(transport).loadContent(
             source,
-            NovelChapter("原文章", "https://n.novelia.cc/api/novel/syosetu/n3583hs/chapter/ch-1", 0),
+            NovelChapter("原文章", "https://books.fishhawk.top/api/novel/syosetu/n3583hs/chapter/ch-1", 0),
             NovelReadingOptions(NovelTranslationEngine.BAIDU, NovelContentMode.JAPANESE)
         )
         assertEquals("日本語の本文", content.text)
@@ -229,7 +230,7 @@ class NoveliaNovelSourceEngineTest {
         }
         val content = NoveliaNovelSourceEngine(transport).loadContent(
             source,
-            NovelChapter("缺译文", "https://n.novelia.cc/api/novel/syosetu/n3583hs/chapter/ch-1", 0),
+            NovelChapter("缺译文", "https://books.fishhawk.top/api/novel/syosetu/n3583hs/chapter/ch-1", 0),
             NovelReadingOptions(NovelTranslationEngine.SAKURA, NovelContentMode.BILINGUAL)
         )
         assertEquals("只有日文", content.text)
@@ -239,6 +240,7 @@ class NoveliaNovelSourceEngineTest {
     @Test
     fun dispatchOnlySelectsNativeAdapterForItsOwnBuiltInRecord() {
         assertTrue(NoveliaNovelSourceEngine.supports(source))
+        assertTrue(NoveliaNovelSourceEngine.supports(source.copy(baseUrl = "https://n.novelia.cc")))
         assertFalse(NoveliaNovelSourceEngine.supports(source.copy(name = "Imported Novelia source")))
         assertFalse(NoveliaNovelSourceEngine.supports(source.copy(baseUrl = "http://n.novelia.cc")))
     }

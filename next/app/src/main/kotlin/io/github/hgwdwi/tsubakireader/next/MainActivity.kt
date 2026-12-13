@@ -701,13 +701,19 @@ private fun TsubakiNextApp(
             val report = withContext(Dispatchers.IO) {
                 novelEngine.test(descriptor(source))
             }
+            val autoEnabled = BuiltInNovelSourceCatalog.isBuiltIn(source.id) &&
+                report.verification == SourceVerification.CONTENT_PASSED
             withContext(Dispatchers.IO) {
                 database.sourceDao().updateVerificationState(
                     source.id,
                     report.verification.name
                 )
+                if (BuiltInNovelSourceCatalog.isBuiltIn(source.id)) {
+                    database.sourceDao().setEnabled(source.id, autoEnabled)
+                }
             }
-            statusMessage = source.name + "：" + report.safeMessage
+            statusMessage = source.name + "：" + report.safeMessage +
+                if (autoEnabled) "；已自动启用" else "；未通过完整验收，保持停用"
             busy = false
         }
     }

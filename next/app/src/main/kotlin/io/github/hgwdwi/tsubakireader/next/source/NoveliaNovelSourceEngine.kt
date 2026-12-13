@@ -64,6 +64,11 @@ class OkHttpNoveliaApiTransport(
                 if (response.code == 429) {
                     throw IllegalStateException("Novelia 请求频率受限（HTTP 429）；请稍后再试")
                 }
+                if (response.code == 401) {
+                    throw IllegalStateException(
+                        "Novelia API 拒绝访问（HTTP 401）；请检查站点登录状态或账号权限"
+                    )
+                }
                 require(response.isSuccessful) {
                     "Novelia API HTTP " + response.code
                 }
@@ -484,12 +489,15 @@ class NoveliaNovelSourceEngine(
         const val PAGE_SIZE = 20
         const val PROVIDERS = "kakuyomu,syosetu,novelup,hameln,pixiv,alphapolis"
         const val CHECK_KEYWORD = ""
-        const val BASE_URL = "https://n.novelia.cc"
-        const val HOST = "n.novelia.cc"
+        const val BASE_URL = "https://books.fishhawk.top"
+        const val HOST = "books.fishhawk.top"
+        const val LEGACY_SOURCE_HOST = "n.novelia.cc"
         const val BUILTIN_NAME = "Novelia 轻小说机翻（内置）"
 
         fun supports(source: SourceDescriptor): Boolean =
             source.name == BUILTIN_NAME &&
-                source.baseUrl.toHttpUrlOrNull()?.let { it.isHttps && it.host == HOST } == true
+                source.baseUrl.toHttpUrlOrNull()?.let {
+                    it.isHttps && it.host in setOf(HOST, LEGACY_SOURCE_HOST)
+                } == true
     }
 }
