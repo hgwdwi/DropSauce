@@ -107,6 +107,7 @@ import io.github.hgwdwi.tsubakireader.next.source.MangaAcceptance
 import io.github.hgwdwi.tsubakireader.next.source.MangaAcceptanceReport
 import io.github.hgwdwi.tsubakireader.next.source.LegadoNovelSourceEngine
 import io.github.hgwdwi.tsubakireader.next.source.NovelSourceEngine
+import io.github.hgwdwi.tsubakireader.next.source.SourceVerification
 import io.github.hgwdwi.tsubakireader.next.source.NoveliaNovelSourceEngine
 import io.github.hgwdwi.tsubakireader.next.source.CompositeNovelSourceEngine
 import io.github.hgwdwi.tsubakireader.next.source.LegadoSourcePackExporter
