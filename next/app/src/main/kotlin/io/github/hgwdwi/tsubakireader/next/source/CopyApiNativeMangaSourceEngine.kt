@@ -90,7 +90,7 @@ class CopyApiNativeMangaSourceEngine(
             val (ordering, theme) = filterSelection(request.filters)
             getComics(config, request.page, ordering, theme)
         } else {
-            api<ComicListDto>(
+            api<CopyApiComicListDto>(
                 config,
                 "search/comic",
                 listOf(
@@ -169,7 +169,7 @@ class CopyApiNativeMangaSourceEngine(
             var total = Int.MAX_VALUE
             while (offset < total) {
                 require(output.size < MAX_CHAPTERS) { "章节数量超过 2000 条安全上限" }
-                val page = api<ChapterListDto>(
+                val page = api<CopyApiChapterListDto>(
                     config,
                     "comic/$pathWord/group/${group.pathWord}/chapters",
                     listOf(
@@ -211,7 +211,7 @@ class CopyApiNativeMangaSourceEngine(
         val imageDtos = when (config.provider) {
             Provider.COPY -> loadCopyMangaImages(config, chapter.url)
             Provider.RELA -> {
-                val result = api<ChapterResultDto>(
+                val result = api<CopyApiChapterResultDto>(
                     config,
                     "comic/${identifiers.first}/chapter/${identifiers.second}",
                     listOf("platform" to "1")
@@ -254,7 +254,7 @@ class CopyApiNativeMangaSourceEngine(
         page: Int,
         ordering: String,
         theme: String?
-    ): ComicListDto {
+    ): CopyApiComicListDto {
         val query = buildList {
             if (config.provider == Provider.RELA) add("free_type" to "1")
             add("ordering" to ordering)
@@ -265,10 +265,10 @@ class CopyApiNativeMangaSourceEngine(
         return api(config, "comics", query)
     }
 
-    private suspend fun getComic(config: Config, pathWord: String): ComicDetailsDto =
+    private suspend fun getComic(config: Config, pathWord: String): CopyApiComicDetailsDto =
         api(config, "comic2/$pathWord", listOf("platform" to "1"))
 
-    private suspend fun loadCopyMangaImages(config: Config, chapterUrl: String): List<ImageDto> {
+    private suspend fun loadCopyMangaImages(config: Config, chapterUrl: String): List<CopyApiImageDto> {
         val desktopHeaders = mapOf(
             "Referer" to config.baseUrl.newBuilder().encodedPath("/").build().toString(),
             "User-Agent" to DESKTOP_USER_AGENT,
@@ -287,7 +287,7 @@ class CopyApiNativeMangaSourceEngine(
             ?: throw MangaSourceException("COPY_PAGE_KEY", "拷贝漫画章节缺少图片内容密钥")
         if (contentKey.isBlank()) return emptyList()
         val decoded = decryptCopyMangaPayload(key, contentKey)
-        val images = runCatching { json.decodeFromString<List<ImageDto>>(decoded) }
+        val images = runCatching { json.decodeFromString<List<CopyApiImageDto>>(decoded) }
             .getOrElse { throw MangaSourceException("COPY_PAGE_PARSE", "拷贝漫画图片列表格式无效") }
         return images
     }
@@ -329,7 +329,7 @@ class CopyApiNativeMangaSourceEngine(
             .toString()
         val headers = apiHeaders(config)
         val raw = transport.get(url, headers, MAX_API_BYTES).decodeToString()
-        val envelope = runCatching { json.decodeFromString<ApiEnvelope>(raw) }
+        val envelope = runCatching { json.decodeFromString<CopyApiEnvelope>(raw) }
             .getOrElse { throw MangaSourceException("API_PARSE", "漫画 API 返回了无法识别的数据") }
         if (envelope.code != 200) {
             throw MangaSourceException("API", "漫画 API 返回错误：" + envelope.message.take(100))
@@ -488,32 +488,32 @@ class CopyApiNativeMangaSourceEngine(
     private data class Theme(val label: String, val slug: String?)
 
     companion object {
-        const val COPY_ENGINE_ID = "copy-manga-native-v1"
-        const val RELA_ENGINE_ID = "rela-manga-native-v1"
-        const val PAGE_SIZE = 30
-        const val CHAPTER_PAGE_SIZE = 500
-        const val MAX_SEARCH_PAGES = 200
-        const val MAX_SEARCH_RESULTS = 100
-        const val MAX_CHAPTERS = 2_000
-        const val MAX_PAGES = 500
-        const val MAX_KEYWORD_LENGTH = 100
-        const val MAX_API_BYTES = 4 * 1024 * 1024
-        const val MAX_HTML_BYTES = 4 * 1024 * 1024
-        const val MAX_IMAGE_BYTES = 20 * 1024 * 1024
-        const val COPY_WEB_VERSION = "2026.10.16"
-        const val DESKTOP_USER_AGENT =
+        private const val COPY_ENGINE_ID = "copy-manga-native-v1"
+        private const val RELA_ENGINE_ID = "rela-manga-native-v1"
+        private const val PAGE_SIZE = 30
+        private const val CHAPTER_PAGE_SIZE = 500
+        private const val MAX_SEARCH_PAGES = 200
+        private const val MAX_SEARCH_RESULTS = 100
+        private const val MAX_CHAPTERS = 2_000
+        private const val MAX_PAGES = 500
+        private const val MAX_KEYWORD_LENGTH = 100
+        private const val MAX_API_BYTES = 4 * 1024 * 1024
+        private const val MAX_HTML_BYTES = 4 * 1024 * 1024
+        private const val MAX_IMAGE_BYTES = 20 * 1024 * 1024
+        private const val COPY_WEB_VERSION = "2026.10.16"
+        private const val DESKTOP_USER_AGENT =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
 
-        val COPY_DOMAINS = setOf(
+        private val COPY_DOMAINS = setOf(
             "mangacopy.com", "copy4000.com", "copy5000.com", "copy20.com", "copymanga.fun"
         )
-        val RELA_DOMAINS = setOf("2024manga.com", "manga2026.xyz")
-        val API_URLS = mapOf(
+        private val RELA_DOMAINS = setOf("2024manga.com", "manga2026.xyz")
+        private val API_URLS = mapOf(
             Provider.COPY to "https://api.copy4000.com/api/v3",
             Provider.RELA to "https://api.manga2026.xyz/api/v3"
         )
-        val SORTS = listOf("datetime_updated", "popular")
-        val THEMES = listOf(
+        private val SORTS = listOf("datetime_updated", "popular")
+        private val THEMES = listOf(
             Theme("全部", null),
             Theme("爱情", "aiqing"),
             Theme("欢乐向", "huanlexiang"),
@@ -536,8 +536,8 @@ class CopyApiNativeMangaSourceEngine(
             Theme("治愈", "zhiyu"),
             Theme("节操", "jiecao")
         )
-        val KEY_REGEX = Regex("""var\s+cct\s*=\s*'([^']*)'""")
-        val CONTENT_KEY_REGEX = Regex("""var\s+contentKey\s*=\s*'([^']*)'""")
+        private val KEY_REGEX = Regex("""var\s+cct\s*=\s*'([^']*)'""")
+        private val CONTENT_KEY_REGEX = Regex("""var\s+contentKey\s*=\s*'([^']*)'""")
 
         fun supports(source: SourceDescriptor): Boolean = runCatching {
             val engine = Json.parseToJsonElement(source.rawConfiguration).jsonObject["engine"]
@@ -641,15 +641,15 @@ class OkHttpNativeMangaApiTransport(
 }
 
 @Serializable
-private data class ApiEnvelope(
+private data class CopyApiEnvelope(
     val code: Int,
     val message: String = "",
     val results: JsonElement
 )
 
 @Serializable
-private data class ComicListDto(
-    val list: List<ComicDto> = emptyList(),
+private data class CopyApiComicListDto(
+    val list: List<CopyApiComicDto> = emptyList(),
     val total: Int = 0,
     val offset: Int = 0
 ) {
@@ -664,25 +664,25 @@ private data class ComicListDto(
 }
 
 @Serializable
-private data class ComicDetailsDto(
-    val comic: ComicDto,
-    val groups: Map<String, GroupDto> = emptyMap()
+private data class CopyApiComicDetailsDto(
+    val comic: CopyApiComicDto,
+    val groups: Map<String, CopyApiGroupDto> = emptyMap()
 )
 
 @Serializable
-private data class ComicDto(
+private data class CopyApiComicDto(
     private val name: String,
     @SerialName("path_word") private val pathWord: String,
     private val cover: String? = null,
     private val alias: String? = null,
-    private val author: List<TagDto> = emptyList(),
-    private val theme: List<TagDto> = emptyList(),
-    private val females: List<TagDto> = emptyList(),
-    private val males: List<TagDto> = emptyList(),
+    private val author: List<CopyApiTagDto> = emptyList(),
+    private val theme: List<CopyApiTagDto> = emptyList(),
+    private val females: List<CopyApiTagDto> = emptyList(),
+    private val males: List<CopyApiTagDto> = emptyList(),
     private val brief: String? = null,
-    private val status: ValueDto? = null,
-    private val region: ValueDto? = null,
-    private val restrict: ValueDto? = null
+    private val status: CopyApiValueDto? = null,
+    private val region: CopyApiValueDto? = null,
+    private val restrict: CopyApiValueDto? = null
 ) {
     fun toSearchHit(sourceId: String, config: CopyApiNativeMangaSourceEngine.Config) = MangaSearchHit(
         sourceId = sourceId,
@@ -722,32 +722,32 @@ private data class ComicDto(
 }
 
 @Serializable
-private data class TagDto(val name: String)
+private data class CopyApiTagDto(val name: String)
 
 @Serializable
-private data class ValueDto(val value: Int, val display: String)
+private data class CopyApiValueDto(val value: Int, val display: String)
 
 @Serializable
-private data class GroupDto(
+private data class CopyApiGroupDto(
     @SerialName("path_word") val pathWord: String,
     val name: String
 )
 
 @Serializable
-private data class ChapterListDto(
-    val list: List<ChapterDto> = emptyList(),
+private data class CopyApiChapterListDto(
+    val list: List<CopyApiChapterDto> = emptyList(),
     val total: Int = 0
 )
 
 @Serializable
-private data class ChapterDto(
+private data class CopyApiChapterDto(
     val uuid: String,
     val name: String,
     @SerialName("comic_path_word") val comicPathWord: String,
     @SerialName("datetime_created") val datetimeCreated: String? = null
 ) {
     fun toMangaChapter(
-        group: GroupDto,
+        group: CopyApiGroupDto,
         config: CopyApiNativeMangaSourceEngine.Config,
         order: Int
     ): MangaChapter {
@@ -765,16 +765,16 @@ private data class ChapterDto(
 }
 
 @Serializable
-private data class ChapterResultDto(
+private data class CopyApiChapterResultDto(
     @SerialName("is_lock") val isLock: Boolean = false,
-    val chapter: ChapterContentsDto
+    val chapter: CopyApiChapterContentsDto
 )
 
 @Serializable
-private data class ChapterContentsDto(val contents: List<ImageDto> = emptyList())
+private data class CopyApiChapterContentsDto(val contents: List<CopyApiImageDto> = emptyList())
 
 @Serializable
-private data class ImageDto(val url: String)
+private data class CopyApiImageDto(val url: String)
 
 private fun safePublicHttpsUrl(baseUrl: HttpUrl, raw: String): String {
     val url = runCatching { baseUrl.resolve(raw.trim()) }
