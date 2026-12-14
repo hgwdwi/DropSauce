@@ -108,6 +108,45 @@ class MangaMainActivityUiTest {
     }
 
     @Test
+    fun builtInShenshiSourceIsSeededDisabledUntilItsOwnAcceptancePasses() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val database = ReaderDatabase.get(context)
+        val preset = io.github.hgwdwi.tsubakireader.next.source.ShenshiNativeSourcePreset.record()
+
+        composeRule.waitUntil(30_000) {
+            runBlocking { database.sourceDao().getAll().any { it.id == preset.id } }
+        }
+        val saved = runBlocking {
+            database.sourceDao().getAll().single { it.id == preset.id }
+        }
+        assertEquals("MANGA_NATIVE_JSON", saved.classification)
+        assertEquals("SHENSHI_NATIVE_V1", saved.ruleCompatibility)
+        assertFalse("Built-in Shenshi source must start disabled", saved.enabled)
+        assertEquals("IMPORTED_UNVERIFIED", saved.verificationState)
+        Log.i("MangaAcceptance", "BUILTIN_SHENSHI_SEED_PASS enabled=0 verification=IMPORTED_UNVERIFIED")
+    }
+
+    @Test
+    fun builtInShenshiSourceIsClearlyIdentifiedInSourceManager() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val database = ReaderDatabase.get(context)
+        val preset = io.github.hgwdwi.tsubakireader.next.source.ShenshiNativeSourcePreset.record()
+
+        composeRule.waitUntil(30_000) {
+            runBlocking { database.sourceDao().getAll().any { it.id == preset.id } }
+        }
+        composeRule.onNodeWithTag("navigation-tab-browse").performClick()
+        val mainList = composeRule.onNodeWithTag("main-list")
+        mainList.performScrollToNode(hasTestTag("browse-section-sources"))
+        composeRule.onNodeWithTag("browse-section-sources").performClick()
+        mainList.performScrollToNode(hasTestTag("novel-source-${preset.id}"))
+        composeRule.onNodeWithTag("novel-source-${preset.id}").fetchSemanticsNode()
+        composeRule.onNodeWithText("绅士漫画专用原生 HTML 引擎 · 不运行第三方扩展 APK")
+            .fetchSemanticsNode()
+        Log.i("MangaAcceptance", "BUILTIN_SHENSHI_SOURCE_MANAGER_UI_PASS native_engine=YES")
+    }
+
+    @Test
     fun nativeSourceFlowsThroughSearchDetailReaderAndProgressResume() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val database = ReaderDatabase.get(context)
