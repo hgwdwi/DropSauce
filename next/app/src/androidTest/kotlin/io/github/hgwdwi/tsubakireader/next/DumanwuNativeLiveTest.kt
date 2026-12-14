@@ -31,7 +31,7 @@ class DumanwuNativeLiveTest {
     val composeRule = createAndroidComposeRule<MainActivity>()
 
     @Test
-    fun liveNativeDumanwuSearchesReadsThreeImagesAndPersistsAcceptance() = runBlocking {
+    fun liveNativeDumanwuSearchesReadsThreeImagesAndPersistsAcceptance(): Unit = runBlocking {
         assumeTrue(
             "Live network explicitly enabled",
             InstrumentationRegistry.getArguments().getString("liveNetwork") == "true"
