@@ -1,0 +1,300 @@
+package io.github.hgwdwi.tsubakireader.next.source
+
+import io.github.hgwdwi.tsubakireader.next.data.SourceRecordEntity
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ShenshiNativeMangaSourceEngineTest {
+
+    @Test
+    fun nativeSourceCompletesSearchDetailSingleChapterAndThreeImageAcceptance() = kotlinx.coroutines.runBlocking {
+        val record = ShenshiNativeSourcePreset.record()
+        val source = descriptor(record)
+        val transport = FakeTransport()
+        val engine = ShenshiNativeMangaSourceEngine(transport)
+
+        assertTrue(ShenshiNativeMangaSourceEngine.supports(source))
+        assertEquals("SHENSHI_NATIVE_V1", record.ruleCompatibility)
+        assertFalse(record.enabled)
+
+        val report = MangaAcceptance { 720 to 960 }.run(
+            engine = engine,
+            source = source,
+            revision = record.sourcePackHash,
+            keyword = "测试作品",
+            title = "作品甲",
+            chapterTitle = "单章"
+        )
+
+        assertTrue(
+            "绅士漫画五级验收失败：" + report.failedStage + "/" + report.failureCode,
+            report.passed
+        )
+        assertEquals(1, report.searchCount)
+        assertEquals(1, report.chapterCount)
+        assertEquals(3, report.pageCount)
+        assertEquals(3, report.pages.map { it.sha256 }.distinct().size)
+        assertTrue(transport.htmlCalls.any { it.first.encodedPath == "/q/" })
+        assertTrue(transport.imageCalls.all {
+            it.second.toString() == "https://www.wn03.ru/albums/abc.html"
+        })
+    }
+
+    @Test
+    fun supportsTagCategorySearchAndForwardPagination() {
+        val base = ShenshiNativeSource.defaultBase
+        val tag = ShenshiNativeSource.searchRequest(base, "#同人")
+        assertEquals("tag", tag.mode)
+        assertEquals("/albums-index-page-1-tag-%E5%90%8C%E4%BA%BA.html", tag.url.encodedPath)
+
+        val category = ShenshiNativeSource.searchRequest(base, "■1")
+        assertEquals("category", category.mode)
+        assertEquals("/albums-index-cate-1.html", category.url.encodedPath)
+        assertEquals(
+            "/albums-index-page-2-cate-1.html",
+            ShenshiNativeSource.searchRequest(base, "■1", 2).url.encodedPath
+        )
+        assertTrue(runCatching { ShenshiNativeSource.searchRequest(base, "■999") }.isFailure)
+        assertTrue(runCatching { ShenshiNativeSource.searchRequest(base, "#") }.isFailure)
+
+        val response = base.resolve("/q/?q=作品&p=1")!!
+        val html = """
+            <div class="block-pagination">
+              <a href="/q/?q=作品&amp;p=1">1</a>
+              <a href="/q/?q=作品&amp;p=2">2</a>
+              <a href="/q/?q=作品&amp;p=3">3</a>
+            </div>
+        """.trimIndent()
+        assertEquals(2, ShenshiNativeSource.nextPage(html, response, base, 1))
+        assertEquals(3, ShenshiNativeSource.nextPage(html, response, base, 2))
+        assertEquals(null, ShenshiNativeSource.nextPage(html, response, base, 3))
+    }
+
+    @Test
+    fun collectionSearchCreatesSyntheticWorkAndLoadsAllPagesAsChapters() = kotlinx.coroutines.runBlocking {
+        val record = ShenshiNativeSourcePreset.record()
+        val source = descriptor(record)
+        val transport = FakeTransport()
+        val engine = ShenshiNativeMangaSourceEngine(transport)
+
+        val result = engine.searchPage(source, MangaSearchRequest("@合集"))
+        assertEquals(1, result.hits.size)
+        assertEquals("📚合集", result.hits.single().title)
+
+        val detail = engine.loadDetail(source, result.hits.single().detailUrl)
+        assertEquals("📚合集", detail.title)
+        val chapters = engine.loadChapters(source, detail)
+        assertEquals(listOf("作品甲", "作品乙", "作品丙"), chapters.map { it.title })
+        assertEquals(listOf(0, 1, 2), chapters.map { it.order })
+        assertTrue(transport.htmlCalls.count { it.first.encodedPath == "/q/" } >= 3)
+    }
+
+    @Test
+    fun presetRoundTripsAndOnlyRecognizedEngineUsesNativeCompatibility() {
+        val record = ShenshiNativeSourcePreset.record()
+        assertFalse(record.enabled)
+        assertEquals("MANGA_NATIVE_JSON", record.classification)
+        assertEquals("SHENSHI_NATIVE_V1", record.ruleCompatibility)
+
+        val restored = MangaSourcePackImporter.parse(
+            MangaSourcePackExporter.encode(listOf(record))
+        ).first.single()
+        assertEquals("SHENSHI_NATIVE_V1", restored.ruleCompatibility)
+        assertTrue(ShenshiNativeMangaSourceEngine.supports(descriptor(restored)))
+
+        val other = SourceDescriptor(
+            restored.id, restored.name, restored.sourceUrl,
+            restored.rawJson.replace(ShenshiNativeMangaSourceEngine.ENGINE_ID, "unknown-engine"),
+            false
+        )
+        assertFalse(ShenshiNativeMangaSourceEngine.supports(other))
+    }
+
+    @Test
+    fun rejectsUnsafeBaseForeignAlbumAndForgedImageBeforeNetworkAccess() = kotlinx.coroutines.runBlocking {
+        val record = ShenshiNativeSourcePreset.record()
+        val transport = FakeTransport()
+        val engine = ShenshiNativeMangaSourceEngine(transport)
+
+        val invalidRaw = record.rawJson.replace("https://www.wn03.ru", "https://www.wn03.ru.evil.example")
+        val invalid = SourceDescriptor(
+            record.id, record.name, "https://www.wn03.ru.evil.example",
+            invalidRaw, false
+        )
+        assertTrue(runCatching {
+            engine.search(invalid, MangaSearchRequest("作品"))
+        }.isFailure)
+        assertTrue(transport.htmlCalls.isEmpty())
+
+        val source = descriptor(record)
+        val forged = MangaPageRef(
+            pageNumber = 0,
+            imageUrl = "https://outside.example/fake.jpg",
+            referer = "https://www.wn03.ru/albums/abc.html"
+        )
+        assertTrue(runCatching { engine.fetchImage(source, forged) }.isFailure)
+        assertTrue(transport.imageCalls.isEmpty())
+    }
+
+    @Test
+    fun baseAndImagePoliciesRejectHttpPrivateAndLookalikeHosts() {
+        assertEquals(
+            "https://www.wn03.ru/",
+            ShenshiNativeSource.parseBase("https://www.wn03.ru").toString()
+        )
+        assertEquals(
+            "https://xn--zqss13cbje92k.luoyacheng.ip-ddns.com/",
+            ShenshiNativeSource.parseBase(
+                "https://xn--zqss13cbje92k.luoyacheng.ip-ddns.com"
+            ).toString()
+        )
+        for (invalid in listOf(
+            "http://www.wn03.ru/",
+            "https://user@www.wn03.ru/",
+            "https://www.wn03.ru/path/",
+            "https://www.wn03.ru.evil.example/",
+            "https://localhost/",
+            "https://127.0.0.1/",
+            "https://example.test/",
+            "https://www.wn03.ru:8443/"
+        )) {
+            assertTrue("Should reject " + invalid,
+                runCatching { ShenshiNativeSource.parseBase(invalid) }.isFailure)
+        }
+        val base = ShenshiNativeSource.defaultBase
+        assertTrue(ShenshiNativeSource.isAllowedImageUrl(
+            "https://cdn.wn03.ru/001.webp".toHttpUrl(), base
+        ))
+        assertFalse(ShenshiNativeSource.isAllowedImageUrl(
+            "http://cdn.wn03.ru/001.webp".toHttpUrl(), base
+        ))
+        assertFalse(ShenshiNativeSource.isAllowedImageUrl(
+            "https://127.0.0.1/001.webp".toHttpUrl(), base
+        ))
+        assertFalse(ShenshiNativeSource.isAllowedImageUrl(
+            "https://cdn.example.test/001.webp".toHttpUrl(), base
+        ))
+    }
+
+    @Test
+    fun extractsLazyAndScriptImageUrlsButRejectsForeignAlbumUrls() {
+        val base = ShenshiNativeSource.defaultBase
+        val chapter = base.resolve("/albums/abc.html")!!
+        val html = """
+            <div class="album-content">
+              <img data-src="//cdn.wn03.ru/images/001.webp">
+            </div>
+            <script>var pageImage = "//cdn.wn03.ru/images/002.jpg";</script>
+        """.trimIndent()
+        assertEquals(
+            listOf(
+                "https://cdn.wn03.ru/images/001.webp",
+                "https://cdn.wn03.ru/images/002.jpg"
+            ),
+            ShenshiNativeSource.pageUrls(html, chapter, base)
+        )
+        val foreign = "https://outside.example/albums/abc.html".toHttpUrl()
+        assertTrue(runCatching {
+            ShenshiNativeSource.requireSiteOrigin(foreign, base)
+        }.isFailure)
+        assertTrue(runCatching {
+            ShenshiNativeSource.pageUrls(
+                """<div><img src="https://outside.example/001.jpg"></div>""",
+                chapter,
+                base
+            )
+        }.isFailure)
+    }
+
+    private fun descriptor(record: SourceRecordEntity) = SourceDescriptor(
+        id = record.id,
+        name = record.name,
+        baseUrl = record.sourceUrl,
+        rawConfiguration = record.rawJson,
+        enabled = record.enabled
+    )
+
+    private class FakeTransport : ShenshiTransport {
+        val htmlCalls = mutableListOf<Pair<HttpUrl, HttpUrl>>()
+        val imageCalls = mutableListOf<Pair<HttpUrl, HttpUrl>>()
+
+        private val firstCollectionPage = """
+            <ul id="classify_container">
+              <li class="cate-1">
+                <a href="/albums/abc.html"><img alt="[作者甲]-作品甲" data-src="//cdn.wn03.ru/covers/a.webp"></a>
+                <div class="info">120张图</div>
+              </li>
+              <li class="cate-12">
+                <a href="/albums/def.html"><img alt="作品乙" src="/covers/b.jpg"></a>
+                <div class="info">42张图</div>
+              </li>
+            </ul>
+            <div class="block-pagination">
+              <a href="/q/?q=合集&amp;p=2">2</a>
+            </div>
+        """.trimIndent()
+
+        private val secondCollectionPage = """
+            <ul id="classify_container">
+              <li class="cate-9">
+                <a href="/albums/ghi.html"><img alt="作品丙" src="/covers/c.jpg"></a>
+                <div class="info">18张图</div>
+              </li>
+            </ul>
+        """.trimIndent()
+
+        private val singleSearchPage = """
+            <ul id="classify_container">
+              <li class="cate-1">
+                <a href="/albums/abc.html"><img alt="[作者甲]-作品甲" data-src="//cdn.wn03.ru/covers/a.webp"></a>
+                <div class="info">120张图</div>
+              </li>
+            </ul>
+        """.trimIndent()
+
+        private val detailAndPages = """
+            <html>
+              <head><meta property="og:title" content="作品甲"></head>
+              <body>
+                <h1>作品甲</h1>
+                <span>作者：作者甲</span>
+                <p class="description">作品简介</p>
+                <div class="album-content">
+                  <img data-src="//cdn.wn03.ru/images/001.webp">
+                  <img data-original="//cdn.wn03.ru/images/002.webp">
+                  <img src="//cdn.wn03.ru/images/003.webp">
+                </div>
+              </body>
+            </html>
+        """.trimIndent()
+
+        private val imageBytes = mapOf(
+            "https://cdn.wn03.ru/images/001.webp" to byteArrayOf(1, 2, 3, 4),
+            "https://cdn.wn03.ru/images/002.webp" to byteArrayOf(5, 6, 7, 8),
+            "https://cdn.wn03.ru/images/003.webp" to byteArrayOf(9, 10, 11, 12)
+        )
+
+        override suspend fun htmlGet(url: HttpUrl, referer: HttpUrl): String {
+            htmlCalls += url to referer
+            return when {
+                url.encodedPath == "/q/" && url.queryParameter("p") == "2" ->
+                    secondCollectionPage
+                url.encodedPath == "/q/" && url.queryParameter("q") == "合集" ->
+                    firstCollectionPage
+                url.encodedPath == "/q/" -> singleSearchPage
+                url.encodedPath == "/albums/abc.html" -> detailAndPages
+                else -> error("Unexpected Shenshi HTML request: " + url)
+            }
+        }
+
+        override suspend fun image(url: HttpUrl, referer: HttpUrl): ByteArray {
+            imageCalls += url to referer
+            return imageBytes[url.toString()]
+                ?: error("Unexpected Shenshi image request: " + url)
+        }
+    }
+}
