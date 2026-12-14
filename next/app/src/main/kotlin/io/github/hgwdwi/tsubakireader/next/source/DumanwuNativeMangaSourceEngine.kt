@@ -215,7 +215,7 @@ internal object DumanwuNativeSource {
     private const val ORIGINAL_SOURCE_HOST = "xn--ogt125bh6u.luoyacheng.ip-ddns.com"
     private const val CANONICAL_SOURCE_HOST = "dumanwu.com"
     private val hostPattern = Regex("^(?:[a-z0-9-]+\\.)*dumanwu(?:1)?\\.com$", RegexOption.IGNORE_CASE)
-    private val imageCdnHostPattern = Regex("^p[0-9]+\\.ecombdimg\\.com$", RegexOption.IGNORE_CASE)
+    private val imageCdnHostPattern = Regex("^(?:[a-z0-9-]+\\.)?(?:ecombdimg|zhuxiaobang|shimolife)\\.com$", RegexOption.IGNORE_CASE)
     private val idPattern = Regex("[A-Za-z0-9_-]{1,128}")
     private val navigationTitlePattern = Regex("^(开始阅读|继续阅读|上一章|下一章|上一话|下一话)$", RegexOption.IGNORE_CASE)
 
@@ -283,7 +283,15 @@ internal object DumanwuNativeSource {
 
     fun parseImageUrl(raw: String, base: HttpUrl): HttpUrl {
         require(raw.length in 1..8192 && raw.none { it.isISOControl() })
-        val url = base.resolve(raw.trim())?.let(::canonicalizeKnownHost) ?: error("读漫屋图片地址无效")
+        val resolved = base.resolve(raw.trim())?.let(::canonicalizeKnownHost) ?: error("读漫屋图片地址无效")
+        // Older community rules emit HTTP image links. Upgrade only same-site URLs or the
+        // three explicitly documented Dumanwu CDN registrable domains; never allow HTTP out.
+        val mayUpgrade = resolved.host == base.host || isAllowedImageHost(resolved.host)
+        val url = if (mayUpgrade && !resolved.isHttps && resolved.port == 80) {
+            resolved.newBuilder().scheme("https").port(443).build()
+        } else {
+            resolved
+        }
         requireImageOrigin(url, base)
         return url
     }
@@ -504,7 +512,7 @@ internal object DumanwuNativeSource {
         require(url.isHttps && url.port == 443 && url.username.isEmpty() &&
             url.password.isEmpty() && url.fragment == null &&
             (url.host == base.host || isAllowedImageHost(url.host))) {
-            "读漫屋图片域名不在允许范围内"
+            "读漫屋图片来源不受信任 host=${url.host} scheme=${url.scheme} port=${url.port}"
         }
     }
 
