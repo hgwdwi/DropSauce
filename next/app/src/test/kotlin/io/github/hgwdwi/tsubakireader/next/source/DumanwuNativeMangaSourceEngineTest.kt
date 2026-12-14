@@ -42,7 +42,7 @@ class DumanwuNativeMangaSourceEngineTest {
     fun imageCdnIsAllowedForImagesButNeverAsASiteOrBaseHost() {
         val base = DumanwuNativeSource.defaultBase
         assertTrue(DumanwuNativeSource.isAllowedImageHost("p6.ecombdimg.com"))
-        assertTrue(DumanwuNativeSource.isAllowedImageHost("img.p6.ecombdimg.com"))
+        assertFalse(DumanwuNativeSource.isAllowedImageHost("img.p6.ecombdimg.com"))
         assertFalse(DumanwuNativeSource.isAllowedHost("p6.ecombdimg.com"))
         assertEquals(
             "https://p6.ecombdimg.com/covers/a.jpeg",
@@ -63,6 +63,28 @@ class DumanwuNativeMangaSourceEngineTest {
             assertFalse("Should reject image host " + host,
                 DumanwuNativeSource.isAllowedImageHost(host))
         }
+    }
+
+    @Test
+    fun readerContainerPackedImagePayloadIsUnpackedAndDecryptedWithoutExecutingJavaScript() {
+        val base = DumanwuNativeSource.defaultBase
+        val chapter = base.resolve("/OMssxtS/12.html")!!
+        val urls = listOf(
+            "https://p6.ecombdimg.com/images/001.webp",
+            "https://p6.ecombdimg.com/images/002.webp",
+            "https://p6.ecombdimg.com/images/003.webp"
+        )
+        val json = """["${urls[0]}","${urls[1]}","${urls[2]}"]"""
+        val innerBase64 = java.util.Base64.getEncoder().encodeToString(json.encodeToByteArray())
+        val key = "cawf151c".encodeToByteArray()
+        val xored = innerBase64.encodeToByteArray().mapIndexed { index, byte ->
+            (byte.toInt() xor key[index % key.size].toInt()).toByte()
+        }.toByteArray()
+        val encrypted = java.util.Base64.getEncoder().encodeToString(xored)
+        val script = """eval(function(p,a,c,k,e,d){return p}('var __c0rst96="0";','$encrypted'.split('|'),0,{}))"""
+        val html = """<div class="readerContainer" data-id="5"></div><script>$script</script>"""
+
+        assertEquals(urls, DumanwuNativeSource.pageUrls(html, chapter, base))
     }
 
     @Test
