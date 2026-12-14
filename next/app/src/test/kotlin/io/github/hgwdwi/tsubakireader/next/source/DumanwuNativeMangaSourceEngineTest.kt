@@ -101,7 +101,7 @@ class DumanwuNativeMangaSourceEngineTest {
         val item = DumanwuNativeSource.searchItems(html, response, base).single()
         assertEquals("作品甲", item.title)
         assertEquals("https://p6.ecombdimg.com/covers/a.jpeg", item.coverUrl)
-        assertEquals("https://www.dumanwu.com/OMssxtS/", item.url)
+        assertEquals("https://dumanwu.com/OMssxtS/", item.url)
     }
 
     @Test
@@ -111,7 +111,7 @@ class DumanwuNativeMangaSourceEngineTest {
             id = "legacy-dumanwu-source-id",
             sourceKey = "legacy-dumanwu-source-key",
             sourceUrl = "https://www.dumanwu1.com",
-            rawJson = preset.rawJson.replace("https://www.dumanwu.com", "https://www.dumanwu1.com"),
+            rawJson = preset.rawJson.replace("https://dumanwu.com", "https://www.dumanwu1.com"),
             sourcePackHash = "legacy-pack-hash",
             enabled = true,
             verificationState = "MANGA_ACCEPTANCE_PASSED",
@@ -182,12 +182,12 @@ class DumanwuNativeMangaSourceEngineTest {
 
         val more = transport.calls.single { it.url.endsWith("/morechapter") }
         assertEquals(mapOf("id" to "OMssxtS"), more.fields)
-        assertEquals("https://www.dumanwu.com/OMssxtS/", more.headers["Referer"])
+        assertEquals("https://dumanwu.com/OMssxtS/", more.headers["Referer"])
 
         val imageCalls = transport.calls.filter { it.kind == DumanwuResponseKind.IMAGE }
         assertEquals(3, imageCalls.size)
         assertTrue(imageCalls.all {
-            it.headers["Referer"] == "https://www.dumanwu.com/OMssxtS/12.html"
+            it.headers["Referer"] == "https://dumanwu.com/OMssxtS/12.html"
         })
     }
 
@@ -197,18 +197,18 @@ class DumanwuNativeMangaSourceEngineTest {
         assertFalse(record.enabled)
         assertEquals("MANGA_NATIVE_JSON", record.classification)
         assertEquals("DUMANWU_NATIVE_V1", record.ruleCompatibility)
-        assertEquals("https://www.dumanwu.com", record.sourceUrl)
+        assertEquals("https://dumanwu.com", record.sourceUrl)
         assertEquals(
-            "https://www.dumanwu.com/",
+            "https://dumanwu.com/",
             DumanwuNativeSource.parseBase("https://www.dumanwu1.com").toString()
         )
         assertTrue(DumanwuNativeSource.isAllowedHost("img2.dumanwu1.com"))
         assertEquals(
-            "https://www.dumanwu.com/OMssxtS/",
+            "https://dumanwu.com/OMssxtS/",
             DumanwuNativeSource.parseSiteUrl("https://www.dumanwu1.com/OMssxtS/", DumanwuNativeSource.defaultBase).toString()
         )
         assertEquals(
-            "https://www.dumanwu.com/images/001.webp",
+            "https://dumanwu.com/images/001.webp",
             DumanwuNativeSource.parseImageUrl("https://www.dumanwu1.com/images/001.webp", DumanwuNativeSource.defaultBase).toString()
         )
         assertTrue(DumanwuNativeSource.isAllowedHost("xn--ogt125bh6u.luoyacheng.ip-ddns.com"))
@@ -223,7 +223,7 @@ class DumanwuNativeMangaSourceEngineTest {
         val record = DumanwuNativeSourcePreset.record()
         val transport = FakeTransport()
         val engine = DumanwuNativeMangaSourceEngine(transport)
-        val invalidRaw = record.rawJson.replace("https://www.dumanwu.com", "https://evil.example")
+        val invalidRaw = record.rawJson.replace("https://dumanwu.com", "https://evil.example")
         val invalid = SourceDescriptor(
             record.id, record.name, "https://evil.example", invalidRaw, false
         )
@@ -312,9 +312,9 @@ class DumanwuNativeMangaSourceEngineTest {
         """.trimIndent()
 
         private val imageBytes = mapOf(
-            "https://www.dumanwu.com/images/001.webp" to byteArrayOf(1, 2, 3, 4),
-            "https://www.dumanwu.com/images/002.webp" to byteArrayOf(5, 6, 7, 8),
-            "https://www.dumanwu.com/images/003.webp" to byteArrayOf(9, 10, 11, 12)
+            "https://dumanwu.com/images/001.webp" to byteArrayOf(1, 2, 3, 4),
+            "https://dumanwu.com/images/002.webp" to byteArrayOf(5, 6, 7, 8),
+            "https://dumanwu.com/images/003.webp" to byteArrayOf(9, 10, 11, 12)
         )
 
         override suspend fun request(
