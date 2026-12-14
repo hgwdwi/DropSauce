@@ -42,12 +42,33 @@ class DumanwuNativeMangaSourceEngineTest {
     fun imageCdnIsAllowedForImagesButNeverAsASiteOrBaseHost() {
         val base = DumanwuNativeSource.defaultBase
         assertTrue(DumanwuNativeSource.isAllowedImageHost("p6.ecombdimg.com"))
+        assertTrue(DumanwuNativeSource.isAllowedImageHost("img.zhuxiaobang.com"))
+        assertTrue(DumanwuNativeSource.isAllowedImageHost("cdn.shimolife.com"))
+        assertTrue(DumanwuNativeSource.isAllowedImageHost("ecombdimg.com"))
         assertFalse(DumanwuNativeSource.isAllowedImageHost("img.p6.ecombdimg.com"))
         assertFalse(DumanwuNativeSource.isAllowedHost("p6.ecombdimg.com"))
         assertEquals(
             "https://p6.ecombdimg.com/covers/a.jpeg",
             DumanwuNativeSource.parseImageUrl(
                 "https://p6.ecombdimg.com/covers/a.jpeg", base
+            ).toString()
+        )
+        assertEquals(
+            "https://p6.ecombdimg.com/covers/legacy.jpeg",
+            DumanwuNativeSource.parseImageUrl(
+                "http://p6.ecombdimg.com/covers/legacy.jpeg", base
+            ).toString()
+        )
+        assertEquals(
+            "https://img.zhuxiaobang.com/pages/001.webp",
+            DumanwuNativeSource.parseImageUrl(
+                "http://img.zhuxiaobang.com/pages/001.webp", base
+            ).toString()
+        )
+        assertEquals(
+            "https://cdn.shimolife.com/pages/001.webp",
+            DumanwuNativeSource.parseImageUrl(
+                "http://cdn.shimolife.com/pages/001.webp", base
             ).toString()
         )
         assertTrue(runCatching {
@@ -58,6 +79,10 @@ class DumanwuNativeMangaSourceEngineTest {
             "p6.ecombdimg.com.evil.example",
             "evil-ecombdimg.com",
             "ecombdimg.net",
+            "p6.ecombdimg.net",
+            "img.p6.ecombdimg.com",
+            "zhuxiaobang.com.evil.example",
+            "shimolife.net",
             "127.0.0.1"
         )) {
             assertFalse("Should reject image host " + host,
