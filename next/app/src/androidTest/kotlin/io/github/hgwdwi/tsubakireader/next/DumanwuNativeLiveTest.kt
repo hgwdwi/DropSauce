@@ -31,7 +31,7 @@ class DumanwuNativeLiveTest {
     val composeRule = createAndroidComposeRule<MainActivity>()
 
     @Test
-    fun liveNativeDumanwuSearchesReadsThreeImagesAndPersistsAcceptance(): Unit = runBlocking {
+    fun liveNativeDumanwuSearchesReadsThreeImagesAndPersistsAcceptance(): Unit = runBlocking<Unit> {
         assumeTrue(
             "Live network explicitly enabled",
             InstrumentationRegistry.getArguments().getString("liveNetwork") == "true"
@@ -111,5 +111,6 @@ class DumanwuNativeLiveTest {
                 " verification=" + finalRecord.verificationState +
                 " enableGate=PASS third_party_executed=NO"
         )
+        Unit
     }
 }
