@@ -136,6 +136,41 @@ jobs:
           path: next/acceptance/goda-preflight/
           if-no-files-found: warn
           retention-days: 14
+      - name: Download and statically verify official Copy20 CopyManga extension APK
+        run: |
+          set -euo pipefail
+          OUT=next/acceptance/copy20-preflight
+          mkdir -p "$OUT"
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+            https://raw.githubusercontent.com/LittleSurvival/copymanga-copy20/repo/repo.json -o "$OUT/repo.json"
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+            https://raw.githubusercontent.com/LittleSurvival/copymanga-copy20/repo/index.min.json -o "$OUT/index.min.json"
+          VERSION="$(python3 -c 'import json; d=json.load(open("'"$OUT/index.min.json"'")); x=[v for v in d if v.get("pkg")=="eu.kanade.tachiyomi.extension.zh.copymanga"]; assert len(x)==1; print(x[0]["version"])')"
+          APK_NAME="$(python3 -c 'import json; d=json.load(open("'"$OUT/index.min.json"'")); x=[v for v in d if v.get("pkg")=="eu.kanade.tachiyomi.extension.zh.copymanga"]; assert len(x)==1; print(x[0]["apk"])')"
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+            "https://api.github.com/repos/LittleSurvival/copymanga-copy20/releases/tags/v$VERSION" -o "$OUT/release.json"
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --max-filesize 52428800 \
+            "https://github.com/LittleSurvival/copymanga-copy20/releases/download/v$VERSION/$APK_NAME" -o "$OUT/$APK_NAME"
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)"
+          test -x "$APKSIGNER"
+          test -x "$AAPT"
+          python3 next/tools/verify-copy20-extension-apk.py \
+            --repo-json "$OUT/repo.json" \
+            --index-json "$OUT/index.min.json" \
+            --release-json "$OUT/release.json" \
+            --apk "$OUT/$APK_NAME" \
+            --output-dir "$OUT" \
+            --apksigner "$APKSIGNER" \
+            --aapt "$AAPT"
+      - name: Upload Copy20 static preflight evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tsubaki-next-copy20-static-preflight
+          path: next/acceptance/copy20-preflight/
+          if-no-files-found: warn
+          retention-days: 14
 
   emulator-acceptance:
     needs: android
