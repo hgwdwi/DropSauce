@@ -114,6 +114,8 @@ import io.github.hgwdwi.tsubakireader.next.source.GoDaNativeMangaSourceEngine
 import io.github.hgwdwi.tsubakireader.next.source.GoDaNativeSourcePreset
 import io.github.hgwdwi.tsubakireader.next.source.DumanwuNativeMangaSourceEngine
 import io.github.hgwdwi.tsubakireader.next.source.DumanwuNativeSourcePreset
+import io.github.hgwdwi.tsubakireader.next.source.ShenshiNativeMangaSourceEngine
+import io.github.hgwdwi.tsubakireader.next.source.ShenshiNativeSourcePreset
 import io.github.hgwdwi.tsubakireader.next.source.CopyApiNativeMangaSourceEngine
 import io.github.hgwdwi.tsubakireader.next.source.NativeCopyApiMangaSourcePresets
 import io.github.hgwdwi.tsubakireader.next.source.BuiltInNovelSourceCatalog
@@ -173,6 +175,7 @@ class MainActivity : ComponentActivity() {
         val mihonMangaEngine = MihonMangaSourceEngine()
         val goDaNativeEngine = GoDaNativeMangaSourceEngine()
         val dumanwuNativeEngine = DumanwuNativeMangaSourceEngine()
+        val shenshiNativeEngine = ShenshiNativeMangaSourceEngine()
         val copyApiMangaEngine = CopyApiNativeMangaSourceEngine()
         val presetPreferences = getSharedPreferences("reader-source-presets", MODE_PRIVATE)
         if (!presetPreferences.getBoolean(GoDaNativeSourcePreset.PREFERENCE_KEY, false)) {
@@ -199,7 +202,20 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-        if (!presetPreferences.getBoolean(NativeCopyApiMangaSourcePresets.PREFERENCE_KEY, false)) {
+        if (!presetPreferences.getBoolean(ShenshiNativeSourcePreset.PREFERENCE_KEY, false)) {
+            lifecycleScope.launch(Dispatchers.IO) {
+                runCatching {
+                    database.sourceDao().insertIfAbsent(listOf(ShenshiNativeSourcePreset.record()))
+                }.onSuccess {
+                    presetPreferences.edit()
+                        .putBoolean(ShenshiNativeSourcePreset.PREFERENCE_KEY, true)
+                        .apply()
+                }.onFailure { error ->
+                    Log.w("TsubakiReaderNext", "内置绅士漫画原生来源初始化失败", error)
+                }
+            }
+        }
+        if (!presetPreferences.getBoolean(NativeCopyApiMangaSourcePresets.PREFERENCE_KEY, false))
             lifecycleScope.launch(Dispatchers.IO) {
                 runCatching {
                     database.sourceDao().insertIfAbsent(NativeCopyApiMangaSourcePresets.records())
@@ -393,6 +409,7 @@ class MainActivity : ComponentActivity() {
                 mangaEngine = mangaEngine,
                 goDaNativeEngine = goDaNativeEngine,
                 dumanwuNativeEngine = dumanwuNativeEngine,
+                shenshiNativeEngine = shenshiNativeEngine,
                 copyApiMangaEngine = copyApiMangaEngine,
                 extensionCatalogClient = extensionCatalogClient,
                 extensionApkPreparer = extensionApkPreparer,
@@ -462,6 +479,7 @@ private fun TsubakiNextApp(
     mangaEngine: MangaCssSourceEngine,
     goDaNativeEngine: GoDaNativeMangaSourceEngine,
     dumanwuNativeEngine: DumanwuNativeMangaSourceEngine,
+    shenshiNativeEngine: ShenshiNativeMangaSourceEngine,
     copyApiMangaEngine: CopyApiNativeMangaSourceEngine,
     extensionCatalogClient: MihonExtensionCatalogClient,
     extensionApkPreparer: MihonExtensionApkPreparer,
@@ -695,6 +713,7 @@ private fun TsubakiNextApp(
         source.classification == "MANGA_MIHO_APK" -> mihonMangaEngine
         CopyApiNativeMangaSourceEngine.supports(descriptor(source)) -> copyApiMangaEngine
         DumanwuNativeMangaSourceEngine.supports(descriptor(source)) -> dumanwuNativeEngine
+        ShenshiNativeMangaSourceEngine.supports(descriptor(source)) -> shenshiNativeEngine
         GoDaNativeMangaSourceEngine.supports(descriptor(source)) -> goDaNativeEngine
         else -> mangaEngine
     }
@@ -2969,7 +2988,7 @@ item {
                                     }
                                 }
                                 item {
-                                    SectionCard("原生漫画源", "创建或编辑独立 JSON/CSS 规则，也可以导入导出 JSON 文件。")
+                                    SectionCard("原生漫画源", "自定义 JSON/CSS 规则与内置专用引擎分别管理；来源导入后默认停用。")
                                     Button(onClick = { openNativeEditor(null) }, enabled = !mangaBusy && !editorBusy) { Text("新建漫画源") }
                                     Row {
                                         TextButton(onClick = onImportMangaSources) { Text("导入漫画 JSON") }
@@ -2987,6 +3006,13 @@ item {
                                                 source.ruleCompatibility == "GODA_NATIVE_V1") {
                                                 Text(
                                                     "内置 GoDa 专用 API 引擎 · 原生解析，不运行扩展 APK",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            } else if (source.classification == "MANGA_NATIVE_JSON" &&
+                                                source.ruleCompatibility == "SHENSHI_NATIVE_V1") {
+                                                Text(
+                                                    "绅士漫画专用原生 HTML 引擎 · 不运行第三方扩展 APK",
                                                     style = MaterialTheme.typography.bodySmall,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
