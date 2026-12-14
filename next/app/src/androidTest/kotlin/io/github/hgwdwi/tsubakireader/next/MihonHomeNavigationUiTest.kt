@@ -73,7 +73,7 @@ class MihonHomeNavigationUiTest {
         composeRule.onNodeWithTag("browse-section-sources").fetchSemanticsNode()
 
         composeRule.onNodeWithTag("browse-section-extensions").performClick()
-        composeRule.onNodeWithText("Mihon / Keiyoushi 扩展目录").fetchSemanticsNode()
+        composeRule.onNodeWithText("Mihon 兼容漫画扩展目录").fetchSemanticsNode()
         captureScreenshot("browse-extensions")
 
         composeRule.onNodeWithTag("browse-section-manga").performClick()
