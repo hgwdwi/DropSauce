@@ -92,6 +92,7 @@ object MangaSourcePackImporter {
                 classification = "MANGA_NATIVE_JSON",
                 ruleCompatibility = when (obj.string("engine")) {
                     DumanwuNativeMangaSourceEngine.ENGINE_ID -> "DUMANWU_NATIVE_V1"
+                    ShenshiNativeMangaSourceEngine.ENGINE_ID -> "SHENSHI_NATIVE_V1"
                     GoDaNativeMangaSourceEngine.ENGINE_ID -> "GODA_NATIVE_V1"
                     "copy-manga-native-v1" -> "COPY_API_NATIVE_V1"
                     "rela-manga-native-v1" -> "RELA_API_NATIVE_V1"
