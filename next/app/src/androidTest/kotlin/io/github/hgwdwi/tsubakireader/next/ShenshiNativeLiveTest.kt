@@ -95,7 +95,7 @@ class ShenshiNativeLiveTest {
             chapterTitle = "单章",
             onFailure = { stage, error ->
                 val safeMessage = error.message.orEmpty()
-                    .replace(Regex("""https?://\\S+"""), "<url>")
+                    .replace(Regex("""https?://\S+"""), "<url>")
                     .take(160)
                 Log.e(
                     "MangaAcceptance",
