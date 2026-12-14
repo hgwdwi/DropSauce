@@ -137,6 +137,22 @@ class DumanwuNativeMangaSourceEngineTest {
     }
 
     @Test
+    fun workInfoUpgradesLegacyHttpCanonicalMetadataForAnAllowlistedHost() {
+        val base = DumanwuNativeSource.defaultBase
+        val detail = base.resolve("/OMssxtS/")!!
+        val html = """
+            <meta property="og:url" content="http://www.dumanwu1.com/OMssxtS/">
+            <div class="himg"><img title="作品甲" data-src="/cover/a.jpg"></div>
+            <h1>作品甲</h1>
+        """.trimIndent()
+
+        val info = DumanwuNativeSource.workInfo(html, detail, base)
+
+        assertEquals("OMssxtS", info.id)
+        assertEquals("作品甲", info.title)
+    }
+
+    @Test
     fun searchResultParserAcceptsKnownImageCdnForCoverOnly() {
         val base = DumanwuNativeSource.defaultBase
         val response = base.resolve("/s")!!
