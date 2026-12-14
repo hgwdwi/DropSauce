@@ -285,13 +285,14 @@ class ShenshiNativeMangaSourceEngine(
     ): List<MangaPageRef> {
         val base = config(source)
         val chapterUrl = ShenshiNativeSource.parseSiteUrl(chapter.url, base)
-        val html = transport.htmlGet(chapterUrl, base)
-        val urls = ShenshiNativeSource.pageUrls(html, chapterUrl, base)
+        val galleryUrl = ShenshiNativeSource.galleryUrl(chapterUrl, base)
+        val html = transport.htmlGet(galleryUrl, base)
+        val urls = ShenshiNativeSource.pageUrls(html, galleryUrl, base)
         val pages = urls.mapIndexed { index, url ->
             MangaPageRef(
                 pageNumber = index,
                 imageUrl = url,
-                referer = chapterUrl.toString()
+                referer = galleryUrl.toString()
             )
         }
         synchronized(knownPages) {
@@ -600,9 +601,21 @@ internal object ShenshiNativeSource {
 
     fun singleChapterTitle(): String = "单章"
 
+    fun galleryUrl(chapterUrl: HttpUrl, base: HttpUrl): HttpUrl {
+        requireSiteOrigin(chapterUrl, base)
+        val galleryPath = chapterUrl.encodedPath.replace("-index-", "-gallery-")
+        val gallery = chapterUrl.newBuilder().encodedPath(galleryPath).build()
+        requireSiteOrigin(gallery, base)
+        return gallery
+    }
+
     fun pageUrls(html: String, chapterUrl: HttpUrl, base: HttpUrl): List<String> {
         requireSiteOrigin(chapterUrl, base)
         require(html.length in 1..MAX_HTML_CHARS)
+        val decoded = MMLookReaderImageDecoder.decode(
+            html, MAX_HTML_CHARS, MAX_PAGES
+        ) { raw -> resolveImage(chapterUrl, raw, base).toString() }
+        if (decoded != null) return decoded
         val candidates = LinkedHashSet<String>()
         val document = Jsoup.parse(html, chapterUrl.toString())
         document.select("img[src], img[data-src], img[data-original], img[data-lazy-src]")
