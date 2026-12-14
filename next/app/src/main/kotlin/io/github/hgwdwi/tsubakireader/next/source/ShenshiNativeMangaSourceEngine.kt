@@ -308,9 +308,9 @@ internal object ShenshiNativeSource {
     private const val ALTERNATE_HOST = "xn--zqss13cbje92k.luoyacheng.ip-ddns.com"
 
     private val imageExtension =
-        Regex("""(?i)\.(?:webp|jpe?g|png)(?:\?[^"'<>\\s]*)?$""")
+        Regex("""(?i)\.(?:webp|jpe?g|png)(?:\?[^"'<>\s]*)?$""")
     private val imageUrlPattern =
-        Regex("""(?i)(?:https?:)?//[^"'<>\\s]+?\.(?:webp|jpe?g|png)(?:\?[^"'<>\\s]*)?""")
+        Regex("""(?i)(?:https?:)?//[^"'<>\s]+?\.(?:webp|jpe?g|png)(?:\?[^"'<>\s]*)?""")
     private val authorTitle = Regex("""^\[([^\[\]]+)]-?\s*([^\[\]]+)""")
     private val categoryTitle = Regex("""^(.+?)\s+[–-]\s+(.+)$""")
     private val categoryNames = mapOf(
@@ -606,7 +606,7 @@ internal object ShenshiNativeSource {
         }
 }
 
-internal interface ShenshiTransport {
+interface ShenshiTransport {
     suspend fun htmlGet(url: HttpUrl, referer: HttpUrl): String
     suspend fun image(url: HttpUrl, referer: HttpUrl): ByteArray
 }
