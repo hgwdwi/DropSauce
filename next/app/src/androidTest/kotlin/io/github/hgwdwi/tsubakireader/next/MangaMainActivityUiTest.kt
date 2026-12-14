@@ -148,6 +148,43 @@ class MangaMainActivityUiTest {
     }
 
     @Test
+    fun mangaAcceptanceToolsLiveInSourceManagerAndUseChineseStatusLabels() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val database = ReaderDatabase.get(context)
+        val expected = io.github.hgwdwi.tsubakireader.next.source.NativeCopyApiMangaSourcePresets.records()
+
+        composeRule.waitUntil(30_000) {
+            runBlocking {
+                val savedIds = database.sourceDao().getAll().map { it.id }.toSet()
+                expected.all { it.id in savedIds }
+            }
+        }
+
+        composeRule.onNodeWithTag("navigation-tab-browse").performClick()
+        val mainList = composeRule.onNodeWithTag("main-list")
+        mainList.performScrollToNode(hasTestTag("browse-section-manga"))
+        composeRule.onNodeWithTag("browse-section-manga").performClick()
+        mainList.performScrollToNode(hasTestTag("manga-source-selector"))
+        assertTrue(
+            "Acceptance diagnostics must not clutter the manga discovery screen",
+            composeRule.onAllNodesWithTag("manga-advanced-tools-toggle").fetchSemanticsNodes().isEmpty()
+        )
+
+        mainList.performScrollToNode(hasTestTag("browse-section-sources"))
+        composeRule.onNodeWithTag("browse-section-sources").performClick()
+        mainList.performScrollToNode(hasTestTag("manga-acceptance-tools-toggle"))
+        composeRule.onNodeWithTag("manga-acceptance-tools-toggle").performClick()
+        composeRule.onNodeWithTag("manga-acceptance-source-selector").fetchSemanticsNode()
+        composeRule.onNodeWithTag("manga-acceptance-keyword").fetchSemanticsNode()
+        composeRule.onNodeWithTag("manga-acceptance-title").fetchSemanticsNode()
+        composeRule.onNodeWithTag("manga-acceptance-chapter").fetchSemanticsNode()
+        composeRule.onNodeWithTag("manga-acceptance-submit").fetchSemanticsNode()
+
+        mainList.performScrollToNode(hasTestTag("novel-source-${expected.first().id}"))
+        composeRule.onNodeWithText("待完整验收", substring = true).fetchSemanticsNode()
+    }
+
+    @Test
     fun nativeSourceFlowsThroughSearchDetailReaderAndProgressResume() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val database = ReaderDatabase.get(context)
