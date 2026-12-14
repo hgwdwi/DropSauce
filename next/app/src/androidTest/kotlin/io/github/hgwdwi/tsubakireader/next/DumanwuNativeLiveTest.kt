@@ -65,7 +65,7 @@ class DumanwuNativeLiveTest {
         fun safeError(error: Throwable): String =
             error.javaClass.simpleName + ":" + error.message.orEmpty()
                 .replace(Regex("""https?://\S+"""), "<url>")
-                .take(140)
+                .take(240)
         fun safeTarget(raw: String): String {
             val value = raw.substringAfter("://", raw)
             val host = value.substringBefore('/')
@@ -89,7 +89,11 @@ class DumanwuNativeLiveTest {
             for ((chapterIndex, chapter) in chapters.take(8).withIndex()) {
                 val pageResult = runCatching { engine.loadPages(source, chapter) }
                 if (pageResult.isFailure) {
-                    diagnostics += "hit=" + hitIndex + " chapter=" + chapterIndex +
+                    diagnostics += "hit=" + hitIndex +
+                        " title=" + detail.title.take(40) +
+                        " chapter=" + chapterIndex +
+                        " chapterTitle=" + chapter.title.take(40) +
+                        " target=" + safeTarget(chapter.url) +
                         " pages=" + safeError(pageResult.exceptionOrNull()!!)
                     continue
                 }
