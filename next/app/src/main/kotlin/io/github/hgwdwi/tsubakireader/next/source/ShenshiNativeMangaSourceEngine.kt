@@ -6,6 +6,7 @@ import java.net.InetAddress
 import java.net.UnknownHostException
 import java.util.Locale
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
@@ -51,6 +52,8 @@ class ShenshiNativeMangaSourceEngine(
                 checkedAtEpochMs = now,
                 safeMessage = "绅士漫画站点可连接；搜索、章节和图片仍需完整验收"
             )
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (error: Exception) {
             SourceTestReport(
                 sourceId = source.id,
@@ -78,19 +81,49 @@ class ShenshiNativeMangaSourceEngine(
 
         val base = config(source)
         val query = request.keyword.trim()
-        val collectionQuery = query.takeIf { it.startsWith("@") }?.drop(1)?.trim()
+        val categoryIndex = request.filters.firstOrNull { it.index == 0 }
+            ?.value?.toIntOrNull() ?: 0
+        require(categoryIndex >= 0) { "绅士漫画分类选项无效" }
+        val categoryCode = if (categoryIndex == 0) null
+            else ShenshiNativeSource.categoryCodeForOptionIndex(categoryIndex)
+                ?: throw IllegalArgumentException("绅士漫画分类选项已变化，请重新加载筛选条件")
+        val rawTag = request.filters.firstOrNull { it.index == 1 }?.value?.trim().orEmpty()
+        val tag = rawTag.removePrefix("#").removePrefix("＃").trim()
+        require(tag.length <= 80 && !tag.contains('/')) { "绅士漫画标签筛选无效" }
+        require(categoryCode == null || tag.isBlank()) {
+            "绅士漫画分类和标签筛选不能同时使用"
+        }
+
+        val explicitRoute = query.startsWith("@") || query.startsWith("#") ||
+            query.startsWith("＃") || query.startsWith("■")
+        val effectiveQuery = when {
+            explicitRoute -> query
+            categoryCode != null -> "■" + categoryCode
+            tag.isNotBlank() -> "#" + tag
+            else -> query
+        }
+        val localKeyword = if (!explicitRoute && (categoryCode != null || tag.isNotBlank())) {
+            query
+        } else {
+            null
+        }
+        val collectionQuery = effectiveQuery.takeIf { it.startsWith("@") }?.drop(1)?.trim()
         require(collectionQuery == null || collectionQuery.isNotEmpty()) { "合集名称不能为空" }
         require(collectionQuery == null || request.page == 1) { "合集搜索只需从第一页开始" }
 
         val searchRequest = if (collectionQuery != null) {
             ShenshiNativeSource.keywordSearchRequest(base, collectionQuery, 1)
         } else {
-            ShenshiNativeSource.searchRequest(base, query, request.page)
+            ShenshiNativeSource.searchRequest(base, effectiveQuery, request.page)
         }
         val html = transport.htmlGet(searchRequest.url, base)
-        val items = ShenshiNativeSource.searchItems(
+        val parsedItems = ShenshiNativeSource.searchItems(
             html, searchRequest.url, base, searchRequest.mode
         )
+        val items = if (localKeyword.isNullOrBlank()) parsedItems else parsedItems.filter { item ->
+            item.title.contains(localKeyword, ignoreCase = true) ||
+                item.author?.contains(localKeyword, ignoreCase = true) == true
+        }
 
         // Match the imported source behaviour: @query becomes one synthetic work only when
         // the first result page contains multiple albums.
@@ -133,6 +166,27 @@ class ShenshiNativeMangaSourceEngine(
             page = request.page,
             hits = hits,
             hasNextPage = nextPage != null
+        )
+    }
+
+    override suspend fun loadFilters(
+        source: SourceDescriptor
+    ): List<MangaSourceFilterDescriptor> {
+        config(source)
+        return listOf(
+            MangaSourceFilterDescriptor(
+                index = 0,
+                name = "分类",
+                kind = MangaSourceFilterKind.SELECT,
+                options = listOf("全部") + ShenshiNativeSource.categoryOptions,
+                initialValue = "0"
+            ),
+            MangaSourceFilterDescriptor(
+                index = 1,
+                name = "标签",
+                kind = MangaSourceFilterKind.TEXT,
+                initialValue = ""
+            )
         )
     }
 
@@ -313,13 +367,17 @@ internal object ShenshiNativeSource {
         Regex("""(?i)(?:https?:)?//[^"'<>\s]+?\.(?:webp|jpe?g|png)(?:\?[^"'<>\s]*)?""")
     private val authorTitle = Regex("""^\[([^\[\]]+)]-?\s*([^\[\]]+)""")
     private val categoryTitle = Regex("""^(.+?)\s+[–-]\s+(.+)$""")
-    private val categoryNames = mapOf(
+    private val categoryNames = linkedMapOf(
         "1" to "同人/汉化", "12" to "同人/日语", "16" to "同人/英语",
         "9" to "单行/汉化", "13" to "单行/日语", "17" to "单行/英语",
         "10" to "短篇/汉化", "14" to "短篇/日语", "18" to "短篇/英语",
         "2" to "CG", "3" to "Cos", "37" to "AI", "22" to "3D",
         "23" to "3D/汉化", "24" to "3D/其它", "20" to "韩漫/汉化", "21" to "韩漫/生肉"
     )
+    val categoryOptions: List<String> = categoryNames.values.toList()
+
+    fun categoryCodeForOptionIndex(index: Int): String? =
+        if (index <= 0) null else categoryNames.keys.elementAtOrNull(index - 1)
 
     val defaultBase: HttpUrl = parseBase("https://" + ORIGINAL_HOST + "/")
 
