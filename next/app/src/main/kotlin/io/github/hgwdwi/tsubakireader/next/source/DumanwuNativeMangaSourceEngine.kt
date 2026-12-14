@@ -479,13 +479,13 @@ internal object DumanwuNativeSource {
                 .replace(Regex("""[\r\n]+"""), " ").take(72)
             throw IllegalArgumentException(
                 "读漫屋章节未提取到图片 " +
-                    "reader=\${reader != null} readerId=\${reader?.attr("data-id").orEmpty().take(8)} " +
-                    "eval=\${evalScript != null} evalLen=\${evalScript?.data()?.length ?: 0} " +
-                    "img=\${imageNodes.size} mainImg=\${document.select(".main_img img").size} " +
-                    "readerImg=\${document.select(".readerContainer img").size} " +
-                    "barImg=\${document.select("#barChapter img").size} " +
-                    "src=\${imageNodes.count { it.hasAttr("src") }} " +
-                    "dataSrc=\${imageNodes.count { it.hasAttr("data-src") || it.hasAttr("data-original") || it.hasAttr("data-lazy-src") }} " +
+                    "reader=${reader != null} readerId=${reader?.attr("data-id").orEmpty().take(8)} " +
+                    "eval=${evalScript != null} evalLen=${evalScript?.data()?.length ?: 0} " +
+                    "img=${imageNodes.size} mainImg=${document.select(".main_img img").size} " +
+                    "readerImg=${document.select(".readerContainer img").size} " +
+                    "barImg=${document.select("#barChapter img").size} " +
+                    "src=${imageNodes.count { it.hasAttr("src") }} " +
+                    "dataSrc=${imageNodes.count { it.hasAttr("data-src") || it.hasAttr("data-original") || it.hasAttr("data-lazy-src") }} " +
                     "decoder=$decoderError text=$bodyText"
             )
         }
