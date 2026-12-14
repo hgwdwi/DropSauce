@@ -216,6 +216,7 @@ internal object DumanwuNativeSource {
     private const val LEGACY_CERT_MISMATCH_HOST = "www.dumanwu1.com"
     private const val CANONICAL_SOURCE_HOST = "www.dumanwu.com"
     private val hostPattern = Regex("^(?:[a-z0-9-]+\\.)*dumanwu(?:1)?\\.com$", RegexOption.IGNORE_CASE)
+    private val imageCdnHostPattern = Regex("^(?:[a-z0-9-]+\\.)*ecombdimg\\.com$", RegexOption.IGNORE_CASE)
     private val idPattern = Regex("[A-Za-z0-9_-]{1,128}")
 
     val defaultBase: HttpUrl = parseBase("https://www.dumanwu.com/")
@@ -238,6 +239,9 @@ internal object DumanwuNativeSource {
 
     fun isAllowedHost(host: String): Boolean =
         host.equals(ORIGINAL_SOURCE_HOST, true) || hostPattern.matches(host)
+
+    /** ImageX CDN observed serving Dumanwu cover and page images; never accepted as a site host. */
+    fun isAllowedImageHost(host: String): Boolean = imageCdnHostPattern.matches(host)
 
     private fun canonicalizeKnownHost(url: HttpUrl): HttpUrl =
         if (url.host.equals(LEGACY_CERT_MISMATCH_HOST, ignoreCase = true)) {
@@ -383,7 +387,7 @@ internal object DumanwuNativeSource {
     fun requireImageOrigin(url: HttpUrl, base: HttpUrl) {
         require(url.isHttps && url.port == 443 && url.username.isEmpty() &&
             url.password.isEmpty() && url.fragment == null &&
-            (url.host == base.host || isAllowedHost(url.host))) {
+            (url.host == base.host || isAllowedImageHost(url.host))) {
             "读漫屋图片域名不在允许范围内"
         }
     }
@@ -442,9 +446,13 @@ class OkHttpDumanwuTransport(
     ): ByteArray = withContext(Dispatchers.IO) {
         require(maxBytes in 1..MAX_RESPONSE_BYTES)
         val requestUrl = url.toHttpUrl()
+        val allowedRequestHost = DumanwuNativeSource.isAllowedHost(requestUrl.host) ||
+            (responseKind == DumanwuResponseKind.IMAGE &&
+                DumanwuNativeSource.isAllowedImageHost(requestUrl.host))
         require(requestUrl.isHttps && requestUrl.port == 443 && requestUrl.username.isEmpty() &&
-            requestUrl.password.isEmpty() && requestUrl.fragment == null &&
-            DumanwuNativeSource.isAllowedHost(requestUrl.host)) { "读漫屋请求地址不安全" }
+            requestUrl.password.isEmpty() && requestUrl.fragment == null && allowedRequestHost) {
+            "读漫屋请求地址不安全"
+        }
         require((method == DumanwuHttpMethod.GET && fields.isEmpty()) ||
             (method == DumanwuHttpMethod.POST && fields.isNotEmpty() && fields.size <= 8)) {
             "读漫屋请求参数无效"
