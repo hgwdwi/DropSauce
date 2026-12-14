@@ -227,7 +227,7 @@ class ShenshiNativeMangaSourceEngineTest {
     }
 
     @Test
-    fun fetchesGalleryPageButKeepsOriginalIndexPageAsImageReferer() = kotlinx.coroutines.runBlocking {
+    fun fetchesGalleryPageAndUsesSiteOriginAsImageReferer() = kotlinx.coroutines.runBlocking {
         val record = ShenshiNativeSourcePreset.record()
         val source = descriptor(record)
         val transport = FakeTransport()
@@ -241,10 +241,10 @@ class ShenshiNativeMangaSourceEngineTest {
         val pages = engine.loadPages(source, chapter)
         assertEquals("/photos-gallery-aid-123.html", transport.htmlCalls.last().first.encodedPath)
         assertTrue(pages.isNotEmpty())
-        assertTrue(pages.all { it.referer == chapter.url })
+        assertTrue(pages.all { it.referer == ShenshiNativeSource.defaultBase.toString() })
 
         engine.fetchImage(source, pages.first())
-        assertEquals(chapter.url, transport.imageCalls.single().second.toString())
+        assertEquals(ShenshiNativeSource.defaultBase.toString(), transport.imageCalls.single().second.toString())
     }
 
     @Test
