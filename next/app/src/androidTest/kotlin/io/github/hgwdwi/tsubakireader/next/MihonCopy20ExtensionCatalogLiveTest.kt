@@ -2,6 +2,7 @@ package io.github.hgwdwi.tsubakireader.next
 
 import android.util.Log
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -35,7 +36,6 @@ class MihonCopy20ExtensionCatalogLiveTest {
         }
 
         val mainList = composeRule.onNodeWithTag("main-list")
-        mainList.performScrollToNode(hasTestTag("navigation-tab-browse"))
         composeRule.onNodeWithTag("navigation-tab-browse").performClick()
         mainList.performScrollToNode(hasTestTag("browse-section-extensions"))
         composeRule.onNodeWithTag("browse-section-extensions").performClick()
