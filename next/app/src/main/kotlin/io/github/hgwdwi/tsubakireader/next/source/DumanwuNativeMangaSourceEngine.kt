@@ -256,6 +256,21 @@ internal object DumanwuNativeSource {
             url
         }
 
+    /**
+     * Older Dumanwu pages sometimes publish an HTTP canonical URL even though the
+     * page itself was fetched over HTTPS. Treat that value as metadata only: upgrade
+     * the standard HTTP origin for an allowlisted Dumanwu host to HTTPS before the
+     * same-origin check. Never apply this upgrade to arbitrary page or image URLs.
+     */
+    private fun canonicalizeMetadataUrl(url: HttpUrl): HttpUrl {
+        val secure = if (isAllowedHost(url.host) && !url.isHttps && url.port == 80) {
+            url.newBuilder().scheme("https").port(443).build()
+        } else {
+            url
+        }
+        return canonicalizeKnownHost(secure)
+    }
+
     fun searchUrl(base: HttpUrl): HttpUrl = base.newBuilder().addPathSegment("s").build()
     fun moreChaptersUrl(base: HttpUrl): HttpUrl = base.newBuilder().addPathSegment("morechapter").build()
 
@@ -353,7 +368,7 @@ internal object DumanwuNativeSource {
         val document = Jsoup.parse(html, detailUrl.toString())
         val metaUrl = document.selectFirst("meta[property=og:url]")?.attr("content")
             ?.takeIf(String::isNotBlank)?.let { raw ->
-                detailUrl.resolve(raw)?.let(::canonicalizeKnownHost)
+                detailUrl.resolve(raw)?.let(::canonicalizeMetadataUrl)
             }
         val idUrl = metaUrl ?: detailUrl
         requireSiteOrigin(idUrl, base)
