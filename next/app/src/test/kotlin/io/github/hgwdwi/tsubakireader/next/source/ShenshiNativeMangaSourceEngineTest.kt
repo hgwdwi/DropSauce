@@ -40,8 +40,10 @@ class ShenshiNativeMangaSourceEngineTest {
         assertEquals(3, report.pages.map { it.sha256 }.distinct().size)
         assertTrue(transport.htmlCalls.any { it.first.encodedPath == "/q/" })
         assertEquals(3, transport.imageCalls.size)
+        val expectedGalleryReferer =
+            ShenshiNativeSource.defaultBase.resolve("/photos-gallery-aid-123.html")!!
         assertTrue(transport.imageCalls.all {
-            it.second == ShenshiNativeSource.defaultBase
+            it.second == expectedGalleryReferer
         })
     }
 
