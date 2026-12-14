@@ -113,7 +113,7 @@ run_class() {
 import base64, pathlib, re, struct, sys
 log_path, destination, cls = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2]), sys.argv[3]
 expected = {
-    "MangaMainActivityUiTest": ["manga-search-results"],
+    "MangaMainActivityUiTest": ["manga-search-results", "manga-source-acceptance-manager"],
     "MihonHomeNavigationUiTest": [
         "library-default", "library-filter-expanded", "browse-overview",
         "browse-extensions", "browse-manga",
