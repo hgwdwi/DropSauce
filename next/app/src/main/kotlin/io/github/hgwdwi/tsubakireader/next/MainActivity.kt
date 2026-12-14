@@ -215,7 +215,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-        if (!presetPreferences.getBoolean(NativeCopyApiMangaSourcePresets.PREFERENCE_KEY, false))
+        if (!presetPreferences.getBoolean(NativeCopyApiMangaSourcePresets.PREFERENCE_KEY, false)) {
             lifecycleScope.launch(Dispatchers.IO) {
                 runCatching {
                     database.sourceDao().insertIfAbsent(NativeCopyApiMangaSourcePresets.records())
