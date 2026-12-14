@@ -10,7 +10,9 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 import re
+import struct
 import subprocess
 from pathlib import Path
 from urllib.parse import urlparse
@@ -24,6 +26,60 @@ MAX_APK_BYTES = 50 * 1024 * 1024
 def run(command: list[str]) -> str:
     result = subprocess.run(command, check=True, capture_output=True, text=True)
     return result.stdout + result.stderr
+
+
+def parse_extension_api(manifest: str) -> str | float | int | None:
+    """Read tachiyomix.extensionLib from one aapt meta-data element.
+
+    Android encodes numeric manifest values as typed binary values. In particular,
+    extensionLib=1.6 is a TYPE_FLOAT (0x04), which aapt prints as
+    (type 0x04)0x3fcccccd rather than the source literal.
+    """
+    for match in re.finditer(
+        r"(?ms)^\s*E:\s*meta-data\b(.*?)(?=^\s*E:\s*|\Z)",
+        manifest,
+    ):
+        block = match.group(1)
+        name_match = re.search(
+            r'^\s*A:\s*android:name(?:\([^)]*\))?="([^"]+)"',
+            block,
+            re.MULTILINE,
+        )
+        if not name_match or name_match.group(1) != "tachiyomix.extensionLib":
+            continue
+
+        value_match = re.search(
+            r"^\s*A:\s*android:value(?:\([^)]*\))?=(.*)$",
+            block,
+            re.MULTILINE,
+        )
+        if not value_match:
+            return None
+        raw = value_match.group(1).strip()
+
+        quoted = re.match(r'^"([^"]+)"', raw)
+        if quoted:
+            return quoted.group(1)
+
+        typed = re.match(
+            r"^\(type\s+0x([0-9a-fA-F]+)\)0x([0-9a-fA-F]+)",
+            raw,
+        )
+        if typed:
+            value_type = int(typed.group(1), 16)
+            data = int(typed.group(2), 16)
+            if value_type == 0x04:  # TYPE_FLOAT
+                return struct.unpack(">f", data.to_bytes(4, "big"))[0]
+            if value_type == 0x10:  # TYPE_INT_DEC
+                return data
+        return raw.split(maxsplit=1)[0] if raw else None
+    return None
+
+
+def extension_api_matches(value: str | float | int | None) -> bool:
+    if isinstance(value, (float, int)):
+        return math.isclose(float(value), 1.6, rel_tol=0.0, abs_tol=1e-6)
+    return value == "1.6"
 
 
 def main() -> int:
@@ -121,15 +177,13 @@ def main() -> int:
         )
 
     manifest = run([args.aapt, "dump", "xmltree", str(args.apk), "AndroidManifest.xml"])
-    api_match = re.search(
-        r'android:name(?:\([^)]*\))?="tachiyomix\.extensionLib".*?'
-        r'android:value(?:\([^)]*\))?=(?:"([^"]+)"|([^\s]+))',
-        manifest,
-        re.DOTALL,
-    )
-    extension_api = (api_match.group(1) or api_match.group(2)).strip() if api_match else ""
-    if extension_api != "1.6":
-        raise SystemExit(f"FAIL: expected extension API 1.6, found {extension_api or 'missing'}")
+    extension_api_value = parse_extension_api(manifest)
+    if not extension_api_matches(extension_api_value):
+        raise SystemExit(
+            "FAIL: expected extension API 1.6, found "
+            + ("missing" if extension_api_value is None else str(extension_api_value))
+        )
+    extension_api = "1.6"
 
     args.output_dir.mkdir(parents=True, exist_ok=True)
     report = {
