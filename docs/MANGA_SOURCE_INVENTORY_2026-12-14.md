@@ -14,6 +14,7 @@ This inventory separates native adapters, user-imported Legado records, and Miho
 | 热辣漫画 | Same native API engine, separate provider preset | Native API provider; not a separate Mihon extension in Copy20 |
 | GoDa漫画 | `GoDaNativeMangaSourceEngine` | Native GoDa API and chapter-image decoding |
 | 读漫屋 | `DumanwuNativeMangaSourceEngine` | Native POST search, detail, initial + `/morechapter` TOC, page parsing and source-owned image transport; JavaScript/WebView not used |
+| 绅士漫画 | `ShenshiNativeMangaSourceEngine` | Native keyword/tag/category search, bounded pagination, synthetic collections, album detail and image flow; JavaScript/WebView not used; seeded disabled |
 
 The GoDa native preset points at `baozimh.org` and its own API host. Do not assume it is identical to the separately packaged BaoziManhuaPlus extension in Copy20; the protocol and package identity must be audited independently.
 
@@ -23,11 +24,11 @@ Audited from the user's historical `DropSauce_54_All_Import.json`. All three rec
 
 | Original item | Name | Legado type / group | Rule characteristics | Status in this branch |
 |---:|---|---|---|---|
-| 22 | 🌈绅士漫画 | type 2 | Dynamic host discovery, JavaScript search/explore, generated request headers and custom image handling | Not ported in this branch. Historical PR #143 is open and unmerged. |
+| 22 | 🌈绅士漫画 | type 2 | Dynamic host discovery, JavaScript search/explore, generated request headers and custom image handling | Ported as `ShenshiNativeMangaSourceEngine` with bounded native Kotlin requests; seeded disabled. Unit tests exist, but real-site live acceptance is still pending. Historical PR #143 belongs to the older Kotatsu/Legado stack and is not a direct merge candidate. |
 | 29 | 🌈读漫屋 | type 2 | POST search; chapter expansion uses JavaScript/WebView and a dynamic POST request | Ported as a bounded JavaScript-free native adapter in this branch; live-site acceptance remains pending. |
 | 34 | 再漫画 | type 0, group 漫画 | API/JSON response plus JavaScript transformations for chapter and image lists | Not a native manga JSON source; needs an independent adapter or a reviewed conversion. |
 
-The first two are Legado comic records, not ordinary CSS-only rules. 读漫屋 now has an explicit native adapter; 绅士漫画 remains a separate follow-up. The current native manga importer intentionally rejects Legado JSON rather than guessing a conversion.
+The first two are Legado comic records, not ordinary CSS-only rules. 读漫屋 and 绅士漫画 now have explicit JavaScript-free native adapters, but their real-site acceptance must be tracked independently. The current native manga importer intentionally rejects Legado JSON rather than guessing a conversion.
 
 **Redistribution note — 再漫画:** its embedded source comment references `jiwangyihao/source-j-legado` and includes additional conditions for republishing or modifying a complete source. Do not copy its full rule or port it as a derivative until the permission/notice requirements have been reviewed. An independently implemented adapter still needs a separate legal and protocol review.
 
@@ -75,5 +76,7 @@ These are novel sites, not manga sources, and remain a separate follow-up invent
 1. Load the Copy20 repository index and confirm its five catalog entries and pinned signer.
 2. Download and inspect one extension APK without installing it; verify package name, version, extension API and signing fingerprint.
 3. Run a complete source flow only after explicit extension-load confirmation: search, detail, chapter list, image fetch, pagination and login state where required.
-4. Complete Android 16 live acceptance for the newly ported 读漫屋 adapter; then reconcile the historical 绅士漫画 adapter PR against this branch.
+4. Complete Android 15 and Android 16 live acceptance for the newly ported 读漫屋 adapter.
+5. Add a separate real-site acceptance case for the native 绅士漫画 adapter; its parser/unit coverage is not a substitute for live network verification.
+6. Reconcile the historical 绅士漫画 adapter PR only as a reference; do not merge its older Kotatsu stack directly into DropSauce Next.
 5. Keep 再漫画 blocked from code reuse until its extra redistribution/derivative conditions are reviewed.
