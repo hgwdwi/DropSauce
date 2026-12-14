@@ -450,12 +450,12 @@ internal object DumanwuNativeSource {
         // Dumanwu has used more than one packed-reader variant. Decode the known static
         // string-table format when possible, but do not let an unsupported packed script hide
         // ordinary image nodes that are already present in the document.
-        val decoded = runCatching {
+        val decoderAttempt = runCatching {
             MMLookReaderImageDecoder.decode(
                 html, MAX_HTML_CHARS, MAX_PAGES
             ) { raw -> parseImageUrl(raw, base).toString() }
-        }.getOrNull()
-        val urls = decoded ?: document.select(
+        }
+        val urls = decoderAttempt.getOrNull() ?: document.select(
             ".main_img img, .readerContainer img, #barChapter > img.load-src"
         ).mapNotNull { image ->
             val raw = sequenceOf(
@@ -465,7 +465,30 @@ internal object DumanwuNativeSource {
                 ?: return@mapNotNull null
             parseImageUrl(raw, base).toString()
         }.distinct()
-        require(urls.isNotEmpty()) { "读漫屋章节没有找到图片" }
+        if (urls.isEmpty()) {
+            val reader = document.selectFirst(".readerContainer")
+            val evalScript = document.select("script").firstOrNull { it.data().contains("eval") }
+            val imageNodes = document.select("img")
+            val decoderError = decoderAttempt.exceptionOrNull()?.let { error ->
+                (error.javaClass.simpleName + ":" + error.message.orEmpty())
+                    .replace(Regex("""https?://\S+"""), "<url>")
+                    .replace(Regex("""[\r\n]+"""), " ")
+                    .take(120)
+            } ?: "none"
+            val bodyText = document.body()?.text().orEmpty()
+                .replace(Regex("""[\r\n]+"""), " ").take(72)
+            throw IllegalArgumentException(
+                "读漫屋章节未提取到图片 " +
+                    "reader=\${reader != null} readerId=\${reader?.attr("data-id").orEmpty().take(8)} " +
+                    "eval=\${evalScript != null} evalLen=\${evalScript?.data()?.length ?: 0} " +
+                    "img=\${imageNodes.size} mainImg=\${document.select(".main_img img").size} " +
+                    "readerImg=\${document.select(".readerContainer img").size} " +
+                    "barImg=\${document.select("#barChapter img").size} " +
+                    "src=\${imageNodes.count { it.hasAttr("src") }} " +
+                    "dataSrc=\${imageNodes.count { it.hasAttr("data-src") || it.hasAttr("data-original") || it.hasAttr("data-lazy-src") }} " +
+                    "decoder=$decoderError text=$bodyText"
+            )
+        }
         require(urls.size <= MAX_PAGES) { "读漫屋单章图片数量超过安全上限" }
         return urls
     }
