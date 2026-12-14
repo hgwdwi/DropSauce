@@ -227,6 +227,27 @@ class ShenshiNativeMangaSourceEngineTest {
     }
 
     @Test
+    fun fetchesGalleryPageButKeepsOriginalIndexPageAsImageReferer() = kotlinx.coroutines.runBlocking {
+        val record = ShenshiNativeSourcePreset.record()
+        val source = descriptor(record)
+        val transport = FakeTransport()
+        val engine = ShenshiNativeMangaSourceEngine(transport)
+        val chapter = MangaChapter(
+            title = "单章",
+            url = "https://www.wnacg.buzz/photos-index-aid-123.html",
+            order = 0
+        )
+
+        val pages = engine.loadPages(source, chapter)
+        assertEquals("/photos-gallery-aid-123.html", transport.htmlCalls.last().first.encodedPath)
+        assertTrue(pages.isNotEmpty())
+        assertTrue(pages.all { it.referer == chapter.url })
+
+        engine.fetchImage(source, pages.first())
+        assertEquals(chapter.url, transport.imageCalls.single().second.toString())
+    }
+
+    @Test
     fun decodesPackedReaderImagesAndResolvesThemAgainstTheShenshiImagePolicy() {
         val base = ShenshiNativeSource.defaultBase
         val chapter = base.resolve("/photos-gallery-aid-123.html")!!
@@ -393,6 +414,7 @@ class ShenshiNativeMangaSourceEngineTest {
                 url.encodedPath == "/q/" -> singleSearchPage
                 url.encodedPath.startsWith("/albums-index-") -> singleSearchPage
                 url.encodedPath == "/albums/abc.html" -> detailAndPages
+                url.encodedPath == "/photos-gallery-aid-123.html" -> detailAndPages
                 else -> error("Unexpected Shenshi HTML request: " + url)
             }
         }
