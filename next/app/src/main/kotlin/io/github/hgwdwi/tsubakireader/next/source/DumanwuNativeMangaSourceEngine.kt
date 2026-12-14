@@ -4,7 +4,6 @@ import io.github.hgwdwi.tsubakireader.next.data.SourceRecordEntity
 import java.io.ByteArrayOutputStream
 import java.net.InetAddress
 import java.net.UnknownHostException
-import java.util.Base64
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -219,10 +218,6 @@ internal object DumanwuNativeSource {
     private val hostPattern = Regex("^(?:[a-z0-9-]+\\.)*dumanwu(?:1)?\\.com$", RegexOption.IGNORE_CASE)
     private val imageCdnHostPattern = Regex("^p[0-9]+\\.ecombdimg\\.com$", RegexOption.IGNORE_CASE)
     private val idPattern = Regex("[A-Za-z0-9_-]{1,128}")
-    private val readerKeys = listOf(
-        "smkhy258", "smkd95fv", "md496952", "cdcsdwq", "vbfsa256",
-        "cawf151c", "cd56cvda", "8kihnt9", "dso15tlo", "5ko6plhy"
-    )
 
     val defaultBase: HttpUrl = parseBase("https://www.dumanwu.com/")
 
@@ -368,87 +363,20 @@ internal object DumanwuNativeSource {
         requireSiteOrigin(chapterUrl, base)
         require(html.length in 1..MAX_HTML_CHARS)
         val document = Jsoup.parse(html, chapterUrl.toString())
-        val reader = document.selectFirst(".readerContainer")
-        val urls = if (reader != null) {
-            val keyIndex = reader.attr("data-id").toIntOrNull()
-                ?: error("读漫屋阅读器缺少有效解密编号")
-            val script = document.selectFirst("script:containsData(eval)")?.data()
-                ?: error("读漫屋阅读器缺少图片数据脚本")
-            val unpacked = unpackReaderScript(script)
-            val encoded = Regex("""__c0rst96\\s*=\\s*["']([A-Za-z0-9+/=]+)["']""")
-                .find(unpacked)?.groupValues?.get(1)
-                ?: error("读漫屋阅读器图片数据字段缺失")
-            val decoded = decryptReaderPayload(encoded, keyIndex)
-            val array = Json.parseToJsonElement(decoded) as? JsonArray
-                ?: error("读漫屋阅读器图片列表不是 JSON 数组")
-            array.map { element ->
-                val raw = (element as? JsonPrimitive)?.contentOrNull
-                    ?: error("读漫屋阅读器图片地址不是字符串")
-                parseImageUrl(raw, base).toString()
-            }.distinct()
-        } else {
-            document.select(".main_img img").mapNotNull { image ->
-                val raw = sequenceOf(
-                    image.attr("data-src"), image.attr("data-original"),
-                    image.attr("data-lazy-src"), image.attr("src")
-                ).firstOrNull { it.isNotBlank() && !it.startsWith("data:", true) }
-                    ?: return@mapNotNull null
-                parseImageUrl(raw, base).toString()
-            }.distinct()
-        }
+        val decoded = MMLookReaderImageDecoder.decode(
+            html, MAX_HTML_CHARS, MAX_PAGES
+        ) { raw -> parseImageUrl(raw, base).toString() }
+        val urls = decoded ?: document.select(".main_img img").mapNotNull { image ->
+            val raw = sequenceOf(
+                image.attr("data-src"), image.attr("data-original"),
+                image.attr("data-lazy-src"), image.attr("src")
+            ).firstOrNull { it.isNotBlank() && !it.startsWith("data:", true) }
+                ?: return@mapNotNull null
+            parseImageUrl(raw, base).toString()
+        }.distinct()
         require(urls.isNotEmpty()) { "读漫屋章节没有找到图片" }
         require(urls.size <= MAX_PAGES) { "读漫屋单章图片数量超过安全上限" }
         return urls
-    }
-
-    /** Unpack Dean Edwards' string-table wrapper; never evaluate the page's JavaScript. */
-    private fun unpackReaderScript(script: String): String {
-        val left = script.indexOf("}('")
-        require(left >= 0) { "读漫屋图片脚本不是受支持的打包格式" }
-        val rightMarker = ".split('|'),0,{}))"
-        val right = script.indexOf(rightMarker, left + 3)
-        require(right > left) { "读漫屋图片脚本结构无效" }
-        val packed = script.substring(left + 3, right).replace("\\'", "\"")
-        val dataEnd = packed.indexOf("',")
-        require(dataEnd >= 0) { "读漫屋图片脚本缺少数据表分隔符" }
-        val data = packed.substring(0, dataEnd)
-        val dictionaryStart = packed.indexOf('\'', dataEnd + 2)
-        val dictionaryEnd = if (dictionaryStart >= 0) packed.indexOf('\'', dictionaryStart + 1) else -1
-        require(dictionaryStart >= 0 && dictionaryEnd >= dictionaryStart) {
-            "读漫屋图片脚本缺少词典"
-        }
-        val dictionary = packed.substring(dictionaryStart + 1, dictionaryEnd).split("|")
-        return Regex("""\\w+""").replace(data) { match ->
-            val index = radix62Index(match.value)
-            if (index !in dictionary.indices) match.value
-            else dictionary[index].ifEmpty { match.value }
-        }
-    }
-
-    private fun radix62Index(token: String): Int {
-        var value = 0L
-        for (character in token) {
-            val digit = when (character) {
-                in '0'..'9' -> character - '0'
-                in 'a'..'z' -> character - 'a' + 10
-                in 'A'..'Z' -> character - 'A' + 36
-                else -> return -1
-            }
-            value = value * 62L + digit
-            if (value > Int.MAX_VALUE) return -1
-        }
-        return value.toInt()
-    }
-
-    private fun decryptReaderPayload(encoded: String, keyIndex: Int): String {
-        require(keyIndex in readerKeys.indices) { "读漫屋阅读器解密编号超出范围" }
-        require(encoded.length in 1..MAX_JSON_CHARS) { "读漫屋阅读器加密数据长度无效" }
-        val bytes = Base64.getMimeDecoder().decode(encoded)
-        val key = readerKeys[keyIndex].encodeToByteArray()
-        for (index in bytes.indices) {
-            bytes[index] = (bytes[index].toInt() xor key[index % key.size].toInt()).toByte()
-        }
-        return Base64.getMimeDecoder().decode(bytes).decodeToString()
     }
 
     fun requireSiteOrigin(url: HttpUrl, base: HttpUrl) {
