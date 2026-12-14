@@ -43,7 +43,8 @@ class MangaAcceptance(
     suspend fun run(
         engine: MangaSourceEngine, source: SourceDescriptor, revision: String,
         keyword: String, title: String, chapterTitle: String,
-        onStage: (String) -> Unit = {}
+        onStage: (String) -> Unit = {},
+        onFailure: (String, Exception) -> Unit = { _, _ -> }
     ): MangaAcceptanceReport {
         require(listOf(keyword, title, chapterTitle).all { it.isNotBlank() && it.length <= 256 })
         val completed = mutableListOf<String>()
@@ -106,6 +107,8 @@ class MangaAcceptance(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            // Diagnostics are opt-in and test-only; the persisted report remains privacy-safe.
+            runCatching { onFailure(stage, e) }
             // Do not persist URLs, cookies, headers, server bodies or exception text.
             val code = when (e) {
                 is AcceptanceFailure -> e.code
