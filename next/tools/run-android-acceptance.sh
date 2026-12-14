@@ -2,6 +2,7 @@
 set -Eeuo pipefail
 mkdir -p next/acceptance
 overall=0
+: > next/acceptance/RESULT.txt
 
 wait_for_android_device() {
     local deadline=$((SECONDS + 60))
@@ -32,6 +33,21 @@ fi
     echo "--- www.peppercarrot.com ---"
     adb shell toybox nslookup www.peppercarrot.com || true
 } > next/acceptance/emulator-network-dns.log 2>&1
+# Build both APKs once before executing the device matrix. A repository outage
+# is a blocked run, not 24 failed application tests. Preserve both attempts.
+preflight_rc=0
+timeout --signal=TERM --kill-after=15s 600s ./gradlew -p next --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest 2>&1 | tee next/acceptance/preflight-build.log || preflight_rc=$?
+if [[ "$preflight_rc" != 0 ]] && grep -Eq 'Could not (find|resolve|download)|429 Too Many Requests|503 Service Unavailable' next/acceptance/preflight-build.log; then
+    echo "DEPENDENCY_PREFLIGHT_RETRY=1" | tee -a next/acceptance/RESULT.txt
+    sleep 15
+    preflight_rc=0
+    timeout --signal=TERM --kill-after=15s 600s ./gradlew -p next --no-daemon --refresh-dependencies :app:assembleDebug :app:assembleDebugAndroidTest 2>&1 | tee next/acceptance/preflight-build-retry.log || preflight_rc=$?
+fi
+if [[ "$preflight_rc" != 0 ]]; then
+    printf 'PREFLIGHT_BUILD_EXIT=%s\nDEVICE_MATRIX=NOT_RUN\nOVERALL_EXIT=1\n' "$preflight_rc" | tee -a next/acceptance/RESULT.txt
+    exit 1
+fi
+echo "PREFLIGHT_BUILD_EXIT=0" | tee -a next/acceptance/RESULT.txt
 run_class() {
     local cls="$1" expected="$2"
     local out="next/acceptance/$cls"
@@ -47,6 +63,8 @@ run_class() {
     mkdir -p "$out"
     local reports="next/app/build/outputs/androidTest-results/connected/debug"
     local rc=0
+    # Never count XML from a previous class or an aborted run as current evidence.
+    rm -rf "$reports" "$out/reports"
     printf 'TEST_CLASS=%s TIMEOUT_SECONDS=%s\n' "$cls" "$timeout_seconds" | tee "$out/runner.log"
     if ! wait_for_android_device; then
         echo "ANDROID_DEVICE_NOT_READY_BEFORE_TEST=1" | tee -a "$out/runner.log"
@@ -72,6 +90,7 @@ run_class() {
         if wait_for_android_device; then
             adb logcat -c >/dev/null 2>&1 || true
             local retry_rc=0
+            rm -rf "$reports"
             timeout --signal=TERM --kill-after=15s "${timeout_seconds}s" ./gradlew -p next --no-daemon :app:connectedDebugAndroidTest \
                 "-Pandroid.testInstrumentationRunnerArguments.class=io.github.hgwdwi.tsubakireader.next.$cls" \
                 -Pandroid.testInstrumentationRunnerArguments.liveNetwork=true 2>&1 | tee "$out/gradle-retry.log" || retry_rc=$?
@@ -190,7 +209,6 @@ PY
     printf '%s_EXIT=%s\n' "$cls" "$rc" | tee -a next/acceptance/RESULT.txt
     if [[ "$rc" != 0 ]]; then overall=1; fi
 }
-: > next/acceptance/RESULT.txt
 run_class MangaDeviceFixtureTest 2
 run_class MihonSourcePersistenceDeviceTest 1
 run_class MihonExecutionPolicyDeviceTest 1

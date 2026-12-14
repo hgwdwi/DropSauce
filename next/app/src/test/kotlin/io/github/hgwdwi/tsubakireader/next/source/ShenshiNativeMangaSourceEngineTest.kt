@@ -39,8 +39,9 @@ class ShenshiNativeMangaSourceEngineTest {
         assertEquals(3, report.pageCount)
         assertEquals(3, report.pages.map { it.sha256 }.distinct().size)
         assertTrue(transport.htmlCalls.any { it.first.encodedPath == "/q/" })
+        assertEquals(3, transport.imageCalls.size)
         assertTrue(transport.imageCalls.all {
-            it.second.toString() == "https://www.wnacg.buzz/albums/abc.html"
+            it.second == ShenshiNativeSource.defaultBase
         })
     }
 
