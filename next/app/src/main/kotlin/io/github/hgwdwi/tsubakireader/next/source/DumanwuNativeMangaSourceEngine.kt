@@ -210,10 +210,12 @@ internal object DumanwuNativeSource {
     private const val MAX_CHAPTERS = 10_000
     private const val MAX_PAGES = 512
     private const val ORIGINAL_SOURCE_HOST = "xn--ogt125bh6u.luoyacheng.ip-ddns.com"
+    private const val LEGACY_CERT_MISMATCH_HOST = "www.dumanwu1.com"
+    private const val CANONICAL_SOURCE_HOST = "www.dumanwu.com"
     private val hostPattern = Regex("^(?:[a-z0-9-]+\\.)*dumanwu[0-9]*\\.com$", RegexOption.IGNORE_CASE)
     private val idPattern = Regex("[A-Za-z0-9_-]{1,128}")
 
-    val defaultBase: HttpUrl = parseBase("https://www.dumanwu1.com/")
+    val defaultBase: HttpUrl = parseBase("https://www.dumanwu.com/")
 
     data class SearchItem(val title: String, val url: String, val coverUrl: String?, val lastChapter: String?)
     data class WorkInfo(
@@ -224,7 +226,7 @@ internal object DumanwuNativeSource {
 
     fun parseBase(raw: String): HttpUrl {
         require(raw.length in 1..2048 && raw.none { it.isISOControl() })
-        val url = raw.trim().toHttpUrl()
+        val url = canonicalizeKnownHost(raw.trim().toHttpUrl())
         require(url.isHttps && url.port == 443 && url.username.isEmpty() && url.password.isEmpty())
         require(url.encodedPath == "/" && url.encodedQuery == null && url.fragment == null)
         require(isAllowedHost(url.host)) { "只允许原始读漫屋地址或 dumanwu.com 镜像域名" }
@@ -234,19 +236,26 @@ internal object DumanwuNativeSource {
     fun isAllowedHost(host: String): Boolean =
         host.equals(ORIGINAL_SOURCE_HOST, true) || hostPattern.matches(host)
 
+    private fun canonicalizeKnownHost(url: HttpUrl): HttpUrl =
+        if (url.host.equals(LEGACY_CERT_MISMATCH_HOST, ignoreCase = true)) {
+            url.newBuilder().host(CANONICAL_SOURCE_HOST).build()
+        } else {
+            url
+        }
+
     fun searchUrl(base: HttpUrl): HttpUrl = base.newBuilder().addPathSegment("s").build()
     fun moreChaptersUrl(base: HttpUrl): HttpUrl = base.newBuilder().addPathSegment("morechapter").build()
 
     fun parseSiteUrl(raw: String, base: HttpUrl): HttpUrl {
         require(raw.length in 1..8192 && raw.none { it.isISOControl() })
-        val url = base.resolve(raw.trim()) ?: error("读漫屋地址无效")
+        val url = base.resolve(raw.trim())?.let(::canonicalizeKnownHost) ?: error("读漫屋地址无效")
         requireSiteOrigin(url, base)
         return url
     }
 
     fun parseImageUrl(raw: String, base: HttpUrl): HttpUrl {
         require(raw.length in 1..8192 && raw.none { it.isISOControl() })
-        val url = base.resolve(raw.trim()) ?: error("读漫屋图片地址无效")
+        val url = base.resolve(raw.trim())?.let(::canonicalizeKnownHost) ?: error("读漫屋图片地址无效")
         requireImageOrigin(url, base)
         return url
     }
@@ -261,7 +270,8 @@ internal object DumanwuNativeSource {
             val anchor = row.selectFirst("a:has(img)[href]") ?: row.selectFirst("a[href]")
                 ?: return@mapNotNull null
             val title = cleanText(image.attr("alt").ifBlank { anchor.text() }, 300)
-            val detail = responseUrl.resolve(anchor.attr("href")) ?: error("读漫屋详情地址无效")
+            val detail = responseUrl.resolve(anchor.attr("href"))
+                ?.let(::canonicalizeKnownHost) ?: error("读漫屋详情地址无效")
             requireSiteOrigin(detail, base)
             val coverRaw = image.attr("data-src").ifBlank { image.attr("src") }
             val cover = coverRaw.takeIf(String::isNotBlank)?.let { parseImageUrl(it, base).toString() }
@@ -276,7 +286,9 @@ internal object DumanwuNativeSource {
         require(html.length in 1..MAX_HTML_CHARS)
         val document = Jsoup.parse(html, detailUrl.toString())
         val metaUrl = document.selectFirst("meta[property=og:url]")?.attr("content")
-            ?.takeIf(String::isNotBlank)?.let { detailUrl.resolve(it) }
+            ?.takeIf(String::isNotBlank)?.let { raw ->
+                detailUrl.resolve(raw)?.let(::canonicalizeKnownHost)
+            }
         val idUrl = metaUrl ?: detailUrl
         requireSiteOrigin(idUrl, base)
         val segments = idUrl.encodedPath.trim('/').split('/').filter(String::isNotBlank)
@@ -311,7 +323,8 @@ internal object DumanwuNativeSource {
         val anchors = document.select(".chapterlistload ul a[href]")
             .ifEmpty { document.select(".chapterlistload a[href]") }
         val chapters = anchors.mapNotNull { anchor ->
-            val url = detailUrl.resolve(anchor.attr("href")) ?: error("读漫屋章节地址无效")
+            val url = detailUrl.resolve(anchor.attr("href"))
+                ?.let(::canonicalizeKnownHost) ?: error("读漫屋章节地址无效")
             requireSiteOrigin(url, base)
             val parts = url.encodedPath.trim('/').split('/')
             require(parts.size == 2 && parts[0] == info.id && parts[1].endsWith(".html"))
@@ -571,7 +584,7 @@ object DumanwuNativeSourcePreset {
   "schema": "tsubaki-manga-source",
   "schemaVersion": "1",
   "name": "读漫屋（原生）",
-  "baseUrl": "https://www.dumanwu1.com",
+  "baseUrl": "https://www.dumanwu.com",
   "engine": "dumanwu-native-v1"
 }"""
 
