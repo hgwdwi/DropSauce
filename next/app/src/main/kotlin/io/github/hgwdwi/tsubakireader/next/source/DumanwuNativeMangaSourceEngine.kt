@@ -218,6 +218,7 @@ internal object DumanwuNativeSource {
     private val hostPattern = Regex("^(?:[a-z0-9-]+\\.)*dumanwu(?:1)?\\.com$", RegexOption.IGNORE_CASE)
     private val imageCdnHostPattern = Regex("^p[0-9]+\\.ecombdimg\\.com$", RegexOption.IGNORE_CASE)
     private val idPattern = Regex("[A-Za-z0-9_-]{1,128}")
+    private val navigationTitlePattern = Regex("^(开始阅读|继续阅读|上一章|下一章|上一话|下一话)$", RegexOption.IGNORE_CASE)
 
     val defaultBase: HttpUrl = parseBase("https://dumanwu.com/")
 
@@ -271,18 +272,31 @@ internal object DumanwuNativeSource {
     fun searchItems(html: String, responseUrl: HttpUrl, base: HttpUrl): List<SearchItem> {
         requireSiteOrigin(responseUrl, base)
         require(html.length in 1..MAX_HTML_CHARS)
-        val rows = Jsoup.parse(html, responseUrl.toString()).select(".item-data .itemnar")
+        // Current Dumanwu cards use .itemnar directly; older mirrors may wrap them in .item-data.
+        // Match the maintained community parser: title links can be a[title] or p a[href],
+        // and a cover image is optional rather than a prerequisite for a valid result.
+        val rows = Jsoup.parse(html, responseUrl.toString()).select(".itemnar")
         require(rows.size <= MAX_SEARCH_RESULTS)
         return rows.mapNotNull { row ->
-            val image = row.selectFirst("img") ?: return@mapNotNull null
-            val anchor = row.selectFirst("a:has(img)[href]") ?: row.selectFirst("a[href]")
-                ?: return@mapNotNull null
-            val title = cleanText(image.attr("alt").ifBlank { anchor.text() }, 300)
+            val image = row.selectFirst("img")
+            val anchor = row.selectFirst("a[title][href]") ?: row.selectFirst("p a[href]")
+                ?: row.selectFirst("a[href]") ?: return@mapNotNull null
+            val titleRaw = anchor.attr("title").ifBlank { anchor.text() }
+                .ifBlank { image?.attr("alt").orEmpty() }
+            if (titleRaw.isBlank()) return@mapNotNull null
+            val title = cleanText(titleRaw, 300)
+            if (navigationTitlePattern.matches(title)) return@mapNotNull null
             val detail = responseUrl.resolve(anchor.attr("href"))
                 ?.let(::canonicalizeKnownHost) ?: error("读漫屋详情地址无效")
             requireSiteOrigin(detail, base)
-            val coverRaw = image.attr("data-src").ifBlank { image.attr("src") }
-            val cover = coverRaw.takeIf(String::isNotBlank)?.let { parseImageUrl(it, base).toString() }
+            val detailId = detail.encodedPath.trim('/')
+            if (detailId.contains('/') || !idPattern.matches(detailId)) return@mapNotNull null
+            val coverRaw = image?.let {
+                sequenceOf(it.attr("data-src"), it.attr("data-original"),
+                    it.attr("data-lazy-src"), it.attr("src"))
+                    .firstOrNull(String::isNotBlank)
+            }
+            val cover = coverRaw?.let { parseImageUrl(it, base).toString() }
             val latest = (row.selectFirst("img ~ span") ?: row.selectFirst("span"))
                 ?.text()?.let { cleanOptionalText(it, 200) }
             SearchItem(title, detail.toString(), cover, latest)

@@ -105,6 +105,27 @@ class DumanwuNativeMangaSourceEngineTest {
     }
 
     @Test
+    fun searchResultParserAcceptsDirectItemnarTitleLinkWithoutImageOrItemDataWrapper() {
+        val base = DumanwuNativeSource.defaultBase
+        val response = base.resolve("/s")!!
+        val html = """
+            <div class="itemnar">
+              <p><a href="/ABCD12/" title="作品乙">作品乙</a></p>
+              <span>第十二话</span>
+            </div>
+            <div class="itemnar">
+              <p><a href="/ignored/" title="开始阅读">开始阅读</a></p>
+            </div>
+        """.trimIndent()
+        val items = DumanwuNativeSource.searchItems(html, response, base)
+        assertEquals(1, items.size)
+        assertEquals("作品乙", items.single().title)
+        assertEquals("https://dumanwu.com/ABCD12/", items.single().url)
+        assertEquals(null, items.single().coverUrl)
+        assertEquals("第十二话", items.single().lastChapter)
+    }
+
+    @Test
     fun migrationPreservesSourceIdAndInvalidatesOldAcceptanceWhenHostChanges() {
         val preset = DumanwuNativeSourcePreset.record()
         val legacy = preset.copy(

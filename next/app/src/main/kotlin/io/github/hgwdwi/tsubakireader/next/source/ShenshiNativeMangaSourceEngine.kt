@@ -738,7 +738,7 @@ class OkHttpShenshiTransport(
         val accept = if (responseKind == ResponseKind.HTML) {
             "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
         } else {
-            "image/avif,image/webp,image/apng,image/*,*/*;q=0.8"
+            "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8"
         }
         val request = Request.Builder()
             .url(url)
@@ -752,7 +752,17 @@ class OkHttpShenshiTransport(
 
         ShenshiRequestPacing.awaitTurn()
         client.newCall(request).execute().use { response ->
-            require(response.code == 200) { "绅士漫画 HTTP " + response.code }
+            if (response.code != 200) {
+                val server = response.header("server")?.take(40) ?: "unknown"
+                val challenge = response.header("cf-mitigated")?.take(24) ?: "none"
+                throw IllegalStateException(
+                    "绅士漫画 HTTP " + response.code +
+                        " host=" + url.host +
+                        " referer=" + referer.host +
+                        " server=" + server +
+                        " challenge=" + challenge
+                )
+            }
             require(response.request.url == url && response.header("Content-Range") == null)
             val body = requireNotNull(response.body) { "绅士漫画响应内容为空" }
             val media = body.contentType()
@@ -794,12 +804,13 @@ class OkHttpShenshiTransport(
         const val MAX_HTML_BYTES = 1024 * 1024
         const val MAX_IMAGE_BYTES = 20 * 1024 * 1024
         const val USER_AGENT =
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36 Edg/133.0.0.0"
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
     }
 }
 
 private object ShenshiRequestPacing {
-    private const val MIN_INTERVAL_MS = 200L
+    // The maintained WNACG source limits traffic to 50 requests/minute to avoid Cloudflare 429s.
+    private const val MIN_INTERVAL_MS = 1_200L
     private val mutex = Mutex()
     private var lastRequestNanos = 0L
 
