@@ -292,7 +292,8 @@ class ShenshiNativeMangaSourceEngine(
             MangaPageRef(
                 pageNumber = index,
                 imageUrl = url,
-                referer = galleryUrl.toString()
+                // WNACG serves gallery HTML from -gallery-, but its image CDN checks the original -index- page.
+                referer = chapterUrl.toString()
             )
         }
         synchronized(knownPages) {
