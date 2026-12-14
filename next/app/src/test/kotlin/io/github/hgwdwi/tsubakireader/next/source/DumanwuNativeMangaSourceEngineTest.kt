@@ -45,12 +45,12 @@ class DumanwuNativeMangaSourceEngineTest {
 
         val more = transport.calls.single { it.url.endsWith("/morechapter") }
         assertEquals(mapOf("id" to "OMssxtS"), more.fields)
-        assertEquals("https://www.dumanwu1.com/OMssxtS/", more.headers["Referer"])
+        assertEquals("https://www.dumanwu.com/OMssxtS/", more.headers["Referer"])
 
         val imageCalls = transport.calls.filter { it.kind == DumanwuResponseKind.IMAGE }
         assertEquals(3, imageCalls.size)
         assertTrue(imageCalls.all {
-            it.headers["Referer"] == "https://www.dumanwu1.com/OMssxtS/12.html"
+            it.headers["Referer"] == "https://www.dumanwu.com/OMssxtS/12.html"
         })
     }
 
@@ -61,10 +61,18 @@ class DumanwuNativeMangaSourceEngineTest {
         assertEquals("MANGA_NATIVE_JSON", record.classification)
         assertEquals("DUMANWU_NATIVE_V1", record.ruleCompatibility)
         assertEquals(
-            "https://www.dumanwu1.com/",
+            "https://www.dumanwu.com/",
             DumanwuNativeSource.parseBase("https://www.dumanwu1.com").toString()
         )
         assertTrue(DumanwuNativeSource.isAllowedHost("img2.dumanwu1.com"))
+        assertEquals(
+            "https://www.dumanwu.com/OMssxtS/",
+            DumanwuNativeSource.parseSiteUrl("https://www.dumanwu1.com/OMssxtS/", DumanwuNativeSource.defaultBase).toString()
+        )
+        assertEquals(
+            "https://www.dumanwu.com/images/001.webp",
+            DumanwuNativeSource.parseImageUrl("https://www.dumanwu1.com/images/001.webp", DumanwuNativeSource.defaultBase).toString()
+        )
         assertTrue(DumanwuNativeSource.isAllowedHost("xn--ogt125bh6u.luoyacheng.ip-ddns.com"))
         assertFalse(DumanwuNativeSource.isAllowedHost("www.dumanwu1.com.evil.example"))
         assertFalse(DumanwuNativeSource.isAllowedHost("evil-dumanwu1.com"))
@@ -166,9 +174,9 @@ class DumanwuNativeMangaSourceEngineTest {
         """.trimIndent()
 
         private val imageBytes = mapOf(
-            "https://www.dumanwu1.com/images/001.webp" to byteArrayOf(1, 2, 3, 4),
-            "https://www.dumanwu1.com/images/002.webp" to byteArrayOf(5, 6, 7, 8),
-            "https://www.dumanwu1.com/images/003.webp" to byteArrayOf(9, 10, 11, 12)
+            "https://www.dumanwu.com/images/001.webp" to byteArrayOf(1, 2, 3, 4),
+            "https://www.dumanwu.com/images/002.webp" to byteArrayOf(5, 6, 7, 8),
+            "https://www.dumanwu.com/images/003.webp" to byteArrayOf(9, 10, 11, 12)
         )
 
         override suspend fun request(
