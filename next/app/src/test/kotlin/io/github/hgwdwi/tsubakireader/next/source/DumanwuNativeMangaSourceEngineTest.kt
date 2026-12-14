@@ -60,6 +60,7 @@ class DumanwuNativeMangaSourceEngineTest {
         assertFalse(record.enabled)
         assertEquals("MANGA_NATIVE_JSON", record.classification)
         assertEquals("DUMANWU_NATIVE_V1", record.ruleCompatibility)
+        assertEquals("https://www.dumanwu.com", record.sourceUrl)
         assertEquals(
             "https://www.dumanwu.com/",
             DumanwuNativeSource.parseBase("https://www.dumanwu1.com").toString()
@@ -85,7 +86,7 @@ class DumanwuNativeMangaSourceEngineTest {
         val record = DumanwuNativeSourcePreset.record()
         val transport = FakeTransport()
         val engine = DumanwuNativeMangaSourceEngine(transport)
-        val invalidRaw = record.rawJson.replace("https://www.dumanwu1.com", "https://evil.example")
+        val invalidRaw = record.rawJson.replace("https://www.dumanwu.com", "https://evil.example")
         val invalid = SourceDescriptor(
             record.id, record.name, "https://evil.example", invalidRaw, false
         )
