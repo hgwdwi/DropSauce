@@ -366,6 +366,7 @@ internal object ShenshiNativeSource {
         ORIGINAL_HOST,
         "www.wnacg.site",
         "www.wnacg.com",
+        "www.wnacg.ru",
         "www.wn01.cfd",
         "www.wnmanga.shop",
         "www.cloudwn.shop",
@@ -637,9 +638,13 @@ internal object ShenshiNativeSource {
         return urls
     }
 
+    private fun canonicalizeKnownSiteMirror(url: HttpUrl, base: HttpUrl): HttpUrl =
+        if (isAllowedSiteHost(url.host)) url.newBuilder().host(base.host).build() else url
+
     fun parseSiteUrl(raw: String, base: HttpUrl): HttpUrl {
         require(raw.length in 1..8192 && raw.none { it.isISOControl() })
-        val url = base.resolve(raw.trim()) ?: error("绅士漫画页面地址无效")
+        val url = base.resolve(raw.trim())?.let { canonicalizeKnownSiteMirror(it, base) }
+            ?: error("绅士漫画页面地址无效")
         requireSiteOrigin(url, base)
         return url
     }
