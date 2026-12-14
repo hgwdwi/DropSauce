@@ -228,7 +228,7 @@ class ShenshiNativeMangaSourceEngineTest {
     }
 
     @Test
-    fun fetchesGalleryPageAndUsesSiteOriginAsImageReferer() = kotlinx.coroutines.runBlocking {
+    fun fetchesGalleryPageAndUsesGalleryUrlAsImageReferer() = kotlinx.coroutines.runBlocking {
         val record = ShenshiNativeSourcePreset.record()
         val source = descriptor(record)
         val transport = FakeTransport()
@@ -242,10 +242,33 @@ class ShenshiNativeMangaSourceEngineTest {
         val pages = engine.loadPages(source, chapter)
         assertEquals("/photos-gallery-aid-123.html", transport.htmlCalls.last().first.encodedPath)
         assertTrue(pages.isNotEmpty())
-        assertTrue(pages.all { it.referer == ShenshiNativeSource.defaultBase.toString() })
+        val galleryReferer = "https://www.wnacg.buzz/photos-gallery-aid-123.html"
+        assertTrue(pages.all { it.referer == galleryReferer })
 
         engine.fetchImage(source, pages.first())
-        assertEquals(ShenshiNativeSource.defaultBase.toString(), transport.imageCalls.single().second.toString())
+        assertEquals(galleryReferer, transport.imageCalls.single().second.toString())
+    }
+
+    @Test
+    fun retriesImageOnceWithSiteOriginWhenGalleryRefererIsRejected() = kotlinx.coroutines.runBlocking {
+        val source = descriptor(ShenshiNativeSourcePreset.record())
+        val transport = FakeTransport().apply { failFirstImageRequest = true }
+        val engine = ShenshiNativeMangaSourceEngine(transport)
+        val chapter = MangaChapter(
+            title = "单章",
+            url = "https://www.wnacg.buzz/photos-index-aid-123.html",
+            order = 0
+        )
+        val page = engine.loadPages(source, chapter).first()
+
+        assertTrue(engine.fetchImage(source, page).isNotEmpty())
+        assertEquals(
+            listOf(
+                "https://www.wnacg.buzz/photos-gallery-aid-123.html",
+                ShenshiNativeSource.defaultBase.toString()
+            ),
+            transport.imageCalls.map { it.second.toString() }
+        )
     }
 
     @Test
@@ -348,6 +371,7 @@ class ShenshiNativeMangaSourceEngineTest {
     private class FakeTransport : ShenshiTransport {
         val htmlCalls = mutableListOf<Pair<HttpUrl, HttpUrl>>()
         val imageCalls = mutableListOf<Pair<HttpUrl, HttpUrl>>()
+        var failFirstImageRequest: Boolean = false
 
         private val firstCollectionPage = """
             <ul id="classify_container">
@@ -422,6 +446,9 @@ class ShenshiNativeMangaSourceEngineTest {
 
         override suspend fun image(url: HttpUrl, referer: HttpUrl): ByteArray {
             imageCalls += url to referer
+            if (failFirstImageRequest && imageCalls.size == 1) {
+                error("HTTP 403")
+            }
             return imageBytes[url.toString()]
                 ?: error("Unexpected Shenshi image request: " + url)
         }

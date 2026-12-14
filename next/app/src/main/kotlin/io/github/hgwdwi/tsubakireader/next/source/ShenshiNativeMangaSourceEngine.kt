@@ -292,8 +292,8 @@ class ShenshiNativeMangaSourceEngine(
             MangaPageRef(
                 pageNumber = index,
                 imageUrl = url,
-                // WNACG's own downloader uses the site origin as Referer for CDN image requests.
-                referer = base.toString()
+                // The gallery page is the actual browser document that exposed these CDN URLs.
+                referer = galleryUrl.toString()
             )
         }
         synchronized(knownPages) {
@@ -321,7 +321,21 @@ class ShenshiNativeMangaSourceEngine(
         val referer = ShenshiNativeSource.parseSiteUrl(
             page.referer ?: error("绅士漫画图片缺少 Referer"), base
         )
-        val bytes = transport.image(imageUrl, referer)
+        val bytes = try {
+            transport.image(imageUrl, referer)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (galleryRefererError: Exception) {
+            // Community WNACG clients first send the chapter/gallery URL, then retry once
+            // with the site origin. Some CDN edges accept only one of these two Referers.
+            if (referer == base) throw galleryRefererError
+            try {
+                transport.image(imageUrl, base)
+            } catch (originRefererError: Exception) {
+                originRefererError.addSuppressed(galleryRefererError)
+                throw originRefererError
+            }
+        }
         require(bytes.isNotEmpty()) { "绅士漫画图片响应为空" }
         return bytes
     }
@@ -747,6 +761,7 @@ class OkHttpShenshiTransport(
             .header("Accept", accept)
             .header("Accept-Language", "zh-CN,zh;q=0.9,en-US;q=0.8,en;q=0.7")
             .header("Cache-Control", "no-cache")
+            .header("Origin", referer.scheme + "://" + referer.host)
             .header("Referer", referer.toString())
             .build()
 
