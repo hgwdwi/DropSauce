@@ -210,6 +210,73 @@ class ShenshiNativeMangaSourceEngineTest {
         }.isFailure)
     }
 
+    @Test
+    fun sourceFiltersExposeStableCategoryOptionsAndTagInput() = kotlinx.coroutines.runBlocking {
+        val source = descriptor(ShenshiNativeSourcePreset.record())
+        val filters = ShenshiNativeMangaSourceEngine(FakeTransport()).loadFilters(source)
+
+        assertEquals(2, filters.size)
+        assertEquals("分类", filters[0].name)
+        assertEquals(MangaSourceFilterKind.SELECT, filters[0].kind)
+        assertEquals("0", filters[0].initialValue)
+        assertEquals("全部", filters[0].options.first())
+        assertTrue(filters[0].options.contains("同人/汉化"))
+        assertEquals("标签", filters[1].name)
+        assertEquals(MangaSourceFilterKind.TEXT, filters[1].kind)
+    }
+
+    @Test
+    fun categoryAndTagFiltersRouteToTheirOwnDirectoriesAndRefineByKeyword() = kotlinx.coroutines.runBlocking {
+        val source = descriptor(ShenshiNativeSourcePreset.record())
+        val transport = FakeTransport()
+        val engine = ShenshiNativeMangaSourceEngine(transport)
+
+        val category = engine.searchPage(
+            source,
+            MangaSearchRequest(
+                keyword = "作品甲",
+                filters = listOf(MangaSourceFilterValue(index = 0, value = "1"))
+            )
+        )
+        assertEquals("/albums-index-cate-1.html", transport.htmlCalls.last().first.encodedPath)
+        assertEquals(listOf("作品甲"), category.hits.map { it.title })
+
+        val tag = engine.searchPage(
+            source,
+            MangaSearchRequest(
+                keyword = "作品甲",
+                filters = listOf(MangaSourceFilterValue(index = 1, value = "同人"))
+            )
+        )
+        assertEquals("/albums-index-page-1-tag-%E5%90%8C%E4%BA%BA.html",
+            transport.htmlCalls.last().first.encodedPath)
+        assertEquals(listOf("作品甲"), tag.hits.map { it.title })
+
+        val filteredOut = engine.searchPage(
+            source,
+            MangaSearchRequest(
+                keyword = "不存在的作品",
+                filters = listOf(MangaSourceFilterValue(index = 0, value = "1"))
+            )
+        )
+        assertTrue(filteredOut.hits.isEmpty())
+
+        val beforeInvalid = transport.htmlCalls.size
+        assertTrue(runCatching {
+            engine.searchPage(
+                source,
+                MangaSearchRequest(
+                    keyword = "作品甲",
+                    filters = listOf(
+                        MangaSourceFilterValue(index = 0, value = "1"),
+                        MangaSourceFilterValue(index = 1, value = "同人")
+                    )
+                )
+            )
+        }.isFailure)
+        assertEquals(beforeInvalid, transport.htmlCalls.size)
+    }
+
     private fun descriptor(record: SourceRecordEntity) = SourceDescriptor(
         id = record.id,
         name = record.name,
@@ -286,6 +353,7 @@ class ShenshiNativeMangaSourceEngineTest {
                 url.encodedPath == "/q/" && url.queryParameter("q") == "合集" ->
                     firstCollectionPage
                 url.encodedPath == "/q/" -> singleSearchPage
+                url.encodedPath.startsWith("/albums-index-") -> singleSearchPage
                 url.encodedPath == "/albums/abc.html" -> detailAndPages
                 else -> error("Unexpected Shenshi HTML request: " + url)
             }
