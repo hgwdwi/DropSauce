@@ -167,18 +167,23 @@ class MangaMainActivityUiTest {
         mainList.performScrollToNode(hasTestTag("manga-source-selector"))
         assertTrue(
             "Acceptance diagnostics must not clutter the manga discovery screen",
-            composeRule.onAllNodesWithTag("manga-advanced-tools-toggle").fetchSemanticsNodes().isEmpty()
+            composeRule.onAllNodesWithTag("manga-acceptance-tools-toggle").fetchSemanticsNodes().isEmpty()
         )
 
         mainList.performScrollToNode(hasTestTag("browse-section-sources"))
         composeRule.onNodeWithTag("browse-section-sources").performClick()
         mainList.performScrollToNode(hasTestTag("manga-acceptance-tools-toggle"))
+        assertTrue(
+            "Manga source acceptance form must be collapsed by default",
+            composeRule.onAllNodesWithTag("manga-acceptance-source-selector").fetchSemanticsNodes().isEmpty()
+        )
         composeRule.onNodeWithTag("manga-acceptance-tools-toggle").performClick()
         composeRule.onNodeWithTag("manga-acceptance-source-selector").fetchSemanticsNode()
         composeRule.onNodeWithTag("manga-acceptance-keyword").fetchSemanticsNode()
         composeRule.onNodeWithTag("manga-acceptance-title").fetchSemanticsNode()
         composeRule.onNodeWithTag("manga-acceptance-chapter").fetchSemanticsNode()
         composeRule.onNodeWithTag("manga-acceptance-submit").fetchSemanticsNode()
+        captureScreenshot("manga-source-acceptance-manager")
 
         mainList.performScrollToNode(hasTestTag("novel-source-${expected.first().id}"))
         composeRule.onNodeWithText("待完整验收", substring = true).fetchSemanticsNode()
