@@ -214,12 +214,12 @@ internal object DumanwuNativeSource {
     private const val MAX_PAGES = 512
     private const val ORIGINAL_SOURCE_HOST = "xn--ogt125bh6u.luoyacheng.ip-ddns.com"
     private const val LEGACY_CERT_MISMATCH_HOST = "www.dumanwu1.com"
-    private const val CANONICAL_SOURCE_HOST = "www.dumanwu.com"
+    private const val CANONICAL_SOURCE_HOST = "dumanwu.com"
     private val hostPattern = Regex("^(?:[a-z0-9-]+\\.)*dumanwu(?:1)?\\.com$", RegexOption.IGNORE_CASE)
     private val imageCdnHostPattern = Regex("^p[0-9]+\\.ecombdimg\\.com$", RegexOption.IGNORE_CASE)
     private val idPattern = Regex("[A-Za-z0-9_-]{1,128}")
 
-    val defaultBase: HttpUrl = parseBase("https://www.dumanwu.com/")
+    val defaultBase: HttpUrl = parseBase("https://dumanwu.com/")
 
     data class SearchItem(val title: String, val url: String, val coverUrl: String?, val lastChapter: String?)
     data class WorkInfo(
@@ -244,7 +244,8 @@ internal object DumanwuNativeSource {
     fun isAllowedImageHost(host: String): Boolean = imageCdnHostPattern.matches(host)
 
     private fun canonicalizeKnownHost(url: HttpUrl): HttpUrl =
-        if (url.host.equals(LEGACY_CERT_MISMATCH_HOST, ignoreCase = true)) {
+        if (url.host.equals(LEGACY_CERT_MISMATCH_HOST, ignoreCase = true) ||
+            url.host.equals("www.dumanwu.com", ignoreCase = true)) {
             url.newBuilder().host(CANONICAL_SOURCE_HOST).build()
         } else {
             url
@@ -597,7 +598,7 @@ object DumanwuNativeSourcePreset {
   "schema": "tsubaki-manga-source",
   "schemaVersion": "1",
   "name": "读漫屋（原生）",
-  "baseUrl": "https://www.dumanwu.com",
+  "baseUrl": "https://dumanwu.com",
   "engine": "dumanwu-native-v1"
 }"""
 
