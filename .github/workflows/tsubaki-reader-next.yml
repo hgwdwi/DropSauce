@@ -108,6 +108,8 @@ jobs:
         uses: android-actions/setup-android@v3
         with:
           packages: build-tools;37.0.0
+      - name: Test Copy20 APK metadata parser
+        run: python3 next/tools/test_verify_copy20_extension_apk.py
       - name: Download and statically verify the official GoDa extension APK
         run: |
           set -euo pipefail
