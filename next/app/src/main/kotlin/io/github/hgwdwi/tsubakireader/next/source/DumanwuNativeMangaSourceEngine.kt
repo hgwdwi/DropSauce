@@ -213,7 +213,6 @@ internal object DumanwuNativeSource {
     private const val MAX_CHAPTERS = 10_000
     private const val MAX_PAGES = 512
     private const val ORIGINAL_SOURCE_HOST = "xn--ogt125bh6u.luoyacheng.ip-ddns.com"
-    private const val LEGACY_CERT_MISMATCH_HOST = "www.dumanwu1.com"
     private const val CANONICAL_SOURCE_HOST = "dumanwu.com"
     private val hostPattern = Regex("^(?:[a-z0-9-]+\\.)*dumanwu(?:1)?\\.com$", RegexOption.IGNORE_CASE)
     private val imageCdnHostPattern = Regex("^p[0-9]+\\.ecombdimg\\.com$", RegexOption.IGNORE_CASE)
@@ -244,9 +243,14 @@ internal object DumanwuNativeSource {
     /** ImageX CDN observed serving Dumanwu cover and page images; never accepted as a site host. */
     fun isAllowedImageHost(host: String): Boolean = imageCdnHostPattern.matches(host)
 
+    /**
+     * Search responses may contain absolute links from any explicitly allowlisted Dumanwu
+     * mirror/subdomain. Normalize those aliases before same-origin checks so a valid result
+     * cannot become unusable solely because the site emitted a different approved hostname.
+     * Unlisted hosts remain untouched and are rejected by the origin policy.
+     */
     private fun canonicalizeKnownHost(url: HttpUrl): HttpUrl =
-        if (url.host.equals(LEGACY_CERT_MISMATCH_HOST, ignoreCase = true) ||
-            url.host.equals("www.dumanwu.com", ignoreCase = true)) {
+        if (isAllowedHost(url.host) && !url.host.equals(CANONICAL_SOURCE_HOST, ignoreCase = true)) {
             url.newBuilder().host(CANONICAL_SOURCE_HOST).build()
         } else {
             url

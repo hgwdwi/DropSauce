@@ -66,10 +66,17 @@ class DumanwuNativeLiveTest {
             error.javaClass.simpleName + ":" + error.message.orEmpty()
                 .replace(Regex("""https?://\S+"""), "<url>")
                 .take(140)
+        fun safeTarget(raw: String): String {
+            val value = raw.substringAfter("://", raw)
+            val host = value.substringBefore('/')
+            val path = value.substringAfter('/', "").substringBefore('?').substringBefore('#')
+            return (host + "/" + path).take(180)
+        }
         for ((hitIndex, hit) in hits.take(4).withIndex()) {
             val detailResult = runCatching { engine.loadDetail(source, hit.detailUrl) }
             if (detailResult.isFailure) {
-                diagnostics += "hit=" + hitIndex + " detail=" + safeError(detailResult.exceptionOrNull()!!)
+                diagnostics += "hit=" + hitIndex + " target=" + safeTarget(hit.detailUrl) +
+                    " detail=" + safeError(detailResult.exceptionOrNull()!!)
                 continue
             }
             val detail = detailResult.getOrThrow()

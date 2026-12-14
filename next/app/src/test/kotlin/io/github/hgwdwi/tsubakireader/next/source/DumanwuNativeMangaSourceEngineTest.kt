@@ -301,6 +301,18 @@ class DumanwuNativeMangaSourceEngineTest {
             "https://dumanwu.com/OMssxtS/",
             DumanwuNativeSource.parseSiteUrl("https://www.dumanwu1.com/OMssxtS/", DumanwuNativeSource.defaultBase).toString()
         )
+        listOf(
+            "https://m.dumanwu.com/OMssxtS/",
+            "https://dumanwu1.com/OMssxtS/",
+            "https://img2.dumanwu1.com/OMssxtS/",
+            "https://xn--ogt125bh6u.luoyacheng.ip-ddns.com/OMssxtS/"
+        ).forEach { alias ->
+            assertEquals(
+                "approved Dumanwu alias should normalize: " + alias,
+                "https://dumanwu.com/OMssxtS/",
+                DumanwuNativeSource.parseSiteUrl(alias, DumanwuNativeSource.defaultBase).toString()
+            )
+        }
         assertEquals(
             "https://dumanwu.com/images/001.webp",
             DumanwuNativeSource.parseImageUrl("https://www.dumanwu1.com/images/001.webp", DumanwuNativeSource.defaultBase).toString()
