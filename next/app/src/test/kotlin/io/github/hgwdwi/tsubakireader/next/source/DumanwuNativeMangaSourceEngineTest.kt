@@ -10,6 +10,48 @@ import org.junit.Test
 class DumanwuNativeMangaSourceEngineTest {
 
     @Test
+    fun migrationPreservesSourceIdAndInvalidatesOldAcceptanceWhenHostChanges() {
+        val preset = DumanwuNativeSourcePreset.record()
+        val legacy = preset.copy(
+            id = "legacy-dumanwu-source-id",
+            sourceKey = "legacy-dumanwu-source-key",
+            sourceUrl = "https://www.dumanwu1.com",
+            rawJson = preset.rawJson.replace("https://www.dumanwu.com", "https://www.dumanwu1.com"),
+            sourcePackHash = "legacy-pack-hash",
+            enabled = true,
+            verificationState = "MANGA_ACCEPTANCE_PASSED",
+            mangaAcceptanceJson = """{"passed":true}"""
+        )
+
+        val plan = DumanwuNativeSourceReconciler.plan(listOf(legacy), preset)
+        assertEquals(null, plan.insert)
+        val updated = requireNotNull(plan.update)
+        assertEquals(legacy.id, updated.id)
+        assertEquals(legacy.sourceIndex, updated.sourceIndex)
+        assertEquals(legacy.importedAtEpochMs, updated.importedAtEpochMs)
+        assertEquals(preset.sourceKey, updated.sourceKey)
+        assertEquals(preset.sourceUrl, updated.sourceUrl)
+        assertEquals(preset.rawJson, updated.rawJson)
+        assertEquals(preset.sourcePackHash, updated.sourcePackHash)
+        assertFalse(updated.enabled)
+        assertEquals("IMPORTED_UNVERIFIED", updated.verificationState)
+        assertEquals("", updated.mangaAcceptanceJson)
+    }
+
+    @Test
+    fun migrationSeedsMissingSourceAndLeavesCurrentSourceUntouched() {
+        val preset = DumanwuNativeSourcePreset.record()
+
+        val seedPlan = DumanwuNativeSourceReconciler.plan(emptyList(), preset)
+        assertEquals(preset, seedPlan.insert)
+        assertEquals(null, seedPlan.update)
+
+        val currentPlan = DumanwuNativeSourceReconciler.plan(listOf(preset), preset)
+        assertEquals(null, currentPlan.insert)
+        assertEquals(null, currentPlan.update)
+    }
+
+    @Test
     fun nativeSourceCompletesSearchDetailMoreChaptersPagesAndThreeImageAcceptance() = runBlocking {
         val record = DumanwuNativeSourcePreset.record()
         val source = descriptor(record)
