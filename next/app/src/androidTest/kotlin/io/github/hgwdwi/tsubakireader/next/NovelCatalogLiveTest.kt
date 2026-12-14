@@ -70,16 +70,18 @@ class NovelCatalogLiveTest {
             assertFalse("Built-in ESJ source must start disabled", builtIn.enabled)
             // A remote read timeout is an external availability block, not proof that the
             // adapter works. Preserve IMPORTED_UNVERIFIED and keep the source disabled.
-            val externalSearchTimeout = report.verification == SourceVerification.FAILED &&
-                report.stage == "SEARCH" &&
+            val externalNetworkTimeout = report.verification == SourceVerification.FAILED &&
+                report.stage in setOf("BASE_URL", "SEARCH", "DETAIL", "TOC", "CONTENT") &&
                 (report.safeMessage.contains("timeout", ignoreCase = true) ||
-                    report.safeMessage.contains("timed out", ignoreCase = true))
-            if (externalSearchTimeout) {
+                    report.safeMessage.contains("timed out", ignoreCase = true) ||
+                    report.safeMessage.contains("SocketTimeoutException", ignoreCase = true))
+            if (externalNetworkTimeout) {
                 val blocked = dao.getAll().single { it.id == builtIn.id }
                 assertFalse("External timeout must never enable ESJ Zone", blocked.enabled)
                 assertEquals("IMPORTED_UNVERIFIED", blocked.verificationState)
                 Log.w("MangaAcceptance",
-                    "LIVE_NOVEL_BUILTIN_EXTERNAL_BLOCKED stage=SEARCH reason=timeout enabled=false third_party_executed=NO")
+                    "LIVE_NOVEL_BUILTIN_EXTERNAL_BLOCKED stage=" + report.stage +
+                        " reason=timeout enabled=false third_party_executed=NO")
             } else {
                 assertEquals(
                     "内置 ESJ Zone 完整验收失败：" + report.stage + " / " + report.safeMessage,
@@ -99,7 +101,7 @@ class NovelCatalogLiveTest {
             assertEquals(5, remoteRows.size)
             assertTrue(remoteRows.all { !it.enabled && it.verificationState == "IMPORTED_UNVERIFIED" })
             val builtInRow = rows.single { it.id == builtIn.id }
-            if (externalSearchTimeout) {
+            if (externalNetworkTimeout) {
                 assertFalse(builtInRow.enabled)
                 assertEquals("IMPORTED_UNVERIFIED", builtInRow.verificationState)
             } else {
