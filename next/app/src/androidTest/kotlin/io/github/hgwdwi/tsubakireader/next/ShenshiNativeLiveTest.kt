@@ -92,7 +92,18 @@ class ShenshiNativeLiveTest {
             revision = record.sourcePackHash,
             keyword = query,
             title = title,
-            chapterTitle = "单章"
+            chapterTitle = "单章",
+            onFailure = { stage, error ->
+                val safeMessage = error.message.orEmpty()
+                    .replace(Regex("""https?://\\S+"""), "<url>")
+                    .take(160)
+                Log.e(
+                    "MangaAcceptance",
+                    "LIVE_SHENSHI_FAIL stage=" + stage +
+                        " type=" + error.javaClass.simpleName +
+                        " detail=" + safeMessage
+                )
+            }
         )
         assertTrue(
             "绅士漫画 five-stage acceptance failed at " +
