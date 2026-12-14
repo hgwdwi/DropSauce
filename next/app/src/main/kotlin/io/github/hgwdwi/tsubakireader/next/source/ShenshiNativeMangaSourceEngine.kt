@@ -358,8 +358,19 @@ internal object ShenshiNativeSource {
     private const val MAX_SEARCH_RESULTS = 200
     private const val MAX_PAGES = 512
     private const val COLLECTION_MARKER = "dropsauce_collection"
-    private const val ORIGINAL_HOST = "www.wn03.ru"
+    private const val ORIGINAL_HOST = "www.wnacg.buzz"
     private const val ALTERNATE_HOST = "xn--zqss13cbje92k.luoyacheng.ip-ddns.com"
+    private const val LEGACY_HOST = "www.wn03.ru"
+    private val knownSiteHosts = setOf(
+        ORIGINAL_HOST,
+        "www.wnacg.site",
+        "www.wnacg.com",
+        "www.wn01.cfd",
+        "www.wnmanga.shop",
+        "www.cloudwn.shop",
+        ALTERNATE_HOST,
+        LEGACY_HOST
+    )
 
     private val imageExtension =
         Regex("""(?i)\.(?:webp|jpe?g|png)(?:\?[^"'<>\s]*)?$""")
@@ -408,8 +419,7 @@ internal object ShenshiNativeSource {
     }
 
     fun isAllowedSiteHost(host: String): Boolean =
-        host.equals(ORIGINAL_HOST, ignoreCase = true) ||
-            host.equals(ALTERNATE_HOST, ignoreCase = true)
+        host.lowercase(Locale.ROOT) in knownSiteHosts
 
     fun collectionUrl(base: HttpUrl, query: String): HttpUrl {
         require(query.isNotBlank() && query.length <= 256 && query.none { it.isISOControl() })
@@ -463,11 +473,7 @@ internal object ShenshiNativeSource {
             query.startsWith("■") -> {
                 val code = query.drop(1).trim()
                 require(code in categoryNames) { "不支持的绅士漫画分类" }
-                val path = if (page == 1) {
-                    "albums-index-cate-" + code + ".html"
-                } else {
-                    "albums-index-page-" + page + "-cate-" + code + ".html"
-                }
+                val path = "albums-index-page-" + page + "-cate-" + code + ".html"
                 SearchRequest(base.newBuilder().addPathSegment(path).build(), "category")
             }
             else -> keywordSearchRequest(base, query, page)
@@ -485,14 +491,16 @@ internal object ShenshiNativeSource {
         require(mode in setOf("keyword", "tag", "category"))
         val document = Jsoup.parse(html, responseUrl.toString())
         val rows = document.select("#classify_container li")
+            .ifEmpty { document.select(".gallary_item") }
             .ifEmpty { document.select(".item-data .itemnar") }
         require(rows.size <= MAX_SEARCH_RESULTS)
         return rows.mapNotNull { row ->
             val image = row.selectFirst("img")
-            val anchor = row.selectFirst("a[href]") ?: return@mapNotNull null
+            val anchor = row.selectFirst(".title > a[href]") ?: row.selectFirst("a[href]")
+                ?: return@mapNotNull null
             val rawTitle = anchor.text().trim().ifBlank {
                 image?.attr("alt").orEmpty().trim()
-            }
+            }.ifBlank { anchor.attr("title").trim() }
             if (rawTitle.isBlank()) return@mapNotNull null
             val authorMatch = authorTitle.find(rawTitle)
             val categoryMatch = if (mode == "category") categoryTitle.find(rawTitle) else null
@@ -527,7 +535,9 @@ internal object ShenshiNativeSource {
         val document = Jsoup.parse(html, detailUrl.toString())
         val title = sequenceOf(
             document.selectFirst("meta[property=og:title]")?.attr("content"),
+            document.selectFirst("div.comicInfo .detinfo h1")?.text(),
             document.selectFirst("h1")?.text(),
+            document.selectFirst("h2")?.text(),
             document.selectFirst(".album-title")?.text(),
             document.title()
         ).filterNotNull().map(String::trim).firstOrNull(String::isNotBlank)
@@ -542,6 +552,8 @@ internal object ShenshiNativeSource {
             ?.let { cleanOptionalText(it, 200) }
         val coverRaw = sequenceOf(
             document.selectFirst("meta[property=og:image]")?.attr("content"),
+            document.selectFirst("div.uwthumb img")?.let { imageRaw(it) },
+            document.selectFirst("div.comicInfo img")?.let { imageRaw(it) },
             document.selectFirst(".album-cover img")?.let { imageRaw(it) },
             document.selectFirst(".cover img")?.let { imageRaw(it) },
             document.selectFirst("#cover img")?.let { imageRaw(it) }
@@ -830,7 +842,7 @@ object ShenshiNativeSourcePreset {
   "schema": "tsubaki-manga-source",
   "schemaVersion": "1",
   "name": "绅士漫画（原生）",
-  "baseUrl": "https://www.wn03.ru",
+  "baseUrl": "https://www.wnacg.buzz",
   "engine": "shenshi-native-v1"
 }"""
 
