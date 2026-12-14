@@ -316,12 +316,15 @@ class MihonExtensionCatalogClientTest {
             result.signingFingerprint
         )
         assertEquals(5, result.entries.size)
-        assertEquals(listOf("拷贝漫画"), result.entries.first().sourceNames)
-        assertEquals("1.6.89", result.entries.first().versionName)
-        assertEquals(3, result.entries.first().contentWarning)
+        val copyManga = result.entries.single {
+            it.packageName == "eu.kanade.tachiyomi.extension.zh.copymanga"
+        }
+        assertEquals(listOf("拷贝漫画"), copyManga.sourceNames)
+        assertEquals("1.6.89", copyManga.versionName)
+        assertEquals(3, copyManga.contentWarning)
         assertEquals(
             "https://raw.githubusercontent.com/LittleSurvival/copymanga-copy20/repo/apk/tachiyomi-zh.copymanga-v1.6.89.apk",
-            result.entries.first().apkUrl
+            copyManga.apkUrl
         )
         assertEquals(3, result.entries.single { it.packageName.endsWith(".hipmh") }.contentWarning)
         assertEquals(
