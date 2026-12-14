@@ -114,6 +114,7 @@ import io.github.hgwdwi.tsubakireader.next.source.GoDaNativeMangaSourceEngine
 import io.github.hgwdwi.tsubakireader.next.source.GoDaNativeSourcePreset
 import io.github.hgwdwi.tsubakireader.next.source.DumanwuNativeMangaSourceEngine
 import io.github.hgwdwi.tsubakireader.next.source.DumanwuNativeSourcePreset
+import io.github.hgwdwi.tsubakireader.next.source.DumanwuNativeSourceReconciler
 import io.github.hgwdwi.tsubakireader.next.source.ShenshiNativeMangaSourceEngine
 import io.github.hgwdwi.tsubakireader.next.source.ShenshiNativeSourcePreset
 import io.github.hgwdwi.tsubakireader.next.source.CopyApiNativeMangaSourceEngine
@@ -189,29 +190,16 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-        // Reconcile the built-in source on every launch so a retired TLS alias cannot remain
-        // in an existing database. Preserve the source ID (and reading-history references), but
-        // invalidate acceptance whenever the canonical endpoint or source definition changes.
+        // Reconcile the built-in source on every launch so the retired TLS alias cannot remain.
+        // The pure plan is unit-tested; existing source IDs are preserved to keep reading history.
         lifecycleScope.launch(Dispatchers.IO) {
             runCatching {
                 val dao = database.sourceDao()
-                val preset = DumanwuNativeSourcePreset.record()
-                val existing = dao.getAll().firstOrNull {
-                    it.ruleCompatibility == "DUMANWU_NATIVE_V1" && it.name == preset.name
-                }
-                if (existing == null) {
-                    dao.insertIfAbsent(listOf(preset))
-                } else if (existing.sourceUrl != preset.sourceUrl || existing.rawJson != preset.rawJson) {
-                    dao.updateRecords(listOf(existing.copy(
-                        sourceKey = preset.sourceKey,
-                        sourceUrl = preset.sourceUrl,
-                        rawJson = preset.rawJson,
-                        sourcePackHash = preset.sourcePackHash,
-                        enabled = false,
-                        verificationState = "IMPORTED_UNVERIFIED",
-                        mangaAcceptanceJson = ""
-                    )))
-                }
+                val plan = DumanwuNativeSourceReconciler.plan(
+                    dao.getAll(), DumanwuNativeSourcePreset.record()
+                )
+                plan.insert?.let { dao.insertIfAbsent(listOf(it)) }
+                plan.update?.let { dao.updateRecords(listOf(it)) }
                 presetPreferences.edit()
                     .putBoolean(DumanwuNativeSourcePreset.PREFERENCE_KEY, true)
                     .apply()
