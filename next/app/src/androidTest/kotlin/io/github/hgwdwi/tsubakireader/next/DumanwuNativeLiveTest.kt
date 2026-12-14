@@ -55,7 +55,8 @@ class DumanwuNativeLiveTest {
             enabled = record.enabled
         )
         val engine = DumanwuNativeMangaSourceEngine()
-        val query = "海贼王"
+        // This title is present in the live site's current recommendation/ranking feed.
+        val query = "斗罗大陆"
         val hits = engine.searchPage(source, MangaSearchRequest(query)).hits
         assertTrue("读漫屋 live search returned no titles", hits.isNotEmpty())
 
