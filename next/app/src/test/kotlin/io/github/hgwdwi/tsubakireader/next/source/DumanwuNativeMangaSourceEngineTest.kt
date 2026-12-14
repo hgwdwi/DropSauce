@@ -39,6 +39,50 @@ class DumanwuNativeMangaSourceEngineTest {
     }
 
     @Test
+    fun imageCdnIsAllowedForImagesButNeverAsASiteOrBaseHost() {
+        val base = DumanwuNativeSource.defaultBase
+        assertTrue(DumanwuNativeSource.isAllowedImageHost("p6.ecombdimg.com"))
+        assertTrue(DumanwuNativeSource.isAllowedImageHost("img.p6.ecombdimg.com"))
+        assertFalse(DumanwuNativeSource.isAllowedHost("p6.ecombdimg.com"))
+        assertEquals(
+            "https://p6.ecombdimg.com/covers/a.jpeg",
+            DumanwuNativeSource.parseImageUrl(
+                "https://p6.ecombdimg.com/covers/a.jpeg", base
+            ).toString()
+        )
+        assertTrue(runCatching {
+            DumanwuNativeSource.parseBase("https://p6.ecombdimg.com/")
+        }.isFailure)
+        for (host in listOf(
+            "ecombdimg.com.evil.example",
+            "p6.ecombdimg.com.evil.example",
+            "evil-ecombdimg.com",
+            "ecombdimg.net",
+            "127.0.0.1"
+        )) {
+            assertFalse("Should reject image host " + host,
+                DumanwuNativeSource.isAllowedImageHost(host))
+        }
+    }
+
+    @Test
+    fun searchResultParserAcceptsKnownImageCdnForCoverOnly() {
+        val base = DumanwuNativeSource.defaultBase
+        val response = base.resolve("/s")!!
+        val html = """
+            <div class="item-data"><div class="itemnar">
+              <a href="/OMssxtS/"><img alt="作品甲"
+                data-src="https://p6.ecombdimg.com/covers/a.jpeg"></a>
+              <span>第十二话</span>
+            </div></div>
+        """.trimIndent()
+        val item = DumanwuNativeSource.searchItems(html, response, base).single()
+        assertEquals("作品甲", item.title)
+        assertEquals("https://p6.ecombdimg.com/covers/a.jpeg", item.coverUrl)
+        assertEquals("https://www.dumanwu.com/OMssxtS/", item.url)
+    }
+
+    @Test
     fun migrationPreservesSourceIdAndInvalidatesOldAcceptanceWhenHostChanges() {
         val preset = DumanwuNativeSourcePreset.record()
         val legacy = preset.copy(
