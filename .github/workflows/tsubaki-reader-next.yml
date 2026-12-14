@@ -139,6 +139,8 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
       - name: Download and statically verify official Copy20 CopyManga extension APK
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           OUT=next/acceptance/copy20-preflight
@@ -150,6 +152,9 @@ jobs:
           VERSION="$(python3 -c 'import json; d=json.load(open("'"$OUT/index.min.json"'")); x=[v for v in d if v.get("pkg")=="eu.kanade.tachiyomi.extension.zh.copymanga"]; assert len(x)==1; print(x[0]["version"])')"
           APK_NAME="$(python3 -c 'import json; d=json.load(open("'"$OUT/index.min.json"'")); x=[v for v in d if v.get("pkg")=="eu.kanade.tachiyomi.extension.zh.copymanga"]; assert len(x)==1; print(x[0]["apk"])')"
           curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
             "https://api.github.com/repos/LittleSurvival/copymanga-copy20/releases/tags/v$VERSION" -o "$OUT/release.json"
           curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --max-filesize 52428800 \
             "https://github.com/LittleSurvival/copymanga-copy20/releases/download/v$VERSION/$APK_NAME" -o "$OUT/$APK_NAME"
