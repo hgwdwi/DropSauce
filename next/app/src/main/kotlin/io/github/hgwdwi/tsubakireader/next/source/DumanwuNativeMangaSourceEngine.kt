@@ -5,6 +5,7 @@ import java.io.ByteArrayOutputStream
 import java.net.InetAddress
 import java.net.UnknownHostException
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
@@ -40,7 +41,7 @@ class DumanwuNativeMangaSourceEngine(
 
     override suspend fun test(source: SourceDescriptor): SourceTestReport {
         val now = System.currentTimeMillis()
-        return runCatching {
+        return try {
             val base = config(source)
             val html = transport.request(
                 base.toString(), DumanwuHttpMethod.GET, emptyMap(), htmlHeaders(base),
@@ -53,7 +54,9 @@ class DumanwuNativeMangaSourceEngine(
                 stage = "BASE_URL", checkedAtEpochMs = now,
                 safeMessage = "读漫屋站点可连接；搜索、章节和图片仍需完整验收"
             )
-        }.getOrElse { error ->
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
             SourceTestReport(
                 sourceId = source.id, family = SourceFamily.MANGA,
                 verification = SourceVerification.FAILED,
@@ -212,7 +215,7 @@ internal object DumanwuNativeSource {
     private const val ORIGINAL_SOURCE_HOST = "xn--ogt125bh6u.luoyacheng.ip-ddns.com"
     private const val LEGACY_CERT_MISMATCH_HOST = "www.dumanwu1.com"
     private const val CANONICAL_SOURCE_HOST = "www.dumanwu.com"
-    private val hostPattern = Regex("^(?:[a-z0-9-]+\\.)*dumanwu[0-9]*\\.com$", RegexOption.IGNORE_CASE)
+    private val hostPattern = Regex("^(?:[a-z0-9-]+\\.)*dumanwu(?:1)?\\.com$", RegexOption.IGNORE_CASE)
     private val idPattern = Regex("[A-Za-z0-9_-]{1,128}")
 
     val defaultBase: HttpUrl = parseBase("https://www.dumanwu.com/")
