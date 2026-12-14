@@ -189,17 +189,34 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-        if (!presetPreferences.getBoolean(DumanwuNativeSourcePreset.PREFERENCE_KEY, false)) {
-            lifecycleScope.launch(Dispatchers.IO) {
-                runCatching {
-                    database.sourceDao().insertIfAbsent(listOf(DumanwuNativeSourcePreset.record()))
-                }.onSuccess {
-                    presetPreferences.edit()
-                        .putBoolean(DumanwuNativeSourcePreset.PREFERENCE_KEY, true)
-                        .apply()
-                }.onFailure { error ->
-                    Log.w("TsubakiReaderNext", "内置读漫屋原生来源初始化失败", error)
+        // Reconcile the built-in source on every launch so a retired TLS alias cannot remain
+        // in an existing database. Preserve the source ID (and reading-history references), but
+        // invalidate acceptance whenever the canonical endpoint or source definition changes.
+        lifecycleScope.launch(Dispatchers.IO) {
+            runCatching {
+                val dao = database.sourceDao()
+                val preset = DumanwuNativeSourcePreset.record()
+                val existing = dao.getAll().firstOrNull {
+                    it.ruleCompatibility == "DUMANWU_NATIVE_V1" && it.name == preset.name
                 }
+                if (existing == null) {
+                    dao.insertIfAbsent(listOf(preset))
+                } else if (existing.sourceUrl != preset.sourceUrl || existing.rawJson != preset.rawJson) {
+                    dao.updateRecords(listOf(existing.copy(
+                        sourceKey = preset.sourceKey,
+                        sourceUrl = preset.sourceUrl,
+                        rawJson = preset.rawJson,
+                        sourcePackHash = preset.sourcePackHash,
+                        enabled = false,
+                        verificationState = "IMPORTED_UNVERIFIED",
+                        mangaAcceptanceJson = ""
+                    )))
+                }
+                presetPreferences.edit()
+                    .putBoolean(DumanwuNativeSourcePreset.PREFERENCE_KEY, true)
+                    .apply()
+            }.onFailure { error ->
+                Log.w("TsubakiReaderNext", "内置读漫屋原生来源初始化失败", error)
             }
         }
         if (!presetPreferences.getBoolean(ShenshiNativeSourcePreset.PREFERENCE_KEY, false)) {
