@@ -186,7 +186,9 @@ class MangaMainActivityUiTest {
         captureScreenshot("manga-source-acceptance-manager")
 
         mainList.performScrollToNode(hasTestTag("novel-source-${expected.first().id}"))
-        composeRule.onNodeWithText("待完整验收", substring = true).fetchSemanticsNode()
+        val statusText = composeRule.onNodeWithTag("source-status-${expected.first().id}")
+            .fetchSemanticsNode().config[SemanticsProperties.Text].joinToString("") { it.text }
+        assertTrue("Expected the seeded novel source to remain unverified", statusText.contains("待完整验收"))
     }
 
     @Test
