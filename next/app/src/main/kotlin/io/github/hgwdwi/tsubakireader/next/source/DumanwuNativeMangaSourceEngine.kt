@@ -594,3 +594,38 @@ object DumanwuNativeSourcePreset {
             .copy(ruleCompatibility = "DUMANWU_NATIVE_V1")
     }
 }
+
+/** Pure migration planner for the built-in source's retired TLS alias. */
+internal object DumanwuNativeSourceReconciler {
+    data class Plan(
+        val insert: SourceRecordEntity? = null,
+        val update: SourceRecordEntity? = null
+    )
+
+    fun plan(
+        existingRecords: List<SourceRecordEntity>,
+        preset: SourceRecordEntity
+    ): Plan {
+        val existing = existingRecords.firstOrNull {
+            it.ruleCompatibility == preset.ruleCompatibility && it.name == preset.name
+        } ?: return Plan(insert = preset)
+
+        val definitionChanged = existing.sourceKey != preset.sourceKey ||
+            existing.sourceUrl != preset.sourceUrl ||
+            existing.rawJson != preset.rawJson ||
+            existing.sourcePackHash != preset.sourcePackHash
+        if (!definitionChanged) return Plan()
+
+        // Keep the database primary key so library records retain their sourceId reference.
+        // A changed endpoint invalidates the old acceptance and must never auto-enable the source.
+        return Plan(update = existing.copy(
+            sourceKey = preset.sourceKey,
+            sourceUrl = preset.sourceUrl,
+            rawJson = preset.rawJson,
+            sourcePackHash = preset.sourcePackHash,
+            enabled = false,
+            verificationState = "IMPORTED_UNVERIFIED",
+            mangaAcceptanceJson = ""
+        ))
+    }
+}
