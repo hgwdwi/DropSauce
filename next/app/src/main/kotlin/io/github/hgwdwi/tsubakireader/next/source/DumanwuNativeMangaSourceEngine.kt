@@ -272,6 +272,9 @@ internal object DumanwuNativeSource {
     fun searchItems(html: String, responseUrl: HttpUrl, base: HttpUrl): List<SearchItem> {
         requireSiteOrigin(responseUrl, base)
         require(html.length in 1..MAX_HTML_CHARS)
+        // Current POST /s responses are JSON on maintained community sources; older mirrors
+        // still return HTML. Parse both without executing page-provided scripts.
+        parseSearchJson(html, base)?.let { return it }
         // Current Dumanwu cards use .itemnar directly; older mirrors may wrap them in .item-data.
         // Match the maintained community parser: title links can be a[title] or p a[href],
         // and a cover image is optional rather than a prerequisite for a valid result.
@@ -299,6 +302,43 @@ internal object DumanwuNativeSource {
             val cover = coverRaw?.let { parseImageUrl(it, base).toString() }
             val latest = (row.selectFirst("img ~ span") ?: row.selectFirst("span"))
                 ?.text()?.let { cleanOptionalText(it, 200) }
+            SearchItem(title, detail.toString(), cover, latest)
+        }.distinctBy { it.url }
+    }
+
+    private fun parseSearchJson(raw: String, base: HttpUrl): List<SearchItem>? {
+        val root = runCatching { Json.parseToJsonElement(raw) as? JsonObject }.getOrNull()
+            ?: return null
+        if (root["code"]?.let { runCatching { scalar(it, 8) }.getOrNull() } != "200") {
+            return emptyList()
+        }
+        val dataValue = root["data"] ?: return emptyList()
+        val data = when (dataValue) {
+            is JsonArray -> dataValue
+            is JsonPrimitive -> if (dataValue.isString) {
+                runCatching {
+                    Json.parseToJsonElement(dataValue.content) as? JsonArray
+                }.getOrNull()
+            } else null
+            else -> null
+        } ?: return emptyList()
+        require(data.size <= MAX_SEARCH_RESULTS) { "读漫屋 JSON 搜索结果超过安全上限" }
+        return data.mapNotNull { element ->
+            val item = element as? JsonObject ?: return@mapNotNull null
+            val id = runCatching { scalar(item["id"], 128) }.getOrNull()
+                ?.takeIf(idPattern::matches) ?: return@mapNotNull null
+            val title = runCatching { scalar(item["name"], 300) }.getOrNull()
+                ?: return@mapNotNull null
+            val detail = base.newBuilder().addPathSegment(id).addPathSegment("").build()
+            val coverRaw = item["imgurl"]?.let {
+                runCatching { scalar(it, 8192) }.getOrNull()
+            }
+            val cover = coverRaw?.let {
+                runCatching { parseImageUrl(it, base).toString() }.getOrNull()
+            }
+            val latest = item["remarks"]?.let {
+                runCatching { scalar(it, 200) }.getOrNull()
+            }
             SearchItem(title, detail.toString(), cover, latest)
         }.distinctBy { it.url }
     }

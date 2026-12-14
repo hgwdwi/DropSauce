@@ -126,6 +126,30 @@ class DumanwuNativeMangaSourceEngineTest {
     }
 
     @Test
+    fun searchResultParserAcceptsCurrentJsonArrayResponse() {
+        val base = DumanwuNativeSource.defaultBase
+        val response = base.resolve("/s")!!
+        val json = """{"code":"200","data":[{"id":"ABC123","name":"作品丙","imgurl":"https://p6.ecombdimg.com/covers/a.jpeg","remarks":"最新章节"}]}"""
+        val item = DumanwuNativeSource.searchItems(json, response, base).single()
+        assertEquals("作品丙", item.title)
+        assertEquals("https://dumanwu.com/ABC123/", item.url)
+        assertEquals("https://p6.ecombdimg.com/covers/a.jpeg", item.coverUrl)
+        assertEquals("最新章节", item.lastChapter)
+    }
+
+    @Test
+    fun searchResultParserAcceptsJsonEncodedDataString() {
+        val base = DumanwuNativeSource.defaultBase
+        val response = base.resolve("/s")!!
+        val json = """{"code":"200","data":"[{\"id\":\"XYZ789\",\"name\":\"作品丁\",\"imgurl\":\"\",\"remarks\":\"更新\"}]"}"""
+        val item = DumanwuNativeSource.searchItems(json, response, base).single()
+        assertEquals("作品丁", item.title)
+        assertEquals("https://dumanwu.com/XYZ789/", item.url)
+        assertEquals(null, item.coverUrl)
+        assertEquals("更新", item.lastChapter)
+    }
+
+    @Test
     fun migrationPreservesSourceIdAndInvalidatesOldAcceptanceWhenHostChanges() {
         val preset = DumanwuNativeSourcePreset.record()
         val legacy = preset.copy(
