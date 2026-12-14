@@ -159,7 +159,8 @@ class MihonExtensionCatalogClientTest {
 
         val result = MihonExtensionCatalogClient(transport).load("https://repo.example.test")
 
-        assertEquals("repo.example.test", result.storeName)
+        assertEquals("Legacy Repo", result.storeName)
+        assertEquals(null, result.signingFingerprint)
         assertEquals(1, result.entries.size)
         assertEquals("Mihon: MangaDex", result.entries.single().name)
         assertEquals("en", result.entries.single().language)
@@ -247,6 +248,86 @@ class MihonExtensionCatalogClientTest {
         assertEquals("fingerprint", result.signingFingerprint)
         assertEquals(0, result.entries.size)
         assertFalse("https://repo.example.test/index.min.json" in transport.requestedUrls)
+    }
+
+    @Test
+    fun readsLittleSurvivalCopy20LegacyIndexAndPinnedSignerFromRepoJson() = runBlocking {
+        val repoJson = """
+            {
+              "meta": {
+                "name": "TheNano",
+                "website": "https://littlesurvival.github.io/copymanga-copy20/",
+                "signingKeyFingerprint": "896d1ca35175c42baf61b1a157e4354df9568beed4ccc82a03762d1167005e79"
+              }
+            }
+        """.trimIndent().encodeToByteArray()
+        val legacy = """
+            [
+              {
+                "name":"Tachiyomi: CopyManga",
+                "pkg":"eu.kanade.tachiyomi.extension.zh.copymanga",
+                "apk":"tachiyomi-zh.copymanga-v1.6.89.apk",
+                "lang":"zh","code":89,"version":"1.6.89","nsfw":1,
+                "sources":[{"id":"6696312508930833206","lang":"zh","name":"拷贝漫画","baseUrl":"https://www.copy5000.com"}]
+              },
+              {
+                "name":"Tachiyomi: VomicMHPlus",
+                "pkg":"eu.kanade.tachiyomi.extension.zh.vomicmh",
+                "apk":"tachiyomi-zh.vomicmh-v1.6.4.apk",
+                "lang":"zh","code":4,"version":"1.6.4","nsfw":0,
+                "sources":[{"id":"3001986353","lang":"zh","name":"vomic漫+","baseUrl":"https://vomicmh.com/"}]
+              },
+              {
+                "name":"Tachiyomi: BaoziManhuaPlus",
+                "pkg":"eu.kanade.tachiyomi.extension.zh.baozimanhuaplus",
+                "apk":"tachiyomi-zh.baozimanhuaplus-v1.6.8.apk",
+                "lang":"zh","code":8,"version":"1.6.8","nsfw":0,
+                "sources":[{"id":"4654438345013653772","lang":"zh","name":"包子漫画+","baseUrl":"https://tw.webmota.com/"}]
+              },
+              {
+                "name":"Tachiyomi: ManwaYuPlus",
+                "pkg":"eu.kanade.tachiyomi.extension.zh.manwayuplus",
+                "apk":"tachiyomi-zh.manwayuplus-v1.6.11.apk",
+                "lang":"zh","code":11,"version":"1.6.11","nsfw":1,
+                "sources":[{"id":"1506592945012434101","lang":"zh","name":"漫蛙2+","baseUrl":"https://manwari.cc/"}]
+              },
+              {
+                "name":"Tachiyomi: HipManga",
+                "pkg":"eu.kanade.tachiyomi.extension.zh.hipmh",
+                "apk":"tachiyomi-zh.hipmh-v1.6.1.apk",
+                "lang":"zh","code":1,"version":"1.6.1","nsfw":1,
+                "sources":[{"id":"10879178251255350","lang":"zh","name":"嬉皮漫畫","baseUrl":"https://m.hipmh.com"}]
+              }
+            ]
+        """.trimIndent().encodeToByteArray()
+        val repoBase = "https://raw.githubusercontent.com/LittleSurvival/copymanga-copy20/repo"
+        val transport = FakeTransport(
+            mapOf(
+                "$repoBase/repo.json" to repoJson,
+                "$repoBase/index.min.json" to gzip(legacy)
+            )
+        )
+
+        val result = MihonExtensionCatalogClient(transport).load("$repoBase/repo.json")
+
+        assertEquals("TheNano", result.storeName)
+        assertEquals(
+            "896d1ca35175c42baf61b1a157e4354df9568beed4ccc82a03762d1167005e79",
+            result.signingFingerprint
+        )
+        assertEquals(5, result.entries.size)
+        assertEquals(listOf("拷贝漫画"), result.entries.first().sourceNames)
+        assertEquals("1.6.89", result.entries.first().versionName)
+        assertEquals(3, result.entries.first().contentWarning)
+        assertEquals(
+            "https://raw.githubusercontent.com/LittleSurvival/copymanga-copy20/repo/apk/tachiyomi-zh.copymanga-v1.6.89.apk",
+            result.entries.first().apkUrl
+        )
+        assertEquals(3, result.entries.single { it.packageName.endsWith(".hipmh") }.contentWarning)
+        assertEquals(
+            listOf("$repoBase/repo.json", "$repoBase/index.min.json"),
+            transport.requestedUrls
+        )
     }
 
     @Test

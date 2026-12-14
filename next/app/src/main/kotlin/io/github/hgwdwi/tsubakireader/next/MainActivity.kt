@@ -785,7 +785,7 @@ private fun TsubakiNextApp(
     fun loadMihonExtensionCatalog() {
         scope.launch {
             extensionCatalogBusy = true
-            extensionCatalogStatus = "正在读取 Mihon / Keiyoushi 扩展索引……"
+            extensionCatalogStatus = "正在读取 Mihon 兼容扩展仓库索引……"
             runCatching {
                 withContext(Dispatchers.IO) {
                     val requested = extensionRepoUrl.trim()
@@ -2690,16 +2690,21 @@ item {
                                 BrowseSection.EXTENSIONS -> {
                                     item {
                                         SectionCard(
-                                            title = "Mihon / Keiyoushi 扩展目录",
+                                            title = "Mihon 兼容漫画扩展目录",
                                             detail = "读取仓库索引、校验 APK 包名/版本/API/签名；用户再次确认后才会在椿阅私有目录加载漫画扩展。不会调用 Android 系统安装器。GoDa（eu.kanade.tachiyomi.extension.zh.baozimhorg）仅限可确认的调试模拟器；真机运行时会阻止写入并加载其代码。"
                                         )
                                     }
                                     item {
-                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                            TextButton(onClick = { extensionRepoUrl = MangaCatalogManagement.DEFAULT_INDEX }, enabled = !extensionCatalogBusy && extensionInstallBusyPackage == null) { Text("Keiyoushi 官方") }
-                                            TextButton(onClick = { extensionRepoUrl = MangaCatalogManagement.COPY3000_INDEX }, enabled = !extensionCatalogBusy && extensionInstallBusyPackage == null) { Text("Copy3000 / 热漫") }
+                                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                TextButton(onClick = { extensionRepoUrl = MangaCatalogManagement.DEFAULT_INDEX }, enabled = !extensionCatalogBusy && extensionInstallBusyPackage == null) { Text("Keiyoushi 官方") }
+                                                TextButton(onClick = { extensionRepoUrl = MangaCatalogManagement.COPY3000_INDEX }, enabled = !extensionCatalogBusy && extensionInstallBusyPackage == null) { Text("Copy3000 / 热漫") }
+                                            }
+                                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                TextButton(onClick = { extensionRepoUrl = MangaCatalogManagement.COPY20_INDEX }, enabled = !extensionCatalogBusy && extensionInstallBusyPackage == null) { Text("CopyManga Copy20") }
+                                            }
                                         }
-                                        Text("扩展仓库 index.pb / index.min.json / repo URL")
+                                        Text("支持 Protobuf、JSON 及带签名元数据的旧版扩展仓库")
                                         TextField(
                                             value = extensionRepoUrl,
                                             onValueChange = { value: String -> extensionRepoUrl = value },
