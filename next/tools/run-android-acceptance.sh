@@ -40,7 +40,7 @@ run_class() {
         MangaReaderUiTest|MangaMainActivityUiTest|BrowseResultCardsUiTest|MihonHomeNavigationUiTest|BuiltInNovelSourceUiTest|MihonExtensionCatalogUiTest|MihonCopy20ExtensionCatalogLiveTest|MihonExtensionApkPreparationUiTest|MangaDiscoveryControlsUiTest|MangaChapterListControlsUiTest)
             timeout_seconds=300
             ;;
-        MangaLiveNetworkTest|NativeMangaMainActivityLiveTest|GoDaNativeLiveTest|GoDaNativeMainActivityLiveTest|NovelCatalogLiveTest)
+        MangaLiveNetworkTest|NativeMangaMainActivityLiveTest|GoDaNativeLiveTest|DumanwuNativeLiveTest|GoDaNativeMainActivityLiveTest|NovelCatalogLiveTest)
             timeout_seconds=360
             ;;
     esac
@@ -161,6 +161,11 @@ PY
         grep -q 'verification=MANGA_ACCEPTANCE_PASSED' "$out/live-evidence.log" || rc=1
         grep -q 'enableGate=PASS third_party_executed=NO' "$out/live-evidence.log" || rc=1
     fi
+    if [[ "$cls" == "DumanwuNativeLiveTest" ]]; then
+        grep -q 'LIVE_DUMANWU_NATIVE_PASS ' "$out/live-evidence.log" || rc=1
+        grep -q 'verification=MANGA_ACCEPTANCE_PASSED' "$out/live-evidence.log" || rc=1
+        grep -q 'enableGate=PASS third_party_executed=NO' "$out/live-evidence.log" || rc=1
+    fi
     if [[ "$cls" == "MihonSourcePersistenceDeviceTest" ]]; then
         grep -q 'LIVE_MIHON_SOURCE_PERSISTENCE_PASS reopen=PASS disabled=PASS' "$out/live-evidence.log" || rc=1
     fi
@@ -201,6 +206,7 @@ run_class LibraryDatabaseTest 7
 run_class MangaLiveNetworkTest 4
 run_class NativeMangaMainActivityLiveTest 1
 run_class GoDaNativeLiveTest 1
+run_class DumanwuNativeLiveTest 1
 run_class GoDaNativeMainActivityLiveTest 1
 run_class NovelCatalogLiveTest 1
 

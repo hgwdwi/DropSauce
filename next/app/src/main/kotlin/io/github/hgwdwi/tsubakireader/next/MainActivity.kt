@@ -112,6 +112,8 @@ import io.github.hgwdwi.tsubakireader.next.source.MangaSourceEngine
 import io.github.hgwdwi.tsubakireader.next.source.MihonMangaSourceEngine
 import io.github.hgwdwi.tsubakireader.next.source.GoDaNativeMangaSourceEngine
 import io.github.hgwdwi.tsubakireader.next.source.GoDaNativeSourcePreset
+import io.github.hgwdwi.tsubakireader.next.source.DumanwuNativeMangaSourceEngine
+import io.github.hgwdwi.tsubakireader.next.source.DumanwuNativeSourcePreset
 import io.github.hgwdwi.tsubakireader.next.source.CopyApiNativeMangaSourceEngine
 import io.github.hgwdwi.tsubakireader.next.source.NativeCopyApiMangaSourcePresets
 import io.github.hgwdwi.tsubakireader.next.source.BuiltInNovelSourceCatalog
@@ -170,6 +172,7 @@ class MainActivity : ComponentActivity() {
         val mihonExtensionRuntime = MihonExtensionRuntime(applicationContext)
         val mihonMangaEngine = MihonMangaSourceEngine()
         val goDaNativeEngine = GoDaNativeMangaSourceEngine()
+        val dumanwuNativeEngine = DumanwuNativeMangaSourceEngine()
         val copyApiMangaEngine = CopyApiNativeMangaSourceEngine()
         val presetPreferences = getSharedPreferences("reader-source-presets", MODE_PRIVATE)
         if (!presetPreferences.getBoolean(GoDaNativeSourcePreset.PREFERENCE_KEY, false)) {
@@ -180,6 +183,19 @@ class MainActivity : ComponentActivity() {
                     presetPreferences.edit()
                         .putBoolean(GoDaNativeSourcePreset.PREFERENCE_KEY, true)
                         .apply()
+                }
+            }
+        }
+        if (!presetPreferences.getBoolean(DumanwuNativeSourcePreset.PREFERENCE_KEY, false)) {
+            lifecycleScope.launch(Dispatchers.IO) {
+                runCatching {
+                    database.sourceDao().insertIfAbsent(listOf(DumanwuNativeSourcePreset.record()))
+                }.onSuccess {
+                    presetPreferences.edit()
+                        .putBoolean(DumanwuNativeSourcePreset.PREFERENCE_KEY, true)
+                        .apply()
+                }.onFailure { error ->
+                    Log.w("TsubakiReaderNext", "内置读漫屋原生来源初始化失败", error)
                 }
             }
         }
@@ -676,6 +692,7 @@ private fun TsubakiNextApp(
     fun mangaEngineFor(source: SourceRecordEntity): MangaSourceEngine = when {
         source.classification == "MANGA_MIHO_APK" -> mihonMangaEngine
         CopyApiNativeMangaSourceEngine.supports(descriptor(source)) -> copyApiMangaEngine
+        DumanwuNativeMangaSourceEngine.supports(descriptor(source)) -> dumanwuNativeEngine
         GoDaNativeMangaSourceEngine.supports(descriptor(source)) -> goDaNativeEngine
         else -> mangaEngine
     }

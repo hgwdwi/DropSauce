@@ -1,0 +1,202 @@
+package io.github.hgwdwi.tsubakireader.next.source
+
+import kotlinx.coroutines.runBlocking
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class DumanwuNativeMangaSourceEngineTest {
+
+    @Test
+    fun nativeSourceCompletesSearchDetailMoreChaptersPagesAndThreeImageAcceptance() = runBlocking {
+        val record = DumanwuNativeSourcePreset.record()
+        val source = descriptor(record)
+        val transport = FakeTransport()
+        val engine = DumanwuNativeMangaSourceEngine(transport)
+
+        assertTrue(DumanwuNativeMangaSourceEngine.supports(source))
+        assertEquals("DUMANWU_NATIVE_V1", record.ruleCompatibility)
+        assertFalse(record.enabled)
+
+        val report = MangaAcceptance { 720 to 960 }.run(
+            engine = engine,
+            source = source,
+            revision = record.sourcePackHash,
+            keyword = "测试作品",
+            title = "作品甲",
+            chapterTitle = "第十二话"
+        )
+
+        assertTrue(
+            "读漫屋五级验收失败：" + report.failedStage + "/" + report.failureCode,
+            report.passed
+        )
+        assertEquals(1, report.searchCount)
+        assertEquals(2, report.chapterCount)
+        assertEquals(3, report.pageCount)
+        assertEquals(3, report.pages.map { it.sha256 }.distinct().size)
+
+        val search = transport.calls.single {
+            it.method == DumanwuHttpMethod.POST && it.url.endsWith("/s")
+        }
+        assertEquals(mapOf("k" to "测试作品"), search.fields)
+
+        val more = transport.calls.single { it.url.endsWith("/morechapter") }
+        assertEquals(mapOf("id" to "OMssxtS"), more.fields)
+        assertEquals("https://www.dumanwu1.com/OMssxtS/", more.headers["Referer"])
+
+        val imageCalls = transport.calls.filter { it.kind == DumanwuResponseKind.IMAGE }
+        assertEquals(3, imageCalls.size)
+        assertTrue(imageCalls.all {
+            it.headers["Referer"] == "https://www.dumanwu1.com/OMssxtS/12.html"
+        })
+    }
+
+    @Test
+    fun presetIsDisabledAndHostPolicyRejectsLookalikesAndHttp() {
+        val record = DumanwuNativeSourcePreset.record()
+        assertFalse(record.enabled)
+        assertEquals("MANGA_NATIVE_JSON", record.classification)
+        assertEquals("DUMANWU_NATIVE_V1", record.ruleCompatibility)
+        assertEquals(
+            "https://www.dumanwu1.com/",
+            DumanwuNativeSource.parseBase("https://www.dumanwu1.com").toString()
+        )
+        assertTrue(DumanwuNativeSource.isAllowedHost("img2.dumanwu1.com"))
+        assertTrue(DumanwuNativeSource.isAllowedHost("xn--ogt125bh6u.luoyacheng.ip-ddns.com"))
+        assertFalse(DumanwuNativeSource.isAllowedHost("www.dumanwu1.com.evil.example"))
+        assertFalse(DumanwuNativeSource.isAllowedHost("evil-dumanwu1.com"))
+        assertTrue(runCatching { DumanwuNativeSource.parseBase("http://www.dumanwu1.com") }.isFailure)
+        assertTrue(runCatching { DumanwuNativeSource.parseBase("https://www.dumanwu1.com/path") }.isFailure)
+    }
+
+    @Test
+    fun rejectsUnsafeBaseAndForgedImageBeforeNetworkAccess() = runBlocking {
+        val record = DumanwuNativeSourcePreset.record()
+        val transport = FakeTransport()
+        val engine = DumanwuNativeMangaSourceEngine(transport)
+        val invalidRaw = record.rawJson.replace("https://www.dumanwu1.com", "https://evil.example")
+        val invalid = SourceDescriptor(
+            record.id, record.name, "https://evil.example", invalidRaw, false
+        )
+        assertTrue(runCatching {
+            engine.search(invalid, MangaSearchRequest("作品"))
+        }.isFailure)
+        assertTrue(transport.calls.isEmpty())
+
+        val source = descriptor(record)
+        val forged = MangaPageRef(
+            pageNumber = 0,
+            imageUrl = "https://outside.example/fake.jpg",
+            referer = "https://www.dumanwu1.com/OMssxtS/12.html"
+        )
+        assertTrue(runCatching { engine.fetchImage(source, forged) }.isFailure)
+        assertTrue(transport.calls.isEmpty())
+    }
+
+    @Test
+    fun rejectsUnsupportedSearchPaginationAndOversizedPageLists() = runBlocking {
+        val record = DumanwuNativeSourcePreset.record()
+        val transport = FakeTransport()
+        val engine = DumanwuNativeMangaSourceEngine(transport)
+        assertTrue(runCatching {
+            engine.searchPage(descriptor(record), MangaSearchRequest("作品", page = 2))
+        }.isFailure)
+        assertTrue(transport.calls.isEmpty())
+
+        val base = DumanwuNativeSource.defaultBase
+        val chapter = base.newBuilder().addPathSegments("OMssxtS/12.html").build()
+        val oversized = buildString {
+            append("<div class='main_img'>")
+            repeat(513) { append("<img src='/images/").append(it).append(".webp'>") }
+            append("</div>")
+        }
+        assertTrue(runCatching {
+            DumanwuNativeSource.pageUrls(oversized, chapter, base)
+        }.isFailure)
+    }
+
+    private fun descriptor(record: io.github.hgwdwi.tsubakireader.next.data.SourceRecordEntity) =
+        SourceDescriptor(
+            id = record.id,
+            name = record.name,
+            baseUrl = record.sourceUrl,
+            rawConfiguration = record.rawJson,
+            enabled = record.enabled
+        )
+
+    private data class RecordedCall(
+        val url: String,
+        val method: DumanwuHttpMethod,
+        val fields: Map<String, String>,
+        val headers: Map<String, String>,
+        val kind: DumanwuResponseKind
+    )
+
+    private class FakeTransport : DumanwuTransport {
+        val calls = mutableListOf<RecordedCall>()
+
+        private val searchHtml = """
+            <div class="item-data"><div class="itemnar">
+              <a href="/OMssxtS/"><img alt="作品甲" data-src="/cover/a.jpg"></a>
+              <span>第十二话</span>
+            </div></div>
+        """.trimIndent()
+
+        private val detailHtml = """
+            <meta property="og:url" content="https://www.dumanwu1.com/OMssxtS/">
+            <div class="himg"><img title="作品甲" data-src="/cover/a.jpg"></div>
+            <span>作者：作者甲</span>
+            <span>标签：动作 科幻</span>
+            <div class="detinfo"><div class="content">作品简介</div></div>
+            <div class="chapterlistload"><ul>
+              <a href="/OMssxtS/12.html"><li>第十二话</li></a>
+            </ul></div>
+            <div class="chaplist-more"><button>更多章节</button></div>
+        """.trimIndent()
+
+        private val chapterHtml = """
+            <div class="main_img">
+              <img data-src="/images/001.webp">
+              <img data-original="/images/002.webp">
+              <img src="/images/003.webp">
+            </div>
+        """.trimIndent()
+
+        private val imageBytes = mapOf(
+            "https://www.dumanwu1.com/images/001.webp" to byteArrayOf(1, 2, 3, 4),
+            "https://www.dumanwu1.com/images/002.webp" to byteArrayOf(5, 6, 7, 8),
+            "https://www.dumanwu1.com/images/003.webp" to byteArrayOf(9, 10, 11, 12)
+        )
+
+        override suspend fun request(
+            url: String,
+            method: DumanwuHttpMethod,
+            fields: Map<String, String>,
+            headers: Map<String, String>,
+            maxBytes: Int,
+            responseKind: DumanwuResponseKind
+        ): ByteArray {
+            calls += RecordedCall(url, method, fields.toMap(), headers.toMap(), responseKind)
+            val parsed = url.toHttpUrl()
+            val bytes = when (responseKind) {
+                DumanwuResponseKind.HTML -> when {
+                    method == DumanwuHttpMethod.POST && parsed.encodedPath == "/s" ->
+                        searchHtml.encodeToByteArray()
+                    parsed.encodedPath == "/" -> "<html>读漫屋</html>".encodeToByteArray()
+                    parsed.encodedPath == "/OMssxtS/" -> detailHtml.encodeToByteArray()
+                    parsed.encodedPath == "/OMssxtS/12.html" -> chapterHtml.encodeToByteArray()
+                    else -> error("Unexpected Dumanwu HTML request: " + url)
+                }
+                DumanwuResponseKind.JSON ->
+                    """{"code":"200","data":[{"chapterid":"10","chaptername":"第十话"}]}""".encodeToByteArray()
+                DumanwuResponseKind.IMAGE ->
+                    imageBytes[url] ?: error("Unexpected Dumanwu image request: " + url)
+            }
+            require(bytes.size <= maxBytes)
+            return bytes
+        }
+    }
+}
