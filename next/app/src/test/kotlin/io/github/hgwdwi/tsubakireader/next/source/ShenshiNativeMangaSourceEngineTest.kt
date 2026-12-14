@@ -147,6 +147,10 @@ class ShenshiNativeMangaSourceEngineTest {
             ShenshiNativeSource.parseBase("https://www.wnacg.buzz").toString()
         )
         assertEquals(
+            "https://www.wnacg.site/",
+            ShenshiNativeSource.parseBase("https://www.wnacg.site").toString()
+        )
+        assertEquals(
             "https://xn--zqss13cbje92k.luoyacheng.ip-ddns.com/",
             ShenshiNativeSource.parseBase(
                 "https://xn--zqss13cbje92k.luoyacheng.ip-ddns.com"
@@ -181,6 +185,18 @@ class ShenshiNativeMangaSourceEngineTest {
     }
 
     @Test
+    fun galleryUrlUsesTheSiteReaderEndpointForIndexPages() {
+        val base = ShenshiNativeSource.defaultBase
+        val index = base.resolve("/photos-index-aid-123.html")!!
+        assertEquals(
+            "/photos-gallery-aid-123.html",
+            ShenshiNativeSource.galleryUrl(index, base).encodedPath
+        )
+        val legacy = base.resolve("/albums/abc.html")!!
+        assertEquals(legacy, ShenshiNativeSource.galleryUrl(legacy, base))
+    }
+
+    @Test
     fun extractsLazyAndScriptImageUrlsButRejectsForeignAlbumUrls() {
         val base = ShenshiNativeSource.defaultBase
         val chapter = base.resolve("/albums/abc.html")!!
@@ -208,6 +224,28 @@ class ShenshiNativeMangaSourceEngineTest {
                 base
             )
         }.isFailure)
+    }
+
+    @Test
+    fun decodesPackedReaderImagesAndResolvesThemAgainstTheShenshiImagePolicy() {
+        val base = ShenshiNativeSource.defaultBase
+        val chapter = base.resolve("/photos-gallery-aid-123.html")!!
+        val urls = listOf(
+            "https://cdn.wnacg.buzz/images/001.webp",
+            "https://cdn.wnacg.buzz/images/002.webp",
+            "https://cdn.wnacg.buzz/images/003.webp"
+        )
+        val json = """["${urls[0]}","${urls[1]}","${urls[2]}"]"""
+        val innerBase64 = java.util.Base64.getEncoder().encodeToString(json.encodeToByteArray())
+        val key = "cawf151c".encodeToByteArray()
+        val xored = innerBase64.encodeToByteArray().mapIndexed { index, byte ->
+            (byte.toInt() xor key[index % key.size].toInt()).toByte()
+        }.toByteArray()
+        val encrypted = java.util.Base64.getEncoder().encodeToString(xored)
+        val script = """eval(function(p,a,c,k,e,d){return p}('var __c0rst96="0";','$encrypted'.split('|'),0,{}))"""
+        val html = """<div class="readerContainer" data-id="5"></div><script>$script</script>"""
+
+        assertEquals(urls, ShenshiNativeSource.pageUrls(html, chapter, base))
     }
 
     @Test
