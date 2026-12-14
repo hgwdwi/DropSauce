@@ -61,11 +61,33 @@ class DumanwuNativeLiveTest {
         assertTrue("读漫屋 live search returned no titles", hits.isNotEmpty())
 
         var selected: Triple<MangaDetail, MangaChapter, Int>? = null
-        for (hit in hits.take(4)) {
-            val detail = runCatching { engine.loadDetail(source, hit.detailUrl) }.getOrNull() ?: continue
-            val chapters = runCatching { engine.loadChapters(source, detail) }.getOrDefault(emptyList())
-            for (chapter in chapters.take(8)) {
-                val pages = runCatching { engine.loadPages(source, chapter) }.getOrDefault(emptyList())
+        val diagnostics = mutableListOf<String>()
+        fun safeError(error: Throwable): String =
+            error.javaClass.simpleName + ":" + error.message.orEmpty()
+                .replace(Regex("""https?://\S+"""), "<url>")
+                .take(140)
+        for ((hitIndex, hit) in hits.take(4).withIndex()) {
+            val detailResult = runCatching { engine.loadDetail(source, hit.detailUrl) }
+            if (detailResult.isFailure) {
+                diagnostics += "hit=" + hitIndex + " detail=" + safeError(detailResult.exceptionOrNull()!!)
+                continue
+            }
+            val detail = detailResult.getOrThrow()
+            val chapterResult = runCatching { engine.loadChapters(source, detail) }
+            if (chapterResult.isFailure) {
+                diagnostics += "hit=" + hitIndex + " chapters=" + safeError(chapterResult.exceptionOrNull()!!)
+                continue
+            }
+            val chapters = chapterResult.getOrThrow()
+            for ((chapterIndex, chapter) in chapters.take(8).withIndex()) {
+                val pageResult = runCatching { engine.loadPages(source, chapter) }
+                if (pageResult.isFailure) {
+                    diagnostics += "hit=" + hitIndex + " chapter=" + chapterIndex +
+                        " pages=" + safeError(pageResult.exceptionOrNull()!!)
+                    continue
+                }
+                val pages = pageResult.getOrThrow()
+                diagnostics += "hit=" + hitIndex + " chapter=" + chapterIndex + " pageCount=" + pages.size
                 if (pages.size >= 3) {
                     selected = Triple(detail, chapter, pages.size)
                     break
@@ -73,8 +95,10 @@ class DumanwuNativeLiveTest {
             }
             if (selected != null) break
         }
-        val (detail, chapter, pageCount) = selected
-            ?: error("读漫屋 live results did not expose a chapter with three image pages")
+        val (detail, chapter, pageCount) = selected ?: run {
+            Log.w("MangaAcceptance", "LIVE_DUMANWU_DIAGNOSTICS " + diagnostics.joinToString(" | ").take(1800))
+            error("读漫屋 live results did not expose a chapter with three image pages")
+        }
 
         val report = MangaAcceptance().run(
             engine = engine,

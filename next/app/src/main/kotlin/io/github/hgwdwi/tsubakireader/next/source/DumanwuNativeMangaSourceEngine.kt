@@ -382,8 +382,15 @@ internal object DumanwuNativeSource {
         require(html.length in 1..MAX_HTML_CHARS)
         val info = workInfo(html, detailUrl, base)
         val document = Jsoup.parse(html, detailUrl.toString())
-        val anchors = document.select(".chapterlistload ul a[href]")
-            .ifEmpty { document.select(".chapterlistload a[href]") }
+        val anchors = document.select(
+            "#chapterlistload ul a[href], .chapterlistload ul a[href], " +
+                ".chapterList .chapterlistload ul a[href]"
+        ).ifEmpty {
+            document.select(
+                "#chapterlistload a[href], .chapterlistload a[href], " +
+                    ".chapterList .chapterlistload a[href]"
+            )
+        }
         val chapters = anchors.mapNotNull { anchor ->
             val url = detailUrl.resolve(anchor.attr("href"))
                 ?.let(::canonicalizeKnownHost) ?: error("读漫屋章节地址无效")
@@ -394,7 +401,10 @@ internal object DumanwuNativeSource {
             title to url.toString()
         }.distinctBy { it.second }
         require(chapters.size <= MAX_CHAPTERS)
-        return ChapterDirectory(info.id, chapters, document.selectFirst(".chaplist-more") != null)
+        val hasMore = document.selectFirst(
+            ".chaplist-more, #chaplist-more, .chapterlist-more"
+        ) != null
+        return ChapterDirectory(info.id, chapters, hasMore)
     }
 
     fun moreChapters(raw: String, workId: String, base: HttpUrl): List<Pair<String, String>> {
@@ -418,10 +428,17 @@ internal object DumanwuNativeSource {
         requireSiteOrigin(chapterUrl, base)
         require(html.length in 1..MAX_HTML_CHARS)
         val document = Jsoup.parse(html, chapterUrl.toString())
-        val decoded = MMLookReaderImageDecoder.decode(
-            html, MAX_HTML_CHARS, MAX_PAGES
-        ) { raw -> parseImageUrl(raw, base).toString() }
-        val urls = decoded ?: document.select(".main_img img").mapNotNull { image ->
+        // Dumanwu has used more than one packed-reader variant. Decode the known static
+        // string-table format when possible, but do not let an unsupported packed script hide
+        // ordinary image nodes that are already present in the document.
+        val decoded = runCatching {
+            MMLookReaderImageDecoder.decode(
+                html, MAX_HTML_CHARS, MAX_PAGES
+            ) { raw -> parseImageUrl(raw, base).toString() }
+        }.getOrNull()
+        val urls = decoded ?: document.select(
+            ".main_img img, .readerContainer img, #barChapter > img.load-src"
+        ).mapNotNull { image ->
             val raw = sequenceOf(
                 image.attr("data-src"), image.attr("data-original"),
                 image.attr("data-lazy-src"), image.attr("src")

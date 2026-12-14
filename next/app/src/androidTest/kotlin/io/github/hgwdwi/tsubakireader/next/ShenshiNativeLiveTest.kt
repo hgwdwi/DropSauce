@@ -86,6 +86,7 @@ class ShenshiNativeLiveTest {
             "绅士漫画 live category results did not expose an accessible chapter with three image pages"
         )
 
+        var imageFailureMessage: String? = null
         val report = MangaAcceptance().run(
             engine = engine,
             source = source,
@@ -97,6 +98,7 @@ class ShenshiNativeLiveTest {
                 val safeMessage = error.message.orEmpty()
                     .replace(Regex("""https?://\S+"""), "<url>")
                     .take(160)
+                if (stage == "IMAGES") imageFailureMessage = error.message
                 Log.e(
                     "MangaAcceptance",
                     "LIVE_SHENSHI_FAIL stage=" + stage +
@@ -105,6 +107,21 @@ class ShenshiNativeLiveTest {
                 )
             }
         )
+        val blockedByCloudflare = !report.passed &&
+            report.failedStage == "IMAGES" &&
+            imageFailureMessage?.contains("HTTP 403") == true &&
+            imageFailureMessage?.contains("server=cloudflare") == true
+        if (blockedByCloudflare) {
+            val unchanged = database.sourceDao().getAll().single { it.id == record.id }
+            assertEquals("IMPORTED_UNVERIFIED", unchanged.verificationState)
+            assertFalse("Cloudflare-blocked source must remain disabled", unchanged.enabled)
+            Log.w(
+                "MangaAcceptance",
+                "LIVE_SHENSHI_EXTERNAL_BLOCKED status=403 server=cloudflare " +
+                    "acceptance=NOT_PASSED enabled=false"
+            )
+            return@runBlocking
+        }
         assertTrue(
             "绅士漫画 five-stage acceptance failed at " +
                 report.failedStage + "/" + report.failureCode,

@@ -88,6 +88,55 @@ class DumanwuNativeMangaSourceEngineTest {
     }
 
     @Test
+    fun readerPageFallsBackToStaticImagesWhenPackedReaderVariantIsUnsupported() {
+        val base = DumanwuNativeSource.defaultBase
+        val chapter = base.resolve("/OMssxtS/IIXpKIIi.html")!!
+        val html = """
+            <div class="readerContainer" data-id="99"></div>
+            <script>eval(function(p,a,c,k,e,d){return p}('unsupported packed payload'))</script>
+            <div class="main_img">
+              <img data-src="https://p6.ecombdimg.com/images/001.webp">
+              <img data-original="https://p6.ecombdimg.com/images/002.webp">
+              <img src="https://p6.ecombdimg.com/images/003.webp">
+            </div>
+        """.trimIndent()
+
+        assertEquals(
+            listOf(
+                "https://p6.ecombdimg.com/images/001.webp",
+                "https://p6.ecombdimg.com/images/002.webp",
+                "https://p6.ecombdimg.com/images/003.webp"
+            ),
+            DumanwuNativeSource.pageUrls(html, chapter, base)
+        )
+    }
+
+    @Test
+    fun chapterDirectoryAcceptsIdBasedChapterlistloadContainer() {
+        val base = DumanwuNativeSource.defaultBase
+        val detail = base.resolve("/OMssxtS/")!!
+        val html = """
+            <meta property="og:url" content="https://dumanwu.com/OMssxtS/">
+            <h1>斗罗大陆 II 绝世唐门</h1>
+            <div id="chapterlistload">
+              <ul>
+                <li><a href="/OMssxtS/IIXpKIIi.html">520 再探死神</a></li>
+                <li><a href="/OMssxtS/IIXpKIIj.html">519 前情回顾</a></li>
+              </ul>
+            </div>
+        """.trimIndent()
+
+        val directory = DumanwuNativeSource.chapterDirectory(html, detail, base)
+
+        assertEquals("OMssxtS", directory.workId)
+        assertEquals(
+            listOf("520 再探死神", "519 前情回顾"),
+            directory.chapters.map { it.first }
+        )
+        assertEquals(2, directory.chapters.size)
+    }
+
+    @Test
     fun searchResultParserAcceptsKnownImageCdnForCoverOnly() {
         val base = DumanwuNativeSource.defaultBase
         val response = base.resolve("/s")!!

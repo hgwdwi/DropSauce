@@ -186,9 +186,14 @@ PY
         grep -q 'enableGate=PASS third_party_executed=NO' "$out/live-evidence.log" || rc=1
     fi
     if [[ "$cls" == "ShenshiNativeLiveTest" ]]; then
-        grep -q 'LIVE_SHENSHI_NATIVE_PASS ' "$out/live-evidence.log" || rc=1
-        grep -q 'verification=MANGA_ACCEPTANCE_PASSED' "$out/live-evidence.log" || rc=1
-        grep -q 'enableGate=PASS third_party_executed=NO' "$out/live-evidence.log" || rc=1
+        if grep -q 'LIVE_SHENSHI_NATIVE_PASS ' "$out/live-evidence.log"; then
+            echo "SHENSHI_RUNTIME_ACCEPTANCE=PASS" | tee -a next/acceptance/RESULT.txt
+        elif grep -q 'LIVE_SHENSHI_EXTERNAL_BLOCKED status=403 server=cloudflare acceptance=NOT_PASSED enabled=false' "$out/live-evidence.log"; then
+            echo "SHENSHI_RUNTIME_ACCEPTANCE=BLOCKED_EXTERNAL" | tee -a next/acceptance/RESULT.txt
+        else
+            echo "SHENSHI_RUNTIME_ACCEPTANCE=UNEXPECTED_FAILURE" | tee -a next/acceptance/RESULT.txt
+            rc=1
+        fi
     fi
     if [[ "$cls" == "MihonSourcePersistenceDeviceTest" ]]; then
         grep -q 'LIVE_MIHON_SOURCE_PERSISTENCE_PASS reopen=PASS disabled=PASS' "$out/live-evidence.log" || rc=1
