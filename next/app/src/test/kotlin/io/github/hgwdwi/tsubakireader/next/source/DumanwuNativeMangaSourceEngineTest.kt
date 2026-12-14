@@ -1,5 +1,6 @@
 package io.github.hgwdwi.tsubakireader.next.source
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.junit.Assert.assertEquals
@@ -8,6 +9,34 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DumanwuNativeMangaSourceEngineTest {
+
+    @Test
+    fun connectivityCheckPropagatesCoroutineCancellation() = runBlocking {
+        val record = DumanwuNativeSourcePreset.record()
+        val transport = object : DumanwuTransport {
+            override suspend fun request(
+                url: String,
+                method: DumanwuHttpMethod,
+                fields: Map<String, String>,
+                headers: Map<String, String>,
+                maxBytes: Int,
+                responseKind: DumanwuResponseKind
+            ): ByteArray = throw CancellationException("test cancellation")
+        }
+        val engine = DumanwuNativeMangaSourceEngine(transport)
+
+        val failure = runCatching { engine.test(descriptor(record)) }.exceptionOrNull()
+        assertTrue("Cancellation must propagate to the caller", failure is CancellationException)
+    }
+
+    @Test
+    fun allowlistAcceptsKnownHostsButRejectsUnrelatedDumanwuNumberedDomains() {
+        assertTrue(DumanwuNativeSource.isAllowedHost("www.dumanwu.com"))
+        assertTrue(DumanwuNativeSource.isAllowedHost("img2.dumanwu1.com"))
+        assertFalse(DumanwuNativeSource.isAllowedHost("www.dumanwu2.com"))
+        assertFalse(DumanwuNativeSource.isAllowedHost("img.dumanwu99.com"))
+        assertFalse(DumanwuNativeSource.isAllowedHost("dumanwu.com.evil.example"))
+    }
 
     @Test
     fun migrationPreservesSourceIdAndInvalidatesOldAcceptanceWhenHostChanges() {
