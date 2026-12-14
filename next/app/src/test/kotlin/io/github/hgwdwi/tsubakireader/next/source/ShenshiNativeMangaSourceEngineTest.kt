@@ -174,7 +174,7 @@ class ShenshiNativeMangaSourceEngineTest {
             "https://cdn.wnacg.buzz/001.webp".toHttpUrl(), base
         ))
         assertFalse(ShenshiNativeSource.isAllowedImageUrl(
-            "http://cdn.wn03.ru/001.webp".toHttpUrl(), base
+            "http://cdn.wnacg.buzz/001.webp".toHttpUrl(), base
         ))
         assertFalse(ShenshiNativeSource.isAllowedImageUrl(
             "https://127.0.0.1/001.webp".toHttpUrl(), base
@@ -202,9 +202,9 @@ class ShenshiNativeMangaSourceEngineTest {
         val chapter = base.resolve("/albums/abc.html")!!
         val html = """
             <div class="album-content">
-              <img data-src="//cdn.wn03.ru/images/001.webp">
+              <img data-src="//cdn.wnacg.buzz/images/001.webp">
             </div>
-            <script>var pageImage = "//cdn.wn03.ru/images/002.jpg";</script>
+            <script>var pageImage = "//cdn.wnacg.buzz/images/002.jpg";</script>
         """.trimIndent()
         assertEquals(
             listOf(
@@ -276,7 +276,7 @@ class ShenshiNativeMangaSourceEngineTest {
                 filters = listOf(MangaSourceFilterValue(index = 0, value = "1"))
             )
         )
-        assertEquals("/albums-index-cate-1.html", transport.htmlCalls.last().first.encodedPath)
+        assertEquals("/albums-index-page-1-cate-1.html", transport.htmlCalls.last().first.encodedPath)
         assertEquals(listOf("作品甲"), category.hits.map { it.title })
 
         val tag = engine.searchPage(
@@ -330,7 +330,7 @@ class ShenshiNativeMangaSourceEngineTest {
         private val firstCollectionPage = """
             <ul id="classify_container">
               <li class="cate-1">
-                <a href="/albums/abc.html"><img alt="[作者甲]-作品甲" data-src="//cdn.wn03.ru/covers/a.webp"></a>
+                <a href="/albums/abc.html"><img alt="[作者甲]-作品甲" data-src="//cdn.wnacg.buzz/covers/a.webp"></a>
                 <div class="info">120张图</div>
               </li>
               <li class="cate-12">
@@ -355,7 +355,7 @@ class ShenshiNativeMangaSourceEngineTest {
         private val singleSearchPage = """
             <ul id="classify_container">
               <li class="cate-1">
-                <a href="/albums/abc.html"><img alt="[作者甲]-作品甲" data-src="//cdn.wn03.ru/covers/a.webp"></a>
+                <a href="/albums/abc.html"><img alt="[作者甲]-作品甲" data-src="//cdn.wnacg.buzz/covers/a.webp"></a>
                 <div class="info">120张图</div>
               </li>
             </ul>
@@ -369,9 +369,9 @@ class ShenshiNativeMangaSourceEngineTest {
                 <span>作者：作者甲</span>
                 <p class="description">作品简介</p>
                 <div class="album-content">
-                  <img data-src="//cdn.wn03.ru/images/001.webp">
-                  <img data-original="//cdn.wn03.ru/images/002.webp">
-                  <img src="//cdn.wn03.ru/images/003.webp">
+                  <img data-src="//cdn.wnacg.buzz/images/001.webp">
+                  <img data-original="//cdn.wnacg.buzz/images/002.webp">
+                  <img src="//cdn.wnacg.buzz/images/003.webp">
                 </div>
               </body>
             </html>
