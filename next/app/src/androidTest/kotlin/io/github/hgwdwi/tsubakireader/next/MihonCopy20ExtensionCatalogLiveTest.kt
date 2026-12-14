@@ -41,7 +41,7 @@ class MihonCopy20ExtensionCatalogLiveTest {
         composeRule.onNodeWithTag("browse-section-extensions").performClick()
 
         mainList.performScrollToNode(hasTestTag("extension-catalog-load"))
-        composeRule.onNodeWithText("CopyManga Copy20").performClick()
+        composeRule.onNodeWithText("Copy20").performClick()
         composeRule.onNodeWithTag("extension-catalog-load").performClick()
 
         composeRule.waitUntil(90_000) {
