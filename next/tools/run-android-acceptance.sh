@@ -37,7 +37,7 @@ run_class() {
     local out="next/acceptance/$cls"
     local timeout_seconds=240
     case "$cls" in
-        MangaReaderUiTest|MangaMainActivityUiTest|BrowseResultCardsUiTest|MihonHomeNavigationUiTest|BuiltInNovelSourceUiTest|MihonExtensionCatalogUiTest|MihonExtensionApkPreparationUiTest|MangaDiscoveryControlsUiTest|MangaChapterListControlsUiTest)
+        MangaReaderUiTest|MangaMainActivityUiTest|BrowseResultCardsUiTest|MihonHomeNavigationUiTest|BuiltInNovelSourceUiTest|MihonExtensionCatalogUiTest|MihonCopy20ExtensionCatalogLiveTest|MihonExtensionApkPreparationUiTest|MangaDiscoveryControlsUiTest|MangaChapterListControlsUiTest)
             timeout_seconds=300
             ;;
         MangaLiveNetworkTest|NativeMangaMainActivityLiveTest|GoDaNativeLiveTest|GoDaNativeMainActivityLiveTest|NovelCatalogLiveTest)
@@ -168,6 +168,10 @@ PY
         grep -q 'LIVE_CATALOG_UI_PASS total=' "$out/live-evidence.log" || rc=1
         grep -q 'third_party_executed=NO' "$out/live-evidence.log" || rc=1
     fi
+    if [[ "$cls" == "MihonCopy20ExtensionCatalogLiveTest" ]]; then
+        grep -q 'LIVE_COPY20_CATALOG_PASS store=TheNano' "$out/live-evidence.log" || rc=1
+        grep -q 'signer=PINNED nsfw=VISIBLE apk_downloaded=NO third_party_executed=NO' "$out/live-evidence.log" || rc=1
+    fi
     if [[ "$cls" == "MihonExtensionApkPreparationUiTest" ]]; then
         grep -q 'LIVE_MIHON_APK_PREPARE_PASS package=' "$out/live-evidence.log" || rc=1
         grep -q 'LIVE_MIHON_INSTALL_CONFIRM_CANCEL_PASS package=' "$out/live-evidence.log" || rc=1
@@ -189,6 +193,7 @@ run_class BrowseResultCardsUiTest 1
 run_class MihonHomeNavigationUiTest 1
 run_class BuiltInNovelSourceUiTest 1
 run_class MihonExtensionCatalogUiTest 1
+run_class MihonCopy20ExtensionCatalogLiveTest 1
 run_class MihonExtensionApkPreparationUiTest 1
 run_class MangaDiscoveryControlsUiTest 3
 run_class MangaChapterListControlsUiTest 1
