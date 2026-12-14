@@ -40,7 +40,7 @@ class ShenshiNativeMangaSourceEngineTest {
         assertEquals(3, report.pages.map { it.sha256 }.distinct().size)
         assertTrue(transport.htmlCalls.any { it.first.encodedPath == "/q/" })
         assertTrue(transport.imageCalls.all {
-            it.second.toString() == "https://www.wn03.ru/albums/abc.html"
+            it.second.toString() == "https://www.wnacg.buzz/albums/abc.html"
         })
     }
 
@@ -53,7 +53,7 @@ class ShenshiNativeMangaSourceEngineTest {
 
         val category = ShenshiNativeSource.searchRequest(base, "■1")
         assertEquals("category", category.mode)
-        assertEquals("/albums-index-cate-1.html", category.url.encodedPath)
+        assertEquals("/albums-index-page-1-cate-1.html", category.url.encodedPath)
         assertEquals(
             "/albums-index-page-2-cate-1.html",
             ShenshiNativeSource.searchRequest(base, "■1", 2).url.encodedPath
@@ -120,9 +120,9 @@ class ShenshiNativeMangaSourceEngineTest {
         val transport = FakeTransport()
         val engine = ShenshiNativeMangaSourceEngine(transport)
 
-        val invalidRaw = record.rawJson.replace("https://www.wn03.ru", "https://www.wn03.ru.evil.example")
+        val invalidRaw = record.rawJson.replace("https://www.wnacg.buzz", "https://www.wnacg.buzz.evil.example")
         val invalid = SourceDescriptor(
-            record.id, record.name, "https://www.wn03.ru.evil.example",
+            record.id, record.name, "https://www.wnacg.buzz.evil.example",
             invalidRaw, false
         )
         assertTrue(runCatching {
@@ -134,7 +134,7 @@ class ShenshiNativeMangaSourceEngineTest {
         val forged = MangaPageRef(
             pageNumber = 0,
             imageUrl = "https://outside.example/fake.jpg",
-            referer = "https://www.wn03.ru/albums/abc.html"
+            referer = "https://www.wnacg.buzz/albums/abc.html"
         )
         assertTrue(runCatching { engine.fetchImage(source, forged) }.isFailure)
         assertTrue(transport.imageCalls.isEmpty())
@@ -143,8 +143,8 @@ class ShenshiNativeMangaSourceEngineTest {
     @Test
     fun baseAndImagePoliciesRejectHttpPrivateAndLookalikeHosts() {
         assertEquals(
-            "https://www.wn03.ru/",
-            ShenshiNativeSource.parseBase("https://www.wn03.ru").toString()
+            "https://www.wnacg.buzz/",
+            ShenshiNativeSource.parseBase("https://www.wnacg.buzz").toString()
         )
         assertEquals(
             "https://xn--zqss13cbje92k.luoyacheng.ip-ddns.com/",
@@ -155,19 +155,19 @@ class ShenshiNativeMangaSourceEngineTest {
         for (invalid in listOf(
             "http://www.wn03.ru/",
             "https://user@www.wn03.ru/",
-            "https://www.wn03.ru/path/",
-            "https://www.wn03.ru.evil.example/",
+            "https://www.wnacg.buzz/path/",
+            "https://www.wnacg.buzz.evil.example/",
             "https://localhost/",
             "https://127.0.0.1/",
             "https://example.test/",
-            "https://www.wn03.ru:8443/"
+            "https://www.wnacg.buzz:8443/"
         )) {
             assertTrue("Should reject " + invalid,
                 runCatching { ShenshiNativeSource.parseBase(invalid) }.isFailure)
         }
         val base = ShenshiNativeSource.defaultBase
         assertTrue(ShenshiNativeSource.isAllowedImageUrl(
-            "https://cdn.wn03.ru/001.webp".toHttpUrl(), base
+            "https://cdn.wnacg.buzz/001.webp".toHttpUrl(), base
         ))
         assertFalse(ShenshiNativeSource.isAllowedImageUrl(
             "http://cdn.wn03.ru/001.webp".toHttpUrl(), base
@@ -192,8 +192,8 @@ class ShenshiNativeMangaSourceEngineTest {
         """.trimIndent()
         assertEquals(
             listOf(
-                "https://cdn.wn03.ru/images/001.webp",
-                "https://cdn.wn03.ru/images/002.jpg"
+                "https://cdn.wnacg.buzz/images/001.webp",
+                "https://cdn.wnacg.buzz/images/002.jpg"
             ),
             ShenshiNativeSource.pageUrls(html, chapter, base)
         )
@@ -340,9 +340,9 @@ class ShenshiNativeMangaSourceEngineTest {
         """.trimIndent()
 
         private val imageBytes = mapOf(
-            "https://cdn.wn03.ru/images/001.webp" to byteArrayOf(1, 2, 3, 4),
-            "https://cdn.wn03.ru/images/002.webp" to byteArrayOf(5, 6, 7, 8),
-            "https://cdn.wn03.ru/images/003.webp" to byteArrayOf(9, 10, 11, 12)
+            "https://cdn.wnacg.buzz/images/001.webp" to byteArrayOf(1, 2, 3, 4),
+            "https://cdn.wnacg.buzz/images/002.webp" to byteArrayOf(5, 6, 7, 8),
+            "https://cdn.wnacg.buzz/images/003.webp" to byteArrayOf(9, 10, 11, 12)
         )
 
         override suspend fun htmlGet(url: HttpUrl, referer: HttpUrl): String {
