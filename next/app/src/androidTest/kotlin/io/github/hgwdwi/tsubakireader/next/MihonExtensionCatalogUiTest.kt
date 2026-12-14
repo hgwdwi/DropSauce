@@ -38,6 +38,15 @@ class MihonExtensionCatalogUiTest {
         composeRule.onNodeWithTag("navigation-tab-browse").performClick()
         mainList.performScrollToNode(hasTestTag("browse-section-extensions"))
         composeRule.onNodeWithTag("browse-section-extensions").performClick()
+        mainList.performScrollToNode(hasTestTag("extension-repo-copy3000"))
+        composeRule.onNodeWithTag("extension-repo-copy3000").performClick()
+        composeRule.onNodeWithTag("extension-current-repo").assertTextEquals("当前仓库：Copy3000 / 热漫")
+        composeRule.onNodeWithTag("extension-repo-keiyoushi").performClick()
+        composeRule.onNodeWithTag("extension-current-repo").assertTextEquals("当前仓库：Keiyoushi")
+        composeRule.onNodeWithTag("extension-catalog-custom-repo-toggle").performClick()
+        assertTrue("Custom repository input should expand on demand",
+            composeRule.onAllNodesWithTag("extension-custom-repo-url").fetchSemanticsNodes().isNotEmpty())
+        composeRule.onNodeWithTag("extension-catalog-custom-repo-toggle").performClick()
         mainList.performScrollToNode(hasTestTag("extension-catalog-load"))
         composeRule.onNodeWithTag("extension-catalog-load").performClick()
 
