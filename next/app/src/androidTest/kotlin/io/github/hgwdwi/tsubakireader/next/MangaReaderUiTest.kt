@@ -305,6 +305,8 @@ class MangaReaderUiTest {
         runBlocking {
             store.clearCache()
             store.saveMode(MangaReadingMode.VERTICAL)
+            store.saveSideTapEnabled(true)
+            store.saveShowQuickModes(true)
         }
 
         val images = mapOf(
@@ -405,6 +407,35 @@ class MangaReaderUiTest {
                 composeRule.onAllNodesWithText("3 / 3").fetchSemanticsNodes().isNotEmpty()
             }
 
+            // Compact controls and tap navigation are independently configurable.
+            composeRule.onNodeWithContentDescription("阅读设置").performClick()
+            composeRule.onNodeWithTag("reader-side-tap-switch").performScrollTo().performClick()
+            composeRule.onNodeWithTag("reader-quick-modes-switch").performScrollTo().performClick()
+            composeRule.onNodeWithText("完成").performScrollTo().performClick()
+            composeRule.waitUntil(10_000) {
+                composeRule.onAllNodesWithTag("reader-quick-mode-row").fetchSemanticsNodes().isEmpty()
+            }
+            assertTrue(!MangaReaderStore(context).sideTapEnabled())
+            assertTrue(!MangaReaderStore(context).showQuickModes())
+
+            composeRule.onNodeWithContentDescription("阅读设置").performClick()
+            composeRule.onNodeWithText("模式 · 横向从左到右").performScrollTo().performClick()
+            composeRule.onNodeWithText("完成").performScrollTo().performClick()
+            composeRule.waitUntil(10_000) {
+                store.mode() == MangaReadingMode.LTR &&
+                    composeRule.onAllNodesWithText("3 / 3").fetchSemanticsNodes().isNotEmpty()
+            }
+            // Reopen to confirm that disabling the quick row does not remove access to settings.
+            composeRule.onNodeWithContentDescription("阅读设置").performClick()
+            composeRule.onNodeWithTag("reader-side-tap-switch").performScrollTo().performClick()
+            composeRule.onNodeWithTag("reader-quick-modes-switch").performScrollTo().performClick()
+            composeRule.onNodeWithText("完成").performScrollTo().performClick()
+            composeRule.waitUntil(10_000) {
+                composeRule.onAllNodesWithTag("reader-quick-mode-row").fetchSemanticsNodes().isNotEmpty()
+            }
+            assertTrue(MangaReaderStore(context).sideTapEnabled())
+            assertTrue(MangaReaderStore(context).showQuickModes())
+
             // Move to the next chapter; the reader must reload its page references and reset to page 1.
             composeRule.onNodeWithText("后一列表章").performClick()
             composeRule.waitUntil(10_000) {
@@ -421,6 +452,8 @@ class MangaReaderUiTest {
             composeRule.waitForIdle()
             runBlocking {
                 store.saveMode(MangaReadingMode.VERTICAL)
+                store.saveSideTapEnabled(true)
+                store.saveShowQuickModes(true)
                 store.clearCache()
             }
         }
