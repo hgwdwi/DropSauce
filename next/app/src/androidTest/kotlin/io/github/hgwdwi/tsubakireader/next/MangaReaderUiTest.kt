@@ -387,6 +387,24 @@ class MangaReaderUiTest {
                 composeRule.onAllNodesWithText("3 / 3").fetchSemanticsNodes().isNotEmpty()
             }
 
+            // Tap navigation is available only when the controls are hidden.
+            readerContent.performTouchInput { click(center) }
+            readerContent.performTouchInput { click(androidx.compose.ui.geometry.Offset(center.x * 0.2f, center.y)) }
+            composeRule.waitUntil(10_000) { store.restore(session) == 1 }
+            readerContent.performTouchInput { click(androidx.compose.ui.geometry.Offset(center.x * 1.8f, center.y)) }
+            composeRule.waitUntil(10_000) { store.restore(session) == 2 }
+            readerContent.performTouchInput { click(center) }
+            composeRule.onNodeWithText("横向从右到左").performScrollTo().performClick()
+            readerContent.performTouchInput { click(center) }
+            readerContent.performTouchInput { click(androidx.compose.ui.geometry.Offset(center.x * 1.8f, center.y)) }
+            composeRule.waitUntil(10_000) { store.restore(session) == 1 }
+            readerContent.performTouchInput { click(androidx.compose.ui.geometry.Offset(center.x * 0.2f, center.y)) }
+            composeRule.waitUntil(10_000) { store.restore(session) == 2 }
+            readerContent.performTouchInput { click(center) }
+            composeRule.waitUntil(10_000) {
+                composeRule.onAllNodesWithText("3 / 3").fetchSemanticsNodes().isNotEmpty()
+            }
+
             // Move to the next chapter; the reader must reload its page references and reset to page 1.
             composeRule.onNodeWithText("后一列表章").performClick()
             composeRule.waitUntil(10_000) {
