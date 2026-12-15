@@ -415,6 +415,13 @@ class MangaMainActivityUiTest {
             composeRule.onNodeWithTag(chapterTag).performClick()
             waitForReaderPage(2, 3, 30_000)
 
+            // The new detail shortcut must also reopen the exact saved chapter and page.
+            composeRule.onNodeWithText("返回").performClick()
+            mainList.performScrollToNode(hasTestTag("manga-detail-resume"))
+            composeRule.onNodeWithTag("manga-detail-resume").performClick()
+            waitForReaderPage(2, 3, 30_000)
+            Log.i("MangaAcceptance", "MANGA_DETAIL_RESUME_PASS")
+
             // Switching direction must retain the logical page. In RTL, a rightward
             // swipe advances the chapter and a leftward swipe returns to the prior page.
             composeRule.onNodeWithText("横向从右到左").performScrollTo().performClick()
