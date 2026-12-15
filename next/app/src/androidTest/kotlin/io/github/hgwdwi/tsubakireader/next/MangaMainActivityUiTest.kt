@@ -13,6 +13,10 @@ import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeRight
+import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -375,6 +379,23 @@ class MangaMainActivityUiTest {
             mainList.performScrollToNode(hasTestTag(chapterTag))
             composeRule.onNodeWithTag(chapterTag).performClick()
             waitForReaderPage(2, 3, 30_000)
+
+            // Switching direction must retain the logical page. In RTL, a rightward
+            // swipe advances the chapter and a leftward swipe returns to the prior page.
+            composeRule.onNodeWithText("横向从右到左").performScrollTo().performClick()
+            waitForReaderPage(2, 3, 30_000)
+            assertEquals(MangaReadingMode.RTL, readerStore.mode())
+            composeRule.onNodeWithContentDescription("第 2 页").performTouchInput { swipeRight() }
+            waitForReaderPage(3, 3, 30_000)
+            composeRule.waitUntil(30_000) { savedProgress()?.page == 2 }
+            composeRule.onNodeWithContentDescription("第 3 页").performTouchInput { swipeLeft() }
+            waitForReaderPage(2, 3, 30_000)
+            composeRule.waitUntil(30_000) { savedProgress()?.page == 1 }
+
+            composeRule.onNodeWithText("横向从左到右").performScrollTo().performClick()
+            waitForReaderPage(2, 3, 30_000)
+            assertEquals(MangaReadingMode.LTR, readerStore.mode())
+            Log.i("MangaAcceptance", "MANGA_RTL_GESTURE_MODE_SWITCH_PASS")
 
             composeRule.onNodeWithText("下一页").performClick()
             waitForReaderPage(3, 3, 30_000)
