@@ -50,7 +50,8 @@ class NovelCatalogLiveTest {
                 " enabled=false search_verified=NO")
         } else {
             Log.w("MangaAcceptance", "LIVE_LK_PUBLIC_BOOK_NOT_PASSED reason=" +
-                (error?.javaClass?.simpleName ?: "unknown") + " enabled=false search_verified=NO")
+                (error?.javaClass?.simpleName ?: "unknown") + " message=" + (error?.message ?: "").take(180) +
+                " enabled=false search_verified=NO")
         }
         // Independently measure the current search pages and expanded catalogue.
         // Do not hide a failing stage behind a successful two-chapter fixture.
@@ -82,7 +83,8 @@ class NovelCatalogLiveTest {
         if (expanded.isSuccess) {
             Log.i("MangaAcceptance", "LIVE_LK_EXPANDED_TOC_PASS chapters=36 locked=" + expanded.getOrThrow() + " enabled=false")
         } else {
-            Log.w("MangaAcceptance", "LIVE_LK_EXPANDED_TOC_NOT_PASSED reason=" + expanded.exceptionOrNull()?.javaClass?.simpleName + " enabled=false")
+            Log.w("MangaAcceptance", "LIVE_LK_EXPANDED_TOC_NOT_PASSED reason=" + expanded.exceptionOrNull()?.javaClass?.simpleName +
+                " message=" + (expanded.exceptionOrNull()?.message ?: "").take(180) + " enabled=false")
         }
         // Diagnostics do not establish complete source verification.
         assertFalse(source.enabled)
