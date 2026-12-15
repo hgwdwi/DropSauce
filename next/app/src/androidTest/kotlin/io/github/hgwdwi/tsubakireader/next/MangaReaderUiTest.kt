@@ -14,6 +14,8 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
@@ -474,6 +476,30 @@ class MangaReaderUiTest {
                 engine.loadedChapters.contains("第二话"))
             assertTrue("The third chapter must not load before the reader approaches the end of chapter two",
                 !engine.loadedChapters.contains("第三话"))
+
+            // The page counter is relative to the currently active chapter, not the
+            // first chapter in the continuous list. Jump in both directions and
+            // verify that independently persisted chapter-one progress is untouched.
+            val firstChapterProgress = store.restore(session)
+            composeRule.onNodeWithTag("manga-reader-page-counter").performClick()
+            composeRule.onNode(hasSetTextAction()).performTextReplacement("3")
+            composeRule.onNodeWithText("跳转").performClick()
+            composeRule.waitUntil(20_000) {
+                store.restore(secondSession) == 2 &&
+                    composeRule.onAllNodesWithText("3 / 5").fetchSemanticsNodes().isNotEmpty() &&
+                    composeRule.onAllNodesWithContentDescription("第二话 · 第 3 页")
+                        .fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithTag("manga-reader-page-counter").performClick()
+            composeRule.onNode(hasSetTextAction()).performTextReplacement("1")
+            composeRule.onNodeWithText("跳转").performClick()
+            composeRule.waitUntil(20_000) {
+                store.restore(secondSession) == 0 &&
+                    composeRule.onAllNodesWithText("1 / 5").fetchSemanticsNodes().isNotEmpty() &&
+                    composeRule.onAllNodesWithContentDescription("第二话 · 第 1 页")
+                        .fetchSemanticsNodes().isNotEmpty()
+            }
+            assertEquals(firstChapterProgress, store.restore(session))
         } finally {
             composeRule.waitForIdle()
             runBlocking {
