@@ -51,32 +51,23 @@ class MangaImageDecoderTest {
     }
 
     @Test
-    fun tallAvifIsDecodedIntoBoundedVerticalTiles() {
+    fun tallAvifIsDownsampledBeforeBitmapAllocation() {
         val bytes = fixture(TALL_AVIF)
         val info = MangaImageDecoder.inspect(bytes)
         assertEquals(MangaImageFormat.AVIF, info.format)
         assertEquals(1024, info.sourceWidth)
         assertEquals(20_000, info.sourceHeight)
-        assertTrue(info.requiresTiling)
+        assertTrue(!info.requiresTiling)
         assertEquals(2, info.sampleSize)
-        assertEquals(5, info.tileCount)
+        assertEquals(1, info.tileCount)
 
-        val first = MangaImageDecoder.decodeRegion(bytes, info, 0)
+        val bitmap = MangaImageDecoder.decode(bytes)
         try {
-            assertEquals(512, first.width)
-            assertEquals(2048, first.height)
-            assertTrue(first.allocationByteCount <= 2_000_000 * 4)
+            assertEquals(512, bitmap.width)
+            assertEquals(10_000, bitmap.height)
+            assertTrue(bitmap.allocationByteCount <= 8_000_000 * 4)
         } finally {
-            first.recycle()
-        }
-
-        val last = MangaImageDecoder.decodeRegion(bytes, info, info.tileCount - 1)
-        try {
-            assertEquals(512, last.width)
-            assertEquals(1808, last.height)
-            assertTrue(last.allocationByteCount <= 2_000_000 * 4)
-        } finally {
-            last.recycle()
+            bitmap.recycle()
         }
     }
 
