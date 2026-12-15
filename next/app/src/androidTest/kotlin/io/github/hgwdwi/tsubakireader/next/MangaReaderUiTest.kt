@@ -218,9 +218,23 @@ class MangaReaderUiTest {
 
             val outerRangeBefore = verticalScrollRange("webtoon-continuous-list")?.first
                 ?: error("The outer continuous reader must expose its vertical scroll range")
+            // Wait for the final decoded tile before driving the actual nested-scroll
+            // handoff. A fast fling may otherwise detach the tile list before the
+            // asynchronous bitmap has produced a content-description node.
+            composeRule.onNodeWithTag("webtoon-tile-list")
+                .performScrollToIndex(info.tileCount - 1)
+            composeRule.waitUntil(15_000) {
+                composeRule.onAllNodesWithContentDescription(lastTile)
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithContentDescription(lastTile).assertIsDisplayed()
+            val outerAfterPositioning = verticalScrollRange("webtoon-continuous-list")?.first
+                ?: error("The outer continuous reader disappeared during inner positioning")
+            assertTrue("Positioning the inner tile list must not move the outer list",
+                kotlin.math.abs(outerAfterPositioning - outerRangeBefore) <= 1f)
             var innerValueBeforeHandoff = 0f
             var innerMaxBeforeHandoff = 0f
-            var lastTileObserved = false
+            var lastTileObserved = true
             var outerHandoffObserved = false
 
             // A single swipe can finish the inner list and hand its remaining delta
