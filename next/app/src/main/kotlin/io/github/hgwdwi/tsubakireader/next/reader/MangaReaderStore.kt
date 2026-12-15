@@ -51,13 +51,9 @@ class MangaReaderStore(context: Context) {
         prefetchPage(session, position)
     }
 
-    fun mode(): MangaReadingMode = runCatching {
-        MangaReadingMode.valueOf(prefs.getString("mode", MangaReadingMode.VERTICAL.name).orEmpty())
-    }.getOrDefault(MangaReadingMode.VERTICAL)
+    fun mode(): MangaReadingMode = savedMode(app)
 
-    fun saveMode(mode: MangaReadingMode) {
-        prefs.edit().putString("mode", mode.name).apply()
-    }
+    fun saveMode(mode: MangaReadingMode) = persistMode(app, mode)
 
     fun restore(session: MangaReaderSession) =
         restorePage(prefs.getInt("page:" + session.progressKey, 0), session.pages.size)
@@ -268,6 +264,31 @@ class MangaReaderStore(context: Context) {
     }
 
     companion object {
+        fun savedMode(context: Context): MangaReadingMode = runCatching {
+            val preferences = context.applicationContext.getSharedPreferences(
+                "manga-reader-progress-v1", Context.MODE_PRIVATE
+            )
+            MangaReadingMode.valueOf(
+                preferences.getString("mode", MangaReadingMode.VERTICAL.name).orEmpty()
+            )
+        }.getOrDefault(MangaReadingMode.VERTICAL)
+
+        fun persistMode(context: Context, mode: MangaReadingMode) {
+            context.applicationContext.getSharedPreferences(
+                "manga-reader-progress-v1", Context.MODE_PRIVATE
+            ).edit().putString("mode", mode.name).apply()
+        }
+
+        fun savedPage(context: Context, session: MangaReaderSession): Int {
+            val preferences = context.applicationContext.getSharedPreferences(
+                "manga-reader-progress-v1", Context.MODE_PRIVATE
+            )
+            return restorePage(
+                preferences.getInt("page:" + session.progressKey, 0),
+                session.pages.size,
+            )
+        }
+
         private val CACHE_LOCK = Mutex()
         private val KEY_LOCKS = Array(KEY_LOCK_STRIPES) { Mutex() }
         private val DOWNLOAD_SLOTS = Semaphore(MAX_PARALLEL_IMAGE_LOADS)

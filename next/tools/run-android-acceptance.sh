@@ -235,7 +235,7 @@ run_class MihonCopy20ExtensionCatalogLiveTest 1
 run_class MihonExtensionApkPreparationUiTest 1
 run_class MangaDiscoveryControlsUiTest 3
 run_class MangaChapterListControlsUiTest 1
-run_class LibraryDatabaseTest 7
+run_class LibraryDatabaseTest 9
 run_class MangaLiveNetworkTest 4
 run_class NativeMangaMainActivityLiveTest 1
 run_class GoDaNativeLiveTest 1

@@ -103,6 +103,64 @@ data class MangaChapterProgress(
     val completed: Boolean
 )
 
+@Entity(tableName = "manga_reader_resume")
+data class MangaReaderResumeEntity(
+    @PrimaryKey val id: Int = 1,
+    val workId: String?,
+    val sourceId: String,
+    val sourceName: String,
+    val sourceRevision: String,
+    val bookKey: String,
+    val bookTitle: String,
+    val chapterUrl: String,
+    val chapterTitle: String,
+    val chapterOrder: Int,
+    val page: Int,
+    val readingMode: String,
+    val active: Boolean = true,
+    val updatedAtEpochMs: Long
+)
+
+@Dao
+abstract class MangaReaderResumeDao {
+    @Query("SELECT * FROM manga_reader_resume WHERE id = 1")
+    abstract suspend fun get(): MangaReaderResumeEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    abstract suspend fun put(record: MangaReaderResumeEntity)
+
+    @Query(
+        "UPDATE manga_reader_resume SET active = 0, " +
+            "updatedAtEpochMs = CASE WHEN updatedAtEpochMs >= :atEpochMs " +
+            "THEN updatedAtEpochMs + 1 ELSE :atEpochMs END WHERE id = 1"
+    )
+    abstract suspend fun markInactive(atEpochMs: Long): Int
+
+    @Query("DELETE FROM manga_reader_resume WHERE id = 1")
+    abstract suspend fun delete()
+
+    /** A newly opened chapter supersedes any older active or dismissed intent. */
+    @Transaction
+    open suspend fun begin(record: MangaReaderResumeEntity) {
+        val previous = get()
+        val timestamp = maxOf(record.updatedAtEpochMs, (previous?.updatedAtEpochMs ?: 0L) + 1L)
+        put(record.copy(id = 1, active = true, updatedAtEpochMs = timestamp))
+    }
+
+    /**
+     * Progress callbacks can arrive out of order. Ignore callbacks after an explicit close,
+     * and never let an older page overwrite a newer persisted resume position.
+     */
+    @Transaction
+    open suspend fun saveIfNewer(record: MangaReaderResumeEntity) {
+        val previous = get()
+        if (previous == null || (previous.active && record.updatedAtEpochMs >= previous.updatedAtEpochMs)) {
+            val timestamp = maxOf(record.updatedAtEpochMs, previous?.updatedAtEpochMs ?: 0L)
+            put(record.copy(id = 1, active = true, updatedAtEpochMs = timestamp))
+        }
+    }
+}
+
 @Dao
 abstract class LibraryDao {
     @Query("SELECT * FROM library_works ORDER BY lastReadAt DESC, addedAt DESC")

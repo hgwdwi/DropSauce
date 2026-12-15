@@ -78,13 +78,14 @@ data class BackupMergeReport(
 )
 
 @Database(
-    entities = [SourceRecordEntity::class, LibraryWork::class, MangaChapterProgress::class],
-    version = 6,
+    entities = [SourceRecordEntity::class, LibraryWork::class, MangaChapterProgress::class, MangaReaderResumeEntity::class],
+    version = 7,
     exportSchema = true
 )
 abstract class ReaderDatabase : RoomDatabase() {
     abstract fun sourceDao(): SourceDao
     abstract fun libraryDao(): LibraryDao
+    abstract fun mangaReaderResumeDao(): MangaReaderResumeDao
 
     suspend fun mergeBackup(
         sources: List<SourceRecordEntity>,
@@ -164,6 +165,18 @@ abstract class ReaderDatabase : RoomDatabase() {
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_library_works_sourceId ON library_works(sourceId)")
             }
         }
+        internal val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS manga_reader_resume (" +
+                        "id INTEGER NOT NULL PRIMARY KEY, workId TEXT, sourceId TEXT NOT NULL, " +
+                        "sourceName TEXT NOT NULL, sourceRevision TEXT NOT NULL, bookKey TEXT NOT NULL, " +
+                        "bookTitle TEXT NOT NULL, chapterUrl TEXT NOT NULL, chapterTitle TEXT NOT NULL, " +
+                        "chapterOrder INTEGER NOT NULL, page INTEGER NOT NULL, readingMode TEXT NOT NULL, " +
+                        "active INTEGER NOT NULL, updatedAtEpochMs INTEGER NOT NULL)"
+                )
+            }
+        }
         internal val MIGRATION_5_6 = object : Migration(5, 6) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL(
@@ -213,7 +226,7 @@ abstract class ReaderDatabase : RoomDatabase() {
                     ReaderDatabase::class.java,
                     "tsubaki-reader-next.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
                     .build()
                     .also { instance = it }
             }
