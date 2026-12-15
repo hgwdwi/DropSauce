@@ -36,12 +36,12 @@ fi
 # Build both APKs once before executing the device matrix. A repository outage
 # is a blocked run, not 24 failed application tests. Preserve both attempts.
 preflight_rc=0
-timeout --signal=TERM --kill-after=15s 600s ./gradlew -p next --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest 2>&1 | tee next/acceptance/preflight-build.log || preflight_rc=$?
+timeout --signal=TERM --kill-after=15s 1500s ./gradlew -p next --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest 2>&1 | tee next/acceptance/preflight-build.log || preflight_rc=$?
 if [[ "$preflight_rc" != 0 ]] && grep -Eq 'Could not (find|resolve|download)|429 Too Many Requests|503 Service Unavailable' next/acceptance/preflight-build.log; then
     echo "DEPENDENCY_PREFLIGHT_RETRY=1" | tee -a next/acceptance/RESULT.txt
     sleep 15
     preflight_rc=0
-    timeout --signal=TERM --kill-after=15s 600s ./gradlew -p next --no-daemon --refresh-dependencies :app:assembleDebug :app:assembleDebugAndroidTest 2>&1 | tee next/acceptance/preflight-build-retry.log || preflight_rc=$?
+    timeout --signal=TERM --kill-after=15s 1500s ./gradlew -p next --no-daemon --refresh-dependencies :app:assembleDebug :app:assembleDebugAndroidTest 2>&1 | tee next/acceptance/preflight-build-retry.log || preflight_rc=$?
 fi
 if [[ "$preflight_rc" != 0 ]]; then
     printf 'PREFLIGHT_BUILD_EXIT=%s\nDEVICE_MATRIX=NOT_RUN\nOVERALL_EXIT=1\n' "$preflight_rc" | tee -a next/acceptance/RESULT.txt
