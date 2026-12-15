@@ -92,12 +92,6 @@ internal object LkPublicDirectory {
             (resolve(row[key]) as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull
         fun bool(row: JsonObject, key: String): Boolean? =
             (resolve(row[key]) as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull
-        fun idCandidates(row: JsonObject): List<String> =
-            listOfNotNull(resolve(row["id"]), row["id"])
-                .filterIsInstance<JsonPrimitive>()
-                .map { it.content }
-                .filter { Regex("[1-9][0-9]{0,18}").matches(it) }
-                .distinct()
         fun id(row: JsonObject): String? {
             val resolved = resolve(row["id"]) as? JsonPrimitive
             val pattern = Regex("[1-9][0-9]{0,18}")
@@ -109,15 +103,32 @@ internal object LkPublicDirectory {
         val candidateRows = table.filterIsInstance<JsonObject>().filter {
             it.containsKey("chapters") && it.containsKey("chapterCount")
         }
-        val parents = candidateRows.filter { bookId in idCandidates(it) }
+        // The public route ID and Nuxt's internal entity ID are different namespaces.
+        // Select the unique catalogue node for this page by its declared chapter count,
+        // using the visible H1 as an additional discriminator whenever it matches.
+        val countMatches = candidateRows.filter { number(it, "chapterCount") == expected }
+        val pageTitle = root.select("h1").map { it.text().trim() }
+            .filter(String::isNotBlank).distinct().singleOrNull()
+        val titleMatches = pageTitle?.let { title ->
+            countMatches.filter { str(it, "title")?.trim() == title }
+        }.orEmpty()
+        val parents = when {
+            titleMatches.size == 1 -> titleMatches
+            countMatches.size == 1 -> countMatches
+            else -> emptyList()
+        }
         if (parents.size != 1) {
             val summary = candidateRows.take(6).joinToString(";") { row ->
                 val rawId = row["id"]?.toString()?.take(32) ?: "null"
                 val resolvedId = resolve(row["id"])?.toString()?.take(32) ?: "null"
-                rawId + "->" + resolvedId
+                val title = str(row, "title")?.take(80) ?: "null"
+                val count = number(row, "chapterCount")?.toString() ?: "null"
+                "id=" + rawId + "->" + resolvedId + ",title=" + title + ",count=" + count
             }
-            fail("LK 未找到唯一匹配作品的目录数据(book=" + bookId + ",table=" + table.size +
-                ",candidates=" + candidateRows.size + ",ids=" + summary + ")")
+            fail("LK 未找到唯一匹配作品的目录数据(book=" + bookId + ",expected=" + expected +
+                ",table=" + table.size + ",candidates=" + candidateRows.size +
+                ",countMatches=" + countMatches.size + ",titleMatches=" + titleMatches.size +
+                ",h1=" + (pageTitle ?: "null") + ",rows=" + summary + ")")
         }
         val parent = parents.single()
         if (bool(parent, "chaptersLoaded") != true || bool(parent, "chaptersLoadError") != false ||
