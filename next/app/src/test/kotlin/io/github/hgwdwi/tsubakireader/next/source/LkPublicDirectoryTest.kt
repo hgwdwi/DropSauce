@@ -72,6 +72,26 @@ class LkPublicDirectoryTest {
         }
     }
 
+    @Test fun decodesDirectStringsAndBooleansMixedWithIntegerReferences() {
+        val root = Jsoup.parse("""
+            <p>2 章 · 最近更新</p>
+            <script id="__NUXT_DATA__" type="application/json">
+            [
+              {"id":"1043","chapterCount":1,"chaptersLoaded":true,"chaptersLoadError":false,"chapters":2},
+              2,
+              [3,4],
+              {"id":"20","title":"Free chapter","order":5,"accessType":"public","locked":false,"unlocked":true,"braveRequired":false,"coinChapter":false,"coinPrice":6,"coinListPrice":6},
+              {"id":"21","title":"Brave chapter","order":7,"accessType":"brave","locked":true,"unlocked":false,"braveRequired":true,"coinChapter":false,"coinPrice":6,"coinListPrice":6},
+              0,0,1
+            ]
+            </script>
+        """.trimIndent())
+        val chapters = LkPublicDirectory.chapters(root, book)
+        assertEquals(listOf("Free chapter", "Brave chapter"), chapters.map { it.title })
+        assertEquals(listOf(false, true), chapters.map { it.locked })
+        assertEquals(listOf(0, 1), chapters.map { it.order })
+    }
+
     @Test fun decodesCompleteNuxtMetadataAndFailsClosedOnPermissions() {
         // Literal devalue-style references. No JavaScript evaluation.
         val root = Jsoup.parse("""
