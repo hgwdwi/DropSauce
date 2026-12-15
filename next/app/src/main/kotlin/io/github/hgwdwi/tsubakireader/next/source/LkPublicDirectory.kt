@@ -80,9 +80,11 @@ internal object LkPublicDirectory {
             ?: fail("LK 目录不是 JSON 引用表")
         if (table.size > 200_000) fail("LK 目录引用表超过限制")
         fun resolve(ref: kotlinx.serialization.json.JsonElement?): kotlinx.serialization.json.JsonElement? {
-            val p = ref as? JsonPrimitive ?: return null
-            if (p.isString) return null
-            return p.intOrNull?.takeIf { it in table.indices }?.let { table[it] }
+            val p = ref as? JsonPrimitive ?: return ref
+            // Nuxt tables may store strings and booleans directly; integer values are table references.
+            if (p.isString || p.booleanOrNull != null) return p
+            val index = p.intOrNull
+            return index?.takeIf { it in table.indices }?.let { table[it] } ?: p
         }
         fun str(row: JsonObject, key: String): String? =
             (resolve(row[key]) as? JsonPrimitive)?.takeIf { it.isString }?.content
