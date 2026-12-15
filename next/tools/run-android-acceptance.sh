@@ -234,7 +234,7 @@ run_class MangaReaderStoreTest 15
 run_class MangaOfflineChapterStoreTest 4
 run_class MangaReaderUiTest 8
 run_class MangaMainActivityUiTest 6
-run_class BrowseResultCardsUiTest 2
+run_class BrowseResultCardsUiTest 3
 run_class MihonHomeNavigationUiTest 1
 run_class BuiltInNovelSourceUiTest 1
 run_class MihonExtensionCatalogUiTest 1
