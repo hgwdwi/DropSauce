@@ -156,7 +156,15 @@ for path in root.rglob("TEST-*.xml"):
         if case.attrib.get("classname", "").endswith("." + cls):
             cases.append(case)
 assert len(cases) == expected, f"{cls}: expected {expected}, got {len(cases)}"
-assert all(not any(case.find(tag) is not None for tag in ("failure", "error", "skipped")) for case in cases), f"{cls}: non-passing cases"
+bad = []
+for case in cases:
+    for tag in ("failure", "error", "skipped"):
+        problem = case.find(tag)
+        if problem is not None:
+            bad.append(case.attrib.get("name", "<unknown>"))
+            print(f"{cls}.{case.attrib.get('name')}: {tag}: {problem.attrib.get('message', '')}")
+            print((problem.text or "")[:5000])
+assert not bad, f"{cls}: non-passing cases: {', '.join(bad)}"
 print(f"{cls}: {len(cases)}/{expected} passed")
 PY
     if [[ "$cls" == "NovelCatalogLiveTest" ]]; then
