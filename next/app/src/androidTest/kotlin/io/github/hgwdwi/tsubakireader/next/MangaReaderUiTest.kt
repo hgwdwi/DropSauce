@@ -19,6 +19,8 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -360,11 +362,29 @@ class MangaReaderUiTest {
                     .fetchSemanticsNodes().isNotEmpty() &&
                     composeRule.onAllNodesWithText("2 / 3").fetchSemanticsNodes().isNotEmpty()
             }
-            composeRule.onNodeWithText("下一页").performClick()
+            // A center tap toggles the controls, but a swipe must still turn pages.
+            val readerContent = composeRule.onNodeWithTag("manga-reader-content")
+            readerContent.performTouchInput { click(center) }
             composeRule.waitUntil(10_000) {
-                composeRule.onAllNodesWithContentDescription("第 3 页")
-                    .fetchSemanticsNodes().isNotEmpty() &&
-                    composeRule.onAllNodesWithText("3 / 3").fetchSemanticsNodes().isNotEmpty()
+                composeRule.onAllNodesWithTag("manga-reader-page-counter").fetchSemanticsNodes().isEmpty() &&
+                    composeRule.onAllNodesWithText("显示工具栏").fetchSemanticsNodes().isNotEmpty()
+            }
+            readerContent.performTouchInput { swipeLeft() }
+            composeRule.waitUntil(10_000) {
+                store.restore(session) == 2 &&
+                    composeRule.onAllNodesWithContentDescription("第 3 页")
+                        .fetchSemanticsNodes().isNotEmpty()
+            }
+            assertTrue("A swipe must not reveal the reader toolbar",
+                composeRule.onAllNodesWithTag("manga-reader-page-counter").fetchSemanticsNodes().isEmpty())
+            readerContent.performTouchInput { click(center) }
+            composeRule.waitUntil(10_000) {
+                composeRule.onAllNodesWithText("3 / 3").fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithContentDescription("隐藏工具栏").performClick()
+            composeRule.onNodeWithText("显示工具栏").performClick()
+            composeRule.waitUntil(10_000) {
+                composeRule.onAllNodesWithText("3 / 3").fetchSemanticsNodes().isNotEmpty()
             }
 
             // Move to the next chapter; the reader must reload its page references and reset to page 1.

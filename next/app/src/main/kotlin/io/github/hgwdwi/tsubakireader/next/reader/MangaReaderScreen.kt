@@ -1,5 +1,8 @@
 package io.github.hgwdwi.tsubakireader.next.reader
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import kotlin.math.roundToInt
@@ -12,6 +15,9 @@ import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.Icons
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -27,8 +33,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -69,6 +81,10 @@ fun MangaReaderScreen(initialSession: MangaReaderSession, onClose: () -> Unit,
     var controlsVisible by remember { mutableStateOf(true) }
     val scope = rememberCoroutineScope()
     BackHandler { if (!busy) onClose() }
+    ReaderImmersiveSystemBars(immersive = !controlsVisible)
+    val toggleControls by rememberUpdatedState<() -> Unit>({
+        if (!busy) controlsVisible = !controlsVisible
+    })
 
     fun setPosition(index: Int) {
         val requested = restorePage(index, session.pages.size)
@@ -290,6 +306,22 @@ fun MangaReaderScreen(initialSession: MangaReaderSession, onClose: () -> Unit,
     ) { padding ->
         Box(
             Modifier.fillMaxSize().padding(padding).background(Color.Black)
+                .testTag("manga-reader-content")
+                .pointerInput(Unit) {
+                    // Observe only unconsumed taps after child gestures. Scrolling,
+                    // zoom panning and retry buttons retain their own input handling.
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = true, pass = PointerEventPass.Final)
+                        val up = waitForUpOrCancellation(pass = PointerEventPass.Final)
+                        if (up != null && size.width > 0 && size.height > 0 &&
+                            down.position.x / size.width in 0.25f..0.75f &&
+                            down.position.y / size.height in 0.25f..0.75f &&
+                            (up.position - down.position).getDistance() <= viewConfiguration.touchSlop
+                        ) {
+                            toggleControls()
+                        }
+                    }
+                }
         ) {
             Column(Modifier.fillMaxSize()) {
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -362,6 +394,41 @@ fun MangaReaderScreen(initialSession: MangaReaderSession, onClose: () -> Unit,
             }
         }
     }
+}
+
+/** Hide system bars only while this reader is immersive; restore the host's prior policy on exit. */
+@Composable
+private fun ReaderImmersiveSystemBars(immersive: Boolean) {
+    val view = LocalView.current
+    val activity = remember(view.context) { view.context.readerActivity() }
+    val window = activity?.window
+    DisposableEffect(window, view, immersive) {
+        if (window == null || !immersive) {
+            onDispose { }
+        } else {
+            val controller = WindowCompat.getInsetsController(window, view)
+            val previousBehavior = controller.systemBarsBehavior
+            val insets = ViewCompat.getRootWindowInsets(view)
+            val statusWasVisible = insets?.isVisible(WindowInsetsCompat.Type.statusBars()) ?: true
+            val navigationWasVisible = insets?.isVisible(WindowInsetsCompat.Type.navigationBars()) ?: true
+            controller.systemBarsBehavior =
+                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            controller.hide(WindowInsetsCompat.Type.systemBars())
+            onDispose {
+                controller.systemBarsBehavior = previousBehavior
+                if (statusWasVisible) controller.show(WindowInsetsCompat.Type.statusBars())
+                else controller.hide(WindowInsetsCompat.Type.statusBars())
+                if (navigationWasVisible) controller.show(WindowInsetsCompat.Type.navigationBars())
+                else controller.hide(WindowInsetsCompat.Type.navigationBars())
+            }
+        }
+    }
+}
+
+private tailrec fun Context.readerActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> if (baseContext === this) null else baseContext.readerActivity()
+    else -> null
 }
 
 private data class MangaContinuousPage(
