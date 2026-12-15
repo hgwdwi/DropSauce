@@ -16,11 +16,13 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -93,6 +95,49 @@ class MangaPageLoadSchedulerTest {
             assertEquals(listOf(1, 5, 6), loaded.toList())
             assertFalse("The stale plan must not continue to page 2", loaded.contains(2))
         } finally {
+            scheduler.cancelAll()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun replacementPlanWaitsForNonCooperativeOldFetchToFinish() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val session = fixtureSession()
+        val firstStarted = CompletableDeferred<Unit>()
+        val releaseFirst = CompletableDeferred<Unit>()
+        val latestStarted = CompletableDeferred<Unit>()
+        val active = AtomicInteger()
+        val peak = AtomicInteger()
+        val scheduler = MangaPageLoadScheduler(scope) { _, page ->
+            val now = active.incrementAndGet()
+            peak.updateAndGet { previous -> maxOf(previous, now) }
+            try {
+                if (page == 1) {
+                    firstStarted.complete(Unit)
+                    withContext(NonCancellable) { releaseFirst.await() }
+                } else if (page == 5) {
+                    latestStarted.complete(Unit)
+                }
+            } finally {
+                active.decrementAndGet()
+            }
+        }
+
+        try {
+            scheduler.schedule(session, 0)
+            withTimeout(3_000) { firstStarted.await() }
+
+            scheduler.schedule(session, 4)
+            delay(80)
+            assertFalse("The replacement must wait while the old socket operation is unwinding",
+                latestStarted.isCompleted)
+
+            releaseFirst.complete(Unit)
+            withTimeout(3_000) { latestStarted.await() }
+            assertEquals("Replacement plans must never overlap speculative network work", 1, peak.get())
+        } finally {
+            releaseFirst.complete(Unit)
             scheduler.cancelAll()
             scope.cancel()
         }
