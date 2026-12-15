@@ -26,7 +26,7 @@ import kotlinx.serialization.json.contentOrNull
 
 /**
  * Safe Legado subset: HTTP GET/POST, declared response charsets, CSS and a bounded JSONPath subset.
- * Imported JavaScript, XPath filters, browser automation and anti-bot flows are never executed.
+ * Imported JavaScript, arbitrary XPath functions, browser automation and anti-bot flows are never executed.
  */
 class LegadoNovelSourceEngine(
     private val transport: LegadoHtmlTransport = OkHttpLegadoHtmlTransport()
@@ -718,6 +718,7 @@ internal object LegadoCssRuleEvaluator {
         val (operator, parts) = splitFirstJoin(rule)
         if (operator == null) {
             val expression = splitRegex(rule).first
+            if (LegadoStaticXPath.isXPath(expression)) return LegadoStaticXPath.elements(context, expression)
             return selectChain(context, expression)
         }
         val left = evaluateElements(context, parts[0])
@@ -735,6 +736,10 @@ internal object LegadoCssRuleEvaluator {
         val (operator, parts) = splitFirstJoin(rule)
         if (operator == null) {
             val (expression, regex) = splitRegex(rule)
+            if (LegadoStaticXPath.isXPath(expression)) {
+                return LegadoStaticXPath.values(context, expression)
+                    .map { applyRegex(it, regex) }.filter(String::isNotBlank)
+            }
             val property = splitProperty(expression)
             return selectChain(context, property.first)
                 .map { extract(it, property.second) }
