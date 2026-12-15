@@ -98,6 +98,14 @@ internal object LkPublicDirectory {
                 .map { it.content }
                 .filter { Regex("[1-9][0-9]{0,18}").matches(it) }
                 .distinct()
+        fun id(row: JsonObject): String? {
+            val resolved = resolve(row["id"]) as? JsonPrimitive
+            val pattern = Regex("[1-9][0-9]{0,18}")
+            resolved?.content?.takeIf(pattern::matches)?.let { return it }
+            // A raw string is unambiguous; a raw integer may be a Nuxt table reference.
+            return (row["id"] as? JsonPrimitive)?.takeIf { it.isString }
+                ?.content?.takeIf(pattern::matches)
+        }
         val candidateRows = table.filterIsInstance<JsonObject>().filter {
             it.containsKey("chapters") && it.containsKey("chapterCount")
         }
