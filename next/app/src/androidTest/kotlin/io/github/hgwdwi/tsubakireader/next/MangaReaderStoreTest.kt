@@ -7,6 +7,8 @@ import androidx.test.platform.app.InstrumentationRegistry
 import io.github.hgwdwi.tsubakireader.next.reader.*
 import io.github.hgwdwi.tsubakireader.next.source.*
 import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.RandomAccessFile
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -127,6 +129,39 @@ class MangaReaderStoreTest {
         large.join()
         small.join()
         assertTrue("Removing a cancelled waiter must wake the next request", smallStarted.isCompleted)
+    }
+
+    @Test fun readerCacheEvictsOldestImageFilesAndLeavesPartialWritesUntouched() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val directory = File(context.cacheDir, "reader-cache-lru-fixture")
+        directory.deleteRecursively()
+        assertTrue(directory.mkdirs())
+
+        fun sparseFile(name: String, size: Long, modifiedAt: Long): File {
+            val file = File(directory, name)
+            RandomAccessFile(file, "rw").use { it.setLength(size) }
+            assertTrue(file.setLastModified(modifiedAt))
+            return file
+        }
+
+        val oldest = sparseFile("oldest.img", 60L, 1_000L)
+        val middle = sparseFile("middle.img", 60L, 2_000L)
+        val newest = sparseFile("newest.img", 60L, 3_000L)
+        val partial = sparseFile("pending.part", 500L, 4_000L)
+        val unrelated = sparseFile("notes.txt", 500L, 5_000L)
+
+        try {
+            val evicted = pruneReaderCacheFiles(directory, maxBytes = 100L)
+
+            assertEquals(listOf("oldest.img", "middle.img"), evicted)
+            assertFalse(oldest.exists())
+            assertFalse(middle.exists())
+            assertTrue("The newest image should remain in the LRU cache", newest.exists())
+            assertTrue("An in-progress cache write must not be pruned", partial.exists())
+            assertTrue("Unrelated files must not be pruned", unrelated.exists())
+        } finally {
+            directory.deleteRecursively()
+        }
     }
 
     @Test fun readerTileScrollPositionPersistsIndexAndOffsetAndRejectsStaleTileGeometry() {
