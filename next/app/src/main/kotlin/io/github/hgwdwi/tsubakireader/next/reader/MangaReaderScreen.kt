@@ -157,6 +157,16 @@ fun MangaReaderScreen(initialSession: MangaReaderSession, onClose: () -> Unit,
 
     val readerPageCount = if (mode.isDoublePage) spreadCount(toolbarSession.pages.size) else toolbarSession.pages.size
     val readerPageIndex = if (mode.isDoublePage) spreadIndexForPage(toolbarPosition, toolbarSession.pages.size) else toolbarPosition
+    val isPagedMode = mode != MangaReadingMode.VERTICAL && mode != MangaReadingMode.WEBTOON
+    var sliderPreview by remember(toolbarSession.chapterKey, mode) { mutableStateOf<Float?>(null) }
+    val previewLogicalPage = sliderPreview?.let {
+        logicalPageForSliderIndex(it.roundToInt(), toolbarSession.pages.size, mode.isDoublePage)
+    }
+    fun finishSliderJump() {
+        val target = previewLogicalPage
+        sliderPreview = null
+        if (!busy && target != null) requestJump(target)
+    }
 
     val handleReaderTap by rememberUpdatedState<(Float, Float) -> Unit>({ x, y ->
         when (readerTapAction(x, y, mode, controlsVisible, zoom, busy)) {
@@ -191,6 +201,10 @@ fun MangaReaderScreen(initialSession: MangaReaderSession, onClose: () -> Unit,
             catch (_: Exception) { error = "章节加载失败，保留当前章节；可以重试" }
             finally { busy = false }
         }
+    }
+
+    LaunchedEffect(busy, controlsVisible) {
+        if (busy || !controlsVisible) sliderPreview = null
     }
 
     LaunchedEffect(session.chapterKey, position, mode) {
@@ -480,7 +494,7 @@ fun MangaReaderScreen(initialSession: MangaReaderSession, onClose: () -> Unit,
                                 enabled = !busy
                             ) {
                                 Text(
-                                    pageCounterLabel(toolbarPosition, toolbarSession.pages.size, mode.isDoublePage),
+                                    pageCounterLabel(previewLogicalPage ?: toolbarPosition, toolbarSession.pages.size, mode.isDoublePage),
                                     color = Color.White
                                 )
                             }
@@ -493,17 +507,49 @@ fun MangaReaderScreen(initialSession: MangaReaderSession, onClose: () -> Unit,
                                 Icon(Icons.Filled.NavigateNext, contentDescription = null, tint = Color.White)
                             }
                         }
-                        Slider(
-                            value = readerPageIndex.toFloat(),
-                            onValueChange = {
-                                requestJump(logicalPageForSliderIndex(
-                                    it.roundToInt(), toolbarSession.pages.size, mode.isDoublePage
-                                ))
-                            },
-                            valueRange = 0f..(readerPageCount - 1).coerceAtLeast(1).toFloat(),
-                            enabled = !busy && readerPageCount > 1,
-                            modifier = Modifier.fillMaxWidth().height(28.dp)
-                        )
+                        if (!showQuickModes && isPagedMode) {
+                            Row(
+                                Modifier.fillMaxWidth().testTag("reader-compact-navigation"),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                IconButton(onClick = { movePage(-1); zoom = 1f },
+                                    enabled = readerPageIndex > 0 && !busy) {
+                                    Icon(
+                                        if (mode.isRightToLeft) Icons.Filled.NavigateNext else Icons.Filled.NavigateBefore,
+                                        contentDescription = "上一页",
+                                    )
+                                }
+                                Slider(
+                                    value = sliderPreview ?: readerPageIndex.toFloat(),
+                                    onValueChange = { sliderPreview = it },
+                                    onValueChangeFinished = { finishSliderJump() },
+                                    valueRange = 0f..(readerPageCount - 1).coerceAtLeast(1).toFloat(),
+                                    enabled = !busy && readerPageCount > 1,
+                                    modifier = Modifier.weight(1f).testTag("manga-reader-page-slider"),
+                                )
+                                IconButton(onClick = { movePage(1); zoom = 1f },
+                                    enabled = readerPageIndex < readerPageCount - 1 && !busy) {
+                                    Icon(
+                                        if (mode.isRightToLeft) Icons.Filled.NavigateBefore else Icons.Filled.NavigateNext,
+                                        contentDescription = "下一页",
+                                    )
+                                }
+                                TextButton(onClick = { zoom = if (zoom >= 3f) 1f else zoom + 1f },
+                                    enabled = !busy, contentPadding = PaddingValues(horizontal = 4.dp)) {
+                                    Text("${zoom.toInt()}×", color = Color.White)
+                                }
+                            }
+                        } else {
+                            Slider(
+                                value = sliderPreview ?: readerPageIndex.toFloat(),
+                                onValueChange = { sliderPreview = it },
+                                onValueChangeFinished = { finishSliderJump() },
+                                valueRange = 0f..(readerPageCount - 1).coerceAtLeast(1).toFloat(),
+                                enabled = !busy && readerPageCount > 1,
+                                modifier = Modifier.fillMaxWidth().height(40.dp)
+                                    .testTag("manga-reader-page-slider"),
+                            )
+                        }
                         if (showQuickModes) Row(
                             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
                                 .testTag("reader-quick-mode-row"),
@@ -519,7 +565,7 @@ fun MangaReaderScreen(initialSession: MangaReaderSession, onClose: () -> Unit,
                                 )
                             }
                         }
-                        if (mode != MangaReadingMode.VERTICAL && mode != MangaReadingMode.WEBTOON) {
+                        if (showQuickModes && isPagedMode) {
                             Row(
                                 Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceEvenly,
