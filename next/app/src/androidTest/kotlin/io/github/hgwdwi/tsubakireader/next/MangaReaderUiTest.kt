@@ -123,6 +123,12 @@ class MangaReaderUiTest {
                 composeRule.onAllNodesWithContentDescription("第 1 页")
                     .fetchSemanticsNodes().isEmpty())
 
+            assertTrue(
+                "Region-tiled pages must keep their bounded tile surface instead of enabling full-page zoom",
+                composeRule.onAllNodesWithTag("manga-reader-vertical-image")
+                    .fetchSemanticsNodes().isEmpty(),
+            )
+
             composeRule.onNodeWithTag("webtoon-tile-list")
                 .performScrollToNode(hasContentDescription(lastTile))
             composeRule.waitUntil(15_000) {
