@@ -126,7 +126,8 @@ fun MangaReaderScreen(initialSession: MangaReaderSession, onClose: () -> Unit,
     }
 
     LaunchedEffect(session.chapterKey, position, mode) {
-        // Let visible page composables start first, then replace the old speculative plan.
+        // Invalidate the previous position immediately; the new plan is debounced below.
+        store.cancelPrefetch()
         delay(350)
         if (mode != MangaReadingMode.WEBTOON) {
             store.schedulePrefetch(
@@ -398,6 +399,8 @@ private fun MangaContinuousReader(
         snapshotFlow { listState.firstVisibleItemIndex }
             .distinctUntilChanged()
             .collectLatest { visibleIndex ->
+                // Stop stale speculative work as soon as the viewport advances.
+                store.cancelPrefetch()
                 pages.getOrNull(visibleIndex)?.let { item ->
                     store.save(item.session, item.pageIndex)
                     onActivePage(item.session, item.pageIndex)
