@@ -643,7 +643,7 @@ private fun MangaDoublePageSpread(
                             source = viewport,
                         )
                         onTransform(transform.scale, transform.translation)
-                    })
+                    }
                 }
             }
             .transformable(
@@ -826,7 +826,7 @@ private fun ReaderImage(
                                         ),
                                     )
                                     callback(transform.scale, transform.translation)
-                                })
+                                }
                             }
                         }
                         .transformable(
@@ -883,7 +883,7 @@ private fun ReaderImage(
                                             ),
                                         )
                                         callback(transform.scale, transform.translation)
-                                    })
+                                    }
                                 }
                             }
                             .transformable(
