@@ -325,6 +325,14 @@ class MangaReaderStoreTest {
             source.recycle()
         }
 
+        val info = MangaImageDecoder.inspect(bytes)
+        assertTrue("The tall source uses region geometry in continuous mode", info.requiresTiling)
+        assertEquals(
+            "The full-page memory estimate must follow BitmapFactory's actual downsampling policy",
+            2_400_000L,
+            MangaImageDecoder.estimatedPeakDecodePixels(info),
+        )
+
         val decoded = MangaImageDecoder.decode(bytes)
         try {
             assertEquals("The 9.6 MP source should be downsampled once", 600, decoded.width)
