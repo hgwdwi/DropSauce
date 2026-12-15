@@ -54,6 +54,14 @@ class MangaReaderStore(context: Context) {
         prefs.edit().putString("reader_background", background.name).apply()
     }
 
+    fun readerImageFit(): MangaReaderImageFit = runCatching {
+        MangaReaderImageFit.valueOf(prefs.getString("reader_image_fit", "SCREEN").orEmpty())
+    }.getOrDefault(MangaReaderImageFit.SCREEN)
+
+    fun saveReaderImageFit(fit: MangaReaderImageFit) {
+        prefs.edit().putString("reader_image_fit", fit.name).apply()
+    }
+
     fun customBrightnessEnabled(): Boolean = prefs.getBoolean("custom_brightness_enabled", false)
 
     fun saveCustomBrightnessEnabled(enabled: Boolean) {
