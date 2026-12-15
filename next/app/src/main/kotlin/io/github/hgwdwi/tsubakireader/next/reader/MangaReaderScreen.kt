@@ -60,6 +60,7 @@ fun MangaReaderScreen(initialSession: MangaReaderSession, onClose: () -> Unit,
     val toolbarSession = if (mode == MangaReadingMode.WEBTOON) continuousSession else session
     val toolbarPosition = if (mode == MangaReadingMode.WEBTOON) continuousPosition else position
     var jump by remember(session.chapterKey) { mutableStateOf<Int?>(null) }
+    var jumpChapterKey by remember(session.chapterKey) { mutableStateOf(session.chapterKey) }
     var jumpDialog by remember { mutableStateOf(false) }
     var jumpText by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
@@ -81,6 +82,11 @@ fun MangaReaderScreen(initialSession: MangaReaderSession, onClose: () -> Unit,
         onProgress(session, chapterProgressPage(next, session.pages.size, mode.isDoublePage))
     }
 
+    fun requestJump(target: Int) {
+        jumpChapterKey = toolbarSession.chapterKey
+        jump = target
+    }
+
     fun movePage(direction: Int) {
         val currentSession = toolbarSession
         val currentPosition = toolbarPosition
@@ -90,7 +96,7 @@ fun MangaReaderScreen(initialSession: MangaReaderSession, onClose: () -> Unit,
         } else {
             (currentPosition + direction).coerceIn(0, currentSession.pages.lastIndex)
         }
-        jump = target
+        requestJump(target)
     }
 
     val readerPageCount = if (mode.isDoublePage) spreadCount(toolbarSession.pages.size) else toolbarSession.pages.size
@@ -137,7 +143,7 @@ fun MangaReaderScreen(initialSession: MangaReaderSession, onClose: () -> Unit,
                 singleLine = true, label = { Text("页码") }) },
             confirmButton = {
                 TextButton(enabled = (jumpText.toIntOrNull()?.let { it in 1..toolbarSession.pages.size } == true), onClick = {
-                    jump = (jumpText.toIntOrNull() ?: 1) - 1
+                    requestJump((jumpText.toIntOrNull() ?: 1) - 1)
                     zoom = 1f
                     jumpDialog = false
                 }) { Text("跳转") }
@@ -222,9 +228,9 @@ fun MangaReaderScreen(initialSession: MangaReaderSession, onClose: () -> Unit,
                         Slider(
                             value = readerPageIndex.toFloat(),
                             onValueChange = {
-                                jump = logicalPageForSliderIndex(
+                                requestJump(logicalPageForSliderIndex(
                                     it.roundToInt(), toolbarSession.pages.size, mode.isDoublePage
-                                )
+                                ))
                             },
                             valueRange = 0f..(readerPageCount - 1).coerceAtLeast(1).toFloat(),
                             enabled = !busy && readerPageCount > 1,
@@ -306,7 +312,7 @@ fun MangaReaderScreen(initialSession: MangaReaderSession, onClose: () -> Unit,
                         offlineStore = offlineStore,
                         initialSession = session,
                         initialPage = position,
-                        activeChapterKey = continuousSession.chapterKey,
+                        jumpChapterKey = jumpChapterKey,
                         jumpPage = jump,
                         onJumpHandled = { jump = null },
                         onActivePage = { active, page ->
@@ -369,7 +375,7 @@ private fun MangaContinuousReader(
     offlineStore: MangaOfflineChapterStore,
     initialSession: MangaReaderSession,
     initialPage: Int,
-    activeChapterKey: String,
+    jumpChapterKey: String,
     jumpPage: Int?,
     onJumpHandled: () -> Unit,
     onActivePage: (MangaReaderSession, Int) -> Unit,
@@ -389,27 +395,38 @@ private fun MangaContinuousReader(
         initialFirstVisibleItemIndex = restorePage(initialPage, initialSession.pages.size)
     )
 
-    LaunchedEffect(listState, pages.size) {
-        snapshotFlow { listState.firstVisibleItemIndex }
+    val currentOnActivePage by rememberUpdatedState(onActivePage)
+
+    // Persist visible-page progress independently of potentially slow image fetches.
+    LaunchedEffect(listState, initialSession) {
+        snapshotFlow { pages.getOrNull(listState.firstVisibleItemIndex) }
             .distinctUntilChanged()
-            .collect { visibleIndex ->
-                pages.getOrNull(visibleIndex)?.let { item ->
+            .collect { item ->
+                if (item != null) {
                     store.save(item.session, item.pageIndex)
-                    onActivePage(item.session, item.pageIndex)
-                    store.prefetch(item.session, item.pageIndex)
+                    currentOnActivePage(item.session, item.pageIndex)
                 }
             }
     }
 
-    LaunchedEffect(jumpPage, activeChapterKey, pages.size) {
+    // Cancel obsolete prefetch work as the reader moves, without delaying progress.
+    LaunchedEffect(listState, initialSession) {
+        snapshotFlow { pages.getOrNull(listState.firstVisibleItemIndex) }
+            .distinctUntilChanged()
+            .collectLatest { item ->
+                if (item != null) store.prefetch(item.session, item.pageIndex)
+            }
+    }
+
+    // A jump belongs to the chapter selected when the request was issued.
+    // Appending pages or changing the visible chapter must not retarget it.
+    LaunchedEffect(jumpPage, jumpChapterKey) {
         val target = jumpPage ?: return@LaunchedEffect
         val globalIndex = pages.indexOfFirst {
-            it.session.chapterKey == activeChapterKey && it.pageIndex == target
+            it.session.chapterKey == jumpChapterKey && it.pageIndex == target
         }
-        if (globalIndex >= 0) {
-            listState.animateScrollToItem(globalIndex)
-            onJumpHandled()
-        }
+        if (globalIndex >= 0) listState.scrollToItem(globalIndex)
+        onJumpHandled()
     }
 
     LaunchedEffect(listState, pages.size, nextChapterIndex, retryToken) {
