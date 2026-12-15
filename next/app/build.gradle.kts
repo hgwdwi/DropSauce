@@ -86,6 +86,8 @@ dependencies {
     implementation(libs.jsoup)
     implementation(libs.coil.compose)
     implementation(libs.coil.network)
+    // Software AVIF decoder for API 26–30 and consistent scaling on all supported Android versions.
+    implementation(libs.avif.decoder)
     ksp(libs.androidx.room.compiler)
 
     testImplementation(libs.junit)
