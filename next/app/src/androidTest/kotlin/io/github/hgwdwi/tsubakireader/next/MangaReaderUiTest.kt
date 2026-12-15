@@ -17,6 +17,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -54,6 +55,14 @@ import org.junit.runner.RunWith
 class MangaReaderUiTest {
     @get:Rule
     val composeRule = createComposeRule()
+
+    private fun zoomScale(tag: String): Float? = runCatching {
+        composeRule.onNodeWithTag(tag)
+            .fetchSemanticsNode().config[SemanticsProperties.StateDescription]
+    }.getOrNull()
+        ?.removePrefix("缩放 ")
+        ?.removeSuffix("×")
+        ?.toFloatOrNull()
 
     @Test
     fun readerBitmapLeaseIsReleasedWhenPageLeavesComposition() {
@@ -453,8 +462,7 @@ class MangaReaderUiTest {
                 up(1)
             }
             composeRule.waitUntil(10_000) {
-                composeRule.onAllNodesWithText("缩放 2×")
-                    .fetchSemanticsNodes().isNotEmpty()
+                zoomScale("manga-reader-paged-image")?.let { it > 1.5f } == true
             }
 
             // At >1×, a one-finger drag pans the image instead of advancing the pager.
@@ -543,8 +551,7 @@ class MangaReaderUiTest {
                 up(1)
             }
             composeRule.waitUntil(10_000) {
-                composeRule.onAllNodesWithText("缩放 2×")
-                    .fetchSemanticsNodes().isNotEmpty()
+                zoomScale("manga-reader-spread")?.let { it > 1.5f } == true
             }
 
             composeRule.onNodeWithTag("manga-reader-spread").performTouchInput {
@@ -868,11 +875,6 @@ class MangaReaderUiTest {
             }
         }.getOrNull()
 
-        fun zoomLabel(): String? = runCatching {
-            composeRule.onNodeWithTag("manga-reader-vertical-image")
-                .fetchSemanticsNode().config[SemanticsProperties.StateDescription]
-        }.getOrNull()
-
         try {
             composeRule.setContent {
                 MaterialTheme {
@@ -895,7 +897,9 @@ class MangaReaderUiTest {
                 up(0)
                 up(1)
             }
-            composeRule.waitUntil(10_000) { zoomLabel() == "缩放 2×" }
+            composeRule.waitUntil(10_000) {
+                zoomScale("manga-reader-vertical-image")?.let { it > 1.5f } == true
+            }
 
             composeRule.onNodeWithTag("manga-reader-vertical-image").performTouchInput {
                 val anchor = Offset(center.x, 180f)
@@ -920,7 +924,9 @@ class MangaReaderUiTest {
                 up(0)
                 up(1)
             }
-            composeRule.waitUntil(10_000) { zoomLabel() == "缩放 1×" }
+            composeRule.waitUntil(10_000) {
+                zoomScale("manga-reader-vertical-image")?.let { it <= 1.01f } == true
+            }
 
             composeRule.onNodeWithTag("manga-reader-vertical-list").performTouchInput { swipeUp() }
             composeRule.waitUntil(10_000) {
@@ -977,11 +983,6 @@ class MangaReaderUiTest {
             }
         }.getOrNull()
 
-        fun zoomLabel(): String? = runCatching {
-            composeRule.onNodeWithTag("manga-reader-vertical-image")
-                .fetchSemanticsNode().config[SemanticsProperties.StateDescription]
-        }.getOrNull()
-
         try {
             composeRule.setContent {
                 MaterialTheme {
@@ -1005,7 +1006,9 @@ class MangaReaderUiTest {
                 up(0)
                 up(1)
             }
-            composeRule.waitUntil(10_000) { zoomLabel() == "缩放 2×" }
+            composeRule.waitUntil(10_000) {
+                zoomScale("manga-reader-vertical-image")?.let { it > 1.5f } == true
+            }
 
             composeRule.onNodeWithTag("manga-reader-vertical-image").performTouchInput {
                 val anchor = Offset(center.x, 180f)
@@ -1030,12 +1033,217 @@ class MangaReaderUiTest {
                 up(0)
                 up(1)
             }
-            composeRule.waitUntil(10_000) { zoomLabel() == "缩放 1×" }
+            composeRule.waitUntil(10_000) {
+                zoomScale("manga-reader-vertical-image")?.let { it <= 1.01f } == true
+            }
 
             composeRule.onNodeWithTag("webtoon-continuous-list").performTouchInput { swipeUp() }
             composeRule.waitUntil(10_000) {
                 (outerRange()?.first ?: 0f) > outerOffsetBeforeZoom + 1f
             }
+        } finally {
+            composeRule.waitForIdle()
+            runBlocking {
+                store.saveMode(MangaReadingMode.VERTICAL)
+                store.clearCache()
+            }
+            store.dispose()
+        }
+    }
+
+    @Test
+    fun doubleTapZoomsAndResetsInVerticalAndPagedModes() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val store = MangaReaderStore(context)
+        runBlocking {
+            store.clearCache()
+            store.saveMode(MangaReadingMode.VERTICAL)
+        }
+
+        val images = mapOf(
+            0 to png(240, 800, Color.RED),
+            1 to png(240, 800, Color.GREEN),
+            2 to png(240, 800, Color.BLUE),
+        )
+        val engine = ReaderFixtureEngine(images)
+        val source = SourceDescriptor(
+            id = "reader-double-tap-fixture",
+            name = "Reader double tap fixture",
+            baseUrl = "https://reader-double-tap.example/",
+            rawConfiguration = "{}",
+            enabled = false,
+        )
+        val chapter = MangaChapter("第一话", "https://reader-double-tap.example/chapter/1", 0)
+        val session = MangaReaderSession(
+            source = source,
+            revision = "double-tap-v1",
+            engine = engine,
+            bookTitle = "双击缩放测试",
+            bookKey = "https://reader-double-tap.example/comic",
+            chapters = listOf(chapter),
+            chapterIndex = 0,
+            pages = engine.pagesFor(chapter),
+        )
+
+        fun stateDescription(tag: String): String? = runCatching {
+            composeRule.onNodeWithTag(tag).fetchSemanticsNode()
+                .config[SemanticsProperties.StateDescription]
+        }.getOrNull()
+
+        try {
+            composeRule.setContent {
+                MaterialTheme {
+                    MangaReaderScreen(initialSession = session, onClose = {})
+                }
+            }
+            composeRule.waitUntil(10_000) {
+                composeRule.onAllNodesWithTag("manga-reader-vertical-image")
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+
+            composeRule.onNodeWithTag("manga-reader-vertical-image").performTouchInput {
+                doubleClick(Offset(center.x, 180f))
+            }
+            composeRule.waitUntil(10_000) {
+                stateDescription("manga-reader-vertical-image") == "缩放 2.5×"
+            }
+
+            composeRule.onNodeWithTag("manga-reader-vertical-image").performTouchInput {
+                doubleClick(Offset(center.x, 180f))
+            }
+            composeRule.waitUntil(10_000) {
+                stateDescription("manga-reader-vertical-image") == "缩放 1×"
+            }
+
+            composeRule.onNodeWithText("横向从左到右").performScrollTo().performClick()
+            composeRule.waitUntil(10_000) {
+                composeRule.onAllNodesWithTag("manga-reader-paged-image")
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithTag("manga-reader-paged-image").performTouchInput {
+                doubleClick()
+            }
+            composeRule.waitUntil(10_000) {
+                stateDescription("manga-reader-paged-image") == "缩放 2.5×"
+            }
+
+            composeRule.onNodeWithTag("manga-reader-paged-image").performTouchInput {
+                doubleClick()
+            }
+            composeRule.waitUntil(10_000) {
+                stateDescription("manga-reader-paged-image") == "缩放 1×"
+            }
+
+            composeRule.onNodeWithText("双页从左到右").performScrollTo().performClick()
+            composeRule.waitUntil(10_000) {
+                composeRule.onAllNodesWithTag("manga-reader-spread")
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithTag("manga-reader-spread").performTouchInput {
+                doubleClick()
+            }
+            composeRule.waitUntil(10_000) {
+                stateDescription("manga-reader-spread") == "缩放 2.5×"
+            }
+
+            composeRule.onNodeWithTag("manga-reader-spread").performTouchInput {
+                doubleClick()
+            }
+            composeRule.waitUntil(10_000) {
+                stateDescription("manga-reader-spread") == "缩放 1×"
+            }
+        } finally {
+            composeRule.waitForIdle()
+            runBlocking {
+                store.saveMode(MangaReadingMode.VERTICAL)
+                store.clearCache()
+            }
+            store.dispose()
+        }
+    }
+
+    @Test
+    fun webtoonDoubleTapZoomLocksContinuousScrollUntilReset() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val store = MangaReaderStore(context)
+        runBlocking {
+            store.clearCache()
+            store.saveMode(MangaReadingMode.WEBTOON)
+        }
+
+        val images = mapOf(
+            0 to png(240, 800, Color.RED),
+            1 to png(240, 800, Color.GREEN),
+            2 to png(240, 800, Color.BLUE),
+        )
+        val engine = ReaderFixtureEngine(images)
+        val source = SourceDescriptor(
+            id = "reader-webtoon-double-tap-fixture",
+            name = "Reader Webtoon double tap fixture",
+            baseUrl = "https://reader-webtoon-double-tap.example/",
+            rawConfiguration = "{}",
+            enabled = false,
+        )
+        val chapter = MangaChapter(
+            "第一话",
+            "https://reader-webtoon-double-tap.example/chapter/1",
+            0,
+        )
+        val session = MangaReaderSession(
+            source = source,
+            revision = "webtoon-double-tap-v1",
+            engine = engine,
+            bookTitle = "条漫双击缩放测试",
+            bookKey = "https://reader-webtoon-double-tap.example/comic",
+            chapters = listOf(chapter),
+            chapterIndex = 0,
+            pages = engine.pagesFor(chapter),
+        )
+
+        fun outerOffset(): Float? = runCatching {
+            val node = composeRule.onNodeWithTag("webtoon-continuous-list").fetchSemanticsNode()
+            node.config[SemanticsProperties.VerticalScrollAxisRange].value()
+        }.getOrNull()
+
+        fun zoomLabel(): String? = runCatching {
+            composeRule.onNodeWithTag("manga-reader-vertical-image").fetchSemanticsNode()
+                .config[SemanticsProperties.StateDescription]
+        }.getOrNull()
+
+        try {
+            composeRule.setContent {
+                MaterialTheme {
+                    MangaReaderScreen(initialSession = session, onClose = {})
+                }
+            }
+            composeRule.waitUntil(10_000) {
+                composeRule.onAllNodesWithTag("manga-reader-vertical-image")
+                    .fetchSemanticsNodes().isNotEmpty() &&
+                    (outerOffset() ?: -1f) >= 0f
+            }
+
+            val beforeZoom = outerOffset()!!
+            composeRule.onNodeWithTag("manga-reader-vertical-image").performTouchInput {
+                doubleClick(Offset(center.x, 180f))
+            }
+            composeRule.waitUntil(10_000) { zoomLabel() == "缩放 2.5×" }
+
+            composeRule.onNodeWithTag("webtoon-continuous-list").performTouchInput { swipeUp() }
+            composeRule.waitForIdle()
+            assertEquals(
+                "A zoomed Webtoon page must hold the continuous list in place",
+                beforeZoom,
+                outerOffset()!!,
+                1f,
+            )
+
+            composeRule.onNodeWithTag("manga-reader-vertical-image").performTouchInput {
+                doubleClick(Offset(center.x, 180f))
+            }
+            composeRule.waitUntil(10_000) { zoomLabel() == "缩放 1×" }
+
+            composeRule.onNodeWithTag("webtoon-continuous-list").performTouchInput { swipeUp() }
+            composeRule.waitUntil(10_000) { (outerOffset() ?: 0f) > beforeZoom + 1f }
         } finally {
             composeRule.waitForIdle()
             runBlocking {

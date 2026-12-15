@@ -1,12 +1,14 @@
 package io.github.hgwdwi.tsubakireader.next.reader
 
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.positionChange
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.min
 
 internal data class ReaderImageTransform(
@@ -91,6 +93,85 @@ internal suspend fun PointerInputScope.detectReaderImageTransformGestures(
             }
         } while (event.changes.any { it.pressed })
     }
+}
+
+/**
+ * Detects a double tap in the Initial pointer pass without consuming pointer changes.
+ * This is intentionally non-consuming so [transformable] and parent pagers/lists can
+ * still recognize pinch and drag gestures. Any movement consumed by another gesture
+ * cancels this recognizer in the Final pass of [waitForUpOrCancellation].
+ */
+internal suspend fun PointerInputScope.detectDoubleTapWithoutConsuming(
+    onDoubleTap: (Offset) -> Unit,
+) {
+    awaitEachGesture {
+        val firstDown = awaitFirstDown(
+            requireUnconsumed = false,
+            pass = PointerEventPass.Initial,
+        )
+        val firstUp = waitForUpOrCancellation(PointerEventPass.Initial)
+            ?: return@awaitEachGesture
+        if ((firstUp.position - firstDown.position).getDistance() > viewConfiguration.touchSlop) {
+            return@awaitEachGesture
+        }
+
+        val minimumSecondDownTime =
+            firstUp.uptimeMillis + viewConfiguration.doubleTapMinTimeMillis
+        val secondDown = withTimeoutOrNull(viewConfiguration.doubleTapTimeoutMillis) {
+            var candidate = awaitFirstDown(
+                requireUnconsumed = false,
+                pass = PointerEventPass.Initial,
+            )
+            while (candidate.uptimeMillis < minimumSecondDownTime) {
+                candidate = awaitFirstDown(
+                    requireUnconsumed = false,
+                    pass = PointerEventPass.Initial,
+                )
+            }
+            candidate
+        } ?: return@awaitEachGesture
+
+        // Compose's cross-platform ViewConfiguration does not expose Android's
+        // doubleTapSlop; use a conservative multiple of the configured touch slop.
+        val doubleTapSlop = viewConfiguration.touchSlop * 8f
+        if ((secondDown.position - firstDown.position).getDistance() > doubleTapSlop) {
+            return@awaitEachGesture
+        }
+
+        val secondUp = waitForUpOrCancellation(PointerEventPass.Initial)
+            ?: return@awaitEachGesture
+        if ((secondUp.position - secondDown.position).getDistance() >
+            viewConfiguration.touchSlop
+        ) {
+            return@awaitEachGesture
+        }
+
+        onDoubleTap(secondUp.position)
+    }
+}
+
+internal fun toggleReaderDoubleTapZoom(
+    currentScale: Float,
+    currentTranslation: Offset,
+    tapOffset: Offset,
+    viewport: Size,
+    source: Size,
+    targetScale: Float = 2.5f,
+): ReaderImageTransform {
+    val safeCurrentScale = currentScale.takeIf { it.isFinite() }?.coerceIn(1f, 5f) ?: 1f
+    if (safeCurrentScale > 1.001f) return ReaderImageTransform()
+
+    val safeTargetScale = targetScale.takeIf { it.isFinite() }?.coerceIn(1f, 5f) ?: 2.5f
+    if (safeTargetScale <= 1f) return ReaderImageTransform()
+    return updateReaderImageTransform(
+        currentScale = safeCurrentScale,
+        currentTranslation = currentTranslation,
+        centroid = tapOffset,
+        zoomChange = safeTargetScale / safeCurrentScale,
+        panChange = Offset.Zero,
+        viewport = viewport,
+        source = source,
+    )
 }
 
 internal fun updateReaderImageTransform(

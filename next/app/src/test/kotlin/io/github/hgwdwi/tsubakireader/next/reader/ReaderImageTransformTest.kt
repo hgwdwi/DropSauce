@@ -70,6 +70,50 @@ class ReaderImageTransformTest {
     }
 
     @Test
+    fun doubleTapZoomKeepsTheTappedImagePointUnderTheSameScreenPoint() {
+        val tap = Offset(100f, 200f)
+        val result = toggleReaderDoubleTapZoom(
+            currentScale = 1f,
+            currentTranslation = Offset.Zero,
+            tapOffset = tap,
+            viewport = Size(400f, 800f),
+            source = Size(400f, 800f),
+        )
+
+        assertEquals(2.5f, result.scale, 0.0001f)
+        assertEquals(Offset(150f, 300f), result.translation)
+    }
+
+    @Test
+    fun secondDoubleTapResetsScaleAndTranslation() {
+        val result = toggleReaderDoubleTapZoom(
+            currentScale = 2.5f,
+            currentTranslation = Offset(150f, 300f),
+            tapOffset = Offset(100f, 200f),
+            viewport = Size(400f, 800f),
+            source = Size(400f, 800f),
+        )
+
+        assertEquals(1f, result.scale, 0.0001f)
+        assertEquals(Offset.Zero, result.translation)
+    }
+
+    @Test
+    fun doubleTapZoomClampsToAvailableImageBounds() {
+        val result = toggleReaderDoubleTapZoom(
+            currentScale = 1f,
+            currentTranslation = Offset.Zero,
+            tapOffset = Offset(390f, 790f),
+            viewport = Size(400f, 800f),
+            source = Size(400f, 800f),
+            targetScale = 5f,
+        )
+
+        assertEquals(5f, result.scale, 0.0001f)
+        assertEquals(Offset(-760f, -1560f), result.translation)
+    }
+
+    @Test
     fun floatingPointZoomNearOneSnapsToExactReset() {
         val result = updateReaderImageTransform(
             currentScale = 1.0000001f,

@@ -631,14 +631,34 @@ private fun MangaDoublePageSpread(
                 translationY = pan.y
                 clip = true
             }
+            .pointerInput(transformEnabled, zoom, pan, viewportSize) {
+                if (transformEnabled) {
+                    detectDoubleTapWithoutConsuming { tapOffset ->
+                        val viewport = Size(viewportSize.width.toFloat(), viewportSize.height.toFloat())
+                        val transform = toggleReaderDoubleTapZoom(
+                            currentScale = zoom,
+                            currentTranslation = pan,
+                            tapOffset = tapOffset,
+                            viewport = viewport,
+                            source = viewport,
+                        )
+                        onTransform(transform.scale, transform.translation)
+                    }
+                }
+            }
             .transformable(
                 state = transformState,
                 canPan = { transformEnabled && zoom > 1f },
                 enabled = transformEnabled,
             )
             .then(
-                if (transformEnabled) Modifier.testTag("manga-reader-spread")
-                else Modifier
+                if (transformEnabled) {
+                    Modifier
+                        .testTag("manga-reader-spread")
+                        .semantics { stateDescription = readerZoomStateDescription(zoom) }
+                } else {
+                    Modifier
+                }
             ),
     ) {
         if (pages.size == 1) {
@@ -663,6 +683,11 @@ private fun MangaDoublePageSpread(
             }
         }
     }
+}
+
+private fun readerZoomStateDescription(scale: Float): String {
+    val label = if (scale == scale.toInt().toFloat()) scale.toInt().toString() else scale.toString()
+    return "缩放 ${label}×"
 }
 
 private data class TiledReaderPage(
@@ -786,6 +811,28 @@ private fun ReaderImage(
                             translationY = if (transformEnabled) pan.y else 0f
                             clip = true
                         }
+                        .pointerInput(transformEnabled, zoom, pan, viewportSize, bitmap) {
+                            val callback = onTransform
+                            val currentBitmap = bitmap
+                            if (transformEnabled && callback != null && currentBitmap != null) {
+                                detectDoubleTapWithoutConsuming { tapOffset ->
+                                    val transform = toggleReaderDoubleTapZoom(
+                                        currentScale = zoom,
+                                        currentTranslation = pan,
+                                        tapOffset = tapOffset,
+                                        viewport = Size(
+                                            viewportSize.width.toFloat(),
+                                            viewportSize.height.toFloat(),
+                                        ),
+                                        source = Size(
+                                            currentBitmap.width.toFloat(),
+                                            currentBitmap.height.toFloat(),
+                                        ),
+                                    )
+                                    callback(transform.scale, transform.translation)
+                                }
+                            }
+                        }
                         .pointerInput(transformEnabled, bitmap) {
                             if (transformEnabled && bitmap != null && currentOnTransform != null) {
                                 detectReaderImageTransformGestures(
@@ -805,7 +852,7 @@ private fun ReaderImage(
                             if (transformEnabled) {
                                 Modifier
                                     .testTag("manga-reader-vertical-image")
-                                    .semantics { stateDescription = "缩放 ${zoom.toInt()}×" }
+                                    .semantics { stateDescription = readerZoomStateDescription(zoom) }
                             } else {
                                 Modifier
                             }
@@ -831,14 +878,41 @@ private fun ReaderImage(
                                 translationY = if (transformEnabled) pan.y else 0f
                                 clip = true
                             }
+                            .pointerInput(transformEnabled, zoom, pan, viewportSize, bitmap) {
+                                val callback = onTransform
+                                val currentBitmap = bitmap
+                                if (transformEnabled && callback != null && currentBitmap != null) {
+                                    detectDoubleTapWithoutConsuming { tapOffset ->
+                                        val transform = toggleReaderDoubleTapZoom(
+                                            currentScale = zoom,
+                                            currentTranslation = pan,
+                                            tapOffset = tapOffset,
+                                            viewport = Size(
+                                                viewportSize.width.toFloat(),
+                                                viewportSize.height.toFloat(),
+                                            ),
+                                            source = Size(
+                                                currentBitmap.width.toFloat(),
+                                                currentBitmap.height.toFloat(),
+                                            ),
+                                        )
+                                        callback(transform.scale, transform.translation)
+                                    }
+                                }
+                            }
                             .transformable(
                                 state = transformState,
                                 canPan = { transformEnabled && zoom > 1f },
                                 enabled = transformEnabled,
                             )
                             .then(
-                                if (transformEnabled) Modifier.testTag("manga-reader-paged-image")
-                                else Modifier
+                                if (transformEnabled) {
+                                    Modifier
+                                        .testTag("manga-reader-paged-image")
+                                        .semantics { stateDescription = readerZoomStateDescription(zoom) }
+                                } else {
+                                    Modifier
+                                }
                             ),
                         contentScale = ContentScale.Fit,
                     )
