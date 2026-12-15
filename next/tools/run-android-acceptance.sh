@@ -222,7 +222,7 @@ run_class MihonSourcePersistenceDeviceTest 1
 run_class MihonExecutionPolicyDeviceTest 1
 run_class LegadoRuleAndroidCompatibilityTest 1
 run_class MangaReaderStoreTest 14
-run_class MangaPageLoadSchedulerTest 3
+run_class MangaPageLoadSchedulerTest 4
 run_class MangaOfflineChapterStoreTest 4
 run_class MangaReaderUiTest 8
 run_class MangaMainActivityUiTest 6
