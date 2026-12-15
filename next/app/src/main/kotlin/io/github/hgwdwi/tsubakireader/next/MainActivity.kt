@@ -1914,7 +1914,13 @@ private fun TsubakiNextApp(
                                                 available = workSource(work) != null,
                                                 busy = locked,
                                                 onOpen = { resume -> loadLibraryWork(work, resume) },
-                                                onFavorite = { saveFavorite(work, !work.favorite) }
+                                                onFavorite = { saveFavorite(work, !work.favorite) },
+                                                onCheck = { loadLibraryWork(work, false, true) },
+                                                onCategory = { category ->
+                                                    scope.launch { database.libraryDao().categorize(work.id, category) }
+                                                },
+                                                onDelete = { scope.launch { database.libraryDao().delete(work.id) } },
+                                                onAcknowledge = { scope.launch { database.libraryDao().acknowledgeUpdate(work.id) } }
                                             )
                                         }
                                         repeat(gridColumns - row.size) { Spacer(Modifier.weight(1f)) }
