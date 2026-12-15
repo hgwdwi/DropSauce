@@ -59,10 +59,10 @@ data class MangaImageInfo internal constructor(
 /**
  * Bounded raster decoder shared by the reader and instrumented acceptance tests.
  *
- * JPEG/PNG/WebP use Android's platform bitmap decoders. AVIF uses libavif's native scaling,
- * with a pixel-capped full-resolution fallback only when libavif cannot scale an extra-tall source.
- * JPEG XL uses libjxl scanline callbacks to write sampled pixels directly into a bounded Android
- * Bitmap. Platform-supported raster formats retain the existing region-tile path.
+ * JPEG/PNG/WebP use Android's platform bitmap decoders. AVIF uses libavif's native scaling;
+ * JPEG XL uses libjxl scanline callbacks to write sampled pixels directly into a bounded
+ * Android Bitmap. Neither format requires a full-resolution Android output buffer.
+ * Platform-supported raster formats retain the existing region-tile path.
  */
 object MangaImageDecoder {
     private const val MAX_ENCODED_BYTES = 20 * 1024 * 1024
@@ -70,6 +70,10 @@ object MangaImageDecoder {
     private const val MAX_DECODED_PIXELS = 8_000_000L
     private const val MAX_DECODED_WIDTH = 4096
     private const val MAX_DECODED_HEIGHT = 16_384
+    // libavif's image scaler returns NOT_IMPLEMENTED when a source dimension exceeds 16,384.
+    // For tall AVIF pages only, permit a bounded full-resolution decode before Android downscales it.
+    private const val AVIF_SCALE_MAX_DIMENSION = 16_384
+    private const val MAX_AVIF_UNSCALED_FALLBACK_PIXELS = 24_000_000L
 
     private const val TILE_THRESHOLD_HEIGHT = 4096
     private const val MAX_TILE_PIXELS = 2_000_000
@@ -329,8 +333,14 @@ object MangaImageDecoder {
      * the same device that is composing the reader UI.
      */
     private fun decodeAvif(bytes: ByteArray, info: MangaImageInfo): Bitmap {
-        val width = maxOf(1, info.sourceWidth / info.sampleSize)
-        val height = maxOf(1, info.sourceHeight / info.sampleSize)
+        val width = ceilDiv(info.sourceWidth, info.sampleSize).coerceAtLeast(1)
+        val height = ceilDiv(info.sourceHeight, info.sampleSize).coerceAtLeast(1)
+        if (info.sourceWidth > AVIF_SCALE_MAX_DIMENSION ||
+            info.sourceHeight > AVIF_SCALE_MAX_DIMENSION
+        ) {
+            return decodeTallAvifFallback(bytes, info, width, height)
+        }
+
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val decoded = try {
             AvifDecoder.decode(directBuffer(bytes), bytes.size, bitmap, 1)
@@ -343,6 +353,51 @@ object MangaImageDecoder {
             error("AVIF 图片解码失败")
         }
         return bitmap
+    }
+
+    /**
+     * libavif's scaler cannot scale a source dimension above 16,384. Decode the
+     * original frame only for tall images under a strict pixel cap, then let
+     * Android scale the decoded bitmap to the already-computed bounded output.
+     * The temporary full-size bitmap is always recycled before returning.
+     */
+    private fun decodeTallAvifFallback(
+        bytes: ByteArray,
+        info: MangaImageInfo,
+        targetWidth: Int,
+        targetHeight: Int,
+    ): Bitmap {
+        val sourcePixels = info.sourceWidth.toLong() * info.sourceHeight.toLong()
+        require(sourcePixels <= MAX_AVIF_UNSCALED_FALLBACK_PIXELS) {
+            "AVIF 长图超过安全回退像素上限，已阻止原尺寸解码以避免内存耗尽"
+        }
+
+        val fullSize = Bitmap.createBitmap(
+            info.sourceWidth,
+            info.sourceHeight,
+            Bitmap.Config.ARGB_8888,
+        )
+        val encoded = directBuffer(bytes)
+        val decoder = AvifDecoder.create(encoded, 1)
+        if (decoder == null) {
+            fullSize.recycle()
+            error("AVIF 长图解码器初始化失败")
+        }
+
+        try {
+            val status = decoder.nextFrame(fullSize)
+            if (status != 0) {
+                error("AVIF 长图原尺寸解码失败：${AvifDecoder.resultToString(status)}")
+            }
+            val scaled = Bitmap.createScaledBitmap(fullSize, targetWidth, targetHeight, true)
+            if (scaled !== fullSize) fullSize.recycle()
+            return scaled
+        } catch (error: Throwable) {
+            if (!fullSize.isRecycled) fullSize.recycle()
+            throw error
+        } finally {
+            decoder.release()
+        }
     }
 
     private fun looksLikeAvif(bytes: ByteArray): Boolean {

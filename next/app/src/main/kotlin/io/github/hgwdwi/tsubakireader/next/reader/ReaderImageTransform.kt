@@ -121,9 +121,10 @@ internal suspend fun PointerInputScope.detectDoubleTapWithoutConsuming(
             candidate
         } ?: return@awaitEachGesture
 
-        if ((secondDown.position - firstDown.position).getDistance() >
-            viewConfiguration.doubleTapSlop
-        ) {
+        // Compose's cross-platform ViewConfiguration does not expose Android's
+        // doubleTapSlop; use a conservative multiple of the configured touch slop.
+        val doubleTapSlop = viewConfiguration.touchSlop * 8f
+        if ((secondDown.position - firstDown.position).getDistance() > doubleTapSlop) {
             return@awaitEachGesture
         }
 
