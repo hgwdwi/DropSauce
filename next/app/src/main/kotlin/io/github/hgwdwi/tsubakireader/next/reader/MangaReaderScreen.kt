@@ -364,6 +364,7 @@ fun MangaReaderScreen(initialSession: MangaReaderSession, onClose: () -> Unit,
                                 mode = mode,
                                 zoom = zoom,
                                 pan = pan,
+                                transformEnabled = index == readerPageIndex,
                                 onTransform = { nextZoom, nextPan ->
                                     zoom = nextZoom
                                     pan = nextPan
@@ -553,6 +554,7 @@ private fun MangaDoublePageSpread(
     mode: MangaReadingMode,
     zoom: Float,
     pan: Offset,
+    transformEnabled: Boolean,
     onTransform: (Float, Offset) -> Unit,
 ) {
     val pages = visualSpreadPageIndices(spreadIndex, session.pages.size, mode.isRightToLeft)
@@ -584,8 +586,15 @@ private fun MangaDoublePageSpread(
                 translationY = pan.y
                 clip = true
             }
-            .transformable(state = transformState, canPan = { zoom > 1f })
-            .testTag("manga-reader-spread"),
+            .transformable(
+                state = transformState,
+                canPan = { transformEnabled && zoom > 1f },
+                enabled = transformEnabled,
+            )
+            .then(
+                if (transformEnabled) Modifier.testTag("manga-reader-spread")
+                else Modifier
+            ),
     ) {
         if (pages.size == 1) {
             // The cover always sits on the right; an unmatched final page follows reading direction.
