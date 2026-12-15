@@ -14,6 +14,8 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
@@ -51,6 +53,78 @@ class MangaReaderStoreTest {
         assertEquals(8, completed.get())
         assertEquals("The two-permit budget should be fully utilized", 2, peak.get())
         assertEquals(0, active.get())
+    }
+
+    @Test fun pixelBudgetPreventsLargeAndSmallBitmapDecodesFromExceedingMemoryBudget() = runBlocking {
+        val scheduler = ReaderImageDecodeScheduler(maxConcurrentDecodes = 2, maxPixelUnits = 8)
+        val largeStarted = CompletableDeferred<Unit>()
+        val releaseLarge = CompletableDeferred<Unit>()
+        val smallStarted = CompletableDeferred<Unit>()
+
+        val large = launch(Dispatchers.Default) {
+            scheduler.withPermit(expectedPixels = 8_000_000L) {
+                largeStarted.complete(Unit)
+                releaseLarge.await()
+            }
+        }
+        withTimeout(3_000) { largeStarted.await() }
+
+        val small = launch(Dispatchers.Default) {
+            scheduler.withPermit(expectedPixels = 1_000_000L) {
+                smallStarted.complete(Unit)
+            }
+        }
+        delay(100)
+        assertFalse(
+            "An 8 MP decode reserves the complete 8 MP budget until its bitmap is ready",
+            smallStarted.isCompleted,
+        )
+
+        releaseLarge.complete(Unit)
+        withTimeout(3_000) { smallStarted.await() }
+        large.join()
+        small.join()
+        assertTrue(smallStarted.isCompleted)
+    }
+
+    @Test fun cancelledDecodeReleasesPartiallyAcquiredPixelBudget() = runBlocking {
+        val scheduler = ReaderImageDecodeScheduler(maxConcurrentDecodes = 3, maxPixelUnits = 8)
+        val largeStarted = CompletableDeferred<Unit>()
+        val releaseLarge = CompletableDeferred<Unit>()
+        val blockedStarted = CompletableDeferred<Unit>()
+        val smallStarted = CompletableDeferred<Unit>()
+
+        val large = launch(Dispatchers.Default) {
+            scheduler.withPermit(expectedPixels = 6_000_000L) {
+                largeStarted.complete(Unit)
+                releaseLarge.await()
+            }
+        }
+        withTimeout(3_000) { largeStarted.await() }
+
+        val blocked = launch(Dispatchers.Default) {
+            scheduler.withPermit(expectedPixels = 4_000_000L) {
+                blockedStarted.complete(Unit)
+            }
+        }
+        delay(100)
+        assertFalse("The second decode should wait for its remaining two memory units",
+            blockedStarted.isCompleted)
+
+        blocked.cancelAndJoin()
+        val small = launch(Dispatchers.Default) {
+            scheduler.withPermit(expectedPixels = 2_000_000L) {
+                smallStarted.complete(Unit)
+            }
+        }
+        withTimeout(3_000) {
+            smallStarted.await()
+        }
+
+        releaseLarge.complete(Unit)
+        large.join()
+        small.join()
+        assertTrue("Cancellation must return every partially acquired memory unit", smallStarted.isCompleted)
     }
 
     @Test fun readerTileScrollPositionPersistsIndexAndOffsetAndRejectsStaleTileGeometry() {
