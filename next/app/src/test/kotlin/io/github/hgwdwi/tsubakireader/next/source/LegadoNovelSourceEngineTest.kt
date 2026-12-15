@@ -508,7 +508,7 @@ class LegadoNovelSourceEngineTest {
                     <ul class="chapters"><li><a href="/chapter/1">Chapter 1</a></li></ul>
                 """.trimIndent(),
                 "https://example.test/chapter/1" to """
-                    <div id="content"><p>First paragraph.</p><p>Second paragraph.</p></div>
+                    <div id="content"><p>${"The travelers crossed the mountain at dawn and followed the river toward the old village. ".repeat(3)}</p></div>
                 """.trimIndent()
             )
         )
@@ -568,9 +568,9 @@ class LegadoNovelSourceEngineTest {
                       <li><a href="/chapter/2">Chapter 2</a></li>
                     </ul>
                 """.trimIndent(),
-                "https://example.test/chapter/1" to """<div id="content"></div>""",
+                "https://example.test/chapter/1" to """<div id="content">請先登入後閱讀本章。</div>""",
                 "https://example.test/chapter/2" to """
-                    <div id="content"><p>Public chapter text.</p></div>
+                    <div id="content"><p>${"The lanterns along the narrow road were glowing in the rain. The travelers stopped to rest beside a quiet courtyard. ".repeat(3)}</p></div>
                 """.trimIndent()
             )
         )
