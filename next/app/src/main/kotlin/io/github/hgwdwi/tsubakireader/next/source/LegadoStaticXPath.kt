@@ -79,7 +79,7 @@ internal object LegadoStaticXPath {
                             (step.attributeValue != null && child.attr(step.attribute) != step.attributeValue))) continue
                     matched++
                     if (step.position == null || matched == step.position) {
-                        result += child
+                        result.add(child)
                         if (result.size > MAX_RESULTS) throw LegadoSourceException("XPATH", "XPath 结果超过限制")
                     }
                     if (step.position != null && matched >= step.position) break
