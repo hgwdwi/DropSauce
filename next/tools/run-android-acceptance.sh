@@ -247,7 +247,7 @@ if grep -q "MANGA_FORCE_STOP_PREPARED .*offline=YES" next/acceptance/MangaMainAc
         fi
         sleep 1
     done
-    old_pid="$(adb shell pidof "$app_id" 2>/dev/null | tr -d '\\r' || true)"
+    old_pid="$(adb shell pidof "$app_id" 2>/dev/null | tr -d '\r' || true)"
     if [[ "$restore_seen" != 1 || -z "$old_pid" ]]; then
         echo "MANGA_OS_FORCE_STOP_PRECONDITION=FAIL restore_seen=$restore_seen old_pid=$old_pid" | tee -a next/acceptance/RESULT.txt
         overall=1
@@ -255,7 +255,7 @@ if grep -q "MANGA_FORCE_STOP_PREPARED .*offline=YES" next/acceptance/MangaMainAc
         adb shell am force-stop "$app_id"
         stopped_pid=""
         for _ in $(seq 1 10); do
-            stopped_pid="$(adb shell pidof "$app_id" 2>/dev/null | tr -d '\\r' || true)"
+            stopped_pid="$(adb shell pidof "$app_id" 2>/dev/null | tr -d '\r' || true)"
             [[ -z "$stopped_pid" ]] && break
             sleep 1
         done
