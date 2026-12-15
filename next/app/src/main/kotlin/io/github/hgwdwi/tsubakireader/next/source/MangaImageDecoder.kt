@@ -36,6 +36,12 @@ data class MangaImageInfo internal constructor(
  * Normal pages use a bounded full-image decode. Very tall strips are exposed as
  * independently decoded regions so the vertical reader never needs one giant Bitmap.
  */
+/** Conservative upper bound: decoders can round odd sampled dimensions up. */
+internal fun sampledDimensionUpperBound(dimension: Int, sampleSize: Int): Int {
+    require(dimension > 0 && sampleSize > 0)
+    return (1L + (dimension.toLong() - 1L) / sampleSize).toInt()
+}
+
 object MangaImageDecoder {
     private const val MAX_ENCODED_BYTES = 20 * 1024 * 1024
     private const val MAX_SOURCE_PIXELS = 150_000_000L
@@ -80,10 +86,10 @@ object MangaImageDecoder {
         }
 
         var sampleSize = 1
-        while (maxOf(1, width / sampleSize) > MAX_TILE_WIDTH) {
+        while (sampledDimensionUpperBound(width, sampleSize) > MAX_TILE_WIDTH) {
             sampleSize *= 2
         }
-        val decodedWidth = maxOf(1, width / sampleSize)
+        val decodedWidth = sampledDimensionUpperBound(width, sampleSize)
         val decodedTileHeight = minOf(MAX_TILE_HEIGHT, maxOf(1, MAX_TILE_PIXELS / decodedWidth))
         val sourceTileHeight = maxOf(sampleSize, decodedTileHeight * sampleSize)
         val tileCount = ((height.toLong() + sourceTileHeight - 1L) / sourceTileHeight).toInt()
@@ -152,8 +158,8 @@ object MangaImageDecoder {
     }
 
     private fun needsDownsampling(width: Int, height: Int, sampleSize: Int): Boolean {
-        val decodedWidth = maxOf(1, width / sampleSize)
-        val decodedHeight = maxOf(1, height / sampleSize)
+        val decodedWidth = sampledDimensionUpperBound(width, sampleSize)
+        val decodedHeight = sampledDimensionUpperBound(height, sampleSize)
         val decodedPixels = decodedWidth.toLong() * decodedHeight.toLong()
         return decodedPixels > MAX_DECODED_PIXELS ||
             decodedWidth > MAX_DECODED_WIDTH ||
