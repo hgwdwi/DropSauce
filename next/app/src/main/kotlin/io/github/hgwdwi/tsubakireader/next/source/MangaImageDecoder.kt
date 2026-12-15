@@ -48,8 +48,9 @@ data class MangaImageInfo internal constructor(
         get() {
             val outputPixels = decodedWidth.toLong() * decodedHeight
             val sourcePixels = sourceWidth.toLong() * sourceHeight
-            // libavif may retain decoded YUV planes while producing/scaling the Android bitmap.
-            return if (format == MangaImageFormat.AVIF) sourcePixels * 3L + outputPixels
+            // libavif may retain source planes and a full-resolution fallback bitmap while
+            // producing the bounded Android output; charge a conservative 2× source estimate.
+            return if (format == MangaImageFormat.AVIF) sourcePixels * 2L + outputPixels
             else outputPixels
         }
 
