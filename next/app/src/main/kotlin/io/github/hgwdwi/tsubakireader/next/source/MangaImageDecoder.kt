@@ -49,8 +49,8 @@ data class MangaImageInfo internal constructor(
  *
  * JPEG/PNG/WebP use Android's platform bitmap decoders. AVIF uses the bundled libavif
  * decoder, including its native output scaling, so a large source is never first expanded
- * into a full-resolution Android Bitmap. Tall AVIF pages are cropped from one bounded,
- * downsampled intermediate bitmap per requested tile.
+ * into a full-resolution Android Bitmap. AVIF pages use one bounded downsampled bitmap;
+ * platform-supported raster formats retain the existing region-tile path.
  */
 object MangaImageDecoder {
     private const val MAX_ENCODED_BYTES = 20 * 1024 * 1024
@@ -83,6 +83,7 @@ object MangaImageDecoder {
             "图片像素总量超过 1.5 亿，已阻止解码以避免内存耗尽"
         }
 
+        val pixels = width.toLong() * height.toLong()
         val requiresTiling = height > MAX_DECODED_HEIGHT ||
             (height > TILE_THRESHOLD_HEIGHT && pixels > MAX_DECODED_PIXELS)
 
