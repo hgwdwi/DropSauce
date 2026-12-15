@@ -366,7 +366,7 @@ class MangaReaderUiTest {
             revision = "ui-test-v1",
             engine = engine,
             bookTitle = "测试漫画",
-            bookKey = "https://reader-ui.example/comic",
+            bookKey = "https://reader-ui.example/comic/${System.currentTimeMillis()}",
             chapters = chapters,
             chapterIndex = 0,
             pages = engine.pagesFor(chapters[0]),
