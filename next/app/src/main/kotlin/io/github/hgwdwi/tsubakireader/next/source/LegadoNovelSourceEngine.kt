@@ -200,6 +200,8 @@ class LegadoNovelSourceEngine(
         val absoluteUrl = config.resolve(detailUrl)
         val response = transport.get(absoluteUrl, config.headers, config.responseCharsetName())
         val rules = config.ruleObject("ruleBookInfo")
+        if (LkNovelJsonDecoder.applies(config.baseUrl) && rules.string("init").contains("window.__NUXT__"))
+            return LkNovelJsonDecoder.detail(response, source.id, absoluteUrl)
         val document = parseRuleDocument(
             response, absoluteUrl,
             listOf(rules.string("name"), rules.string("author"), rules.string("intro"),
@@ -238,6 +240,11 @@ class LegadoNovelSourceEngine(
         val chapterUrlRule = rules.string("chapterUrl")
         val nextTocRule = rules.string("nextTocUrl")
         var pageUrl = config.resolve(detail.chapterIndexUrl)
+        if (LkNovelJsonDecoder.applies(config.baseUrl) && listRule.contains("window.__NUXT__")) {
+            require(LkNovelJsonDecoder.applies(pageUrl)) { "LK 目录链接超出允许域名" }
+            val response = transport.get(pageUrl, config.headers, config.responseCharsetName())
+            return LkNovelJsonDecoder.chapters(response, config.baseUrl)
+        }
         val visitedPages = linkedSetOf<String>()
         val chapters = mutableListOf<NovelChapter>()
 
@@ -289,6 +296,12 @@ class LegadoNovelSourceEngine(
         val config = LegadoSourceConfig.parse(source)
         val rules = config.ruleObject("ruleContent")
         val declaredContentRule = rules.requiredString("content", "ruleContent.content")
+        if (LkNovelJsonDecoder.applies(config.baseUrl) && declaredContentRule.contains("window.__NUXT__")) {
+            val url = config.resolve(chapter.url)
+            require(LkNovelJsonDecoder.applies(url)) { "LK 正文链接超出允许域名" }
+            val response = transport.get(url, config.headers, config.responseCharsetName())
+            return LkNovelJsonDecoder.content(response, chapter.copy(url = url))
+        }
         val nativeBilinovelPagination = BilinovelPublicPagination.applies(config.baseUrl, rules.string("nextContentUrl"))
         val contentRule = if (nativeBilinovelPagination) "@css:#acontent@all" else declaredContentRule
         val visitedPages = linkedSetOf<String>()
