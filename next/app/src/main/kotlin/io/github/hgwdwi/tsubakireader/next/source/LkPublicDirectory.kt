@@ -92,14 +92,26 @@ internal object LkPublicDirectory {
             (resolve(row[key]) as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull
         fun bool(row: JsonObject, key: String): Boolean? =
             (resolve(row[key]) as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull
-        fun id(row: JsonObject): String? {
-            val p = resolve(row["id"]) as? JsonPrimitive ?: return null
-            return p.content.takeIf { Regex("[1-9][0-9]{0,18}").matches(it) }
+        fun idCandidates(row: JsonObject): List<String> =
+            listOfNotNull(resolve(row["id"]), row["id"])
+                .filterIsInstance<JsonPrimitive>()
+                .map { it.content }
+                .filter { Regex("[1-9][0-9]{0,18}").matches(it) }
+                .distinct()
+        val candidateRows = table.filterIsInstance<JsonObject>().filter {
+            it.containsKey("chapters") && it.containsKey("chapterCount")
         }
-        val parents = table.filterIsInstance<JsonObject>().filter {
-            id(it) == bookId && it.containsKey("chapters") && it.containsKey("chapterCount")
+        val parents = candidateRows.filter { bookId in idCandidates(it) }
+        if (parents.size != 1) {
+            val summary = candidateRows.take(6).joinToString(";") { row ->
+                val rawId = row["id"]?.toString()?.take(32) ?: "null"
+                val resolvedId = resolve(row["id"])?.toString()?.take(32) ?: "null"
+                rawId + "->" + resolvedId
+            }
+            fail("LK 未找到唯一匹配作品的目录数据(book=" + bookId + ",table=" + table.size +
+                ",candidates=" + candidateRows.size + ",ids=" + summary + ")")
         }
-        val parent = parents.singleOrNull() ?: fail("LK 未找到唯一匹配作品的目录数据")
+        val parent = parents.single()
         if (bool(parent, "chaptersLoaded") != true || bool(parent, "chaptersLoadError") != false ||
             number(parent, "chapterCount") != expected) fail("LK 目录未完成加载或数量不一致")
         val items = resolve(parent["chapters"]) as? JsonArray ?: fail("LK 章节列表无效")
