@@ -100,11 +100,11 @@ class LkPublicDirectoryTest {
               {"id":1043,"chapterCount":2,"chaptersLoaded":true,"chaptersLoadError":false,"chapters":1},
               [3,4],
               2,
-              {"id":"20","title":"Free chapter","order":5,"accessType":"public","locked":false,"unlocked":true,"braveRequired":false,"coinChapter":false,"coinPrice":6,"coinListPrice":6},
+              {"id":"20","title":"Free chapter","order":5,"accessType":"public","locked":false,"unlocked":true,"braveRequired":false,"coinChapter":false,"coinPrice":8,"coinListPrice":8},
               {"id":"21","title":"Brave chapter","order":7,"accessType":"brave","locked":true,"unlocked":false,"braveRequired":true,"coinChapter":false,"coinPrice":6,"coinListPrice":6},
               5,
               6,
-              7
+              7,0
             ]
             </script>
         """.trimIndent())
