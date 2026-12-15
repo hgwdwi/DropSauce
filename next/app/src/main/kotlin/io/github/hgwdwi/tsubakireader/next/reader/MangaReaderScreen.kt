@@ -19,6 +19,8 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -79,8 +81,11 @@ fun MangaReaderScreen(initialSession: MangaReaderSession, onClose: () -> Unit,
     var error by remember { mutableStateOf("") }
     var zoom by remember(session.chapterKey, mode) { mutableStateOf(1f) }
     var controlsVisible by remember { mutableStateOf(true) }
+    var settingsVisible by remember { mutableStateOf(false) }
+    var sideTapEnabled by remember { mutableStateOf(store.sideTapEnabled()) }
+    var showQuickModes by remember { mutableStateOf(store.showQuickModes()) }
     val scope = rememberCoroutineScope()
-    BackHandler { if (!busy) onClose() }
+    BackHandler { if (settingsVisible) settingsVisible = false else if (!busy) onClose() }
     ReaderImmersiveSystemBars(immersive = !controlsVisible)
 
     fun setPosition(index: Int) {
@@ -93,6 +98,20 @@ fun MangaReaderScreen(initialSession: MangaReaderSession, onClose: () -> Unit,
         continuousSession = session
         continuousPosition = next
         onProgress(session, chapterProgressPage(next, session.pages.size, mode.isDoublePage))
+    }
+
+    fun changeReadingMode(option: MangaReadingMode) {
+        if (busy || option == mode) return
+        if (option == MangaReadingMode.WEBTOON) {
+            continuousSession = session
+            continuousPosition = position
+        } else if (mode == MangaReadingMode.WEBTOON) {
+            session = continuousSession
+            position = continuousPosition
+        }
+        mode = option
+        store.saveMode(option)
+        zoom = 1f
     }
 
     fun requestJump(target: Int) {
@@ -118,8 +137,8 @@ fun MangaReaderScreen(initialSession: MangaReaderSession, onClose: () -> Unit,
     val handleReaderTap by rememberUpdatedState<(Float, Float) -> Unit>({ x, y ->
         when (readerTapAction(x, y, mode, controlsVisible, zoom, busy)) {
             ReaderTapAction.TOGGLE_CONTROLS -> controlsVisible = !controlsVisible
-            ReaderTapAction.PREVIOUS -> if (readerPageIndex > 0) movePage(-1)
-            ReaderTapAction.NEXT -> if (readerPageIndex < readerPageCount - 1) movePage(1)
+            ReaderTapAction.PREVIOUS -> if (sideTapEnabled && readerPageIndex > 0) movePage(-1)
+            ReaderTapAction.NEXT -> if (sideTapEnabled && readerPageIndex < readerPageCount - 1) movePage(1)
             ReaderTapAction.NONE -> Unit
         }
     })
@@ -174,6 +193,64 @@ fun MangaReaderScreen(initialSession: MangaReaderSession, onClose: () -> Unit,
         )
     }
 
+    if (settingsVisible) {
+        ModalBottomSheet(
+            onDismissRequest = { settingsVisible = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        ) {
+            Column(
+                Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 8.dp)
+                    .navigationBarsPadding().testTag("manga-reader-settings-sheet"),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text("阅读设置", style = MaterialTheme.typography.titleLarge)
+                Text("阅读模式", style = MaterialTheme.typography.titleMedium)
+                MangaReadingMode.entries.forEach { option ->
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(
+                            selected = mode == option,
+                            onClick = { changeReadingMode(option) },
+                            enabled = !busy,
+                        )
+                        TextButton(onClick = { changeReadingMode(option) }, enabled = !busy) {
+                            Text("模式 · ${option.label}")
+                        }
+                    }
+                }
+                HorizontalDivider()
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("侧边点击翻页")
+                        Text("仅在沉浸式横向阅读时生效", style = MaterialTheme.typography.bodySmall)
+                    }
+                    Switch(
+                        checked = sideTapEnabled,
+                        onCheckedChange = { sideTapEnabled = it; store.saveSideTapEnabled(it) },
+                        modifier = Modifier.testTag("reader-side-tap-switch"),
+                    )
+                }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("显示快捷模式栏")
+                        Text("关闭后仍可在本面板切换阅读模式", style = MaterialTheme.typography.bodySmall)
+                    }
+                    Switch(
+                        checked = showQuickModes,
+                        onCheckedChange = { showQuickModes = it; store.saveShowQuickModes(it) },
+                        modifier = Modifier.testTag("reader-quick-modes-switch"),
+                    )
+                }
+                TextButton(onClick = { settingsVisible = false }, modifier = Modifier.align(Alignment.End)) {
+                    Text("完成")
+                }
+            }
+        }
+    }
+
     Scaffold(
         containerColor = Color.Black,
         contentColor = Color.White,
@@ -194,6 +271,9 @@ fun MangaReaderScreen(initialSession: MangaReaderSession, onClose: () -> Unit,
                         }
                     },
                     actions = {
+                        IconButton(onClick = { settingsVisible = true }, enabled = !busy) {
+                            Icon(Icons.Filled.Settings, contentDescription = "阅读设置")
+                        }
                         IconButton(onClick = { controlsVisible = false }) {
                             Icon(Icons.Filled.VisibilityOff, contentDescription = "隐藏工具栏")
                         }
@@ -258,26 +338,16 @@ fun MangaReaderScreen(initialSession: MangaReaderSession, onClose: () -> Unit,
                             enabled = !busy && readerPageCount > 1,
                             modifier = Modifier.fillMaxWidth().height(28.dp)
                         )
-                        Row(
-                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        if (showQuickModes) Row(
+                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+                                .testTag("reader-quick-mode-row"),
                             horizontalArrangement = Arrangement.spacedBy(5.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             MangaReadingMode.entries.forEach { option ->
                                 FilterChip(
                                     selected = mode == option,
-                                    onClick = {
-                                        if (option == MangaReadingMode.WEBTOON) {
-                                            continuousSession = session
-                                            continuousPosition = position
-                                        } else if (mode == MangaReadingMode.WEBTOON) {
-                                            session = continuousSession
-                                            position = continuousPosition
-                                        }
-                                        mode = option
-                                        store.saveMode(option)
-                                        zoom = 1f
-                                    },
+                                    onClick = { changeReadingMode(option) },
                                     enabled = !busy,
                                     label = { Text(option.label, maxLines = 1) }
                                 )
