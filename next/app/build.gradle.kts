@@ -28,8 +28,8 @@ android {
         versionName = "0.6.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk {
-            // arm64 for physical phones; x86_64 for the Android emulator acceptance matrix.
-            abiFilters += listOf("arm64-v8a", "x86_64")
+            // Preserve the four ABIs supported by the existing decoder-only libjxl CMake build.
+            abiFilters += listOf("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
         }
         externalNativeBuild {
             cmake {
