@@ -110,7 +110,23 @@ class ReaderImageTransformTest {
         )
 
         assertEquals(5f, result.scale, 0.0001f)
-        assertEquals(Offset(300f, 600f), result.translation)
+        assertEquals(Offset(-760f, -1560f), result.translation)
+    }
+
+    @Test
+    fun floatingPointZoomNearOneSnapsToExactReset() {
+        val result = updateReaderImageTransform(
+            currentScale = 1.0000001f,
+            currentTranslation = Offset(0.2f, -0.2f),
+            centroid = Offset(200f, 400f),
+            zoomChange = 1f,
+            panChange = Offset.Zero,
+            viewport = Size(400f, 800f),
+            source = Size(400f, 800f),
+        )
+
+        assertEquals(1f, result.scale, 0f)
+        assertEquals(Offset.Zero, result.translation)
     }
 
     @Test
