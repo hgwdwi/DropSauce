@@ -123,6 +123,12 @@ class MangaReaderUiTest {
                 composeRule.onAllNodesWithContentDescription("第 1 页")
                     .fetchSemanticsNodes().isEmpty())
 
+            assertTrue(
+                "Region-tiled pages must keep their bounded tile surface instead of enabling full-page zoom",
+                composeRule.onAllNodesWithTag("manga-reader-vertical-image")
+                    .fetchSemanticsNodes().isEmpty(),
+            )
+
             composeRule.onNodeWithTag("webtoon-tile-list")
                 .performScrollToNode(hasContentDescription(lastTile))
             composeRule.waitUntil(15_000) {
@@ -818,6 +824,225 @@ class MangaReaderUiTest {
                 store.saveMode(MangaReadingMode.VERTICAL)
                 store.clearCache()
             }
+        }
+    }
+
+    @Test
+    fun verticalReaderSupportsPinchZoomAndLocksParentScrollUntilReset() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val store = MangaReaderStore(context)
+        runBlocking {
+            store.clearCache()
+            store.saveMode(MangaReadingMode.VERTICAL)
+        }
+
+        val images = mapOf(
+            0 to png(240, 800, Color.RED),
+            1 to png(240, 800, Color.GREEN),
+            2 to png(240, 800, Color.BLUE),
+        )
+        val engine = ReaderFixtureEngine(images)
+        val source = SourceDescriptor(
+            id = "reader-vertical-zoom-fixture",
+            name = "Reader vertical zoom fixture",
+            baseUrl = "https://reader-vertical-zoom.example/",
+            rawConfiguration = "{}",
+            enabled = false,
+        )
+        val chapter = MangaChapter("第一话", "https://reader-vertical-zoom.example/chapter/1", 0)
+        val session = MangaReaderSession(
+            source = source,
+            revision = "vertical-zoom-v1",
+            engine = engine,
+            bookTitle = "纵向缩放测试",
+            bookKey = "https://reader-vertical-zoom.example/comic",
+            chapters = listOf(chapter),
+            chapterIndex = 0,
+            pages = engine.pagesFor(chapter),
+        )
+
+        fun verticalRange(): Pair<Float, Float>? = runCatching {
+            val node = composeRule.onNodeWithTag("manga-reader-vertical-list").fetchSemanticsNode()
+            node.config[SemanticsProperties.VerticalScrollAxisRange].let { range ->
+                range.value() to range.maxValue()
+            }
+        }.getOrNull()
+
+        fun zoomLabel(): String? = runCatching {
+            composeRule.onNodeWithTag("manga-reader-vertical-image")
+                .fetchSemanticsNode().config[SemanticsProperties.StateDescription]
+        }.getOrNull()
+
+        try {
+            composeRule.setContent {
+                MaterialTheme {
+                    MangaReaderScreen(initialSession = session, onClose = {})
+                }
+            }
+            composeRule.waitUntil(10_000) {
+                composeRule.onAllNodesWithTag("manga-reader-vertical-image")
+                    .fetchSemanticsNodes().isNotEmpty() &&
+                    (verticalRange()?.second ?: 0f) > 0f
+            }
+
+            val outerOffsetBeforeZoom = verticalRange()!!.first
+            composeRule.onNodeWithTag("manga-reader-vertical-image").performTouchInput {
+                val anchor = Offset(center.x, 180f)
+                down(0, anchor + Offset(-40f, 0f))
+                down(1, anchor + Offset(40f, 0f))
+                moveTo(0, anchor + Offset(-90f, 0f), 100)
+                moveTo(1, anchor + Offset(90f, 0f), 100)
+                up(0)
+                up(1)
+            }
+            composeRule.waitUntil(10_000) { zoomLabel() == "缩放 2×" }
+
+            composeRule.onNodeWithTag("manga-reader-vertical-image").performTouchInput {
+                val anchor = Offset(center.x, 180f)
+                down(0, anchor)
+                moveTo(0, anchor + Offset(0f, 70f), 100)
+                up(0)
+            }
+            composeRule.waitForIdle()
+            assertEquals(
+                "Panning a zoomed page must not move the parent vertical list",
+                outerOffsetBeforeZoom,
+                verticalRange()!!.first,
+                1f,
+            )
+
+            composeRule.onNodeWithTag("manga-reader-vertical-image").performTouchInput {
+                val anchor = Offset(center.x, 180f)
+                down(0, anchor + Offset(-90f, 0f))
+                down(1, anchor + Offset(90f, 0f))
+                moveTo(0, anchor + Offset(-40f, 0f), 100)
+                moveTo(1, anchor + Offset(40f, 0f), 100)
+                up(0)
+                up(1)
+            }
+            composeRule.waitUntil(10_000) { zoomLabel() == "缩放 1×" }
+
+            composeRule.onNodeWithTag("manga-reader-vertical-list").performTouchInput { swipeUp() }
+            composeRule.waitUntil(10_000) {
+                (verticalRange()?.first ?: 0f) > outerOffsetBeforeZoom + 1f
+            }
+        } finally {
+            composeRule.waitForIdle()
+            runBlocking {
+                store.saveMode(MangaReadingMode.VERTICAL)
+                store.clearCache()
+            }
+            store.dispose()
+        }
+    }
+
+    @Test
+    fun webtoonReaderSupportsPinchZoomAndLocksContinuousScrollUntilReset() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val store = MangaReaderStore(context)
+        runBlocking {
+            store.clearCache()
+            store.saveMode(MangaReadingMode.VERTICAL)
+        }
+
+        val images = mapOf(
+            0 to png(240, 800, Color.RED),
+            1 to png(240, 800, Color.GREEN),
+            2 to png(240, 800, Color.BLUE),
+        )
+        val engine = ReaderFixtureEngine(images)
+        val source = SourceDescriptor(
+            id = "reader-webtoon-zoom-fixture",
+            name = "Reader webtoon zoom fixture",
+            baseUrl = "https://reader-webtoon-zoom.example/",
+            rawConfiguration = "{}",
+            enabled = false,
+        )
+        val chapter = MangaChapter("第一话", "https://reader-webtoon-zoom.example/chapter/1", 0)
+        val session = MangaReaderSession(
+            source = source,
+            revision = "webtoon-zoom-v1",
+            engine = engine,
+            bookTitle = "条漫缩放测试",
+            bookKey = "https://reader-webtoon-zoom.example/comic",
+            chapters = listOf(chapter),
+            chapterIndex = 0,
+            pages = engine.pagesFor(chapter),
+        )
+
+        fun outerRange(): Pair<Float, Float>? = runCatching {
+            val node = composeRule.onNodeWithTag("webtoon-continuous-list").fetchSemanticsNode()
+            node.config[SemanticsProperties.VerticalScrollAxisRange].let { range ->
+                range.value() to range.maxValue()
+            }
+        }.getOrNull()
+
+        fun zoomLabel(): String? = runCatching {
+            composeRule.onNodeWithTag("manga-reader-vertical-image")
+                .fetchSemanticsNode().config[SemanticsProperties.StateDescription]
+        }.getOrNull()
+
+        try {
+            composeRule.setContent {
+                MaterialTheme {
+                    MangaReaderScreen(initialSession = session, onClose = {})
+                }
+            }
+            composeRule.onNodeWithText("条漫连续").performScrollTo().performClick()
+            composeRule.waitUntil(10_000) {
+                composeRule.onAllNodesWithTag("manga-reader-vertical-image")
+                    .fetchSemanticsNodes().isNotEmpty() &&
+                    (outerRange()?.second ?: 0f) > 0f
+            }
+
+            val outerOffsetBeforeZoom = outerRange()!!.first
+            composeRule.onNodeWithTag("manga-reader-vertical-image").performTouchInput {
+                val anchor = Offset(center.x, 180f)
+                down(0, anchor + Offset(-40f, 0f))
+                down(1, anchor + Offset(40f, 0f))
+                moveTo(0, anchor + Offset(-90f, 0f), 100)
+                moveTo(1, anchor + Offset(90f, 0f), 100)
+                up(0)
+                up(1)
+            }
+            composeRule.waitUntil(10_000) { zoomLabel() == "缩放 2×" }
+
+            composeRule.onNodeWithTag("manga-reader-vertical-image").performTouchInput {
+                val anchor = Offset(center.x, 180f)
+                down(0, anchor)
+                moveTo(0, anchor + Offset(0f, 70f), 100)
+                up(0)
+            }
+            composeRule.waitForIdle()
+            assertEquals(
+                "Panning a zoomed Webtoon page must not move the continuous list",
+                outerOffsetBeforeZoom,
+                outerRange()!!.first,
+                1f,
+            )
+
+            composeRule.onNodeWithTag("manga-reader-vertical-image").performTouchInput {
+                val anchor = Offset(center.x, 180f)
+                down(0, anchor + Offset(-90f, 0f))
+                down(1, anchor + Offset(90f, 0f))
+                moveTo(0, anchor + Offset(-40f, 0f), 100)
+                moveTo(1, anchor + Offset(40f, 0f), 100)
+                up(0)
+                up(1)
+            }
+            composeRule.waitUntil(10_000) { zoomLabel() == "缩放 1×" }
+
+            composeRule.onNodeWithTag("webtoon-continuous-list").performTouchInput { swipeUp() }
+            composeRule.waitUntil(10_000) {
+                (outerRange()?.first ?: 0f) > outerOffsetBeforeZoom + 1f
+            }
+        } finally {
+            composeRule.waitForIdle()
+            runBlocking {
+                store.saveMode(MangaReadingMode.VERTICAL)
+                store.clearCache()
+            }
+            store.dispose()
         }
     }
 
