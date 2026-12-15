@@ -78,7 +78,7 @@ fun MangaReaderScreen(initialSession: MangaReaderSession, onClose: () -> Unit,
         store.save(session, next)
         continuousSession = session
         continuousPosition = next
-        onProgress(session, next)
+        onProgress(session, chapterProgressPage(next, session.pages.size, mode.isDoublePage))
     }
 
     fun movePage(direction: Int) {
