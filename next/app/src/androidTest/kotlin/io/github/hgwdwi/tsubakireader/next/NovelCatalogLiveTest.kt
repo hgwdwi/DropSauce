@@ -86,8 +86,21 @@ class NovelCatalogLiveTest {
             Log.w("MangaAcceptance", "LIVE_LK_EXPANDED_TOC_NOT_PASSED reason=" + expanded.exceptionOrNull()?.javaClass?.simpleName +
                 " message=" + (expanded.exceptionOrNull()?.message ?: "").take(180) + " enabled=false")
         }
-        // Diagnostics do not establish complete source verification.
-        assertFalse(source.enabled)
+        // Keep all three independent live probes visible, but never let diagnostic
+        // logging turn a failed LK implementation into a green instrumentation test.
+        assertTrue(
+            "LK public detail/content failed: " + (attempt.exceptionOrNull()?.message ?: "unknown"),
+            attempt.isSuccess
+        )
+        assertTrue(
+            "LK search pagination failed: " + (search.exceptionOrNull()?.message ?: "unknown"),
+            search.isSuccess
+        )
+        assertTrue(
+            "LK expanded 36-chapter TOC failed: " + (expanded.exceptionOrNull()?.message ?: "unknown"),
+            expanded.isSuccess
+        )
+        assertFalse("LK diagnostic source must remain disabled", source.enabled)
         Unit
     }
 
