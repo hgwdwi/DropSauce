@@ -210,7 +210,13 @@ class LegadoNovelSourceEngine(
         require(title.isNotBlank()) {
             "DETAIL_PARSE: 无法提取书名；请检查 ruleBookInfo.name"
         }
-        val toc = ruleValue(document, rules.string("tocUrl")).lineSequence().first()
+        val tocRule = rules.string("tocUrl")
+        val toc = if (Wenku8StaticDirectory.applies(config.baseUrl) && tocRule == "text.小说目录@href") {
+            val html = document as? LegadoRuleDocument.Html
+                ?: throw LegadoSourceException("DETAIL_PARSE", "文库目录链接要求 HTML 响应")
+            Wenku8StaticDirectory.directoryUrl(html.element, absoluteUrl, config.baseUrl)
+                ?: throw LegadoSourceException("DETAIL_PARSE", "未找到唯一的同域小说目录链接")
+        } else ruleValue(document, tocRule).lineSequence().first()
         return NovelDetail(
             sourceId = source.id,
             title = title,
@@ -241,6 +247,15 @@ class LegadoNovelSourceEngine(
             val document = parseRuleDocument(
                 response, pageUrl, listOf(listRule, chapterNameRule, chapterUrlRule, nextTocRule)
             )
+            if (Wenku8StaticDirectory.applies(config.baseUrl) &&
+                listRule == "class.css@tag.td" && chapterUrlRule == "tag.a@href" &&
+                chapterNameRule == "text" && nextTocRule.isBlank()) {
+                val html = document as? LegadoRuleDocument.Html
+                    ?: throw LegadoSourceException("TOC_PARSE", "文库目录要求 HTML 响应")
+                val publicChapters = Wenku8StaticDirectory.chapters(html.element, pageUrl, config.baseUrl)
+                if (publicChapters.isEmpty()) throw LegadoSourceException("TOC_PARSE", "未提取到同域可访问章节链接")
+                return publicChapters
+            }
             val rows = selectRuleRows(document, listRule)
             val pageChapters = rows.mapNotNull { row ->
                 val title = ruleValue(row, chapterNameRule)
