@@ -640,6 +640,52 @@ class MangaReaderStoreTest {
     }
 
 
+    @Test fun repeatedBitmapLeaseChurnNeverExceedsOrLeaksTheWeightedPixelBudget() = runBlocking {
+        val scheduler = ReaderImageDecodeScheduler(maxConcurrentDecodes = 3, maxPixelUnits = 8)
+        val observedPeak = AtomicInteger()
+        val jobs = coroutineScope {
+            val workers = (0 until 24).map { worker ->
+                async(Dispatchers.Default) {
+                    repeat(16) { iteration ->
+                        val retainedPixels = ((worker + iteration) % 3 + 1) * 1_000_000L
+                        val expectedPixels = retainedPixels +
+                            if ((worker + iteration) % 2 == 0) 1_000_000L else 0L
+                        val lease = decodeReaderBitmap(
+                            expectedPixels = expectedPixels,
+                            retainedPixels = retainedPixels,
+                            scheduler = scheduler,
+                        ) {
+                            Bitmap.createBitmap(24, 24, Bitmap.Config.ARGB_8888)
+                        }
+                        delay(2)
+                        lease.close()
+                    }
+                }
+            }
+            val monitor = launch {
+                while (workers.any { !it.isCompleted }) {
+                    observedPeak.updateAndGet { previous ->
+                        maxOf(previous, scheduler.reservedPixelUnits)
+                    }
+                    delay(1)
+                }
+            }
+            workers.awaitAll()
+            monitor.cancelAndJoin()
+        }
+
+        assertTrue("The stress run must exercise actual reservations", observedPeak.get() > 0)
+        assertTrue(
+            "Concurrent and retained bitmaps must never exceed the configured weighted budget",
+            observedPeak.get() <= scheduler.maxPixelUnits,
+        )
+        assertEquals(
+            "All bitmap leases must return their memory reservation after churn",
+            0,
+            scheduler.reservedPixelUnits,
+        )
+    }
+
     @Test fun prefetchesTheNextTwoPagesSequentiallyAndCachesBoth() = runBlocking {
         val ctx = InstrumentationRegistry.getInstrumentation().targetContext
         val store = MangaReaderStore(ctx)
