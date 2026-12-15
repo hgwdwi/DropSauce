@@ -1,6 +1,8 @@
 package io.github.hgwdwi.tsubakireader.next
 
 import android.graphics.Bitmap
+import android.content.pm.ActivityInfo
+import android.content.res.Configuration
 import android.util.Log
 import android.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
@@ -359,6 +361,39 @@ class MangaMainActivityUiTest {
             composeRule.waitUntil(30_000) {
                 savedProgress()?.page == 1 && savedProgress()?.completed == false
             }
+
+            // A physical configuration change must keep the active offline reader
+            // and its logical page, rather than returning to the library.
+            val activity = composeRule.activity
+            val originalRequest = activity.requestedOrientation
+            val originalOrientation = activity.resources.configuration.orientation
+            val targetOrientation = if (originalOrientation == Configuration.ORIENTATION_LANDSCAPE)
+                Configuration.ORIENTATION_PORTRAIT else Configuration.ORIENTATION_LANDSCAPE
+            try {
+                composeRule.runOnUiThread {
+                    activity.requestedOrientation =
+                        if (targetOrientation == Configuration.ORIENTATION_LANDSCAPE)
+                            ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+                        else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                }
+                composeRule.waitUntil(30_000) {
+                    activity.resources.configuration.orientation == targetOrientation
+                }
+                assertTrue("Rotation must preserve the active activity", activity === composeRule.activity)
+                composeRule.waitUntil(30_000) {
+                    composeRule.onAllNodesWithText("2 / 3").fetchSemanticsNodes().isNotEmpty()
+                }
+                assertEquals(MangaReadingMode.LTR, readerStore.mode())
+            } finally {
+                composeRule.runOnUiThread {
+                    composeRule.activity.requestedOrientation = originalRequest
+                }
+            }
+            composeRule.waitUntil(30_000) {
+                composeRule.activity.resources.configuration.orientation == originalOrientation
+            }
+            waitForReaderPage(2, 3, 30_000)
+            Log.i("MangaAcceptance", "MANGA_READER_ROTATION_SESSION_PASS")
 
             // Page movement resets zoom, and reverse movement must persist the actual page.
             composeRule.onNodeWithText("缩放 1×").assertIsEnabled()
