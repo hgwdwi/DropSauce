@@ -200,6 +200,8 @@ class LegadoNovelSourceEngine(
         val absoluteUrl = config.resolve(detailUrl)
         val response = transport.get(absoluteUrl, config.headers, config.responseCharsetName())
         val rules = config.ruleObject("ruleBookInfo")
+        if (LkNovelJsonDecoder.applies(config.baseUrl) && LkPublicDirectory.isBookUrl(absoluteUrl))
+            return LkPublicDirectory.detail(Jsoup.parse(response, absoluteUrl), source.id, absoluteUrl)
         if (LkNovelJsonDecoder.applies(config.baseUrl) && rules.string("init").contains("window.__NUXT__"))
             return LkNovelJsonDecoder.detail(response, source.id, absoluteUrl)
         val document = parseRuleDocument(
@@ -240,6 +242,10 @@ class LegadoNovelSourceEngine(
         val chapterUrlRule = rules.string("chapterUrl")
         val nextTocRule = rules.string("nextTocUrl")
         var pageUrl = config.resolve(detail.chapterIndexUrl)
+        if (LkNovelJsonDecoder.applies(config.baseUrl) && LkPublicDirectory.isBookUrl(pageUrl)) {
+            val response = transport.get(pageUrl, config.headers, config.responseCharsetName())
+            return LkPublicDirectory.chapters(Jsoup.parse(response, pageUrl), pageUrl)
+        }
         if (MasiroStaticDirectory.applies(config.baseUrl) && listRule.contains("f-chapters-json") &&
             listRule.contains("chapters-json")) {
             require(MasiroStaticDirectory.applies(pageUrl)) { "Masiro 目录链接超出允许域名" }
@@ -302,6 +308,8 @@ class LegadoNovelSourceEngine(
         val config = LegadoSourceConfig.parse(source)
         val rules = config.ruleObject("ruleContent")
         if (chapter.locked) throw LegadoSourceException("CONTENT_ACCESS", "章节受限；不会自动解锁")
+        if (LkNovelJsonDecoder.applies(config.baseUrl) && LkPublicDirectory.isReaderUrl(config.resolve(chapter.url)))
+            throw LegadoSourceException("UNSUPPORTED_RULE", "LK 新版正文选择器尚未完成真实验证")
         val declaredContentRule = rules.requiredString("content", "ruleContent.content")
         if (MasiroStaticDirectory.applies(config.baseUrl) && declaredContentRule.contains(".nvl-content")) {
             val url = config.resolve(chapter.url)
