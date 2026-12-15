@@ -221,11 +221,11 @@ run_class MangaDeviceFixtureTest 2
 run_class MihonSourcePersistenceDeviceTest 1
 run_class MihonExecutionPolicyDeviceTest 1
 run_class LegadoRuleAndroidCompatibilityTest 1
-run_class MangaReaderStoreTest 14
+run_class MangaReaderStoreTest 20
 run_class MangaPageLoadSchedulerTest 4
 run_class MangaImageDecoderTest 6
 run_class MangaOfflineChapterStoreTest 4
-run_class MangaReaderUiTest 10
+run_class MangaReaderUiTest 15
 run_class MangaMainActivityUiTest 6
 run_class BrowseResultCardsUiTest 1
 run_class MihonHomeNavigationUiTest 1
