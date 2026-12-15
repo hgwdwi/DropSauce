@@ -6,10 +6,12 @@ import android.graphics.BitmapRegionDecoder
 import android.graphics.Rect
 import java.nio.ByteBuffer
 import org.aomedia.avif.android.AvifDecoder
+import org.koitharu.kotatsu.core.image.JxlDecoder
 
 enum class MangaImageFormat {
     BITMAP,
     AVIF,
+    JXL,
 }
 
 /**
@@ -45,10 +47,10 @@ data class MangaImageInfo internal constructor(
 /**
  * Bounded raster decoder shared by the reader and instrumented acceptance tests.
  *
- * JPEG/PNG/WebP use Android's platform bitmap decoders. AVIF uses the bundled libavif
- * decoder, including its native output scaling, so a large source is never first expanded
- * into a full-resolution Android Bitmap. AVIF pages use one bounded downsampled bitmap;
- * platform-supported raster formats retain the existing region-tile path.
+ * JPEG/PNG/WebP use Android's platform bitmap decoders. AVIF uses libavif's native scaling;
+ * JPEG XL uses libjxl scanline callbacks to write sampled pixels directly into a bounded
+ * Android Bitmap. Neither format requires a full-resolution Android output buffer.
+ * Platform-supported raster formats retain the existing region-tile path.
  */
 object MangaImageDecoder {
     private const val MAX_ENCODED_BYTES = 20 * 1024 * 1024
@@ -68,6 +70,7 @@ object MangaImageDecoder {
             "图片为空或超过 20 MiB 限制"
         }
 
+        inspectJxl(bytes)?.let { return it }
         inspectAvif(bytes)?.let { return it }
 
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -133,8 +136,8 @@ object MangaImageDecoder {
                 actual.format == info.format
         ) { "图块元数据与图片不匹配" }
 
-        require(info.format != MangaImageFormat.AVIF) {
-            "AVIF 图片使用原生缩放解码，不需要区域分块"
+        require(info.format == MangaImageFormat.BITMAP) {
+            "${info.format} 图片使用原生缩放解码，不需要区域分块"
         }
 
         val top = tileIndex.toLong() * info.sourceTileHeight
@@ -159,8 +162,10 @@ object MangaImageDecoder {
 
     fun decode(bytes: ByteArray): Bitmap {
         val info = inspect(bytes)
-        if (info.format == MangaImageFormat.AVIF) {
-            return decodeAvif(bytes, info)
+        when (info.format) {
+            MangaImageFormat.AVIF -> return decodeAvif(bytes, info)
+            MangaImageFormat.JXL -> return decodeJxl(bytes, info)
+            MangaImageFormat.BITMAP -> Unit
         }
 
         var sampleSize = 1
@@ -172,6 +177,68 @@ object MangaImageDecoder {
         }
         return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
             ?: error("图片数据已下载，但 Android 解码失败")
+    }
+
+    private fun inspectJxl(bytes: ByteArray): MangaImageInfo? {
+        if (!looksLikeJxl(bytes)) return null
+        val bounds = JxlDecoder.decodeBounds(bytes)
+            ?: error("JXL 图片头无效或不受支持")
+        require(bounds.size >= 2) { "JXL 图片尺寸信息无效" }
+        val width = bounds[0]
+        val height = bounds[1]
+        require(width > 0 && height > 0) { "JXL 图片尺寸无效" }
+        require(width.toLong() * height.toLong() <= MAX_SOURCE_PIXELS) {
+            "JXL 图片像素总量超过 1.5 亿，已阻止解码以避免内存耗尽"
+        }
+
+        var sampleSize = 1
+        while (needsDownsampling(width, height, sampleSize)) {
+            sampleSize *= 2
+        }
+        return MangaImageInfo(
+            sourceWidth = width,
+            sourceHeight = height,
+            requiresTiling = false,
+            sampleSize = sampleSize,
+            sourceTileHeight = height,
+            tileCount = 1,
+            format = MangaImageFormat.JXL,
+        )
+    }
+
+    private fun decodeJxl(bytes: ByteArray, info: MangaImageInfo): Bitmap {
+        val bitmap = JxlDecoder.decodeScaled(bytes, info.sampleSize)
+            ?: error("JXL 图片解码失败")
+        val expectedWidth = ceilDiv(info.sourceWidth, info.sampleSize)
+        val expectedHeight = ceilDiv(info.sourceHeight, info.sampleSize)
+        if (bitmap.width != expectedWidth || bitmap.height != expectedHeight) {
+            bitmap.recycle()
+            error("JXL 解码尺寸与预检结果不一致")
+        }
+        return bitmap
+    }
+
+    private fun looksLikeJxl(bytes: ByteArray): Boolean {
+        // Bare JPEG XL codestream signature: FF 0A.
+        if (bytes.size >= 2 &&
+            (bytes[0].toInt() and 0xFF) == 0xFF &&
+            (bytes[1].toInt() and 0xFF) == 0x0A
+        ) return true
+
+        // JPEG XL container signature box: 00 00 00 0C "JXL " 0D 0A 87 0A.
+        return bytes.size >= 12 &&
+            bytes[0] == 0.toByte() &&
+            bytes[1] == 0.toByte() &&
+            bytes[2] == 0.toByte() &&
+            bytes[3] == 12.toByte() &&
+            bytes[4] == 'J'.code.toByte() &&
+            bytes[5] == 'X'.code.toByte() &&
+            bytes[6] == 'L'.code.toByte() &&
+            bytes[7] == ' '.code.toByte() &&
+            bytes[8] == 13.toByte() &&
+            bytes[9] == 10.toByte() &&
+            (bytes[10].toInt() and 0xFF) == 0x87 &&
+            (bytes[11].toInt() and 0xFF) == 0x0A
     }
 
     private fun inspectAvif(bytes: ByteArray): MangaImageInfo? {
@@ -258,8 +325,8 @@ object MangaImageDecoder {
         }
 
     private fun needsDownsampling(width: Int, height: Int, sampleSize: Int): Boolean {
-        val decodedWidth = maxOf(1, width / sampleSize)
-        val decodedHeight = maxOf(1, height / sampleSize)
+        val decodedWidth = ceilDiv(width, sampleSize)
+        val decodedHeight = ceilDiv(height, sampleSize)
         val decodedPixels = decodedWidth.toLong() * decodedHeight.toLong()
         return decodedPixels > MAX_DECODED_PIXELS ||
             decodedWidth > MAX_DECODED_WIDTH ||
