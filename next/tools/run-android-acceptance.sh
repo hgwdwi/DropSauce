@@ -203,6 +203,8 @@ print(f"{cls}: {len(cases)}/{expected} passed")
 PY
     if [[ "$cls" == "NovelCatalogLiveTest" ]]; then
         test "$(grep -Ec 'LIVE_LK_PUBLIC_BOOK_(PASS|NOT_PASSED) .*enabled=false search_verified=NO' "$out/live-evidence.log" || true)" -eq 1 || rc=1
+        test "$(grep -Ec 'LIVE_LK_SEARCH_(PASS|NOT_PASSED) .*enabled=false' "$out/live-evidence.log" || true)" -eq 1 || rc=1
+        test "$(grep -Ec 'LIVE_LK_EXPANDED_TOC_(PASS|NOT_PASSED) .*enabled=false' "$out/live-evidence.log" || true)" -eq 1 || rc=1
         test "$(grep -c 'LIVE_NOVEL_PACK id=' "$out/live-evidence.log" || true)" -eq 5 || rc=1
         test "$(grep -c 'LIVE_NOVEL_RULE_AUDIT id=' "$out/live-evidence.log" || true)" -eq 5 || rc=1
         if ! grep -q 'LIVE_NOVEL_BUILTIN_PASS' "$out/live-evidence.log" && \
