@@ -77,11 +77,14 @@ class LegadoNovelSourceEngine(
                 for (chapter in contentCandidates) {
                     val attempt = runCatching { loadContent(source, chapter) }
                     val candidate = attempt.getOrNull()
-                    if (candidate != null && candidate.text.isNotBlank()) {
+                    val error = attempt.exceptionOrNull()
+                    if (error is kotlinx.coroutines.CancellationException) throw error
+                    val rejection = candidate?.let { NovelContentAcceptance.rejectionReason(it.text) }
+                    if (candidate != null && rejection == null) {
                         verifiedContent = chapter to candidate
                         break
                     }
-                    contentFailures += attempt.exceptionOrNull()?.message ?: "正文为空"
+                    contentFailures += error?.message ?: rejection ?: "正文为空"
                 }
                 val (verifiedChapter, content) = verifiedContent ?: throw LegadoSourceException(
                     "CONTENT",
@@ -95,10 +98,11 @@ class LegadoNovelSourceEngine(
                     verification = SourceVerification.CONTENT_PASSED,
                     stage = stage,
                     checkedAtEpochMs = now,
-                    safeMessage = "完整链路通过：搜索 ${hits.size} 条，目录 ${chapters.size} 章，正文通过第 ${verifiedChapter.order + 1} 章（${content.text.length} 字）"
+                    safeMessage = "完整链路通过：搜索 ${hits.size} 条，目录 ${chapters.size} 章，正文通过第 ${verifiedChapter.order + 1} 章（${content.text.length} 字，有效字符 ${NovelContentAcceptance.meaningfulCharacters(content.text)}）"
                 )
             }
         }.getOrElse { error ->
+            if (error is kotlinx.coroutines.CancellationException) throw error
             SourceTestReport(
                 sourceId = source.id,
                 family = SourceFamily.NOVEL,
