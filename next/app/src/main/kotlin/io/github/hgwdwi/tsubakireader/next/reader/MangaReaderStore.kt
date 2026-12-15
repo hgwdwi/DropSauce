@@ -230,7 +230,8 @@ class MangaReaderStore(context: Context) {
     }
 
     suspend fun clearCache() {
-        // Invalidate any older in-flight fetch before removing current cache entries.
+        // Stop speculative work and invalidate older in-flight fetches before pruning.
+        cancelPrefetch()
         CACHE_EPOCH.incrementAndGet()
         withContext(Dispatchers.IO) {
             CACHE_LOCK.withLock {
