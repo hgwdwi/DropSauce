@@ -94,10 +94,10 @@ class LkPublicDirectoryTest {
 
     @Test fun matchesNumericDirectBookIdWithoutConfusingItWithAReference() {
         val root = Jsoup.parse("""
-            <p>2 章 · 最近更新</p>
+            <h1>Fixture</h1><p>2 章 · 最近更新</p>
             <script id="__NUXT_DATA__" type="application/json">
             [
-              {"id":1043,"chapterCount":2,"chaptersLoaded":true,"chaptersLoadError":false,"chapters":1},
+              {"id":39704,"title":"Fixture","chapterCount":2,"chaptersLoaded":true,"chaptersLoadError":false,"chapters":1},
               [3,4],
               2,
               {"id":"20","title":"Free chapter","order":5,"accessType":"public","locked":false,"unlocked":true,"braveRequired":false,"coinChapter":false,"coinPrice":8,"coinListPrice":8},
@@ -119,11 +119,11 @@ class LkPublicDirectoryTest {
             <h1>Fixture</h1><p>2 章 · 最近更新</p>
             <a href="/reader/1043/20">First</a>
             <script id="__NUXT_DATA__" type="application/json">
-            [{"id":1,"chapterCount":2,"chaptersLoaded":3,"chaptersLoadError":4,"chapters":5},
-              "1043",2,true,false,[6,7],
+            [{"id":1,"title":17,"chapterCount":2,"chaptersLoaded":3,"chaptersLoadError":4,"chapters":5},
+              "39704",2,true,false,[6,7],
               {"id":8,"title":9,"order":10,"accessType":11,"locked":4,"unlocked":3,"braveRequired":4,"coinChapter":4,"coinPrice":12,"coinListPrice":12},
               {"id":13,"title":14,"order":15,"accessType":16,"locked":3,"unlocked":4,"braveRequired":3,"coinChapter":4,"coinPrice":12,"coinListPrice":12},
-              "20","First",1,"public",0,"21","Second",2,"brave"]
+              "20","First",1,"public",0,"21","Second",2,"brave","Fixture"]
             </script>
         """.trimIndent())
         val chapters = LkPublicDirectory.chapters(root, book)
@@ -133,7 +133,7 @@ class LkPublicDirectoryTest {
         assertTrue(LkPublicDirectory.chapters(Jsoup.parse("<p>1 章 · 最近更新</p><a href='/reader/1043/20'>First</a>"), book).single().locked)
         val script = root.selectFirst("script")!!
         val original = script.data()
-        script.html(original.replace("\"1043\"", "\"9999\""))
+        script.html(original.replace("\"chapterCount\":2", "\"chapterCount\":3"))
         assertTrue(runCatching { LkPublicDirectory.chapters(root, book) }.isFailure)
         script.html(original.replace("[6,7]", "[6,6]"))
         assertTrue(runCatching { LkPublicDirectory.chapters(root, book) }.isFailure)
