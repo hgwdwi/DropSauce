@@ -4,6 +4,13 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.BitmapRegionDecoder
 import android.graphics.Rect
+import java.nio.ByteBuffer
+import org.aomedia.avif.android.AvifDecoder
+
+enum class MangaImageFormat {
+    BITMAP,
+    AVIF,
+}
 
 /**
  * Metadata for a bounded region-decoded Webtoon image.
@@ -18,10 +25,13 @@ data class MangaImageInfo internal constructor(
     val sampleSize: Int,
     val sourceTileHeight: Int,
     val tileCount: Int,
+    val format: MangaImageFormat = MangaImageFormat.BITMAP,
+    internal val bitDepth: Int = 8,
+    internal val alphaPresent: Boolean = false,
 ) {
     /** Stable geometry identity used to invalidate saved tile offsets after image changes. */
     val geometryKey: String
-        get() = "${sourceWidth}x${sourceHeight}:sample=$sampleSize:tile=$sourceTileHeight:count=$tileCount"
+        get() = "$format:${sourceWidth}x${sourceHeight}:sample=$sampleSize:tile=$sourceTileHeight:count=$tileCount"
 
     fun sourceHeightForTile(tileIndex: Int): Int {
         require(tileIndex in 0 until tileCount)
@@ -33,8 +43,10 @@ data class MangaImageInfo internal constructor(
 /**
  * Bounded raster decoder shared by the reader and instrumented acceptance tests.
  *
- * Normal pages use a bounded full-image decode. Very tall strips are exposed as
- * independently decoded regions so the vertical reader never needs one giant Bitmap.
+ * JPEG/PNG/WebP use Android's platform bitmap decoders. AVIF uses the bundled libavif
+ * decoder, including its native output scaling, so a large source is never first expanded
+ * into a full-resolution Android Bitmap. Tall AVIF pages are cropped from one bounded,
+ * downsampled intermediate bitmap per requested tile.
  */
 object MangaImageDecoder {
     private const val MAX_ENCODED_BYTES = 20 * 1024 * 1024
@@ -53,6 +65,9 @@ object MangaImageDecoder {
         require(bytes.isNotEmpty() && bytes.size <= MAX_ENCODED_BYTES) {
             "图片为空或超过 20 MiB 限制"
         }
+
+        inspectAvif(bytes)?.let { return it }
+
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
         val width = bounds.outWidth
@@ -86,7 +101,7 @@ object MangaImageDecoder {
         val decodedWidth = maxOf(1, width / sampleSize)
         val decodedTileHeight = minOf(MAX_TILE_HEIGHT, maxOf(1, MAX_TILE_PIXELS / decodedWidth))
         val sourceTileHeight = maxOf(sampleSize, decodedTileHeight * sampleSize)
-        val tileCount = ((height.toLong() + sourceTileHeight - 1L) / sourceTileHeight).toInt()
+        val tileCount = ceilDiv(height, sourceTileHeight)
 
         return MangaImageInfo(
             sourceWidth = width,
@@ -99,8 +114,8 @@ object MangaImageDecoder {
     }
 
     /**
-     * Decodes one vertical strip. At most one tile-sized native bitmap is allocated
-     * for this call; callers should recycle it when the tile leaves composition.
+     * Decodes one vertical strip. At most one tile-sized native bitmap is retained
+     * by the caller after this method returns.
      */
     @Suppress("DEPRECATION")
     fun decodeRegion(bytes: ByteArray, info: MangaImageInfo, tileIndex: Int): Bitmap {
@@ -112,16 +127,18 @@ object MangaImageDecoder {
             actual.sourceWidth == info.sourceWidth &&
                 actual.sourceHeight == info.sourceHeight &&
                 actual.sampleSize == info.sampleSize &&
-                actual.sourceTileHeight == info.sourceTileHeight
+                actual.sourceTileHeight == info.sourceTileHeight &&
+                actual.format == info.format
         ) { "图块元数据与图片不匹配" }
+
+        if (info.format == MangaImageFormat.AVIF) {
+            return decodeAvifRegion(bytes, info, tileIndex)
+        }
 
         val top = tileIndex.toLong() * info.sourceTileHeight
         val bottom = minOf(info.sourceHeight.toLong(), top + info.sourceTileHeight)
         // sourceTileHeight is a multiple of sampleSize, so exact adjacent regions
         // share aligned boundaries without duplicated overlap rows.
-        val rectTop = top.toInt()
-        val rectBottom = bottom.toInt()
-
         val decoder = BitmapRegionDecoder.newInstance(bytes, 0, bytes.size, false)
             ?: error("当前图片格式不支持分块解码")
         try {
@@ -130,7 +147,7 @@ object MangaImageDecoder {
                 inPreferredConfig = Bitmap.Config.ARGB_8888
             }
             return decoder.decodeRegion(
-                Rect(0, rectTop, info.sourceWidth, rectBottom),
+                Rect(0, top.toInt(), info.sourceWidth, bottom.toInt()),
                 options,
             ) ?: error("图块数据已下载，但 Android 区域解码失败")
         } finally {
@@ -140,6 +157,10 @@ object MangaImageDecoder {
 
     fun decode(bytes: ByteArray): Bitmap {
         val info = inspect(bytes)
+        if (info.format == MangaImageFormat.AVIF) {
+            return decodeAvif(bytes, info)
+        }
+
         var sampleSize = 1
         while (needsDownsampling(info.sourceWidth, info.sourceHeight, sampleSize)) {
             sampleSize *= 2
@@ -151,6 +172,100 @@ object MangaImageDecoder {
             ?: error("图片数据已下载，但 Android 解码失败")
     }
 
+    private fun inspectAvif(bytes: ByteArray): MangaImageInfo? {
+        val encoded = ByteBuffer.wrap(bytes)
+        val isAvif = try {
+            AvifDecoder.isAvifImage(encoded)
+        } catch (_: LinkageError) {
+            // A missing optional native library must not break JPEG/PNG/WebP decoding.
+            false
+        }
+        if (!isAvif) return null
+
+        val avif = AvifDecoder.Info()
+        require(AvifDecoder.getInfo(ByteBuffer.wrap(bytes), bytes.size, avif)) {
+            "AVIF 图片头无效或不受支持"
+        }
+        val width = avif.width
+        val height = avif.height
+        require(width > 0 && height > 0) { "AVIF 图片尺寸无效" }
+        require(width.toLong() * height.toLong() <= MAX_SOURCE_PIXELS) {
+            "AVIF 图片像素总量超过 1.5 亿，已阻止解码以避免内存耗尽"
+        }
+
+        var sampleSize = 1
+        while (needsDownsampling(width, height, sampleSize)) {
+            sampleSize *= 2
+        }
+        val pixels = width.toLong() * height.toLong()
+        val requiresTiling = height > MAX_DECODED_HEIGHT ||
+            (height > TILE_THRESHOLD_HEIGHT && pixels > MAX_DECODED_PIXELS)
+
+        if (!requiresTiling) {
+            return MangaImageInfo(
+                sourceWidth = width,
+                sourceHeight = height,
+                requiresTiling = false,
+                sampleSize = sampleSize,
+                sourceTileHeight = height,
+                tileCount = 1,
+                format = MangaImageFormat.AVIF,
+                bitDepth = avif.depth,
+                alphaPresent = avif.alphaPresent,
+            )
+        }
+
+        val decodedWidth = maxOf(1, width / sampleSize)
+        val decodedTileHeight = minOf(MAX_TILE_HEIGHT, maxOf(1, MAX_TILE_PIXELS / decodedWidth))
+        val sourceTileHeight = maxOf(sampleSize, decodedTileHeight * sampleSize)
+        return MangaImageInfo(
+            sourceWidth = width,
+            sourceHeight = height,
+            requiresTiling = true,
+            sampleSize = sampleSize,
+            sourceTileHeight = sourceTileHeight,
+            tileCount = ceilDiv(height, sourceTileHeight),
+            format = MangaImageFormat.AVIF,
+            bitDepth = avif.depth,
+            alphaPresent = avif.alphaPresent,
+        )
+    }
+
+    /**
+     * libavif scales directly into the target Bitmap. Keep the encoded ByteBuffer alive
+     * for the duration of the native call and use one decoder thread to avoid saturating
+     * the same device that is composing the reader UI.
+     */
+    private fun decodeAvif(bytes: ByteArray, info: MangaImageInfo): Bitmap {
+        val width = maxOf(1, info.sourceWidth / info.sampleSize)
+        val height = maxOf(1, info.sourceHeight / info.sampleSize)
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val decoded = try {
+            AvifDecoder.decode(ByteBuffer.wrap(bytes), bytes.size, bitmap, 1)
+        } catch (error: Throwable) {
+            bitmap.recycle()
+            throw error
+        }
+        if (!decoded) {
+            bitmap.recycle()
+            error("AVIF 图片解码失败")
+        }
+        return bitmap
+    }
+
+    private fun decodeAvifRegion(bytes: ByteArray, info: MangaImageInfo, tileIndex: Int): Bitmap {
+        val full = decodeAvif(bytes, info)
+        try {
+            val sourceTop = tileIndex.toLong() * info.sourceTileHeight
+            val sourceBottom = minOf(info.sourceHeight.toLong(), sourceTop + info.sourceTileHeight)
+            val top = (sourceTop / info.sampleSize).toInt().coerceIn(0, full.height - 1)
+            val bottom = ceilDiv(sourceBottom.toInt(), info.sampleSize).coerceIn(top + 1, full.height)
+            return Bitmap.createBitmap(full, 0, top, full.width, bottom - top)
+        } finally {
+            full.recycle()
+        }
+    }
+
     private fun needsDownsampling(width: Int, height: Int, sampleSize: Int): Boolean {
         val decodedWidth = maxOf(1, width / sampleSize)
         val decodedHeight = maxOf(1, height / sampleSize)
@@ -159,4 +274,7 @@ object MangaImageDecoder {
             decodedWidth > MAX_DECODED_WIDTH ||
             decodedHeight > MAX_DECODED_HEIGHT
     }
+
+    private fun ceilDiv(value: Int, divisor: Int): Int =
+        ((value.toLong() + divisor - 1L) / divisor).toInt()
 }
