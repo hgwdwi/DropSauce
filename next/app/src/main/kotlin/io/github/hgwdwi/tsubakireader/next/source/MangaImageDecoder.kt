@@ -53,6 +53,12 @@ data class MangaImageInfo internal constructor(
 object MangaImageDecoder {
     private const val MAX_ENCODED_BYTES = 20 * 1024 * 1024
     private const val MAX_SOURCE_PIXELS = 150_000_000L
+    // libavif's libyuv scaler currently refuses source dimensions above 16384.
+    // For those rare tall/wide pages, decode at native size only under this tighter
+    // cap, then downsample the Android bitmap once the native conversion completes.
+    private const val MAX_AVIF_UNSCALED_PIXELS = 24_000_000L
+    private const val MAX_AVIF_UNSCALED_DIMENSION = 32_768
+    private const val MAX_AVIF_NATIVE_SCALE_DIMENSION = 16_384
     private const val MAX_DECODED_PIXELS = 8_000_000L
     private const val MAX_DECODED_WIDTH = 4096
     private const val MAX_DECODED_HEIGHT = 16_384
@@ -190,8 +196,18 @@ object MangaImageDecoder {
         val width = avif.width
         val height = avif.height
         require(width > 0 && height > 0) { "AVIF 图片尺寸无效" }
-        require(width.toLong() * height.toLong() <= MAX_SOURCE_PIXELS) {
+        val sourcePixels = width.toLong() * height.toLong()
+        require(sourcePixels <= MAX_SOURCE_PIXELS) {
             "AVIF 图片像素总量超过 1.5 亿，已阻止解码以避免内存耗尽"
+        }
+        if (width > MAX_AVIF_NATIVE_SCALE_DIMENSION || height > MAX_AVIF_NATIVE_SCALE_DIMENSION) {
+            require(
+                width <= MAX_AVIF_UNSCALED_DIMENSION &&
+                    height <= MAX_AVIF_UNSCALED_DIMENSION &&
+                    sourcePixels <= MAX_AVIF_UNSCALED_PIXELS
+            ) {
+                "超长 AVIF 超出安全回退预算（最多 2400 万像素且单边不超过 32768）"
+            }
         }
 
         var sampleSize = 1
@@ -212,25 +228,33 @@ object MangaImageDecoder {
     }
 
     /**
-     * libavif scales directly into the target Bitmap. Keep the encoded ByteBuffer alive
-     * for the duration of the native call and use one decoder thread to avoid saturating
-     * the same device that is composing the reader UI.
+     * libavif scales directly into the target Bitmap. Its bundled libyuv scaler
+     * currently rejects source dimensions above 16384, so those rare long pages
+     * decode once at native size under the stricter 24 MP cap and are then filtered
+     * down to the normal reader budget. Keep the encoded direct buffer alive for JNI.
      */
     private fun decodeAvif(bytes: ByteArray, info: MangaImageInfo): Bitmap {
-        val width = maxOf(1, info.sourceWidth / info.sampleSize)
-        val height = maxOf(1, info.sourceHeight / info.sampleSize)
-        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-        val decoded = try {
-            AvifDecoder.decode(directBuffer(bytes), bytes.size, bitmap, 1)
+        val needsNativeSizeFallback =
+            info.sourceWidth > MAX_AVIF_NATIVE_SCALE_DIMENSION ||
+                info.sourceHeight > MAX_AVIF_NATIVE_SCALE_DIMENSION
+        val nativeSampleSize = if (needsNativeSizeFallback) 1 else info.sampleSize
+        val nativeWidth = maxOf(1, info.sourceWidth / nativeSampleSize)
+        val nativeHeight = maxOf(1, info.sourceHeight / nativeSampleSize)
+        val bitmap = Bitmap.createBitmap(nativeWidth, nativeHeight, Bitmap.Config.ARGB_8888)
+        try {
+            val decoded = AvifDecoder.decode(directBuffer(bytes), bytes.size, bitmap, 1)
+            if (!decoded) error("AVIF 图片解码失败")
+
+            if (!needsNativeSizeFallback || info.sampleSize == 1) return bitmap
+            val outputWidth = maxOf(1, info.sourceWidth / info.sampleSize)
+            val outputHeight = maxOf(1, info.sourceHeight / info.sampleSize)
+            val scaled = Bitmap.createScaledBitmap(bitmap, outputWidth, outputHeight, true)
+            if (scaled !== bitmap) bitmap.recycle()
+            return scaled
         } catch (error: Throwable) {
-            bitmap.recycle()
+            if (!bitmap.isRecycled) bitmap.recycle()
             throw error
         }
-        if (!decoded) {
-            bitmap.recycle()
-            error("AVIF 图片解码失败")
-        }
-        return bitmap
     }
 
     private fun looksLikeAvif(bytes: ByteArray): Boolean {
