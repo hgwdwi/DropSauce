@@ -737,6 +737,10 @@ private fun ReaderImage(
     val lease = image
     ReaderBitmapLeaseEffect(lease)
     val bitmap = lease?.imageBitmap
+    val currentZoom by rememberUpdatedState(zoom)
+    val currentPan by rememberUpdatedState(pan)
+    val currentViewport by rememberUpdatedState(viewportSize)
+    val currentOnTransform by rememberUpdatedState(onTransform)
     val pageLabel = pageDescription ?: "第 ${session.pages[index].pageNumber + 1} 页"
     val transformState = rememberTransformableState { centroid, zoomChange, panChange, _ ->
         val currentBitmap = bitmap
@@ -781,11 +785,21 @@ private fun ReaderImage(
                             translationY = if (transformEnabled) pan.y else 0f
                             clip = true
                         }
-                        .transformable(
-                            state = transformState,
-                            canPan = { transformEnabled && zoom > 1f },
-                            enabled = transformEnabled,
-                        )
+                        .pointerInput(transformEnabled, bitmap) {
+                            if (transformEnabled && bitmap != null && currentOnTransform != null) {
+                                detectReaderImageTransformGestures(
+                                    currentScale = { currentZoom },
+                                    currentTranslation = { currentPan },
+                                    viewport = {
+                                        Size(currentViewport.width.toFloat(), currentViewport.height.toFloat())
+                                    },
+                                    source = { Size(bitmap.width.toFloat(), bitmap.height.toFloat()) },
+                                    onTransform = { nextZoom, nextPan ->
+                                        currentOnTransform?.invoke(nextZoom, nextPan)
+                                    },
+                                )
+                            }
+                        }
                         .then(
                             if (transformEnabled) {
                                 Modifier
