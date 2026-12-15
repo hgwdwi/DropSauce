@@ -471,6 +471,90 @@ class MangaReaderUiTest {
     }
 
     @Test
+    fun doublePageSpreadSupportsPinchZoomAsOneCanvas() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val store = MangaReaderStore(context)
+        runBlocking {
+            store.clearCache()
+            store.saveMode(MangaReadingMode.VERTICAL)
+        }
+
+        val images = mapOf(
+            0 to png(Color.RED),
+            1 to png(Color.GREEN),
+            2 to png(Color.BLUE),
+            3 to png(Color.YELLOW),
+        )
+        val engine = ReaderFixtureEngine(images, pageCount = 4)
+        val source = SourceDescriptor(
+            id = "reader-spread-zoom-fixture",
+            name = "Reader spread zoom fixture",
+            baseUrl = "https://reader-spread-zoom.example/",
+            rawConfiguration = "{}",
+            enabled = false,
+        )
+        val chapter = MangaChapter("第一话", "https://reader-spread-zoom.example/chapter/1", 0)
+        val session = MangaReaderSession(
+            source = source,
+            revision = "spread-zoom-v1",
+            engine = engine,
+            bookTitle = "双页缩放测试",
+            bookKey = "https://reader-spread-zoom.example/comic",
+            chapters = listOf(chapter),
+            chapterIndex = 0,
+            pages = engine.pagesFor(chapter),
+        )
+
+        try {
+            composeRule.setContent {
+                MaterialTheme {
+                    MangaReaderScreen(initialSession = session, onClose = {})
+                }
+            }
+            composeRule.waitUntil(10_000) {
+                composeRule.onAllNodesWithContentDescription("第 1 页")
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithText("双页从左到右").performScrollTo().performClick()
+            composeRule.waitUntil(10_000) {
+                composeRule.onAllNodesWithTag("manga-reader-spread")
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+
+            composeRule.onNodeWithTag("manga-reader-spread").performTouchInput {
+                val anchor = center
+                down(0, anchor + Offset(-60f, 0f))
+                down(1, anchor + Offset(60f, 0f))
+                moveTo(0, anchor + Offset(-130f, 0f), 100)
+                moveTo(1, anchor + Offset(130f, 0f), 100)
+                up(0)
+                up(1)
+            }
+            composeRule.waitUntil(10_000) {
+                composeRule.onAllNodesWithText("缩放 2×")
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+
+            composeRule.onNodeWithTag("manga-reader-spread").performTouchInput {
+                val anchor = center
+                down(0, anchor)
+                moveTo(0, anchor + Offset(60f, 20f), 100)
+                up(0)
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText("1 / 4").assertIsDisplayed()
+            composeRule.onNodeWithContentDescription("第 1 页").assertIsDisplayed()
+            composeRule.onNodeWithContentDescription("第 2 页").assertIsDisplayed()
+        } finally {
+            composeRule.waitForIdle()
+            runBlocking {
+                store.saveMode(MangaReadingMode.VERTICAL)
+                store.clearCache()
+            }
+        }
+    }
+
+    @Test
     fun webtoonModeLoadsNextChapterOnDemandAndStoresProgressPerChapter() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val store = MangaReaderStore(context)
