@@ -643,12 +643,13 @@ class MangaReaderUiTest {
             revision = "webtoon-continuous-v1",
             engine = engine,
             bookTitle = "条漫连续阅读测试",
-            bookKey = "https://webtoon-continuous.example/comic",
+            bookKey = "https://webtoon-continuous.example/comic/${System.currentTimeMillis()}",
             chapters = chapters,
             chapterIndex = 0,
             pages = engine.pagesFor(chapters[0]),
         )
         val progress = CopyOnWriteArrayList<Pair<String, Int>>()
+        val chapterTransitions = CopyOnWriteArrayList<Pair<String, Int>>()
         val secondSession = session.withChapter(1, engine.pagesFor(chapters[1]))
 
         try {
@@ -658,6 +659,9 @@ class MangaReaderUiTest {
                         initialSession = session,
                         onClose = {},
                         onProgress = { current, page -> progress += current.chapter.title to page },
+                        onChapterChanged = { current, page ->
+                            chapterTransitions += current.chapter.title to page
+                        },
                     )
                 }
             }
@@ -682,9 +686,14 @@ class MangaReaderUiTest {
             list.performScrollToNode(hasContentDescription("第二话 · 第 2 页"))
             composeRule.waitUntil(10_000) {
                 composeRule.onAllNodesWithText("第二话").fetchSemanticsNodes().isNotEmpty() &&
-                    progress.any { (chapter, _) -> chapter == "第二话" }
+                    progress.any { (chapter, _) -> chapter == "第二话" } &&
+                    chapterTransitions.any { (chapter, _) -> chapter == "第二话" }
             }
 
+            assertTrue(
+                "Crossing into the next webtoon chapter must emit a resume-target transition",
+                chapterTransitions.any { (chapter, _) -> chapter == "第二话" },
+            )
             assertTrue(
                 "The first chapter progress must advance independently before crossing the boundary",
                 store.restore(session) >= 1,
