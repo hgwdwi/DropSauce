@@ -183,12 +183,17 @@ class MangaReaderStoreTest {
             store.restoreTileScrollPosition(key, geometry, 5))
     }
 
-    @Test fun cancelledBitmapDecodeRecyclesNativeBitmapBeforeDiscardingResult() = runBlocking {
+    @Test fun cancelledBitmapDecodeRecyclesNativeBitmapAndReleasesItsReservation() = runBlocking {
+        val scheduler = ReaderImageDecodeScheduler(maxConcurrentDecodes = 1, maxPixelUnits = 2)
         val started = CountDownLatch(1)
         val release = CountDownLatch(1)
         val decoded = java.util.concurrent.atomic.AtomicReference<Bitmap?>()
         val pending = launch(Dispatchers.Default) {
-            decodeReaderBitmap {
+            decodeReaderBitmap(
+                expectedPixels = 2_000_000L,
+                retainedPixels = 2_000_000L,
+                scheduler = scheduler,
+            ) {
                 started.countDown()
                 check(release.await(5, TimeUnit.SECONDS))
                 Bitmap.createBitmap(24, 24, Bitmap.Config.ARGB_8888).also { decoded.set(it) }
@@ -203,6 +208,15 @@ class MangaReaderStoreTest {
         val bitmap = decoded.get()
         assertNotNull("The blocking fixture should have completed allocation", bitmap)
         assertTrue("A bitmap discarded by cancellation must be recycled", bitmap!!.isRecycled)
+
+        val nextLease = withTimeout(3_000) {
+            decodeReaderBitmap(
+                expectedPixels = 2_000_000L,
+                retainedPixels = 2_000_000L,
+                scheduler = scheduler,
+            ) { Bitmap.createBitmap(24, 24, Bitmap.Config.ARGB_8888) }
+        }
+        nextLease.close()
     }
 
     @Test fun readerBitmapLeaseRecyclesNativeBitmapExactlyOnce() {
@@ -217,6 +231,65 @@ class MangaReaderStoreTest {
         assertTrue("Disposing the page must release native bitmap memory", bitmap.isRecycled)
         lease.close()
         assertTrue("Repeated disposal must be safe", bitmap.isRecycled)
+    }
+
+    @Test fun decodedBitmapRetainsPixelBudgetUntilItsLeaseCloses() = runBlocking {
+        val scheduler = ReaderImageDecodeScheduler(maxConcurrentDecodes = 2, maxPixelUnits = 2)
+        val firstBitmap = java.util.concurrent.atomic.AtomicReference<Bitmap?>()
+        val firstLease = decodeReaderBitmap(
+            expectedPixels = 2_000_000L,
+            retainedPixels = 2_000_000L,
+            scheduler = scheduler,
+        ) {
+            Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888).also { firstBitmap.set(it) }
+        }
+        val secondStarted = CompletableDeferred<Unit>()
+        val second = async(Dispatchers.Default) {
+            val lease = decodeReaderBitmap(
+                expectedPixels = 1_000_000L,
+                retainedPixels = 1_000_000L,
+                scheduler = scheduler,
+            ) {
+                secondStarted.complete(Unit)
+                Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888)
+            }
+            lease.close()
+        }
+
+        try {
+            delay(100)
+            assertFalse(
+                "A retained 2 MP bitmap must reserve the full two-unit budget",
+                secondStarted.isCompleted,
+            )
+            firstLease.close()
+            withTimeout(3_000) { secondStarted.await() }
+            second.await()
+            assertTrue(firstBitmap.get()!!.isRecycled)
+        } finally {
+            firstLease.close()
+            second.cancelAndJoin()
+        }
+    }
+
+    @Test fun decodePeakReservationShrinksToRetainedBitmapPixels() = runBlocking {
+        val scheduler = ReaderImageDecodeScheduler(maxConcurrentDecodes = 2, maxPixelUnits = 4)
+        val lease = decodeReaderBitmap(
+            expectedPixels = 4_000_000L,
+            retainedPixels = 1_000_000L,
+            scheduler = scheduler,
+        ) { Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888) }
+
+        try {
+            // Three of the four units are codec-only peak memory and become available
+            // as soon as the smaller output Bitmap has been returned.
+            val extraReservation = withTimeout(3_000) {
+                scheduler.reservePixels(3_000_000L)
+            }
+            extraReservation.close()
+        } finally {
+            lease.close()
+        }
     }
 
     @Test fun decoderPreservesNativeWidthForTallWebtoonPanelsWithinBudget() {

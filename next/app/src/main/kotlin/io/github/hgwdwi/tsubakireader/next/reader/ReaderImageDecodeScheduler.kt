@@ -6,15 +6,15 @@ import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
  * Atomically reserves weighted memory units. A queued large decode never holds a
  * partial reservation that could block a smaller visible decode from using free memory.
+ *
+ * Reservations are synchronous to release because Bitmap leases are closed from
+ * Compose DisposableEffect, whose onDispose callback cannot suspend.
  */
 private class ReaderPixelMemoryBudget(private val maxUnits: Int) {
     private data class Waiter(
@@ -23,14 +23,14 @@ private class ReaderPixelMemoryBudget(private val maxUnits: Int) {
         var granted: Boolean = false,
     )
 
-    private val lock = Mutex()
+    private val lock = Any()
     private val waiters = ArrayDeque<Waiter>()
     private var availableUnits = maxUnits
 
     suspend fun acquire(units: Int) {
         require(units in 1..maxUnits)
         val waiter = Waiter(units)
-        val acquiredImmediately = lock.withLock {
+        val acquiredImmediately = synchronized(lock) {
             if (waiters.isEmpty() && availableUnits >= units) {
                 availableUnits -= units
                 waiter.granted = true
@@ -45,50 +45,90 @@ private class ReaderPixelMemoryBudget(private val maxUnits: Int) {
         try {
             waiter.ready.await()
         } catch (cancelled: CancellationException) {
-            withContext(NonCancellable) {
-                lock.withLock {
-                    if (waiter.granted) {
-                        availableUnits += units
-                        waiter.granted = false
-                    } else {
-                        waiters.remove(waiter)
-                    }
-                    grantWaitingDecodes()
+            val newlyGranted = synchronized(lock) {
+                if (waiter.granted) {
+                    availableUnits += units
+                    waiter.granted = false
+                } else {
+                    waiters.remove(waiter)
                 }
+                grantWaitingDecodesLocked()
             }
+            newlyGranted.forEach { it.ready.complete(Unit) }
             throw cancelled
         }
     }
 
-    suspend fun release(units: Int) {
-        withContext(NonCancellable) {
-            lock.withLock {
-                availableUnits += units
-                check(availableUnits <= maxUnits) { "Reader pixel budget released more than it reserved" }
-                grantWaitingDecodes()
+    fun release(units: Int) {
+        require(units in 1..maxUnits)
+        val newlyGranted = synchronized(lock) {
+            availableUnits += units
+            check(availableUnits <= maxUnits) {
+                "Reader pixel budget released more than it reserved"
             }
+            grantWaitingDecodesLocked()
         }
+        newlyGranted.forEach { it.ready.complete(Unit) }
     }
 
     /** Must be called with [lock] held. */
-    private fun grantWaitingDecodes() {
+    private fun grantWaitingDecodesLocked(): List<Waiter> {
+        val granted = mutableListOf<Waiter>()
         while (waiters.isNotEmpty()) {
             val next = waiters.first()
-            if (availableUnits < next.units) return
+            if (availableUnits < next.units) return granted
             waiters.removeFirst()
             availableUnits -= next.units
             next.granted = true
-            next.ready.complete(Unit)
+            granted += next
         }
+        return granted
     }
 }
 
 /**
- * Bounds concurrent native Bitmap allocations by both decode count and estimated
- * peak pixel memory. One memory unit represents one million pixel-equivalents.
+ * Owns a reservation for decoded native bitmap memory.
  *
- * Large AVIF decodes reserve more memory units because source planes and a full-size
- * fallback bitmap may coexist with the bounded Android output.
+ * The reservation may be reduced after a decode when temporary codec allocations
+ * are gone, then is released exactly once when the corresponding bitmap is recycled.
+ */
+internal class ReaderPixelReservation(
+    initialUnits: Int,
+    private val releaseUnits: (Int) -> Unit,
+) : AutoCloseable {
+    private val lock = Any()
+    private var reservedUnits = initialUnits
+    private var closed = false
+
+    fun shrinkToUnits(targetUnits: Int) {
+        val released = synchronized(lock) {
+            check(!closed) { "Cannot resize a closed reader pixel reservation" }
+            require(targetUnits in 1..reservedUnits)
+            (reservedUnits - targetUnits).also { reservedUnits = targetUnits }
+        }
+        if (released > 0) releaseUnits(released)
+    }
+
+    override fun close() {
+        val released = synchronized(lock) {
+            if (closed) {
+                0
+            } else {
+                closed = true
+                reservedUnits.also { reservedUnits = 0 }
+            }
+        }
+        if (released > 0) releaseUnits(released)
+    }
+}
+
+/**
+ * Bounds concurrent native Bitmap decoding and retained bitmap memory.
+ * One memory unit represents one million pixel-equivalents.
+ *
+ * The decode semaphore is held only while the codec is running. The weighted pixel
+ * reservation remains attached to the returned ReaderBitmapLease until its Bitmap
+ * is recycled, so off-screen composed pages cannot silently escape the memory budget.
  */
 internal class ReaderImageDecodeScheduler(
     maxConcurrentDecodes: Int,
@@ -103,25 +143,40 @@ internal class ReaderImageDecodeScheduler(
     private val pixelBudget = ReaderPixelMemoryBudget(maxPixelUnits)
     private val capacity = maxPixelUnits
 
+    internal fun pixelUnitsFor(expectedPixels: Long): Int {
+        val safePixels = expectedPixels.coerceAtLeast(1L)
+        val units = (safePixels - 1L) / PIXEL_UNIT + 1L
+        return units.coerceAtMost(capacity.toLong()).toInt().coerceAtLeast(1)
+    }
+
+    suspend fun reservePixels(expectedPixels: Long): ReaderPixelReservation {
+        val units = pixelUnitsFor(expectedPixels)
+        pixelBudget.acquire(units)
+        return ReaderPixelReservation(units, pixelBudget::release)
+    }
+
+    suspend fun <T> withDecodePermit(block: suspend () -> T): T {
+        concurrentPermits.acquire()
+        try {
+            return block()
+        } finally {
+            concurrentPermits.release()
+        }
+    }
+
+    /**
+     * Compatibility helper for tests and short-lived allocations. Production bitmap
+     * decoding uses [decodeReaderBitmap], which transfers the reservation to a lease.
+     */
     suspend fun <T> withPermit(
         expectedPixels: Long = PIXEL_UNIT,
         block: suspend () -> T,
     ): T {
-        val safePixels = expectedPixels.coerceAtLeast(1L)
-        val requiredUnits = ((safePixels + PIXEL_UNIT - 1L) / PIXEL_UNIT)
-            .coerceAtMost(capacity.toLong())
-            .toInt()
-            .coerceAtLeast(1)
-
-        concurrentPermits.acquire()
-        var pixelBudgetAcquired = false
+        val reservation = reservePixels(expectedPixels)
         try {
-            pixelBudget.acquire(requiredUnits)
-            pixelBudgetAcquired = true
-            return block()
+            return withDecodePermit(block)
         } finally {
-            if (pixelBudgetAcquired) pixelBudget.release(requiredUnits)
-            concurrentPermits.release()
+            reservation.close()
         }
     }
 
@@ -136,22 +191,35 @@ internal class ReaderImageDecodeScheduler(
 /**
  * Creates a bitmap lease without leaking a native allocation if the requesting
  * composable is cancelled while withContext is dispatching the decode result back.
+ *
+ * [expectedPixels] covers peak codec allocations. [retainedPixels] covers the returned
+ * Bitmap and remains reserved until the lease is closed.
  */
 internal suspend fun decodeReaderBitmap(
     expectedPixels: Long = ReaderImageDecodeScheduler.PIXEL_UNIT,
+    retainedPixels: Long = expectedPixels,
+    scheduler: ReaderImageDecodeScheduler = ReaderImageDecodeScheduler.shared,
     decode: () -> Bitmap,
 ): ReaderBitmapLease {
+    require(expectedPixels > 0L)
+    require(retainedPixels in 1L..expectedPixels)
+
+    val reservation = scheduler.reservePixels(expectedPixels)
     val decodedBitmap = AtomicReference<Bitmap?>()
+    var reservationTransferred = false
     try {
-        val bitmap = ReaderImageDecodeScheduler.shared.withPermit(expectedPixels) {
+        val bitmap = scheduler.withDecodePermit {
             withContext(Dispatchers.IO) {
                 decode().also { decodedBitmap.set(it) }
             }
         }
-        val lease = ReaderBitmapLease(bitmap)
+        reservation.shrinkToUnits(scheduler.pixelUnitsFor(retainedPixels))
+        val lease = ReaderBitmapLease(bitmap, reservation)
         decodedBitmap.compareAndSet(bitmap, null)
+        reservationTransferred = true
         return lease
     } finally {
+        if (!reservationTransferred) reservation.close()
         decodedBitmap.getAndSet(null)?.let { bitmap ->
             if (!bitmap.isRecycled) bitmap.recycle()
         }

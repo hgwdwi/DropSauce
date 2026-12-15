@@ -81,36 +81,40 @@ object MangaImageDecoder {
     private const val MAX_TILE_HEIGHT = 2048
 
     /**
-     * Estimates the peak decode allocation in pixel-equivalents for the shared reader budget.
-     * BitmapFactory's full-page path can downsample more aggressively than its tile geometry;
-     * mirror that decision here instead of charging the larger region metadata dimensions.
+     * Estimates the retained output Bitmap in pixel-equivalents.
+     * Platform Bitmap decoding can choose a larger sample size than the region metadata,
+     * so this mirrors the exact sampling loop used by [decode].
      */
-    fun estimatedPeakDecodePixels(info: MangaImageInfo): Long {
-        val outputWidth: Int
-        val outputHeight: Int
-        when (info.format) {
-            MangaImageFormat.AVIF -> {
-                outputWidth = info.decodedWidth
-                outputHeight = info.decodedHeight
-                val sourcePixels = info.sourceWidth.toLong() * info.sourceHeight
-                val outputPixels = outputWidth.toLong() * outputHeight
-                // libavif can retain source planes and a full-resolution fallback bitmap.
-                return sourcePixels * 2L + outputPixels
-            }
-            MangaImageFormat.JXL -> {
-                outputWidth = info.decodedWidth
-                outputHeight = info.decodedHeight
-            }
+    fun estimatedRetainedBitmapPixels(info: MangaImageInfo): Long {
+        val sampleSize = when (info.format) {
+            MangaImageFormat.AVIF, MangaImageFormat.JXL -> info.sampleSize
             MangaImageFormat.BITMAP -> {
-                var sampleSize = 1
-                while (needsDownsampling(info.sourceWidth, info.sourceHeight, sampleSize)) {
-                    sampleSize *= 2
+                var sample = 1
+                while (needsDownsampling(info.sourceWidth, info.sourceHeight, sample)) {
+                    sample *= 2
                 }
-                outputWidth = ceilDiv(info.sourceWidth, sampleSize)
-                outputHeight = ceilDiv(info.sourceHeight, sampleSize)
+                sample
             }
         }
-        return outputWidth.toLong() * outputHeight
+        val width = ceilDiv(info.sourceWidth, sampleSize).coerceAtLeast(1)
+        val height = ceilDiv(info.sourceHeight, sampleSize).coerceAtLeast(1)
+        return width.toLong() * height
+    }
+
+    /**
+     * Estimates temporary peak decode allocation. The returned Bitmap is accounted
+     * separately by [estimatedRetainedBitmapPixels] after codec-only allocations vanish.
+     */
+    fun estimatedPeakDecodePixels(info: MangaImageInfo): Long {
+        val retainedPixels = estimatedRetainedBitmapPixels(info)
+        return when (info.format) {
+            MangaImageFormat.AVIF -> {
+                val sourcePixels = info.sourceWidth.toLong() * info.sourceHeight
+                // libavif can retain source planes and a full-resolution fallback bitmap.
+                sourcePixels * 2L + retainedPixels
+            }
+            MangaImageFormat.JXL, MangaImageFormat.BITMAP -> retainedPixels
+        }
     }
 
     /** Inspects encoded bytes without allocating the full decoded pixel buffer. */
