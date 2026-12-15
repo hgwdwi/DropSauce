@@ -9,6 +9,30 @@ internal data class ReaderImageTransform(
     val translation: Offset = Offset.Zero,
 )
 
+internal fun toggleReaderDoubleTapZoom(
+    currentScale: Float,
+    currentTranslation: Offset,
+    tapOffset: Offset,
+    viewport: Size,
+    source: Size,
+    targetScale: Float = 2.5f,
+): ReaderImageTransform {
+    val safeCurrentScale = currentScale.takeIf { it.isFinite() }?.coerceIn(1f, 5f) ?: 1f
+    if (safeCurrentScale > 1.001f) return ReaderImageTransform()
+
+    val safeTargetScale = targetScale.takeIf { it.isFinite() }?.coerceIn(1f, 5f) ?: 2.5f
+    if (safeTargetScale <= 1f) return ReaderImageTransform()
+    return updateReaderImageTransform(
+        currentScale = safeCurrentScale,
+        currentTranslation = currentTranslation,
+        centroid = tapOffset,
+        zoomChange = safeTargetScale / safeCurrentScale,
+        panChange = Offset.Zero,
+        viewport = viewport,
+        source = source,
+    )
+}
+
 internal fun updateReaderImageTransform(
     currentScale: Float,
     currentTranslation: Offset,
