@@ -85,6 +85,10 @@ class MangaOfflineChapterStoreTest {
             assertTrue("The fixture page must exist before simulating loss", firstPage.isFile)
             assertTrue(firstPage.delete())
             reader.clearCache()
+            // An unrelated evictable cache entry must not mask a broken offline copy.
+            val cachedPage = File(context.cacheDir, "manga-reader-v1/${session.cacheKey(0)}.img")
+            cachedPage.parentFile!!.mkdirs()
+            cachedPage.writeBytes(bytes)
             val missingFailure = runCatching { reader.image(offlineSession, 0).recycle() }.exceptionOrNull()
             assertTrue("Missing offline pages must raise the explicit recovery error",
                 missingFailure is OfflineChapterImageUnavailableException)
@@ -104,6 +108,18 @@ class MangaOfflineChapterStoreTest {
             assertEquals("Corrupt offline pages must not trigger a network request", 6, sourceRequests.get())
             assertFalse("A corrupt chapter must no longer be advertised as a valid offline copy",
                 offline.isDownloaded(session.chapterKey))
+            assertFalse("Only the corrupted page should be invalidated", firstPage.exists())
+            assertArrayEquals("An intact offline page must remain readable",
+                bytes, offline.readPage(session, 1))
+            reader.image(offlineSession, 1).recycle()
+            assertEquals(6, sourceRequests.get())
+
+            // An online reader may recover the missing page without downloading
+            // the other intact pages again.
+            reader.image(session, 0).recycle()
+            assertEquals(7, sourceRequests.get())
+            reader.image(session, 1).recycle()
+            assertEquals(7, sourceRequests.get())
         } finally {
             offline.delete(session.chapterKey)
             reader.clearCache()

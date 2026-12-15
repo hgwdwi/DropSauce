@@ -89,7 +89,10 @@ class MangaReaderStore(context: Context) {
             if (offlineBytes != null) {
                 val validOffline = runCatching { MangaImageDecoder.inspect(offlineBytes) }.isSuccess
                 if (validOffline) return@withLock offlineBytes
-                offline.delete(session.chapterKey)
+                offline.invalidateCorruptPage(session, position, offlineBytes)
+            }
+            if (session.engine === OfflineOnlyMangaSourceEngine) {
+                throw OfflineChapterImageUnavailableException()
             }
 
             Files.createDirectories(directory.toPath())
