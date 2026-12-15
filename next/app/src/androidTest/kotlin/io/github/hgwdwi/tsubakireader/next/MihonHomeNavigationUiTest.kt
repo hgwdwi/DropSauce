@@ -11,6 +11,10 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -36,6 +40,40 @@ class MihonHomeNavigationUiTest {
 
         val mainList = composeRule.onNodeWithTag("main-list")
         captureScreenshot("library-default")
+        // A missing source must not prevent management of a saved library record.
+        val dao = io.github.hgwdwi.tsubakireader.next.data.ReaderDatabase.get(
+            InstrumentationRegistry.getInstrumentation().targetContext
+        ).libraryDao()
+        val fixture = io.github.hgwdwi.tsubakireader.next.data.LibraryWork.create(
+            "MANGA", "library-grid-action-fixture", "Fixture",
+            "https://library-action.example/work", "封面管理测试", null
+        ).copy(favorite = true)
+        kotlinx.coroutines.runBlocking { dao.insert(fixture) }
+        try {
+            val cardTag = "library-grid-card-${fixture.id}"
+            composeRule.waitUntil(20_000) {
+                composeRule.onAllNodesWithTag(cardTag).fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithTag(cardTag).performTouchInput { longClick() }
+            composeRule.onNodeWithText("分类").performClick()
+            composeRule.onNode(hasSetTextAction()).performTextReplacement("测试分类")
+            composeRule.onNodeWithText("保存").performClick()
+            composeRule.waitUntil(10_000) {
+                kotlinx.coroutines.runBlocking { dao.get(fixture.id)?.category == "测试分类" }
+            }
+            composeRule.onNodeWithTag("library-grid-menu-${fixture.id}", useUnmergedTree = true).performClick()
+            composeRule.onNodeWithText("取消收藏").performClick()
+            composeRule.waitUntil(10_000) {
+                kotlinx.coroutines.runBlocking { dao.get(fixture.id)?.favorite == false }
+            }
+            composeRule.onNodeWithTag(cardTag).performTouchInput { longClick() }
+            composeRule.onNodeWithText("移除").performClick()
+            composeRule.onNodeWithText("移除书架记录？").fetchSemanticsNode()
+            composeRule.onNodeWithText("取消").performClick()
+            assertTrue(kotlinx.coroutines.runBlocking { dao.get(fixture.id) != null })
+        } finally {
+            kotlinx.coroutines.runBlocking { dao.delete(fixture.id) }
+        }
         assertTrue(
             "Mihon-style library should keep category chips collapsed by default",
             composeRule.onAllNodesWithTag("library-category-filters").fetchSemanticsNodes().isEmpty()
