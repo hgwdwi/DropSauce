@@ -50,6 +50,12 @@ class NovelCatalogLiveTest {
                     .joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
                 Log.i("MangaAcceptance", "LIVE_NOVEL_PACK id=" + preset.id +
                     " bytes=" + bytes.size + " sha256=" + digest + " compatibility=" + first.compatibility)
+                val imported = dao.getAll().single { it.name == first.name }
+                val raw = kotlinx.serialization.json.Json.parseToJsonElement(imported.rawJson)
+                    as kotlinx.serialization.json.JsonObject
+                Log.i("MangaAcceptance", "LIVE_NOVEL_RULE_AUDIT id=" + preset.id + " " +
+                    io.github.hgwdwi.tsubakireader.next.source.LegadoRuleDependencyAudit.summary(raw))
+                assertFalse(imported.enabled)
             }
             val builtIn = BuiltInNovelSourceCatalog.records().single()
             assertEquals("BASIC_CSS_GET", builtIn.ruleCompatibility)
