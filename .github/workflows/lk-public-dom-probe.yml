@@ -104,8 +104,40 @@ jobs:
                       if isinstance(target, list):
                           shape += ":" + str(len(target))
                       shapes.setdefault(key, set()).add(shape)
+              # Inspect only catalogue schema, public metadata and access flags.
+              def ref_value(ref):
+                  return payload[ref] if type(ref) is int and 0 <= ref < len(payload) else None
+              chapter_lists = []
+              for row in payload:
+                  if not isinstance(row, dict) or "chapters" not in row:
+                      continue
+                  items = ref_value(row["chapters"])
+                  if not isinstance(items, list):
+                      continue
+                  fields = {}
+                  flags = {}
+                  for item in items:
+                      entry = ref_value(item)
+                      if not isinstance(entry, dict):
+                          continue
+                      for key, ref in entry.items():
+                          if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,60}", key):
+                              continue
+                          value = ref_value(ref)
+                          fields.setdefault(key, set()).add(type(value).__name__)
+                          if re.search(r"access|lock|coin|pay|free|permission|readable|vip|price", key, re.I):
+                              if type(value) in (bool, int):
+                                  flags.setdefault(key, set()).add(str(value) if type(value) is bool else ("zero" if value == 0 else "nonzero"))
+                              elif isinstance(value, str) and value.lower() in ("free","public","locked","paid","coin","brave","vip","login","private"):
+                                  flags.setdefault(key, set()).add(value.lower())
+                              else:
+                                  flags.setdefault(key, set()).add(type(value).__name__)
+                  chapter_lists.append({"count":len(items),"parent_keys":sorted(row.keys()),
+                      "fields":{k:sorted(v) for k,v in sorted(fields.items())},
+                      "access_flags":{k:sorted(v) for k,v in sorted(flags.items())}})
               return {"kind":"REFERENCE_TABLE", "nodes":len(payload),
-                      "catalogue_shapes":{k:sorted(v) for k,v in sorted(shapes.items())}}
+                      "catalogue_shapes":{k:sorted(v) for k,v in sorted(shapes.items())},
+                      "chapter_lists":chapter_lists}
           for book in BOOKS:
               url = f"{BASE}/book/{book}"
               try:
