@@ -82,9 +82,6 @@ fun MangaReaderScreen(initialSession: MangaReaderSession, onClose: () -> Unit,
     val scope = rememberCoroutineScope()
     BackHandler { if (!busy) onClose() }
     ReaderImmersiveSystemBars(immersive = !controlsVisible)
-    val toggleControls by rememberUpdatedState<() -> Unit>({
-        if (!busy) controlsVisible = !controlsVisible
-    })
 
     fun setPosition(index: Int) {
         val requested = restorePage(index, session.pages.size)
@@ -117,6 +114,15 @@ fun MangaReaderScreen(initialSession: MangaReaderSession, onClose: () -> Unit,
 
     val readerPageCount = if (mode.isDoublePage) spreadCount(toolbarSession.pages.size) else toolbarSession.pages.size
     val readerPageIndex = if (mode.isDoublePage) spreadIndexForPage(toolbarPosition, toolbarSession.pages.size) else toolbarPosition
+
+    val handleReaderTap by rememberUpdatedState<(Float, Float) -> Unit>({ x, y ->
+        when (readerTapAction(x, y, mode, controlsVisible, zoom, busy)) {
+            ReaderTapAction.TOGGLE_CONTROLS -> controlsVisible = !controlsVisible
+            ReaderTapAction.PREVIOUS -> if (readerPageIndex > 0) movePage(-1)
+            ReaderTapAction.NEXT -> if (readerPageIndex < readerPageCount - 1) movePage(1)
+            ReaderTapAction.NONE -> Unit
+        }
+    })
 
     fun switchChapter(index: Int) {
         if (busy || index !in session.chapters.indices) return
@@ -314,11 +320,9 @@ fun MangaReaderScreen(initialSession: MangaReaderSession, onClose: () -> Unit,
                         val down = awaitFirstDown(requireUnconsumed = true, pass = PointerEventPass.Final)
                         val up = waitForUpOrCancellation(pass = PointerEventPass.Final)
                         if (up != null && size.width > 0 && size.height > 0 &&
-                            down.position.x / size.width in 0.25f..0.75f &&
-                            down.position.y / size.height in 0.25f..0.75f &&
                             (up.position - down.position).getDistance() <= viewConfiguration.touchSlop
                         ) {
-                            toggleControls()
+                            handleReaderTap(down.position.x / size.width, down.position.y / size.height)
                         }
                     }
                 }
