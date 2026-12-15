@@ -73,24 +73,37 @@ class LegadoNovelSourceEngine(
                 stage = "CONTENT"
                 val contentCandidates = chapters.take(MAX_CONTENT_TEST_CHAPTERS)
                 val contentFailures = mutableListOf<String>()
-                var verifiedContent: Pair<NovelChapter, NovelContent>? = null
+                val requiredConsecutive = minOf(2, chapters.size)
+                val verified = mutableListOf<Pair<NovelChapter, NovelContent>>()
+                val seenContent = mutableSetOf<String>()
                 for (chapter in contentCandidates) {
                     val attempt = runCatching { loadContent(source, chapter) }
                     val candidate = attempt.getOrNull()
                     val error = attempt.exceptionOrNull()
                     if (error is kotlinx.coroutines.CancellationException) throw error
-                    val rejection = candidate?.let { NovelContentAcceptance.rejectionReason(it.text) }
-                    if (candidate != null && rejection == null) {
-                        verifiedContent = chapter to candidate
-                        break
+                    val rejection = candidate?.let {
+                        when {
+                            it.isTruncated -> "正文分页未完整结束"
+                            NovelContentAcceptance.fingerprint(it.text) in seenContent -> "不同章节返回重复正文"
+                            else -> NovelContentAcceptance.rejectionReason(it.text)
+                        }
                     }
-                    contentFailures += error?.message ?: rejection ?: "正文为空"
+                    if (candidate != null && rejection == null) {
+                        seenContent += NovelContentAcceptance.fingerprint(candidate.text)
+                        verified += chapter to candidate
+                        if (verified.size >= requiredConsecutive) break
+                    } else {
+                        verified.clear()
+                        contentFailures += "第 ${chapter.order + 1} 章：" +
+                            (error?.message ?: rejection ?: "正文为空")
+                    }
                 }
-                val (verifiedChapter, content) = verifiedContent ?: throw LegadoSourceException(
+                if (verified.size < requiredConsecutive) throw LegadoSourceException(
                     "CONTENT",
-                    "前 ${contentCandidates.size} 章均未提取到可访问正文；" +
+                    "前 ${contentCandidates.size} 章未找到连续 ${requiredConsecutive} 章有效且不重复的正文；" +
                         contentFailures.joinToString("；").take(500)
                 )
+                val verifiedChapter = verified.first().first
 
                 SourceTestReport(
                     sourceId = source.id,
@@ -98,7 +111,7 @@ class LegadoNovelSourceEngine(
                     verification = SourceVerification.CONTENT_PASSED,
                     stage = stage,
                     checkedAtEpochMs = now,
-                    safeMessage = "完整链路通过：搜索 ${hits.size} 条，目录 ${chapters.size} 章，正文通过第 ${verifiedChapter.order + 1} 章（${content.text.length} 字，有效字符 ${NovelContentAcceptance.meaningfulCharacters(content.text)}）"
+                    safeMessage = "完整链路通过：搜索 ${hits.size} 条，目录 ${chapters.size} 章，正文通过第 ${verifiedChapter.order + 1} 章起连续 ${verified.size} 章（共 ${verified.sumOf { it.second.text.length }} 字，${verified.sumOf { it.second.pagesLoaded }} 页，有效字符 ${verified.sumOf { NovelContentAcceptance.meaningfulCharacters(it.second.text) }}）"
                 )
             }
         }.getOrElse { error ->
@@ -246,12 +259,15 @@ class LegadoNovelSourceEngine(
         val contentRule = rules.requiredString("content", "ruleContent.content")
         val visitedPages = linkedSetOf<String>()
         val contentPages = mutableListOf<String>()
+        val seenPageContent = mutableSetOf<String>()
+        var invalidPagination = false
         var pageUrl = config.resolve(chapter.url)
         var previousPageUrl: String? = null
         var remainingPageUrl: String? = null
 
         while (contentPages.size < MAX_CONTENT_PAGES) {
             if (!visitedPages.add(pageUrl)) {
+                invalidPagination = true
                 remainingPageUrl = null
                 break
             }
@@ -281,6 +297,14 @@ class LegadoNovelSourceEngine(
                     "正文规则未提取到文本；$diagnostic；请检查 ruleContent.content 或章节访问权限"
                 )
             }
+            if (NovelContentAcceptance.isAccessNotice(pageText)) {
+                throw LegadoSourceException("CONTENT_PARSE", "正文分页出现访问限制提示")
+            }
+            if (!seenPageContent.add(NovelContentAcceptance.fingerprint(pageText))) {
+                invalidPagination = true
+                remainingPageUrl = null
+                break
+            }
             contentPages += pageText
 
             if (contentPages.size == 1) {
@@ -295,6 +319,7 @@ class LegadoNovelSourceEngine(
             }
             val resolvedNext = config.resolve(next, pageUrl)
             if (resolvedNext in visitedPages) {
+                invalidPagination = true
                 remainingPageUrl = null
                 break
             }
@@ -302,7 +327,7 @@ class LegadoNovelSourceEngine(
             pageUrl = resolvedNext
         }
 
-        val truncated = contentPages.size == MAX_CONTENT_PAGES && remainingPageUrl != null
+        val truncated = invalidPagination || (contentPages.size == MAX_CONTENT_PAGES && remainingPageUrl != null)
         return NovelContent(
             title = chapter.title,
             text = contentPages.joinToString("\n\n"),

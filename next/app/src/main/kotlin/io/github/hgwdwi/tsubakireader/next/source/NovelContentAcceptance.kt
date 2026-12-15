@@ -11,11 +11,22 @@ internal object NovelContentAcceptance {
 
     fun meaningfulCharacters(text: String): Int = text.count { it.isLetterOrDigit() }
 
+    fun isAccessNotice(text: String): Boolean =
+        meaningfulCharacters(text) <= MAX_NOTICE_CHARACTERS && accessNotice.containsMatchIn(text.trim())
+
+    /** Ignore whitespace differences but keep punctuation and case. */
+    fun fingerprint(text: String): String {
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+        val normalized = text.filterNot(Char::isWhitespace)
+        return digest.digest(normalized.encodeToByteArray()).joinToString("") {
+            (it.toInt() and 0xff).toString(16).padStart(2, '0')
+        }
+    }
+
     /** Returns a safe reason rather than logging source text. */
     fun rejectionReason(text: String): String? {
-        val trimmed = text.trim()
-        val count = meaningfulCharacters(trimmed)
-        if (count <= MAX_NOTICE_CHARACTERS && accessNotice.containsMatchIn(trimmed))
+        val count = meaningfulCharacters(text)
+        if (isAccessNotice(text))
             return "正文疑似登录、付费或访问限制提示"
         if (count < MIN_TEXT_CHARACTERS)
             return "有效正文仅 ${count} 字符，至少需要 ${MIN_TEXT_CHARACTERS} 字符"

@@ -289,7 +289,32 @@ class LegadoNovelSourceEngineTest {
         assertEquals(2, content.pagesLoaded)
         assertEquals("https://example.test/chapter/0?page=2", content.previousPageUrl)
         assertEquals(null, content.nextPageUrl)
-        assertTrue(!content.isTruncated)
+        assertTrue(content.isTruncated)
+    }
+
+    @Test
+    fun identicalPageTextAtDifferentUrlsIsNotAppendedAndMarksTruncation() = runBlocking {
+        val source = SourceDescriptor(
+            id = "duplicate-content",
+            name = "Duplicate page fixture",
+            baseUrl = "https://example.test/",
+            rawConfiguration = sourceJson.replace(
+                "\"preContentUrl\": \"a.prev@href\"",
+                "\"nextContentUrl\": \"a.next@href\""
+            ),
+            enabled = false
+        )
+        val transport = FakeTransport(mapOf(
+            "https://example.test/chapter/1" to
+                "<div id='content'>First page.</div><a class='next' href='/chapter/1?page=2'>Next</a>",
+            "https://example.test/chapter/1?page=2" to "<div id='content'>First page.</div>"
+        ))
+        val content = LegadoNovelSourceEngine(transport).loadContent(
+            source, NovelChapter("Repeated page", "https://example.test/chapter/1", 0)
+        )
+        assertEquals("First page.", content.text)
+        assertEquals(1, content.pagesLoaded)
+        assertTrue(content.isTruncated)
     }
 
     @Test
@@ -532,7 +557,7 @@ class LegadoNovelSourceEngineTest {
 
 
     @Test
-    fun testSkipsAnInaccessibleFirstChapterAndAcceptsTheNextReadableChapter() = runBlocking {
+    fun testSkipsAnInaccessibleFirstChapterAndAcceptsTwoConsecutiveReadableChapters() = runBlocking {
         val acceptanceJson = sourceJson.replace(
             "\"lastChapter\": \".latest@text\"",
             "\"lastChapter\": \".latest@text\", \"checkKeyWord\": \"Moon Light\""
@@ -566,11 +591,15 @@ class LegadoNovelSourceEngineTest {
                     <ul class="chapters">
                       <li><a href="/chapter/1">Chapter 1</a></li>
                       <li><a href="/chapter/2">Chapter 2</a></li>
+                      <li><a href="/chapter/3">Chapter 3</a></li>
                     </ul>
                 """.trimIndent(),
                 "https://example.test/chapter/1" to """<div id="content">請先登入後閱讀本章。</div>""",
                 "https://example.test/chapter/2" to """
                     <div id="content"><p>${"The lanterns along the narrow road were glowing in the rain. The travelers stopped to rest beside a quiet courtyard. ".repeat(3)}</p></div>
+                """.trimIndent(),
+                "https://example.test/chapter/3" to """
+                    <div id="content"><p>${"Beyond the river, a gardener opened a wooden gate and welcomed the visitors into a warm kitchen. ".repeat(3)}</p></div>
                 """.trimIndent()
             )
         )
@@ -579,7 +608,7 @@ class LegadoNovelSourceEngineTest {
 
         assertEquals(SourceVerification.CONTENT_PASSED, report.verification)
         assertEquals("CONTENT", report.stage)
-        assertTrue(report.safeMessage.contains("第 2 章"))
+        assertTrue(report.safeMessage.contains("第 2 章起连续 2 章"))
         assertEquals(
             listOf(
                 "https://example.test/",
@@ -587,7 +616,8 @@ class LegadoNovelSourceEngineTest {
                 "https://example.test/book/1",
                 "https://example.test/toc/1",
                 "https://example.test/chapter/1",
-                "https://example.test/chapter/2"
+                "https://example.test/chapter/2",
+                "https://example.test/chapter/3"
             ),
             transport.requestedUrls
         )
