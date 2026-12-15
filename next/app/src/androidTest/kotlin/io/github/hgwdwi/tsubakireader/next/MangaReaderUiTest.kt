@@ -309,6 +309,7 @@ class MangaReaderUiTest {
             store.saveShowQuickModes(true)
             store.saveReaderBackground(io.github.hgwdwi.tsubakireader.next.reader.MangaReaderBackground.BLACK)
             store.saveCustomBrightnessEnabled(false)
+            store.saveReaderImageFit(io.github.hgwdwi.tsubakireader.next.reader.MangaReaderImageFit.SCREEN)
         }
 
         val images = mapOf(
@@ -452,6 +453,24 @@ class MangaReaderUiTest {
             composeRule.onNodeWithTag("reader-custom-brightness-switch").performScrollTo().performClick()
             composeRule.onNodeWithText("完成").performScrollTo().performClick()
 
+            // All fit options preserve the active page and persist independently of mode.
+            composeRule.onNodeWithContentDescription("阅读设置").performClick()
+            composeRule.onNodeWithTag("reader-image-fit-width").performScrollTo().performClick()
+            composeRule.onNodeWithText("完成").performScrollTo().performClick()
+            assertEquals(io.github.hgwdwi.tsubakireader.next.reader.MangaReaderImageFit.WIDTH,
+                MangaReaderStore(context).readerImageFit())
+            composeRule.onNodeWithText("3 / 3").assertIsDisplayed()
+            composeRule.onNodeWithContentDescription("第 3 页").assertIsDisplayed()
+            composeRule.onNodeWithContentDescription("阅读设置").performClick()
+            composeRule.onNodeWithTag("reader-image-fit-original").performScrollTo().performClick()
+            composeRule.onNodeWithText("完成").performScrollTo().performClick()
+            assertEquals(io.github.hgwdwi.tsubakireader.next.reader.MangaReaderImageFit.ORIGINAL,
+                MangaReaderStore(context).readerImageFit())
+            composeRule.onNodeWithText("3 / 3").assertIsDisplayed()
+            composeRule.onNodeWithContentDescription("阅读设置").performClick()
+            composeRule.onNodeWithTag("reader-image-fit-screen").performScrollTo().performClick()
+            composeRule.onNodeWithText("完成").performScrollTo().performClick()
+
             // Move to the next chapter; the reader must reload its page references and reset to page 1.
             composeRule.onNodeWithText("后一列表章").performClick()
             composeRule.waitUntil(10_000) {
@@ -489,6 +508,7 @@ class MangaReaderUiTest {
                 store.saveShowQuickModes(true)
                 store.saveReaderBackground(io.github.hgwdwi.tsubakireader.next.reader.MangaReaderBackground.BLACK)
                 store.saveCustomBrightnessEnabled(false)
+                store.saveReaderImageFit(io.github.hgwdwi.tsubakireader.next.reader.MangaReaderImageFit.SCREEN)
                 store.clearCache()
             }
         }
