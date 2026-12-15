@@ -114,8 +114,12 @@ object LegadoRuleCompatibilityAnalyzer {
         if (value.contains("@js:", true) || value.contains("<js>", true)) {
             unsupported += path + "：依赖 JavaScript，应用不会执行导入脚本"
         }
-        if (value.startsWith("@xpath:", true) || value.trimStart().startsWith("//")) {
-            unsupported += path + "：依赖 XPath"
+        if (LegadoStaticXPath.isXPath(value)) {
+            if (LegadoStaticXPath.supports(value)) {
+                extended += path + "：使用受限静态 XPath 子集"
+            } else {
+                unsupported += path + "：依赖超出静态子集的 XPath"
+            }
         }
         if (value.contains("webView", true) || value.contains("webJs", true)) {
             unsupported += path + "：依赖 WebView / WebJS"
