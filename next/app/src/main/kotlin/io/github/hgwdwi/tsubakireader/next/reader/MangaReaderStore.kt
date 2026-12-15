@@ -34,6 +34,18 @@ class MangaReaderStore(context: Context) {
         prefs.edit().putString("mode", mode.name).apply()
     }
 
+    fun sideTapEnabled(): Boolean = prefs.getBoolean("side_tap_enabled", true)
+
+    fun saveSideTapEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean("side_tap_enabled", enabled).apply()
+    }
+
+    fun showQuickModes(): Boolean = prefs.getBoolean("show_quick_modes", true)
+
+    fun saveShowQuickModes(enabled: Boolean) {
+        prefs.edit().putBoolean("show_quick_modes", enabled).apply()
+    }
+
     fun restore(session: MangaReaderSession) =
         restorePage(prefs.getInt("page:" + session.progressKey, 0), session.pages.size)
 
