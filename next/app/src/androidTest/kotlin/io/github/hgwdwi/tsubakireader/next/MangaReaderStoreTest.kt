@@ -643,7 +643,7 @@ class MangaReaderStoreTest {
     @Test fun repeatedBitmapLeaseChurnNeverExceedsOrLeaksTheWeightedPixelBudget() = runBlocking {
         val scheduler = ReaderImageDecodeScheduler(maxConcurrentDecodes = 3, maxPixelUnits = 8)
         val observedPeak = AtomicInteger()
-        val jobs = coroutineScope {
+        coroutineScope {
             val workers = (0 until 24).map { worker ->
                 async(Dispatchers.Default) {
                     repeat(16) { iteration ->
