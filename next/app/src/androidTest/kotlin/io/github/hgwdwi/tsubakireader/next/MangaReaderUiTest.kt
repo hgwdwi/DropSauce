@@ -520,6 +520,12 @@ class MangaReaderUiTest {
                 composeRule.onAllNodesWithTag("manga-reader-spread")
                     .fetchSemanticsNodes().isNotEmpty()
             }
+            composeRule.onNodeWithText("下一页").performClick()
+            composeRule.waitUntil(10_000) {
+                composeRule.onAllNodesWithContentDescription("第 2 页").fetchSemanticsNodes().isNotEmpty() &&
+                    composeRule.onAllNodesWithContentDescription("第 3 页").fetchSemanticsNodes().isNotEmpty() &&
+                    composeRule.onAllNodesWithText("2–3 / 4").fetchSemanticsNodes().isNotEmpty()
+            }
 
             composeRule.onNodeWithTag("manga-reader-spread").performTouchInput {
                 val anchor = center
@@ -542,9 +548,9 @@ class MangaReaderUiTest {
                 up(0)
             }
             composeRule.waitForIdle()
-            composeRule.onNodeWithText("1 / 4").assertIsDisplayed()
-            composeRule.onNodeWithContentDescription("第 1 页").assertIsDisplayed()
+            composeRule.onNodeWithText("2–3 / 4").assertIsDisplayed()
             composeRule.onNodeWithContentDescription("第 2 页").assertIsDisplayed()
+            composeRule.onNodeWithContentDescription("第 3 页").assertIsDisplayed()
         } finally {
             composeRule.waitForIdle()
             runBlocking {
