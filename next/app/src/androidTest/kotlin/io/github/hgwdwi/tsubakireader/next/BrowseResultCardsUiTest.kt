@@ -1,8 +1,12 @@
 package io.github.hgwdwi.tsubakireader.next
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -59,5 +63,61 @@ class BrowseResultCardsUiTest {
         composeRule.onNodeWithTag("novel-result-open-Fixture Novel").performClick()
         composeRule.onNodeWithTag("manga-result-open-Fixture Manga").performClick()
         composeRule.runOnIdle { assertEquals(11, opened) }
+    }
+
+    @Test
+    fun novelDetailResumeOpensDedicatedReaderAndNavigatesChapters() {
+        var reading by androidx.compose.runtime.mutableStateOf(false)
+        var chapter by androidx.compose.runtime.mutableStateOf(1)
+        var opened = 0
+        composeRule.setContent {
+            MaterialTheme {
+                if (!reading) {
+                    NovelDetailPanel(
+                        detail = io.github.hgwdwi.tsubakireader.next.source.NovelDetail(
+                            "fixture", "Fixture Novel", "测试作者", null, null, "https://example.test/toc"
+                        ),
+                        sourceName = "Fixture",
+                        chapterCount = 2,
+                        isFavorite = true,
+                        onFavorite = {},
+                        resumeChapterTitle = "第一章",
+                        hasReadingProgress = true,
+                        onRead = { opened++; reading = true }
+                    )
+                } else {
+                    val title = if (chapter == 1) "第一章" else "第二章"
+                    io.github.hgwdwi.tsubakireader.next.reader.NovelReaderScreen(
+                        bookTitle = "Fixture Novel",
+                        chapterKey = chapter.toString(),
+                        chapterTitle = title,
+                        content = io.github.hgwdwi.tsubakireader.next.source.NovelContent(
+                            title, if (chapter == 1) "第一章正文" else "第二章正文", null, null
+                        ),
+                        busy = false,
+                        errorMessage = "",
+                        canPrevious = chapter > 1,
+                        canNext = chapter < 2,
+                        onClose = { reading = false },
+                        onPrevious = { chapter-- },
+                        onNext = { chapter++ },
+                        onRetry = {}
+                    )
+                }
+            }
+        }
+        composeRule.onNodeWithText("继续阅读").assertIsDisplayed()
+        composeRule.onNodeWithTag("novel-detail-resume").performClick()
+        composeRule.onNodeWithTag("novel-reader-screen").assertIsDisplayed()
+        composeRule.onNodeWithText("第一章正文").assertIsDisplayed()
+        composeRule.onNodeWithText("上一章").assertIsNotEnabled()
+        composeRule.onNodeWithText("下一章").performClick()
+        composeRule.onNodeWithText("第二章正文").assertIsDisplayed()
+        composeRule.onNodeWithText("下一章").assertIsNotEnabled()
+        composeRule.onNodeWithText("上一章").performClick()
+        composeRule.onNodeWithText("第一章正文").assertIsDisplayed()
+        composeRule.onNodeWithText("返回").performClick()
+        composeRule.onNodeWithTag("novel-detail-panel").assertIsDisplayed()
+        composeRule.runOnIdle { assertEquals(1, opened) }
     }
 }
