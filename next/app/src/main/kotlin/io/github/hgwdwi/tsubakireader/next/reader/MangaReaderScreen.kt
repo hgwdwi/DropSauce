@@ -28,6 +28,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.IntSize
@@ -314,9 +316,25 @@ fun MangaReaderScreen(initialSession: MangaReaderSession, onClose: () -> Unit,
                         snapshotFlow { list.firstVisibleItemIndex }.distinctUntilChanged().collect { setPosition(it) }
                     }
                     LaunchedEffect(jump) { jump?.let { list.scrollToItem(it); jump = null } }
-                    LazyColumn(state = list, modifier = Modifier.fillMaxSize(), userScrollEnabled = !busy) {
+                    LazyColumn(
+                        state = list,
+                        modifier = Modifier.fillMaxSize().testTag("manga-reader-vertical-list"),
+                        userScrollEnabled = !busy && zoom == 1f,
+                    ) {
                         items(session.pages.size, key = { session.pages[it].pageNumber }) { index ->
-                            ReaderImage(store, session, index, vertical = true, zoom = 1f)
+                            ReaderImage(
+                                store = store,
+                                session = session,
+                                index = index,
+                                vertical = true,
+                                zoom = if (index == position) zoom else 1f,
+                                pan = if (index == position) pan else Offset.Zero,
+                                transformEnabled = index == position,
+                                onTransform = { nextZoom, nextPan ->
+                                    zoom = nextZoom
+                                    pan = nextPan
+                                },
+                            )
                         }
                     }
                 } else if (mode == MangaReadingMode.WEBTOON) {
@@ -326,9 +344,22 @@ fun MangaReaderScreen(initialSession: MangaReaderSession, onClose: () -> Unit,
                         initialSession = session,
                         initialPage = position,
                         activeChapterKey = continuousSession.chapterKey,
+                        activePage = continuousPosition,
                         jumpPage = jump,
+                        zoom = zoom,
+                        pan = pan,
+                        onTransform = { nextZoom, nextPan ->
+                            zoom = nextZoom
+                            pan = nextPan
+                        },
                         onJumpHandled = { jump = null },
                         onActivePage = { active, page ->
+                            if (continuousSession.chapterKey != active.chapterKey ||
+                                continuousPosition != page
+                            ) {
+                                zoom = 1f
+                                pan = Offset.Zero
+                            }
                             continuousSession = active
                             continuousPosition = page
                             onProgress(active, page)
@@ -413,7 +444,11 @@ private fun MangaContinuousReader(
     initialSession: MangaReaderSession,
     initialPage: Int,
     activeChapterKey: String,
+    activePage: Int,
     jumpPage: Int?,
+    zoom: Float,
+    pan: Offset,
+    onTransform: (Float, Offset) -> Unit,
     onJumpHandled: () -> Unit,
     onActivePage: (MangaReaderSession, Int) -> Unit,
 ) {
@@ -506,6 +541,7 @@ private fun MangaContinuousReader(
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize().testTag("webtoon-continuous-list"),
+        userScrollEnabled = zoom == 1f,
     ) {
         items(
             items = pages,
@@ -517,7 +553,15 @@ private fun MangaContinuousReader(
                 session = item.session,
                 index = item.pageIndex,
                 vertical = true,
-                zoom = 1f,
+                zoom = if (item.session.chapterKey == activeChapterKey &&
+                    item.pageIndex == activePage
+                ) zoom else 1f,
+                pan = if (item.session.chapterKey == activeChapterKey &&
+                    item.pageIndex == activePage
+                ) pan else Offset.Zero,
+                transformEnabled = item.session.chapterKey == activeChapterKey &&
+                    item.pageIndex == activePage,
+                onTransform = onTransform,
                 pageDescription = "${item.session.chapter.title} · 第 ${pageNumber} 页",
             )
         }
@@ -723,9 +767,36 @@ private fun ReaderImage(
         }
         bitmap != null -> {
             if (vertical) {
-                Image(bitmap, contentDescription = pageLabel,
-                    modifier = modifier.fillMaxWidth().aspectRatio(bitmap.width.toFloat() / bitmap.height),
-                    contentScale = ContentScale.FillWidth)
+                Image(
+                    bitmap = bitmap,
+                    contentDescription = pageLabel,
+                    modifier = modifier
+                        .fillMaxWidth()
+                        .aspectRatio(bitmap.width.toFloat() / bitmap.height)
+                        .onSizeChanged { viewportSize = it }
+                        .graphicsLayer {
+                            scaleX = if (transformEnabled) zoom else 1f
+                            scaleY = if (transformEnabled) zoom else 1f
+                            translationX = if (transformEnabled) pan.x else 0f
+                            translationY = if (transformEnabled) pan.y else 0f
+                            clip = true
+                        }
+                        .transformable(
+                            state = transformState,
+                            canPan = { transformEnabled && zoom > 1f },
+                            enabled = transformEnabled,
+                        )
+                        .then(
+                            if (transformEnabled) {
+                                Modifier
+                                    .testTag("manga-reader-vertical-image")
+                                    .semantics { stateDescription = "缩放 ${zoom}×" }
+                            } else {
+                                Modifier
+                            }
+                        ),
+                    contentScale = ContentScale.FillWidth,
+                )
             } else {
                 Box(
                     modifier
