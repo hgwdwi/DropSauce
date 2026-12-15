@@ -20,6 +20,42 @@ internal object LkPublicDirectory {
     fun isReaderUrl(value: String): Boolean =
         publicUrl(value)?.encodedPath?.let(readerPath::matches) == true
 
+    fun searchUrl(base: String, keyword: String, page: Int): String {
+        require(LkNovelJsonDecoder.applies(base) && keyword.isNotBlank() && page >= 1)
+        return base.toHttpUrlOrNull()!!.newBuilder().encodedPath("/search")
+            .query(null).fragment(null)
+            .addQueryParameter("keyword", keyword).addQueryParameter("query", keyword)
+            .addQueryParameter("title", keyword).addQueryParameter("page", page.toString())
+            .addQueryParameter("sort", "relevance").build().toString()
+    }
+
+    fun searchHits(root: Element, sourceId: String, searchUrl: String): List<NovelSearchHit> {
+        val base = searchUrl.toHttpUrlOrNull()?.takeIf { LkNovelJsonDecoder.applies(searchUrl) }
+            ?: fail("LK 搜索地址无效")
+        val results = root.select(".search-results").singleOrNull()
+            ?: fail("未找到唯一公开搜索结果容器")
+        val rows = results.select(".search-book-row")
+        if (rows.size > 1000) fail("LK 搜索结果超过限制")
+        val hits = linkedMapOf<String, NovelSearchHit>()
+        for (row in rows) {
+            val link = row.select("a.search-book-link[href]").singleOrNull()
+                ?: fail("搜索条目缺少唯一作品链接")
+            val target = base.resolve(link.attr("href")) ?: fail("搜索作品地址无效")
+            if (target.host != base.host || !isBookUrl(target.toString())) fail("搜索作品链接超出公开路由")
+            val title = link.selectFirst(".search-hit")?.text()?.trim()
+                ?.takeIf(String::isNotBlank) ?: link.text().trim().takeIf(String::isNotBlank)
+                ?: fail("搜索作品标题为空")
+            val cover = row.selectFirst("img.pc-book-cover-img")?.let {
+                base.resolve(it.attr("src"))?.takeIf { url -> url.isHttps && url.username.isEmpty() && url.password.isEmpty() }?.toString()
+            }
+            val canonical = target.newBuilder().encodedPath(target.encodedPath.trimEnd('/')).build().toString()
+            hits.putIfAbsent(canonical, NovelSearchHit(sourceId, title, null, canonical, cover, null))
+        }
+        // Empty results require explicit empty-state evidence; don't claim no hits from broken HTML.
+        if (hits.isEmpty()) fail("公开搜索无可验证作品结果")
+        return hits.values.toList()
+    }
+
     fun detail(root: Element, sourceId: String, bookUrl: String): NovelDetail {
         if (!isBookUrl(bookUrl)) fail("LK 新版作品链接无效")
         val title = root.select("h1").map { it.text().trim() }.filter(String::isNotBlank).distinct()
