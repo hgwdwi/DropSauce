@@ -61,7 +61,7 @@ run_class() {
     fi
     local timeout_seconds=240
     case "$cls" in
-        MangaReaderUiTest|MangaMainActivityUiTest|BrowseResultCardsUiTest|MihonHomeNavigationUiTest|BuiltInNovelSourceUiTest|MihonExtensionCatalogUiTest|MihonCopy20ExtensionCatalogLiveTest|MihonExtensionApkPreparationUiTest|MangaDiscoveryControlsUiTest|MangaChapterListControlsUiTest)
+        MangaReaderUiTest|MangaMainActivityUiTest|MangaProcessDeathRestoreVerificationTest|BrowseResultCardsUiTest|MihonHomeNavigationUiTest|BuiltInNovelSourceUiTest|MihonExtensionCatalogUiTest|MihonCopy20ExtensionCatalogLiveTest|MihonExtensionApkPreparationUiTest|MangaDiscoveryControlsUiTest|MangaChapterListControlsUiTest)
             timeout_seconds=300
             ;;
         MangaLiveNetworkTest|NativeMangaMainActivityLiveTest|GoDaNativeLiveTest|DumanwuNativeLiveTest|ShenshiNativeLiveTest|GoDaNativeMainActivityLiveTest|NovelCatalogLiveTest)
