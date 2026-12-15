@@ -2,6 +2,9 @@ package io.github.hgwdwi.tsubakireader.next.data
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
@@ -158,6 +161,7 @@ fun mihonGridColumnCount(screenWidthDp: Int): Int = when {
     else -> 2
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun LibraryCoverCard(
     modifier: Modifier = Modifier,
@@ -165,12 +169,29 @@ fun LibraryCoverCard(
     available: Boolean,
     busy: Boolean,
     onOpen: (Boolean) -> Unit,
-    onFavorite: () -> Unit
+    onFavorite: () -> Unit,
+    onCheck: () -> Unit = {},
+    onCategory: (String) -> Unit = {},
+    onDelete: () -> Unit = {},
+    onAcknowledge: () -> Unit = {},
 ) {
+    var menu by remember(work.id) { mutableStateOf(false) }
+    var editing by remember(work.id) { mutableStateOf(false) }
+    var removing by remember(work.id) { mutableStateOf(false) }
+    var category by remember(work.id, work.category) { mutableStateOf(work.category) }
+    if (editing) AlertDialog(onDismissRequest = { editing = false }, title = { Text("作品分类") },
+        text = { TextField(value = category, onValueChange = { category = it.take(40) }, singleLine = true) },
+        confirmButton = { TextButton(onClick = { onCategory(category.trim()); editing = false }) { Text("保存") } },
+        dismissButton = { TextButton(onClick = { editing = false }) { Text("取消") } })
+    if (removing) AlertDialog(onDismissRequest = { removing = false }, title = { Text("移除书架记录？") },
+        text = { Text("移除此作品的收藏及书架续读记录，不删除来源或漫画缓存。") },
+        confirmButton = { TextButton(onClick = { onDelete(); removing = false }) { Text("移除") } },
+        dismissButton = { TextButton(onClick = { removing = false }) { Text("取消") } })
     Column(
         modifier = modifier
             .testTag("library-grid-card-${work.id}")
-            .clickable(enabled = available && !busy) { onOpen(false) },
+            .combinedClickable(enabled = !busy, onClick = { if (available) onOpen(false) else menu = true },
+                onLongClick = { menu = true }, onLongClickLabel = "作品操作"),
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         Box(
@@ -235,17 +256,31 @@ fun LibraryCoverCard(
                 }
             }
 
-            IconButton(
-                onClick = onFavorite,
-                enabled = !busy,
-                modifier = Modifier.align(Alignment.TopEnd).padding(top = 34.dp, end = 2.dp)
-                    .background(Color.Black.copy(alpha = 0.34f), RoundedCornerShape(50))
-            ) {
-                Icon(
-                    imageVector = if (work.favorite) Icons.Filled.Star else Icons.Filled.StarBorder,
-                    contentDescription = if (work.favorite) "取消收藏" else "收藏",
-                    tint = Color.White
-                )
+            Box(modifier = Modifier.align(Alignment.TopEnd).padding(top = 32.dp, end = 2.dp)) {
+                IconButton(
+                    onClick = { menu = true },
+                    enabled = !busy,
+                    modifier = Modifier.background(Color.Black.copy(alpha = 0.34f), RoundedCornerShape(50))
+                        .testTag("library-grid-menu-${work.id}")
+                ) {
+                    Icon(Icons.Filled.MoreVert, contentDescription = "作品操作", tint = Color.White)
+                }
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    DropdownMenuItem(text = { Text("续读") }, enabled = available && !busy && work.lastChapterUrl.isNotBlank(),
+                        onClick = { menu = false; onOpen(true) })
+                    DropdownMenuItem(text = { Text("目录") }, enabled = available && !busy,
+                        onClick = { menu = false; onOpen(false) })
+                    DropdownMenuItem(text = { Text(if (work.favorite) "取消收藏" else "收藏") }, enabled = !busy,
+                        onClick = { menu = false; onFavorite() })
+                    DropdownMenuItem(text = { Text("分类") }, enabled = !busy,
+                        onClick = { menu = false; editing = true })
+                    DropdownMenuItem(text = { Text("检查目录") }, enabled = available && !busy,
+                        onClick = { menu = false; onCheck() })
+                    if (work.hasUpdate) DropdownMenuItem(text = { Text("标记已查看") }, enabled = !busy,
+                        onClick = { menu = false; onAcknowledge() })
+                    DropdownMenuItem(text = { Text("移除") }, enabled = !busy,
+                        onClick = { menu = false; removing = true })
+                }
             }
 
             Box(
@@ -277,8 +312,9 @@ fun LibraryCoverCard(
                             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                         )
                         Text(
-                            work.lastChapterTitle.takeIf(String::isNotBlank)
-                                ?: (if (work.family == "MANGA") "漫画" else "小说") + " · " + work.sourceName,
+                            work.lastChapterTitle.takeIf(String::isNotBlank)?.let { title ->
+                                title + if (work.pageCount > 0) " · ${(work.page + 1).coerceIn(1, work.pageCount)}/${work.pageCount}" else ""
+                            } ?: if (work.family == "MANGA") "漫画" else "小说",
                             style = MaterialTheme.typography.labelSmall,
                             color = Color.White.copy(alpha = 0.86f),
                             maxLines = 1,
