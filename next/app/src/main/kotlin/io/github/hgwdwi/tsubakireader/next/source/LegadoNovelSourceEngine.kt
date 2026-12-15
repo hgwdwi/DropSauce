@@ -152,6 +152,11 @@ class LegadoNovelSourceEngine(
         require(request.page >= 1) { "页码必须从 1 开始" }
 
         val config = LegadoSourceConfig.parse(source)
+        if (LkNovelJsonDecoder.applies(config.baseUrl)) {
+            val url = LkPublicDirectory.searchUrl(config.baseUrl, request.keyword, request.page)
+            val response = transport.get(url, config.headers, "UTF-8")
+            return LkPublicDirectory.searchHits(Jsoup.parse(response, url), source.id, url)
+        }
         val requestSpec = config.searchRequest(request.keyword, request.page)
         val response = when (requestSpec.method) {
             "GET" -> transport.get(requestSpec.url, requestSpec.headers, requestSpec.charsetName)
@@ -200,6 +205,8 @@ class LegadoNovelSourceEngine(
         val absoluteUrl = config.resolve(detailUrl)
         val response = transport.get(absoluteUrl, config.headers, config.responseCharsetName())
         val rules = config.ruleObject("ruleBookInfo")
+        if (LkNovelJsonDecoder.applies(config.baseUrl) && LkPublicDirectory.isBookUrl(absoluteUrl))
+            return LkPublicDirectory.detail(Jsoup.parse(response, absoluteUrl), source.id, absoluteUrl)
         if (LkNovelJsonDecoder.applies(config.baseUrl) && rules.string("init").contains("window.__NUXT__"))
             return LkNovelJsonDecoder.detail(response, source.id, absoluteUrl)
         val document = parseRuleDocument(
@@ -240,6 +247,10 @@ class LegadoNovelSourceEngine(
         val chapterUrlRule = rules.string("chapterUrl")
         val nextTocRule = rules.string("nextTocUrl")
         var pageUrl = config.resolve(detail.chapterIndexUrl)
+        if (LkNovelJsonDecoder.applies(config.baseUrl) && LkPublicDirectory.isBookUrl(pageUrl)) {
+            val response = transport.get(pageUrl, config.headers, config.responseCharsetName())
+            return LkPublicDirectory.chapters(Jsoup.parse(response, pageUrl), pageUrl)
+        }
         if (MasiroStaticDirectory.applies(config.baseUrl) && listRule.contains("f-chapters-json") &&
             listRule.contains("chapters-json")) {
             require(MasiroStaticDirectory.applies(pageUrl)) { "Masiro 目录链接超出允许域名" }
@@ -302,6 +313,19 @@ class LegadoNovelSourceEngine(
         val config = LegadoSourceConfig.parse(source)
         val rules = config.ruleObject("ruleContent")
         if (chapter.locked) throw LegadoSourceException("CONTENT_ACCESS", "章节受限；不会自动解锁")
+        if (LkNovelJsonDecoder.applies(config.baseUrl) && LkPublicDirectory.isReaderUrl(config.resolve(chapter.url))) {
+            val url = config.resolve(chapter.url)
+            val response = transport.get(url, config.headers, config.responseCharsetName())
+            val document = Jsoup.parse(response, url)
+            // Observed in the public LK raw-HTML probe. Exclude navigation and comments.
+            val container = document.select(".reader-text").singleOrNull()
+                ?: throw LegadoSourceException("LK_PUBLIC_CONTENT", "未找到唯一公开正文容器")
+            val text = normalizeContent(container.outerHtml())
+            if (text.isBlank() || NovelContentAcceptance.isAccessNotice(text))
+                throw LegadoSourceException("CONTENT_ACCESS", "正文为空或需要访问权限")
+            return NovelContent(chapter.title, text, null, null,
+                isTruncated = NovelContentAcceptance.hasIncompleteNotice(text))
+        }
         val declaredContentRule = rules.requiredString("content", "ruleContent.content")
         if (MasiroStaticDirectory.applies(config.baseUrl) && declaredContentRule.contains(".nvl-content")) {
             val url = config.resolve(chapter.url)

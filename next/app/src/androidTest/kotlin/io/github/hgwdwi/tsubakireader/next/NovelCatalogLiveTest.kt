@@ -22,6 +22,88 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class NovelCatalogLiveTest {
+    @Test fun probesCurrentLkPublicBookWithoutEnablingSource(): Unit = runBlocking {
+        assumeTrue("Live network explicitly enabled",
+            InstrumentationRegistry.getArguments().getString("liveNetwork") == "true")
+        val base = "https://www.lightnovel.fun"
+        val source = SourceDescriptor("lk-public-probe", "LK public probe", base,
+            """{"bookSourceUrl":"$base","ruleToc":{"chapterList":"a"}}""", false)
+        val engine = LegadoNovelSourceEngine()
+        val attempt = runCatching {
+            val detail = engine.loadDetail(source, "$base/book/33301")
+            val chapters = engine.loadChapters(source, detail)
+            require(chapters.size == 2) { "Expected two public chapters in diagnostic fixture" }
+            val content = chapters.map { engine.loadContent(source, it) }
+            require(content.all {
+                !it.isTruncated && io.github.hgwdwi.tsubakireader.next.source.NovelContentAcceptance.rejectionReason(it.text) == null
+            }) { "Incomplete or insufficient public prose" }
+            val fingerprints = content.map {
+                io.github.hgwdwi.tsubakireader.next.source.NovelContentAcceptance.fingerprint(it.text)
+            }
+            require(fingerprints.distinct().size == 2) { "Duplicate chapter text" }
+            content.sumOf { it.text.length }
+        }
+        val error = attempt.exceptionOrNull()
+        if (error is kotlinx.coroutines.CancellationException) throw error
+        if (attempt.isSuccess) {
+            Log.i("MangaAcceptance", "LIVE_LK_PUBLIC_BOOK_PASS chapters=2 chars=" + attempt.getOrThrow() +
+                " enabled=false search_verified=NO")
+        } else {
+            Log.w("MangaAcceptance", "LIVE_LK_PUBLIC_BOOK_NOT_PASSED reason=" +
+                (error?.javaClass?.simpleName ?: "unknown") + " message=" + (error?.message ?: "").take(180) +
+                " enabled=false search_verified=NO")
+        }
+        // Independently measure the current search pages and expanded catalogue.
+        // Do not hide a failing stage behind a successful two-chapter fixture.
+        val search = runCatching {
+            val first = engine.search(source, io.github.hgwdwi.tsubakireader.next.source.NovelSearchRequest("女神", 1))
+            val second = engine.search(source, io.github.hgwdwi.tsubakireader.next.source.NovelSearchRequest("女神", 2))
+            val firstIds = first.map { it.detailUrl }.toSet()
+            val secondIds = second.map { it.detailUrl }.toSet()
+            require(firstIds.size >= 2 && secondIds.size >= 2 && firstIds != secondIds) { "Search pagination unverified" }
+            firstIds.size to secondIds.size
+        }
+        search.exceptionOrNull()?.let { if (it is kotlinx.coroutines.CancellationException) throw it }
+        if (search.isSuccess) {
+            val counts = search.getOrThrow()
+            Log.i("MangaAcceptance", "LIVE_LK_SEARCH_PASS page1=" + counts.first + " page2=" + counts.second + " enabled=false")
+        } else {
+            Log.w("MangaAcceptance", "LIVE_LK_SEARCH_NOT_PASSED reason=" + search.exceptionOrNull()?.javaClass?.simpleName + " enabled=false")
+        }
+        val expanded = runCatching {
+            val detail = engine.loadDetail(source, "$base/book/1043")
+            val chapters = engine.loadChapters(source, detail)
+            require(chapters.size == 36 && chapters.map { it.url }.distinct().size == 36) { "Expanded catalogue incomplete or changed" }
+            require(chapters.map { it.order } == chapters.indices.toList()) { "Chapter ordering invalid" }
+            val locked = chapters.count { it.locked }
+            require(locked in 1 until chapters.size) { "Expected mixed public and restricted chapters" }
+            locked
+        }
+        expanded.exceptionOrNull()?.let { if (it is kotlinx.coroutines.CancellationException) throw it }
+        if (expanded.isSuccess) {
+            Log.i("MangaAcceptance", "LIVE_LK_EXPANDED_TOC_PASS chapters=36 locked=" + expanded.getOrThrow() + " enabled=false")
+        } else {
+            Log.w("MangaAcceptance", "LIVE_LK_EXPANDED_TOC_NOT_PASSED reason=" + expanded.exceptionOrNull()?.javaClass?.simpleName +
+                " message=" + (expanded.exceptionOrNull()?.message ?: "").take(180) + " enabled=false")
+        }
+        // Keep all three independent live probes visible, but never let diagnostic
+        // logging turn a failed LK implementation into a green instrumentation test.
+        assertTrue(
+            "LK public detail/content failed: " + (attempt.exceptionOrNull()?.message ?: "unknown"),
+            attempt.isSuccess
+        )
+        assertTrue(
+            "LK search pagination failed: " + (search.exceptionOrNull()?.message ?: "unknown"),
+            search.isSuccess
+        )
+        assertTrue(
+            "LK expanded 36-chapter TOC failed: " + (expanded.exceptionOrNull()?.message ?: "unknown"),
+            expanded.isSuccess
+        )
+        assertFalse("LK diagnostic source must remain disabled", source.enabled)
+        Unit
+    }
+
     @Test fun importsRealUpstreamPacksWithoutEnablingUnverifiedSources(): Unit = runBlocking {
         assumeTrue("Live network explicitly enabled",
             InstrumentationRegistry.getArguments().getString("liveNetwork") == "true")

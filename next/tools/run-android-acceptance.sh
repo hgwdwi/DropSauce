@@ -202,6 +202,9 @@ assert not bad, f"{cls}: non-passing cases: {', '.join(bad)}"
 print(f"{cls}: {len(cases)}/{expected} passed")
 PY
     if [[ "$cls" == "NovelCatalogLiveTest" ]]; then
+        grep -Eq 'LIVE_LK_PUBLIC_BOOK_PASS chapters=2 chars=[1-9][0-9]* enabled=false search_verified=NO' "$out/live-evidence.log" || rc=1
+        grep -Eq 'LIVE_LK_SEARCH_PASS page1=[1-9][0-9]* page2=[1-9][0-9]* enabled=false' "$out/live-evidence.log" || rc=1
+        grep -Eq 'LIVE_LK_EXPANDED_TOC_PASS chapters=36 locked=[1-9][0-9]* enabled=false' "$out/live-evidence.log" || rc=1
         test "$(grep -c 'LIVE_NOVEL_PACK id=' "$out/live-evidence.log" || true)" -eq 5 || rc=1
         test "$(grep -c 'LIVE_NOVEL_RULE_AUDIT id=' "$out/live-evidence.log" || true)" -eq 5 || rc=1
         if ! grep -q 'LIVE_NOVEL_BUILTIN_PASS' "$out/live-evidence.log" && \
@@ -283,7 +286,7 @@ run_class GoDaNativeLiveTest 1
 run_class DumanwuNativeLiveTest 1
 run_class ShenshiNativeLiveTest 1
 run_class GoDaNativeMainActivityLiveTest 1
-run_class NovelCatalogLiveTest 1
+run_class NovelCatalogLiveTest 2
 
 printf 'OVERALL_EXIT=%s\n' "$overall" | tee -a next/acceptance/RESULT.txt
 exit "$overall"

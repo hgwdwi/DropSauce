@@ -723,6 +723,40 @@ class LegadoNovelSourceEngineTest {
         assertEquals(null, NovelContentAcceptance.rejectionReason(prose))
     }
 
+
+    @Test
+    fun lkPublicReaderExtractsOnlyUniqueBodyAndPreservesParagraphs() = runBlocking {
+        val base = "https://www.lightnovel.fun"
+        val url = "$base/reader/1043/20"
+        val source = SourceDescriptor("lk-public", "Fixture", base, """{"bookSourceUrl":"$base"}""", false)
+        val chapter = NovelChapter("第一章", url, 0)
+        val transport = FakeTransport(mapOf(url to """
+            <main><div class="reader-body"><h1>第一章</h1>
+            <div class="reader-text"><p>第一段。</p><p>第二段。</p><script>not prose</script></div>
+            </div><div class="reader-comments"><p>不应混入正文的评论。</p></div></main>
+        """.trimIndent()))
+        val result = LegadoNovelSourceEngine(transport).loadContent(source, chapter)
+        assertEquals("第一段。\n第二段。", result.text)
+        assertTrue(!result.isTruncated)
+        assertEquals(listOf(url), transport.requestedUrls)
+        for (body in listOf(
+            "<div class='reader-text'>请先登录后阅读。</div>",
+            "<div class='reader-text'></div>",
+            "<div class='reader-text'>一</div><div class='reader-text'>二</div>",
+            "<div class='reader-comments'>只有评论。</div>"
+        )) {
+            val engine = LegadoNovelSourceEngine(FakeTransport(mapOf(url to body)))
+            assertTrue(runCatching { engine.loadContent(source, chapter) }.isFailure)
+        }
+        val partial = LegadoNovelSourceEngine(FakeTransport(mapOf(url to
+            "<div class='reader-text'><p>部分正文。</p><p>（內容加載失敗）</p></div>")))
+            .loadContent(source, chapter)
+        assertTrue(partial.isTruncated)
+        val locked = FakeTransport(emptyMap())
+        assertTrue(runCatching { LegadoNovelSourceEngine(locked).loadContent(source, chapter.copy(locked = true)) }.isFailure)
+        assertTrue(locked.requestedUrls.isEmpty())
+    }
+
     @Test
     fun supportsEsjForumContentSelectorsAndHtmlExtraction() = runBlocking {
         val source = SourceDescriptor(

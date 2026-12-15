@@ -1,0 +1,186 @@
+name: LK public DOM diagnostic
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/lk-public-dom-probe.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Probe bounded public HTML without authentication
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, re
+          from html.parser import HTMLParser
+          from urllib.parse import urljoin, urlparse, urlencode
+          from urllib.request import Request, build_opener, HTTPRedirectHandler
+          from urllib.error import HTTPError, URLError
+
+          BASE = "https://www.lightnovel.fun"
+          LIMIT = 4 * 1024 * 1024
+          BOOKS = (33301, 1043)
+          READER = re.compile(r"^/reader/([1-9][0-9]{0,18})/([1-9][0-9]{0,18})/?$")
+          class SameOrigin(HTTPRedirectHandler):
+              def redirect_request(self, req, fp, code, msg, headers, newurl):
+                  target = urlparse(newurl)
+                  if target.scheme != "https" or target.netloc != "www.lightnovel.fun":
+                      raise URLError("cross-origin redirect rejected")
+                  return super().redirect_request(req, fp, code, msg, headers, newurl)
+          opener = build_opener(SameOrigin())
+          class Probe(HTMLParser):
+              def __init__(self):
+                  super().__init__(convert_charrefs=True)
+                  self.links = []
+                  self.visible = []
+                  self.skip = 0
+                  self.tags = {}
+                  self.state_markers = set()
+                  self.nuxt_parts = []
+                  self.in_nuxt = False
+              def handle_starttag(self, tag, attrs):
+                  attrs = dict(attrs)
+                  if tag in ("script", "style", "noscript"):
+                      self.skip += 1
+                      if tag == "script":
+                          ident = attrs.get("id", "")
+                          self.in_nuxt = ident == "__NUXT_DATA__"
+                          if ident in ("__NEXT_DATA__", "__NUXT_DATA__"):
+                              self.state_markers.add(ident)
+                  if tag == "a" and "href" in attrs:
+                      self.links.append(attrs["href"])
+                  if tag in ("main", "article", "p", "h1"):
+                      self.tags[tag] = self.tags.get(tag, 0) + 1
+                  for token in [attrs.get("id", "")] + attrs.get("class", "").split():
+                      if re.search(r"reader|chapter|article|prose|content|search|result|book", token, re.I) and re.fullmatch(r"[\w:-]{1,100}", token):
+                          self.tags[token] = self.tags.get(token, 0) + 1
+              def handle_endtag(self, tag):
+                  if tag in ("script", "style", "noscript"):
+                      self.skip = max(0, self.skip - 1)
+                      if tag == "script":
+                          self.in_nuxt = False
+              def handle_data(self, text):
+                  if self.in_nuxt:
+                      self.nuxt_parts.append(text)
+                  if not self.skip:
+                      self.visible.append(text)
+          def fetch(url):
+              assert urlparse(url).netloc == "www.lightnovel.fun"
+              with opener.open(Request(url, headers={"User-Agent":"DropSauce-Public-Diagnostic/0.6", "Accept":"text/html"}), timeout=15) as response:
+                  body = response.read(LIMIT+1)
+                  if len(body) > LIMIT:
+                      raise ValueError("response exceeds bound")
+                  if "text/html" not in response.headers.get("Content-Type", "").lower():
+                      raise ValueError("response not HTML")
+                  p = Probe()
+                  p.feed(body.decode(response.headers.get_content_charset() or "utf-8", errors="replace"))
+                  return p, {"http":response.status, "bytes":len(body), "sha256":hashlib.sha256(body).hexdigest()}
+          def emit(stage, **data):
+              print(json.dumps({"stage":stage, **data}, ensure_ascii=False))
+          def summarize_catalogue_state(page):
+              # Nuxt devalue may encode metadata as a reference table. Inspect
+              # schema only, not body strings, account data or inaccessible text.
+              try:
+                  payload = json.loads("".join(page.nuxt_parts))
+              except (ValueError, RecursionError):
+                  return {"kind":"NOT_LITERAL_JSON"}
+              if not isinstance(payload, list):
+                  return {"kind":type(payload).__name__}
+              shapes = {}
+              for row in payload:
+                  if not isinstance(row, dict):
+                      continue
+                  for key, ref in row.items():
+                      if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,60}", key):
+                          continue
+                      if not re.search(r"chapter|volume|catalog|episode|total|pagination", key, re.I):
+                          continue
+                      target = payload[ref] if type(ref) is int and 0 <= ref < len(payload) else ref
+                      shape = type(target).__name__
+                      if isinstance(target, list):
+                          shape += ":" + str(len(target))
+                      shapes.setdefault(key, set()).add(shape)
+              # Inspect only catalogue schema, public metadata and access flags.
+              def ref_value(ref):
+                  return payload[ref] if type(ref) is int and 0 <= ref < len(payload) else None
+              chapter_lists = []
+              for row in payload:
+                  if not isinstance(row, dict) or "chapters" not in row:
+                      continue
+                  items = ref_value(row["chapters"])
+                  if not isinstance(items, list):
+                      continue
+                  fields = {}
+                  flags = {}
+                  for item in items:
+                      entry = ref_value(item)
+                      if not isinstance(entry, dict):
+                          continue
+                      for key, ref in entry.items():
+                          if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,60}", key):
+                              continue
+                          value = ref_value(ref)
+                          fields.setdefault(key, set()).add(type(value).__name__)
+                          if re.search(r"access|lock|coin|pay|free|permission|readable|vip|price", key, re.I):
+                              if type(value) in (bool, int):
+                                  flags.setdefault(key, set()).add(str(value) if type(value) is bool else ("zero" if value == 0 else "nonzero"))
+                              elif isinstance(value, str) and value.lower() in ("free","public","locked","paid","coin","brave","vip","login","private"):
+                                  flags.setdefault(key, set()).add(value.lower())
+                              else:
+                                  flags.setdefault(key, set()).add(type(value).__name__)
+                  chapter_lists.append({"count":len(items),"parent_keys":sorted(row.keys()),
+                      "fields":{k:sorted(v) for k,v in sorted(fields.items())},
+                      "access_flags":{k:sorted(v) for k,v in sorted(flags.items())}})
+              return {"kind":"REFERENCE_TABLE", "nodes":len(payload),
+                      "catalogue_shapes":{k:sorted(v) for k,v in sorted(shapes.items())},
+                      "chapter_lists":chapter_lists}
+          for book in BOOKS:
+              url = f"{BASE}/book/{book}"
+              try:
+                  page, meta = fetch(url)
+                  visible = " ".join(page.visible)
+                  counts = sorted(set(int(m) for m in re.findall(r"([0-9]{1,6})\s*章\s*[·・]\s*最近更新", visible)))
+                  links = {}
+                  for href in page.links:
+                      u = urlparse(urljoin(url, href))
+                      m = READER.fullmatch(u.path)
+                      if u.scheme == "https" and u.netloc == "www.lightnovel.fun" and not u.query and not u.fragment and m and m[1] == str(book):
+                          links.setdefault(m[2], BASE + u.path)
+                  state = "COUNT_MATCH" if counts == [len(links)] and links else "INCOMPLETE_OR_UNVERIFIED"
+                  emit("BOOK", book=book, declared=counts, unique_chapters=len(links), state=state, tags=page.tags, state_markers=sorted(page.state_markers), catalogue_state=summarize_catalogue_state(page), **meta)
+                  if book == BOOKS[0] and links:
+                      try:
+                          chapter, meta = fetch(next(iter(links.values())))
+                          text = " ".join(chapter.visible)
+                          emit("READER", book=book, visible_chars=sum(c.isalnum() for c in text),
+                               tags=chapter.tags, state_markers=sorted(chapter.state_markers),
+                               state="DOM_DIAGNOSTIC_ONLY", **meta)
+                      except (HTTPError, URLError, TimeoutError, ValueError) as err:
+                          emit("READER", book=book, state="BLOCKED", reason=type(err).__name__, http=getattr(err, "code", None))
+              except (HTTPError, URLError, TimeoutError, ValueError) as err:
+                  emit("BOOK", book=book, state="BLOCKED", reason=type(err).__name__, http=getattr(err, "code", None))
+          # Parameters observed on indexed public search URLs. Do not invoke
+          # private APIs; compare the rendered book-link identities with page 1.
+          for number in (1, 2):
+              params = {"keyword":"女神","query":"女神","title":"女神","page":number,"sort":"relevance"}
+              url = BASE + "/search?" + urlencode(params)
+              try:
+                  page, meta = fetch(url)
+                  books = set()
+                  for href in page.links:
+                      target = urlparse(urljoin(url, href))
+                      if target.scheme == "https" and target.netloc == "www.lightnovel.fun":
+                          match = re.fullmatch(r"/book/([1-9][0-9]{0,18})/?", target.path)
+                          if match:
+                              books.add(match.group(1))
+                  emit("SEARCH", page=number, unique_book_links=len(books),
+                       book_ids_sha256=hashlib.sha256(",".join(sorted(books)).encode()).hexdigest(),
+                       tags=page.tags, state_markers=sorted(page.state_markers), **meta)
+              except (HTTPError, URLError, TimeoutError, ValueError) as err:
+                  emit("SEARCH", page=number, state="BLOCKED", reason=type(err).__name__, http=getattr(err, "code", None))
+          print("DIAGNOSTIC_ONLY: no source enablement and no full-reading PASS is inferred.")
+          PY
