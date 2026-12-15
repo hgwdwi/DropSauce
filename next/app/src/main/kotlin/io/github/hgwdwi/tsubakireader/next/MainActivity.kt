@@ -800,7 +800,7 @@ private fun TsubakiNextApp(
     }
 
     fun openChapter(source: SourceRecordEntity, chapter: NovelChapter) {
-        if (busy || libraryBusy || novelWork?.sourceId != source.id || chapter !in chapters) return
+        if (busy || libraryBusy || novelWork?.sourceId != source.id || chapter !in chapters || chapter.locked) return
         val work = novelWork ?: return
         scope.launch {
             busy = true
@@ -1501,7 +1501,7 @@ private fun TsubakiNextApp(
                         browseSection = BrowseSection.NOVELS
                         selectedTab = AppTab.Browse
                         if (resume) {
-                            val chapter = toc.singleOrNull { it.url == work.lastChapterUrl }
+                            val chapter = toc.singleOrNull { it.url == work.lastChapterUrl && !it.locked }
                             if (chapter == null) statusMessage = "原章节未找到，请手动选择目录"
                             else {
                                 val content = withContext(Dispatchers.IO) { novelEngine.loadContent(descriptor(source), chapter) }
@@ -1667,8 +1667,10 @@ private fun TsubakiNextApp(
                 content = readingContent,
                 busy = busy || libraryBusy,
                 errorMessage = statusMessage,
-                canPrevious = readerSource != null && currentChapterIndex > 0,
-                canNext = readerSource != null && currentChapterIndex in 0 until chapters.lastIndex,
+                canPrevious = readerSource != null && currentChapterIndex > 0 &&
+                    chapters.getOrNull(currentChapterIndex - 1)?.locked == false,
+                canNext = readerSource != null && currentChapterIndex in 0 until chapters.lastIndex &&
+                    chapters.getOrNull(currentChapterIndex + 1)?.locked == false,
                 onClose = { currentChapter = null; readingContent = null },
                 onPrevious = {
                     readerSource?.let { source -> chapters.getOrNull(currentChapterIndex - 1)?.let { openChapter(source, it) } }
@@ -2143,8 +2145,8 @@ private fun TsubakiNextApp(
                                         val work = novelWork
                                         val savedWork = work?.let { saved -> library.firstOrNull { it.id == saved.id } }
                                         val favorite = savedWork?.favorite == true
-                                        val lastChapter = chapters.firstOrNull { it.url == savedWork?.lastChapterUrl }
-                                        val resumeChapter = lastChapter ?: chapters.firstOrNull()
+                                        val lastChapter = chapters.firstOrNull { it.url == savedWork?.lastChapterUrl && !it.locked }
+                                        val resumeChapter = lastChapter ?: chapters.firstOrNull { !it.locked }
                                         val resumeSource = novelSources.firstOrNull { it.id == work?.sourceId }
                                         NovelDetailPanel(
                                             detail = detail,
@@ -2170,8 +2172,8 @@ private fun TsubakiNextApp(
                                     items(chapters, key = { "novel-chapter:" + it.url }) { chapter ->
                                         val chapterSource = novelSources.firstOrNull { it.id == novelWork?.sourceId }
                                         NovelChapterRow(
-                                            title = chapter.title,
-                                            enabled = !busy && !libraryBusy && chapterSource != null,
+                                            title = chapter.title + if (chapter.locked) " · 受限" else "",
+                                            enabled = !busy && !libraryBusy && chapterSource != null && !chapter.locked,
                                             onRead = { chapterSource?.let { openChapter(it, chapter) } }
                                         )
                                     }

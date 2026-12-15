@@ -63,7 +63,8 @@ data class NovelDetail(
 data class NovelChapter(
     val title: String,
     val url: String,
-    val order: Int
+    val order: Int,
+    val locked: Boolean = false
 )
 
 data class NovelContent(
