@@ -658,6 +658,35 @@ class LegadoNovelSourceEngineTest {
     }
 
     @Test
+    fun bilinovelNativePublicPaginationReadsSameChapterWithoutExecutingImportedScript() = runBlocking {
+        val base = "https://www.bilinovel.com"
+        val source = SourceDescriptor(
+            id = "bilinovel-public-fixture", name = "Fixture", baseUrl = base,
+            rawConfiguration = """
+                {"bookSourceUrl":"$base","ruleContent":{"content":"@js: throw new Error('must not run')",
+                "nextContentUrl":"@js: throw new Error('must not run')"}}
+            """.trimIndent(), enabled = false
+        )
+        val transport = FakeTransport(mapOf(
+            "$base/novel/1/123.html" to """
+                <div id="acontent"><p>第一部分。</p></div>
+                <script>var data={chapterid:'123',url_next:'123_2.html'};</script>
+            """.trimIndent(),
+            "$base/novel/1/123_2.html" to """
+                <div id="acontent"><p>第二部分。</p></div>
+                <script>var data={chapterid:'123',url_next:'124.html'};</script>
+            """.trimIndent()
+        ))
+        val content = LegadoNovelSourceEngine(transport).loadContent(
+            source, NovelChapter("Fixture chapter", "$base/novel/1/123.html", 0)
+        )
+        assertEquals("第一部分。\n\n第二部分。", content.text)
+        assertEquals(2, content.pagesLoaded)
+        assertTrue(!content.isTruncated)
+        assertEquals(listOf("$base/novel/1/123.html", "$base/novel/1/123_2.html"), transport.requestedUrls)
+    }
+
+    @Test
     fun supportsEsjForumContentSelectorsAndHtmlExtraction() = runBlocking {
         val source = SourceDescriptor(
             id = "esj-content",

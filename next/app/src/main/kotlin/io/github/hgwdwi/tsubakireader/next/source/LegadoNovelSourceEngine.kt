@@ -273,7 +273,9 @@ class LegadoNovelSourceEngine(
     ): NovelContent {
         val config = LegadoSourceConfig.parse(source)
         val rules = config.ruleObject("ruleContent")
-        val contentRule = rules.requiredString("content", "ruleContent.content")
+        val declaredContentRule = rules.requiredString("content", "ruleContent.content")
+        val nativeBilinovelPagination = BilinovelPublicPagination.applies(config.baseUrl, rules.string("nextContentUrl"))
+        val contentRule = if (nativeBilinovelPagination) "@css:#acontent@all" else declaredContentRule
         val visitedPages = linkedSetOf<String>()
         val contentPages = mutableListOf<String>()
         val seenPageContent = mutableSetOf<String>()
@@ -329,7 +331,11 @@ class LegadoNovelSourceEngine(
                 previousPageUrl = config.resolveOrNull(previous, pageUrl)
             }
 
-            val next = ruleValue(document, rules.string("nextContentUrl")).lineSequence().first()
+            val next = if (nativeBilinovelPagination) {
+                val html = document as? LegadoRuleDocument.Html
+                    ?: throw LegadoSourceException("CONTENT_PAGINATION", "公开分页要求 HTML 响应")
+                BilinovelPublicPagination.nextPage(html.element, pageUrl, config.baseUrl).orEmpty()
+            } else ruleValue(document, rules.string("nextContentUrl")).lineSequence().first()
             if (next.isBlank()) {
                 remainingPageUrl = null
                 break
