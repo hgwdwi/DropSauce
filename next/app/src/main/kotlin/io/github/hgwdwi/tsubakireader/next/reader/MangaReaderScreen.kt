@@ -67,6 +67,9 @@ fun MangaReaderScreen(initialSession: MangaReaderSession, onClose: () -> Unit,
     var zoom by remember(session.chapterKey, mode) { mutableStateOf(1f) }
     var controlsVisible by remember { mutableStateOf(true) }
     val scope = rememberCoroutineScope()
+    DisposableEffect(store) {
+        onDispose { store.dispose() }
+    }
     BackHandler { if (!busy) onClose() }
 
     fun setPosition(index: Int) {
@@ -98,6 +101,7 @@ fun MangaReaderScreen(initialSession: MangaReaderSession, onClose: () -> Unit,
 
     fun switchChapter(index: Int) {
         if (busy || index !in session.chapters.indices) return
+        store.cancelPrefetch()
         busy = true
         error = ""
         val previous = if (mode == MangaReadingMode.WEBTOON) continuousSession else session
@@ -122,10 +126,15 @@ fun MangaReaderScreen(initialSession: MangaReaderSession, onClose: () -> Unit,
     }
 
     LaunchedEffect(session.chapterKey, position, mode) {
-        // In spread mode both pages in the current spread are visible; prefetch the next spread.
-        kotlinx.coroutines.delay(350)
+        // Let visible page composables start first, then replace the old speculative plan.
+        delay(350)
         if (mode != MangaReadingMode.WEBTOON) {
-            store.prefetch(session, if (mode.isDoublePage && position > 0) position + 1 else position)
+            store.schedulePrefetch(
+                session,
+                if (mode.isDoublePage && position > 0) position + 1 else position,
+            )
+        } else {
+            store.cancelPrefetch()
         }
     }
 
@@ -388,11 +397,13 @@ private fun MangaContinuousReader(
     LaunchedEffect(listState, pages.size) {
         snapshotFlow { listState.firstVisibleItemIndex }
             .distinctUntilChanged()
-            .collect { visibleIndex ->
+            .collectLatest { visibleIndex ->
                 pages.getOrNull(visibleIndex)?.let { item ->
                     store.save(item.session, item.pageIndex)
                     onActivePage(item.session, item.pageIndex)
-                    store.prefetch(item.session, item.pageIndex)
+                    // Scroll changes cancel the previous debounce and keep only the latest page.
+                    delay(250)
+                    store.schedulePrefetch(item.session, item.pageIndex)
                 }
             }
     }
@@ -550,6 +561,8 @@ private fun ReaderImage(
     var pan by remember(session.chapterKey, index, zoom) { mutableStateOf(Offset.Zero) }
 
     LaunchedEffect(session.chapterKey, index, retry, vertical) {
+        // A page entering the composed/visible window has priority over speculative work.
+        store.cancelPrefetch()
         failed = false
         failureMessage = ""
         image = null
