@@ -10,6 +10,15 @@ plugins {
 android {
     namespace = "io.github.hgwdwi.tsubakireader.next"
     compileSdk = 37
+    ndkVersion = "28.2.13676358"
+
+    externalNativeBuild {
+        cmake {
+            // Reuse the decoder-only libjxl CMake target already maintained by the base app.
+            path = file("../../app/src/main/cpp/CMakeLists.txt")
+            version = "3.31.6"
+        }
+    }
 
     defaultConfig {
         applicationId = "io.github.hgwdwi.tsubakireader.next"
@@ -18,11 +27,26 @@ android {
         versionCode = 14
         versionName = "0.6.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        ndk {
+            // arm64 for physical phones; x86_64 for the Android emulator acceptance matrix.
+            abiFilters += listOf("arm64-v8a", "x86_64")
+        }
+        externalNativeBuild {
+            cmake {
+                arguments += listOf("-DCMAKE_BUILD_TYPE=MinSizeRel")
+            }
+        }
     }
 
     buildFeatures {
         compose = true
         buildConfig = true
+    }
+
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+        }
     }
 
     compileOptions {
