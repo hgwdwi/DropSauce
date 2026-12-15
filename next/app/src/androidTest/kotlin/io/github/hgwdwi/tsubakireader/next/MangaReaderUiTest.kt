@@ -45,6 +45,7 @@ import io.github.hgwdwi.tsubakireader.next.source.SourceTestReport
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -1347,6 +1348,69 @@ class MangaReaderUiTest {
     }
 
     @Test
+    fun transientImageFetchFailureCanRecoverByRetryingTheCurrentPage() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val store = MangaReaderStore(context)
+        runBlocking {
+            store.clearCache()
+            store.saveMode(MangaReadingMode.VERTICAL)
+        }
+
+        val image = png(Color.MAGENTA)
+        val engine = ReaderFixtureEngine(
+            images = mapOf(0 to image),
+            pageCount = 1,
+            failuresBeforeSuccess = 1,
+        )
+        val source = SourceDescriptor(
+            id = "reader-network-retry-fixture",
+            name = "Reader network retry fixture",
+            baseUrl = "https://reader-network-retry.example/",
+            rawConfiguration = "{}",
+            enabled = false,
+        )
+        val chapter = MangaChapter(
+            "重试章节",
+            "https://reader-network-retry.example/chapter/1",
+            0,
+        )
+        val session = MangaReaderSession(
+            source = source,
+            revision = "network-retry-v1",
+            engine = engine,
+            bookTitle = "网络恢复测试",
+            bookKey = "https://reader-network-retry.example/comic",
+            chapters = listOf(chapter),
+            chapterIndex = 0,
+            pages = engine.pagesFor(chapter),
+        )
+
+        try {
+            composeRule.setContent {
+                MaterialTheme {
+                    MangaReaderScreen(initialSession = session, onClose = {})
+                }
+            }
+            composeRule.waitUntil(10_000) {
+                composeRule.onAllNodesWithText("临时网络中断")
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            assertEquals("The first request must fail before retry", 1, engine.imageRequests.get())
+
+            composeRule.onNodeWithText("重试本页").performClick()
+            composeRule.waitUntil(10_000) {
+                composeRule.onAllNodesWithContentDescription("第 1 页")
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            assertEquals("Retry must issue one fresh image request", 2, engine.imageRequests.get())
+        } finally {
+            composeRule.waitForIdle()
+            runBlocking { store.clearCache() }
+            store.dispose()
+        }
+    }
+
+    @Test
     fun continuousReaderReleasesOffscreenBitmapsDuringRepeatedLongChapterScrolls() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val store = MangaReaderStore(context)
@@ -1466,9 +1530,11 @@ class MangaReaderUiTest {
     private class ReaderFixtureEngine(
         private val images: Map<Int, ByteArray>,
         private val pageCount: Int = 3,
+        private val failuresBeforeSuccess: Int = 0,
     ) : MangaSourceEngine {
         override val engineId: String = "reader-ui-fixture"
         val loadedChapters = CopyOnWriteArrayList<String>()
+        val imageRequests = AtomicInteger()
 
         fun pagesFor(chapter: MangaChapter) = (0 until pageCount).map { index ->
             MangaPageRef(index, "${chapter.url}/page-${index + 1}.png")
@@ -1484,6 +1550,7 @@ class MangaReaderUiTest {
         }
 
         override suspend fun fetchImage(source: SourceDescriptor, page: MangaPageRef): ByteArray {
+            if (imageRequests.incrementAndGet() <= failuresBeforeSuccess) error("临时网络中断")
             val index = page.imageUrl.substringAfterLast("page-").substringBefore(".png").toInt() - 1
             return images.getValue(index)
         }
