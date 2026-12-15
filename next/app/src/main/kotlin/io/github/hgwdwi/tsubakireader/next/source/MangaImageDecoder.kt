@@ -31,7 +31,11 @@ data class MangaImageInfo internal constructor(
 ) {
     /** Stable geometry identity used to invalidate saved tile offsets after image changes. */
     val geometryKey: String
-        get() = "$format:${sourceWidth}x${sourceHeight}:sample=$sampleSize:tile=$sourceTileHeight:count=$tileCount"
+        get() = if (format == MangaImageFormat.BITMAP) {
+            "${sourceWidth}x${sourceHeight}:sample=$sampleSize:tile=$sourceTileHeight:count=$tileCount"
+        } else {
+            "$format:${sourceWidth}x${sourceHeight}:sample=$sampleSize:tile=$sourceTileHeight:count=$tileCount"
+        }
 
     fun sourceHeightForTile(tileIndex: Int): Int {
         require(tileIndex in 0 until tileCount)
@@ -131,8 +135,8 @@ object MangaImageDecoder {
                 actual.format == info.format
         ) { "图块元数据与图片不匹配" }
 
-        if (info.format == MangaImageFormat.AVIF) {
-            return decodeAvifRegion(bytes, info, tileIndex)
+        require(info.format != MangaImageFormat.AVIF) {
+            "AVIF 图片使用原生缩放解码，不需要区域分块"
         }
 
         val top = tileIndex.toLong() * info.sourceTileHeight
@@ -197,34 +201,15 @@ object MangaImageDecoder {
         while (needsDownsampling(width, height, sampleSize)) {
             sampleSize *= 2
         }
-        val pixels = width.toLong() * height.toLong()
-        val requiresTiling = height > MAX_DECODED_HEIGHT ||
-            (height > TILE_THRESHOLD_HEIGHT && pixels > MAX_DECODED_PIXELS)
-
-        if (!requiresTiling) {
-            return MangaImageInfo(
-                sourceWidth = width,
-                sourceHeight = height,
-                requiresTiling = false,
-                sampleSize = sampleSize,
-                sourceTileHeight = height,
-                tileCount = 1,
-                format = MangaImageFormat.AVIF,
-                bitDepth = avif.depth,
-                alphaPresent = avif.alphaPresent,
-            )
-        }
-
-        val decodedWidth = maxOf(1, width / sampleSize)
-        val decodedTileHeight = minOf(MAX_TILE_HEIGHT, maxOf(1, MAX_TILE_PIXELS / decodedWidth))
-        val sourceTileHeight = maxOf(sampleSize, decodedTileHeight * sampleSize)
+        // libavif can scale directly into the destination Bitmap. Keep AVIF as one
+        // bounded bitmap rather than re-decoding the whole encoded image once per tile.
         return MangaImageInfo(
             sourceWidth = width,
             sourceHeight = height,
-            requiresTiling = true,
+            requiresTiling = false,
             sampleSize = sampleSize,
-            sourceTileHeight = sourceTileHeight,
-            tileCount = ceilDiv(height, sourceTileHeight),
+            sourceTileHeight = height,
+            tileCount = 1,
             format = MangaImageFormat.AVIF,
             bitDepth = avif.depth,
             alphaPresent = avif.alphaPresent,
@@ -251,19 +236,6 @@ object MangaImageDecoder {
             error("AVIF 图片解码失败")
         }
         return bitmap
-    }
-
-    private fun decodeAvifRegion(bytes: ByteArray, info: MangaImageInfo, tileIndex: Int): Bitmap {
-        val full = decodeAvif(bytes, info)
-        try {
-            val sourceTop = tileIndex.toLong() * info.sourceTileHeight
-            val sourceBottom = minOf(info.sourceHeight.toLong(), sourceTop + info.sourceTileHeight)
-            val top = (sourceTop / info.sampleSize).toInt().coerceIn(0, full.height - 1)
-            val bottom = ceilDiv(sourceBottom.toInt(), info.sampleSize).coerceIn(top + 1, full.height)
-            return Bitmap.createBitmap(full, 0, top, full.width, bottom - top)
-        } finally {
-            full.recycle()
-        }
     }
 
     private fun needsDownsampling(width: Int, height: Int, sampleSize: Int): Boolean {
