@@ -36,10 +36,14 @@ permissions:
 jobs:
   android:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          submodules: true
+      - name: Initialize libjxl decoder dependencies
+        run: git -C app/src/main/cpp/libjxl submodule update --init third_party/brotli third_party/highway third_party/skcms
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -50,7 +54,7 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
         with:
-          packages: platform-tools platforms;android-37.0 build-tools;37.0.0
+          packages: platform-tools platforms;android-37.0 build-tools;37.0.0 cmake;3.31.6 ndk;28.2.13676358
 
       - name: Add Android 37 SDK path alias for AGP
         shell: bash
@@ -182,16 +186,20 @@ jobs:
   emulator-acceptance:
     needs: android
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - name: Initialize libjxl decoder dependencies
+        run: git -C app/src/main/cpp/libjxl submodule update --init third_party/brotli third_party/highway third_party/skcms
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
       - uses: android-actions/setup-android@v3
         with:
-          packages: platform-tools platforms;android-37.0 build-tools;37.0.0
+          packages: platform-tools platforms;android-37.0 build-tools;37.0.0 cmake;3.31.6 ndk;28.2.13676358
       - name: SDK alias
         run: |
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT}}"
