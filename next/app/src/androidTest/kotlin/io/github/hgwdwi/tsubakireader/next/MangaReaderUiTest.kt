@@ -1129,6 +1129,25 @@ class MangaReaderUiTest {
             composeRule.waitUntil(10_000) {
                 stateDescription("manga-reader-paged-image") == "缩放 1×"
             }
+
+            composeRule.onNodeWithText("双页从左到右").performScrollTo().performClick()
+            composeRule.waitUntil(10_000) {
+                composeRule.onAllNodesWithTag("manga-reader-spread")
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithTag("manga-reader-spread").performTouchInput {
+                doubleClick()
+            }
+            composeRule.waitUntil(10_000) {
+                stateDescription("manga-reader-spread") == "缩放 2.5×"
+            }
+
+            composeRule.onNodeWithTag("manga-reader-spread").performTouchInput {
+                doubleClick()
+            }
+            composeRule.waitUntil(10_000) {
+                stateDescription("manga-reader-spread") == "缩放 1×"
+            }
         } finally {
             composeRule.waitForIdle()
             runBlocking {
