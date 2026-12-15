@@ -206,6 +206,8 @@ class MangaMainActivityUiTest {
         val chapterUrl = server.baseUrl + "chapter/1"
         val readerStore = MangaReaderStore(context)
         val offlineStore = MangaOfflineChapterStore(context)
+        val processDeathPhase = InstrumentationRegistry.getArguments()
+            .getString("mangaProcessDeathPhase")
         var sourceId: String? = null
         var offlineChapterKey: String? = null
 
@@ -381,6 +383,14 @@ class MangaMainActivityUiTest {
                 }
             }
 
+            if (processDeathPhase == "prepare") {
+                Log.i(
+                    "MangaAcceptance",
+                    "MANGA_FORCE_STOP_PREPARED source=${source.id} chapter=$chapterUrl page=1 mode=LTR offline=YES"
+                )
+                return
+            }
+
             // Recreate the real Activity as Android does for an orientation/configuration change.
             // The session graph is retained by ViewModel; the page index remains persisted on disk.
             composeRule.activityRule.scenario.recreate()
@@ -473,17 +483,21 @@ class MangaMainActivityUiTest {
             }
         } finally {
             runCatching { composeRule.waitForIdle() }
-            runBlocking {
-                sourceId?.let { id ->
-                    database.libraryDao().getAllOnce()
-                        .filter { it.sourceId == id }
-                        .forEach { database.libraryDao().delete(it.id) }
-                    database.sourceDao().deleteById(id)
+            if (processDeathPhase != "prepare") {
+                runBlocking {
+                    sourceId?.let { id ->
+                        database.libraryDao().getAllOnce()
+                            .filter { it.sourceId == id }
+                            .forEach { database.libraryDao().delete(it.id) }
+                        database.sourceDao().deleteById(id)
+                    }
+                    offlineChapterKey?.let { offlineStore.delete(it) }
+                    database.mangaReaderResumeDao().delete()
+                    readerStore.saveMode(MangaReadingMode.VERTICAL)
+                    readerStore.clearCache()
                 }
-                offlineChapterKey?.let { offlineStore.delete(it) }
-                database.mangaReaderResumeDao().delete()
-                readerStore.saveMode(MangaReadingMode.VERTICAL)
-                readerStore.clearCache()
+            } else {
+                Log.i("MangaAcceptance", "MANGA_FORCE_STOP_FIXTURE_PRESERVED=YES")
             }
             server.close()
         }
