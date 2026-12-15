@@ -686,6 +686,43 @@ class LegadoNovelSourceEngineTest {
         assertEquals(listOf("$base/novel/1/123.html", "$base/novel/1/123_2.html"), transport.requestedUrls)
     }
 
+
+    @Test
+    fun rejectsLongPartialChapterDespiteSubstantiveProseAndStopsPagination() = runBlocking {
+        val base = "https://www.bilinovel.com"
+        val source = SourceDescriptor("partial-fixture", "Fixture", base,
+            """{"bookSourceUrl":"$base","ruleContent":{"content":"#acontent@text",
+                "nextContentUrl":"@js: unsupported"}}""", false)
+        val prose = "夜色渐渐深了，旅人沿着河岸慢慢走向前方的小村庄。".repeat(15)
+        val transport = FakeTransport(mapOf(
+            "$base/novel/1/123.html" to """
+                <div id="acontent"><p>$prose</p><p>……（內容加載失敗，請重新整理）</p></div>
+                <script>var data={chapterid:'123',url_next:'123_2.html'};</script>
+            """.trimIndent()
+        ))
+        val content = LegadoNovelSourceEngine(transport).loadContent(
+            source, NovelChapter("Fixture", "$base/novel/1/123.html", 0)
+        )
+        assertTrue(NovelContentAcceptance.meaningfulCharacters(content.text) > 120)
+        assertTrue(content.isTruncated)
+        assertEquals(null, content.nextPageUrl)
+        assertTrue(NovelContentAcceptance.rejectionReason(content.text) != null)
+        assertEquals(listOf("$base/novel/1/123.html"), transport.requestedUrls)
+    }
+
+    @Test
+    fun incompleteNoticeDetectionDoesNotRejectOrdinaryNarrative() {
+        val prose = "旅人向村庄前进。".repeat(40)
+        listOf("（內容加載失敗）", "【正文加载失败，请重试】", "内容加载失败。请刷新",
+            "（内容载入失败，请重试）").forEach {
+            assertTrue(NovelContentAcceptance.hasIncompleteNotice(prose + "\n" + it))
+            assertTrue(NovelContentAcceptance.rejectionReason(prose + "\n" + it) != null)
+        }
+        assertTrue(!NovelContentAcceptance.hasIncompleteNotice(
+            prose + "他低声说：系统提示内容加载失败，但还是继续走了。"))
+        assertEquals(null, NovelContentAcceptance.rejectionReason(prose))
+    }
+
     @Test
     fun supportsEsjForumContentSelectorsAndHtmlExtraction() = runBlocking {
         val source = SourceDescriptor(

@@ -9,6 +9,17 @@ internal object NovelContentAcceptance {
         RegexOption.IGNORE_CASE
     )
 
+    // A long chapter may still contain a site's explicit partial-load notice.
+    // Match a standalone notice or a bracketed site notice, not an ordinary
+    // sentence in the middle of the novel.
+    private val incompleteNotice = Regex(
+        """(?:[（(【]\s*(?:正文|[内內]容)(?:加[载載]|載入|载入)[失][败敗][^）)】\r\n]{0,160}[）)】])|(?:^\s*(?:[…….\s]+)?(?:正文|[内內]容)(?:加[载載]|載入|载入)失[败敗](?:[，,。！!：:]\s*[^\r\n]{0,120})?\s*$)""",
+        RegexOption.MULTILINE
+    )
+
+    fun hasIncompleteNotice(text: String): Boolean =
+        incompleteNotice.containsMatchIn(text)
+
     fun meaningfulCharacters(text: String): Int = text.count { it.isLetterOrDigit() }
 
     fun isAccessNotice(text: String): Boolean =
@@ -26,6 +37,7 @@ internal object NovelContentAcceptance {
     /** Returns a safe reason rather than logging source text. */
     fun rejectionReason(text: String): String? {
         val count = meaningfulCharacters(text)
+        if (hasIncompleteNotice(text)) return "正文包含内容加载失败提示"
         if (isAccessNotice(text))
             return "正文疑似登录、付费或访问限制提示"
         if (count < MIN_TEXT_CHARACTERS)
