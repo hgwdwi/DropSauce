@@ -331,7 +331,7 @@ if grep -q "MANGA_FORCE_STOP_PREPARED .*offline=YES" "$pair_out/live-evidence.lo
                 sleep 1
             done
             if [[ -z "$relaunched_pid" || "$restored" != 1 ]]; then
-                echo "MANGA_OS_FORCE_STOP_RESTORE=FAIL relaunched_pid=${{relaunched_pid:-missing}" | tee -a next/acceptance/RESULT.txt
+                echo "MANGA_OS_FORCE_STOP_RESTORE=FAIL relaunched_pid=${relaunched_pid:-missing}" | tee -a next/acceptance/RESULT.txt
                 overall=1
             else
                 ui_dump="/sdcard/manga-reader-process-death.xml"
@@ -348,6 +348,8 @@ if grep -q "MANGA_FORCE_STOP_PREPARED .*offline=YES" "$pair_out/live-evidence.lo
                 done
                 if [[ "$ui_pass" == 1 ]]; then
                     echo "MANGA_OS_FORCE_STOP_RESTORE=PASS page=2/3 mode=LTR offline=YES" | tee -a next/acceptance/RESULT.txt
+                    adb shell input keyevent 4 >/dev/null 2>&1 || true
+                    sleep 2
                 else
                     echo "MANGA_OS_FORCE_STOP_RESTORE=FAIL ui_page_not_confirmed" | tee -a next/acceptance/RESULT.txt
                     overall=1
