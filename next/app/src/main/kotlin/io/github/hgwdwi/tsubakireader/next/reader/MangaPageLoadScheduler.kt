@@ -17,8 +17,8 @@ import kotlinx.coroutines.launch
  */
 class MangaPageLoadScheduler(
     private val scope: CoroutineScope,
-    private val loadPage: suspend (MangaReaderSession, Int) -> Unit,
     private val lookAheadPages: Int = DEFAULT_LOOK_AHEAD_PAGES,
+    private val loadPage: suspend (MangaReaderSession, Int) -> Unit,
 ) {
     private val monitor = Any()
     private var prefetchJob: Job? = null
