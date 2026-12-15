@@ -790,7 +790,7 @@ private fun ReaderImage(
                             if (transformEnabled) {
                                 Modifier
                                     .testTag("manga-reader-vertical-image")
-                                    .semantics { stateDescription = "缩放 ${zoom}×" }
+                                    .semantics { stateDescription = "缩放 ${zoom.toInt()}×" }
                             } else {
                                 Modifier
                             }
