@@ -27,6 +27,9 @@ private class ReaderPixelMemoryBudget(private val maxUnits: Int) {
     private val waiters = ArrayDeque<Waiter>()
     private var availableUnits = maxUnits
 
+    val reservedUnits: Int
+        get() = synchronized(lock) { maxUnits - availableUnits }
+
     suspend fun acquire(units: Int) {
         require(units in 1..maxUnits)
         val waiter = Waiter(units)
@@ -142,6 +145,13 @@ internal class ReaderImageDecodeScheduler(
     private val concurrentPermits = Semaphore(maxConcurrentDecodes)
     private val pixelBudget = ReaderPixelMemoryBudget(maxPixelUnits)
     private val capacity = maxPixelUnits
+
+    /** Internal acceptance telemetry; counts both in-flight and retained bitmap reservations. */
+    internal val reservedPixelUnits: Int
+        get() = pixelBudget.reservedUnits
+
+    internal val maxPixelUnits: Int
+        get() = capacity
 
     internal fun pixelUnitsFor(expectedPixels: Long): Int {
         val safePixels = expectedPixels.coerceAtLeast(1L)

@@ -27,6 +27,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import io.github.hgwdwi.tsubakireader.next.reader.MangaOfflineChapterStore
 import io.github.hgwdwi.tsubakireader.next.reader.ReaderBitmapLease
 import io.github.hgwdwi.tsubakireader.next.reader.ReaderBitmapLeaseEffect
+import io.github.hgwdwi.tsubakireader.next.reader.ReaderImageDecodeScheduler
 import io.github.hgwdwi.tsubakireader.next.reader.MangaReaderScreen
 import io.github.hgwdwi.tsubakireader.next.reader.MangaReaderSession
 import io.github.hgwdwi.tsubakireader.next.reader.MangaReaderStore
@@ -113,6 +114,7 @@ class MangaReaderUiTest {
             chapterIndex = 0,
             pages = engine.pagesFor(chapter),
         )
+        val scheduler = ReaderImageDecodeScheduler.shared
 
         try {
             composeRule.setContent {
@@ -147,21 +149,43 @@ class MangaReaderUiTest {
             composeRule.waitUntil(5_000) {
                 store.restoreTileScrollPosition(session.cacheKey(0), info.geometryKey, info.tileCount).first == info.tileCount - 1
             }
+
+            val tileList = composeRule.onNodeWithTag("webtoon-tile-list")
+            repeat(3) {
+                tileList.performScrollToNode(hasContentDescription(firstTile))
+                composeRule.waitUntil(10_000) {
+                    composeRule.onAllNodesWithContentDescription(firstTile)
+                        .fetchSemanticsNodes().isNotEmpty()
+                }
+                assertTrue("Tile scrolling must keep retained bitmap memory bounded", scheduler.reservedPixelUnits <= 8)
+
+                tileList.performScrollToNode(hasContentDescription(lastTile))
+                composeRule.waitUntil(10_000) {
+                    composeRule.onAllNodesWithContentDescription(lastTile)
+                        .fetchSemanticsNodes().isNotEmpty()
+                }
+                assertTrue("Off-screen tiles must release their bitmap reservations", scheduler.reservedPixelUnits <= 8)
+            }
+
             composeRule.runOnIdle { showReader.value = false }
             composeRule.waitUntil(5_000) {
-                composeRule.onAllNodesWithTag("webtoon-tile-list").fetchSemanticsNodes().isEmpty()
+                composeRule.onAllNodesWithTag("webtoon-tile-list").fetchSemanticsNodes().isEmpty() &&
+                    scheduler.reservedPixelUnits == 0
             }
             composeRule.runOnIdle { showReader.value = true }
             composeRule.waitUntil(15_000) {
                 composeRule.onAllNodesWithContentDescription(lastTile)
                     .fetchSemanticsNodes().isNotEmpty()
             }
+            composeRule.runOnIdle { showReader.value = false }
+            composeRule.waitUntil(5_000) { scheduler.reservedPixelUnits == 0 }
         } finally {
             composeRule.waitForIdle()
             runBlocking {
                 store.saveMode(MangaReadingMode.VERTICAL)
                 store.clearCache()
             }
+            store.dispose()
         }
     }
 
@@ -1319,6 +1343,108 @@ class MangaReaderUiTest {
                 store.saveMode(MangaReadingMode.VERTICAL)
                 store.clearCache()
             }
+        }
+    }
+
+    @Test
+    fun continuousReaderReleasesOffscreenBitmapsDuringRepeatedLongChapterScrolls() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val store = MangaReaderStore(context)
+        runBlocking {
+            store.clearCache()
+            store.saveMode(MangaReadingMode.VERTICAL)
+        }
+
+        val pageCount = 72
+        val imageBytes = png(240, 320, Color.DKGRAY)
+        val engine = ReaderFixtureEngine(
+            images = (0 until pageCount).associateWith { imageBytes },
+            pageCount = pageCount,
+        )
+        val source = SourceDescriptor(
+            id = "reader-scroll-stress-fixture",
+            name = "Reader scroll stress fixture",
+            baseUrl = "https://reader-scroll-stress.example/",
+            rawConfiguration = "{}",
+            enabled = false,
+        )
+        val chapter = MangaChapter(
+            "第一话",
+            "https://reader-scroll-stress.example/chapter/1",
+            0,
+        )
+        val session = MangaReaderSession(
+            source = source,
+            revision = "scroll-stress-v1",
+            engine = engine,
+            bookTitle = "连续阅读内存压力测试",
+            bookKey = "https://reader-scroll-stress.example/comic",
+            chapters = listOf(chapter),
+            chapterIndex = 0,
+            pages = engine.pagesFor(chapter),
+        )
+        val showReader = mutableStateOf(true)
+        val scheduler = ReaderImageDecodeScheduler.shared
+
+        try {
+            composeRule.setContent {
+                if (showReader.value) {
+                    MaterialTheme {
+                        MangaReaderScreen(initialSession = session, onClose = {})
+                    }
+                }
+            }
+            composeRule.waitUntil(10_000) {
+                composeRule.onAllNodesWithContentDescription("第 1 页")
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithText("条漫连续").performScrollTo().performClick()
+            composeRule.waitUntil(10_000) {
+                composeRule.onAllNodesWithContentDescription("第一话 · 第 1 页")
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+
+            val list = composeRule.onNodeWithTag("webtoon-continuous-list")
+            val checkpoints = listOf(12, 24, 36, 48, 60, 72, 1, 36, 72)
+            repeat(2) {
+                checkpoints.forEach { page ->
+                    val description = "第一话 · 第 $page 页"
+                    list.performScrollToNode(hasContentDescription(description))
+                    composeRule.waitUntil(10_000) {
+                        composeRule.onAllNodesWithContentDescription(description)
+                            .fetchSemanticsNodes().isNotEmpty() &&
+                            scheduler.reservedPixelUnits <= 12
+                    }
+                    assertTrue(
+                        "Off-screen page bitmaps must be evicted during long continuous reading",
+                        scheduler.reservedPixelUnits <= 12,
+                    )
+                }
+            }
+
+            val composedImages = composeRule.onAllNodesWithContentDescription(
+                "第一话 · 第",
+                substring = true,
+            ).fetchSemanticsNodes().size
+            assertTrue(
+                "A 72-page chapter must not keep all page bitmaps composed ($composedImages live nodes)",
+                composedImages < 12,
+            )
+            assertTrue(
+                "Retained bitmap reservations must stay below the global memory budget",
+                scheduler.reservedPixelUnits in 1..scheduler.maxPixelUnits,
+            )
+
+            composeRule.runOnIdle { showReader.value = false }
+            composeRule.waitUntil(5_000) { scheduler.reservedPixelUnits == 0 }
+        } finally {
+            composeRule.runOnIdle { showReader.value = false }
+            runCatching { composeRule.waitUntil(5_000) { scheduler.reservedPixelUnits == 0 } }
+            runBlocking {
+                store.saveMode(MangaReadingMode.VERTICAL)
+                store.clearCache()
+            }
+            store.dispose()
         }
     }
 
