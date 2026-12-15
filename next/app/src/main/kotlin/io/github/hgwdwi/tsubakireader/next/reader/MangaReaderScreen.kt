@@ -221,7 +221,11 @@ fun MangaReaderScreen(initialSession: MangaReaderSession, onClose: () -> Unit,
                         }
                         Slider(
                             value = readerPageIndex.toFloat(),
-                            onValueChange = { jump = it.roundToInt().coerceIn(0, readerPageCount - 1) },
+                            onValueChange = {
+                                jump = logicalPageForSliderIndex(
+                                    it.roundToInt(), toolbarSession.pages.size, mode.isDoublePage
+                                )
+                            },
                             valueRange = 0f..(readerPageCount - 1).coerceAtLeast(1).toFloat(),
                             enabled = !busy && readerPageCount > 1,
                             modifier = Modifier.fillMaxWidth().height(28.dp)
