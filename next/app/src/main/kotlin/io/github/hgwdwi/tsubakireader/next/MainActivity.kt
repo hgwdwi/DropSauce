@@ -1738,12 +1738,27 @@ private fun TsubakiNextApp(
                 scope.launch(Dispatchers.IO) {
                     database.mangaReaderResumeDao().markInactive(System.currentTimeMillis())
                 }
-            }, initialPage = mangaResumePage, onProgress = { session, page ->
-                    // Ignore callbacks from a reader that was explicitly closed or replaced.
+            }, initialPage = mangaResumePage, onChapterChanged = { session, page ->
+                    // A chapter boundary is an explicit new resume target. Commit it before
+                    // accepting subsequent page callbacks from that chapter.
                     val activeSession = mangaReaderSession
                     if (activeSession != null &&
                         activeSession.source.id == session.source.id &&
-                        activeSession.bookKey == session.bookKey
+                        activeSession.bookKey == session.bookKey &&
+                        activeSession.revision == session.revision
+                    ) {
+                        mangaReaderSession = session
+                        mangaResumePage = page
+                        scope.launch { beginResumeSession(session, page) }
+                    }
+                }, onProgress = { session, page ->
+                    // Reject callbacks from a closed reader, replaced work, or a prior chapter.
+                    val activeSession = mangaReaderSession
+                    if (activeSession != null &&
+                        activeSession.source.id == session.source.id &&
+                        activeSession.bookKey == session.bookKey &&
+                        activeSession.revision == session.revision &&
+                        activeSession.chapter.url == session.chapter.url
                     ) {
                         mangaReaderSession = session
                         mangaResumePage = page

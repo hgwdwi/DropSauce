@@ -51,8 +51,13 @@ import io.github.hgwdwi.tsubakireader.next.source.MangaImageInfo
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MangaReaderScreen(initialSession: MangaReaderSession, onClose: () -> Unit,
-    initialPage: Int? = null, onProgress: (MangaReaderSession, Int) -> Unit = { _, _ -> }) {
+fun MangaReaderScreen(
+    initialSession: MangaReaderSession,
+    onClose: () -> Unit,
+    initialPage: Int? = null,
+    onProgress: (MangaReaderSession, Int) -> Unit = { _, _ -> },
+    onChapterChanged: ((MangaReaderSession, Int) -> Unit)? = null,
+) {
     val context = LocalContext.current
     val store = remember(context.applicationContext) { MangaReaderStore(context) }
     val offlineStore = remember(context.applicationContext) { MangaOfflineChapterStore(context) }
@@ -127,9 +132,12 @@ fun MangaReaderScreen(initialSession: MangaReaderSession, onClose: () -> Unit,
                         ?: previous.engine.loadPages(previous.source, chapter)
                 }
                 val nextSession = previous.withChapter(index, refs)
+                val nextPage = store.restore(nextSession)
                 session = nextSession
                 continuousSession = nextSession
-                continuousPosition = store.restore(nextSession)
+                continuousPosition = nextPage
+                onChapterChanged?.invoke(nextSession, nextPage)
+                onProgress(nextSession, nextPage)
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) { error = "章节加载失败，保留当前章节；可以重试" }
             finally { busy = false }
@@ -355,12 +363,12 @@ fun MangaReaderScreen(initialSession: MangaReaderSession, onClose: () -> Unit,
                         },
                         onJumpHandled = { jump = null },
                         onActivePage = { active, page ->
-                            if (continuousSession.chapterKey != active.chapterKey ||
-                                continuousPosition != page
-                            ) {
+                            val chapterChanged = continuousSession.chapterKey != active.chapterKey
+                            if (chapterChanged || continuousPosition != page) {
                                 zoom = 1f
                                 pan = Offset.Zero
                             }
+                            if (chapterChanged) onChapterChanged?.invoke(active, page)
                             continuousSession = active
                             continuousPosition = page
                             onProgress(active, page)

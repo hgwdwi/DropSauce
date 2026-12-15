@@ -149,12 +149,19 @@ abstract class MangaReaderResumeDao {
 
     /**
      * Progress callbacks can arrive out of order. Ignore callbacks after an explicit close,
-     * and never let an older page overwrite a newer persisted resume position.
+     * and reject stale callbacks from a previous source, work, source revision, or chapter.
      */
     @Transaction
     open suspend fun saveIfNewer(record: MangaReaderResumeEntity) {
         val previous = get()
-        if (previous == null || (previous.active && record.updatedAtEpochMs >= previous.updatedAtEpochMs)) {
+        val sameResumeTarget = previous != null &&
+            previous.sourceId == record.sourceId &&
+            previous.sourceRevision == record.sourceRevision &&
+            previous.bookKey == record.bookKey &&
+            previous.chapterUrl == record.chapterUrl
+        if (previous == null ||
+            (previous.active && sameResumeTarget && record.updatedAtEpochMs >= previous.updatedAtEpochMs)
+        ) {
             val timestamp = maxOf(record.updatedAtEpochMs, previous?.updatedAtEpochMs ?: 0L)
             put(record.copy(id = 1, active = true, updatedAtEpochMs = timestamp))
         }

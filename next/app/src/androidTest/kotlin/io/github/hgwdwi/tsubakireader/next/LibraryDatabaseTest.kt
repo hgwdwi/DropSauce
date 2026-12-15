@@ -439,6 +439,30 @@ class LibraryDatabaseTest {
             val reopened = requireNotNull(db.mangaReaderResumeDao().get())
             assertTrue(reopened.active)
             assertEquals(2, reopened.page)
+
+            // A late callback from the previous chapter must not replace the new chapter,
+            // even when its wall-clock timestamp is newer than the active resume row.
+            val nextChapter = initial.copy(
+                chapterUrl = "https://resume.invalid/chapter/9",
+                chapterTitle = "第九话",
+                chapterOrder = 9,
+                page = 0,
+                updatedAtEpochMs = 4_000L,
+            )
+            db.mangaReaderResumeDao().begin(nextChapter)
+            db.mangaReaderResumeDao().saveIfNewer(
+                initial.copy(page = 7, updatedAtEpochMs = 9_000L)
+            )
+            val afterStaleCallback = requireNotNull(db.mangaReaderResumeDao().get())
+            assertEquals(nextChapter.chapterUrl, afterStaleCallback.chapterUrl)
+            assertEquals("The previous chapter cannot overwrite the current chapter page", 0,
+                afterStaleCallback.page)
+
+            // Normal progress within the active chapter must still be accepted.
+            db.mangaReaderResumeDao().saveIfNewer(
+                nextChapter.copy(page = 1, updatedAtEpochMs = 10_000L)
+            )
+            assertEquals(1, requireNotNull(db.mangaReaderResumeDao().get()).page)
         } finally {
             db?.close()
             ctx.deleteDatabase(databaseName)

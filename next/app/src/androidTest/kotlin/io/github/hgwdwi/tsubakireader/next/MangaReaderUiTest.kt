@@ -372,6 +372,7 @@ class MangaReaderUiTest {
             pages = engine.pagesFor(chapters[0]),
         )
         val progress = CopyOnWriteArrayList<Pair<String, Int>>()
+        val chapterTransitions = CopyOnWriteArrayList<Pair<String, Int>>()
 
         try {
             composeRule.setContent {
@@ -380,6 +381,9 @@ class MangaReaderUiTest {
                         initialSession = session,
                         onClose = {},
                         onProgress = { current, page -> progress += current.chapter.title to page },
+                        onChapterChanged = { current, page ->
+                            chapterTransitions += current.chapter.title to page
+                        },
                     )
                 }
             }
@@ -415,8 +419,15 @@ class MangaReaderUiTest {
             }
             assertTrue("Next chapter page references were not requested", engine.loadedChapters.contains("第二话"))
             composeRule.waitUntil(5_000) {
-                progress.any { (chapter, page) -> chapter == "第一话" && page >= 1 }
+                chapterTransitions.any { (chapter, page) -> chapter == "第二话" && page == 0 } &&
+                    progress.any { (chapter, page) -> chapter == "第二话" && page == 0 }
             }
+            assertTrue(
+                "The chapter transition must be emitted before the user advances its first page",
+                chapterTransitions.contains("第二话" to 0),
+            )
+            assertTrue("The prior chapter's reading progress must remain recorded",
+                progress.any { (chapter, page) -> chapter == "第一话" && page >= 1 })
         } finally {
             // Let reader effects finish before clearing their shared on-disk cache.
             composeRule.waitForIdle()
