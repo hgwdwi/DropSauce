@@ -240,6 +240,12 @@ class LegadoNovelSourceEngine(
         val chapterUrlRule = rules.string("chapterUrl")
         val nextTocRule = rules.string("nextTocUrl")
         var pageUrl = config.resolve(detail.chapterIndexUrl)
+        if (MasiroStaticDirectory.applies(config.baseUrl) && listRule.contains("f-chapters-json") &&
+            listRule.contains("chapters-json")) {
+            require(MasiroStaticDirectory.applies(pageUrl)) { "Masiro 目录链接超出允许域名" }
+            val response = transport.get(pageUrl, config.headers, config.responseCharsetName())
+            return MasiroStaticDirectory.chapters(Jsoup.parse(response, pageUrl), config.baseUrl)
+        }
         if (LkNovelJsonDecoder.applies(config.baseUrl) && listRule.contains("window.__NUXT__")) {
             require(LkNovelJsonDecoder.applies(pageUrl)) { "LK 目录链接超出允许域名" }
             val response = transport.get(pageUrl, config.headers, config.responseCharsetName())
@@ -295,7 +301,19 @@ class LegadoNovelSourceEngine(
     ): NovelContent {
         val config = LegadoSourceConfig.parse(source)
         val rules = config.ruleObject("ruleContent")
+        if (chapter.locked) throw LegadoSourceException("CONTENT_ACCESS", "章节受限；不会自动解锁")
         val declaredContentRule = rules.requiredString("content", "ruleContent.content")
+        if (MasiroStaticDirectory.applies(config.baseUrl) && declaredContentRule.contains(".nvl-content")) {
+            val url = config.resolve(chapter.url)
+            require(MasiroStaticDirectory.applies(url)) { "Masiro 正文链接超出允许域名" }
+            val response = transport.get(url, config.headers, config.responseCharsetName())
+            val document = Jsoup.parse(response, url)
+            MasiroStaticDirectory.rejectAccess(document)
+            val text = LegadoCssRuleEvaluator.value(document, "@css:.nvl-content@all").let(::normalizeContent)
+            if (text.isBlank() || NovelContentAcceptance.isAccessNotice(text))
+                throw LegadoSourceException("CONTENT_ACCESS", "没有可读取正文或访问受限")
+            return NovelContent(chapter.title, text, null, null)
+        }
         if (LkNovelJsonDecoder.applies(config.baseUrl) && declaredContentRule.contains("window.__NUXT__")) {
             val url = config.resolve(chapter.url)
             require(LkNovelJsonDecoder.applies(url)) { "LK 正文链接超出允许域名" }
