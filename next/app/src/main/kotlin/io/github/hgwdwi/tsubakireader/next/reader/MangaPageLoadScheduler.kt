@@ -1,0 +1,73 @@
+package io.github.hgwdwi.tsubakireader.next.reader
+
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
+
+/**
+ * Keeps only the newest chapter/page prefetch plan alive.
+ *
+ * Visible page loads are owned by the reader composables. They call [cancelPrefetch]
+ * before starting, so speculative work cannot occupy both global download slots.
+ * Prefetch is deliberately sequential: at most one speculative request can be active,
+ * leaving the other download permit available to visible pages.
+ */
+class MangaPageLoadScheduler(
+    private val scope: CoroutineScope,
+    private val loadPage: suspend (MangaReaderSession, Int) -> Unit,
+    private val lookAheadPages: Int = DEFAULT_LOOK_AHEAD_PAGES,
+) {
+    private val monitor = Any()
+    private var prefetchJob: Job? = null
+
+    init {
+        require(lookAheadPages in 1..MAX_LOOK_AHEAD_PAGES) {
+            "Prefetch may look ahead by one or two pages only"
+        }
+    }
+
+    /**
+     * Replaces any older plan with the latest logical reading position.
+     * Reading direction is intentionally not applied here: session page indices
+     * are already normalized to logical source order.
+     */
+    fun schedule(session: MangaReaderSession, currentPage: Int) {
+        val anchor = restorePage(currentPage, session.pages.size)
+        synchronized(monitor) {
+            prefetchJob?.cancel()
+            prefetchJob = scope.launch {
+                val targets = prefetchPositions(anchor, session.pages.size).take(lookAheadPages)
+                for (target in targets) {
+                    currentCoroutineContext().ensureActive()
+                    try {
+                        loadPage(session, target)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        // A failed speculative page must not block the next page or
+                        // affect the visible page's independent retry path.
+                    }
+                }
+            }
+        }
+    }
+
+    /** Cancels speculative work without touching visible page requests. */
+    fun cancelPrefetch() {
+        synchronized(monitor) {
+            prefetchJob?.cancel()
+            prefetchJob = null
+        }
+    }
+
+    /** Called when the reader screen leaves composition. */
+    fun cancelAll() = cancelPrefetch()
+
+    companion object {
+        const val DEFAULT_LOOK_AHEAD_PAGES = 2
+        const val MAX_LOOK_AHEAD_PAGES = 2
+    }
+}
