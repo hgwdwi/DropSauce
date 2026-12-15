@@ -91,6 +91,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
 import io.github.hgwdwi.tsubakireader.next.data.ReaderDatabase
 import io.github.hgwdwi.tsubakireader.next.data.SourceRecordEntity
@@ -156,6 +157,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val readerState = ViewModelProvider(this)[MangaReaderRetainedState::class.java]
         val database = ReaderDatabase.get(applicationContext)
         lifecycleScope.launch(Dispatchers.IO) {
             runCatching {
@@ -409,6 +411,7 @@ class MainActivity : ComponentActivity() {
 
             TsubakiNextApp(
                 database = database,
+                readerState = readerState,
                 offlineChapterStore = offlineChapterStore,
                 novelEngine = novelEngine,
                 mangaEngine = mangaEngine,
@@ -479,6 +482,7 @@ private enum class BrowseSection(val title: String) {
 @Composable
 private fun TsubakiNextApp(
     database: ReaderDatabase,
+    readerState: MangaReaderRetainedState,
     offlineChapterStore: MangaOfflineChapterStore,
     novelEngine: LegadoNovelSourceEngine,
     mangaEngine: MangaCssSourceEngine,
@@ -500,8 +504,12 @@ private fun TsubakiNextApp(
     onExportFullBackup: () -> Unit,
     onImportFullBackup: () -> Unit
 ) {
-    var selectedTab by remember { mutableStateOf(AppTab.Library) }
-    var browseSection by remember { mutableStateOf(BrowseSection.NOVELS) }
+    var selectedTab by remember {
+        mutableStateOf(if (readerState.mangaReaderSession.value != null) AppTab.Browse else AppTab.Library)
+    }
+    var browseSection by remember {
+        mutableStateOf(if (readerState.mangaReaderSession.value != null) BrowseSection.MANGA else BrowseSection.NOVELS)
+    }
     val sources by database.sourceDao().observeAll().collectAsState(initial = emptyList())
     val library by database.libraryDao().observeAll().collectAsState(initial = emptyList())
     var libraryQuery by remember { mutableStateOf("") }
@@ -515,11 +523,11 @@ private fun TsubakiNextApp(
     var libraryBusy by remember { mutableStateOf(false) }
     var libraryMessage by remember { mutableStateOf("") }
     var novelWork by remember { mutableStateOf<LibraryWork?>(null) }
-    var mangaWork by remember { mutableStateOf<LibraryWork?>(null) }
+    var mangaWork by readerState.mangaWork
     val mangaChapterProgress by remember(mangaWork?.id) {
         database.libraryDao().observeChapterProgress(mangaWork?.id.orEmpty())
     }.collectAsState(initial = emptyList())
-    var mangaResumePage by remember { mutableStateOf<Int?>(null) }
+    var mangaResumePage by readerState.mangaResumePage
     val novelSources = remember(sources) { sources.filter { it.classification == "NOVEL_LEGADO" } }
     val availableNovelSources = remember(novelSources) {
         novelSources.filter { it.enabled && it.verificationState == "CONTENT_PASSED" }
@@ -552,7 +560,7 @@ private fun TsubakiNextApp(
     var currentChapter by remember { mutableStateOf<NovelChapter?>(null) }
     var readingContent by remember { mutableStateOf<NovelContent?>(null) }
 
-    var selectedMangaSourceId by remember { mutableStateOf("") }
+    var selectedMangaSourceId by readerState.selectedMangaSourceId
     val selectedMangaSource = mangaSources.firstOrNull { it.id == selectedMangaSourceId }
         ?: mangaSources.firstOrNull()
     var mangaSourceMenuExpanded by remember { mutableStateOf(false) }
@@ -572,8 +580,8 @@ private fun TsubakiNextApp(
     var mangaSourceFilters by remember { mutableStateOf(emptyList<MangaSourceFilterDescriptor>()) }
     var mangaFilterValues by remember { mutableStateOf(emptyMap<Int, String>()) }
     var mangaFilterDialogOpen by remember { mutableStateOf(false) }
-    var selectedMangaDetail by remember { mutableStateOf<MangaDetail?>(null) }
-    var mangaChapters by remember { mutableStateOf(emptyList<MangaChapter>()) }
+    var selectedMangaDetail by readerState.selectedMangaDetail
+    var mangaChapters by readerState.mangaChapters
     var mangaChapterReversed by remember(mangaWork?.id, selectedMangaDetail?.chapterIndexUrl) { mutableStateOf(false) }
     var mangaChapterQuery by remember(mangaWork?.id, selectedMangaDetail?.chapterIndexUrl) { mutableStateOf("") }
     var mangaChapterReadFilter by remember(mangaWork?.id, selectedMangaDetail?.chapterIndexUrl) {
@@ -597,7 +605,7 @@ private fun TsubakiNextApp(
     }
     var mangaPages by remember { mutableStateOf(emptyList<MangaPageRef>()) }
     var mangaPreviewBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
-    var mangaReaderSession by remember { mutableStateOf<MangaReaderSession?>(null) }
+    var mangaReaderSession by readerState.mangaReaderSession
     var mangaOfflineBusyChapter by remember { mutableStateOf<String?>(null) }
     var mangaOfflineProgress by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var offlineManagerExpanded by remember { mutableStateOf(false) }
@@ -1598,6 +1606,9 @@ private fun TsubakiNextApp(
         TsubakiTheme {
             MangaReaderScreen(activeReader, onClose = { mangaReaderSession = null; mangaResumePage = null },
                 initialPage = mangaResumePage, onProgress = { session, page ->
+                    // Keep the non-Parcelable engine/session graph alive across Activity recreation.
+                    mangaReaderSession = session
+                    mangaResumePage = page
                     val work = mangaWork?.takeIf { it.sourceId == session.source.id && it.detailUrl == session.bookKey }
                     if (work != null) {
                         val at = System.currentTimeMillis()

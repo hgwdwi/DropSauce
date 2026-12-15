@@ -374,6 +374,12 @@ class MangaMainActivityUiTest {
                 savedProgress()?.page == 1 && savedProgress()?.completed == false
             }
 
+            // Recreate the real Activity as Android does for an orientation/configuration change.
+            // The session graph is retained by ViewModel; the page index remains persisted on disk.
+            composeRule.activityRule.scenario.recreate()
+            waitForReaderPage(2, 3, 30_000)
+            assertEquals("Library progress must survive Activity recreation", 1, savedProgress()?.page)
+
             // Close and reopen through the app's chapter list; the second page must be restored.
             composeRule.onNodeWithText("返回").performClick()
             mainList.performScrollToNode(hasTestTag(chapterTag))
