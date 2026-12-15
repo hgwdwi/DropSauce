@@ -82,6 +82,18 @@ class MihonHomeNavigationUiTest {
             composeRule.onNodeWithTag("library-layout-list").performClick()
             composeRule.onNodeWithText("封面管理测试").assertIsDisplayed()
             captureScreenshot("library-populated-list")
+            composeRule.onNodeWithTag("library-list-menu-${fixture.id}").performClick()
+            composeRule.onNodeWithText("分类").performClick()
+            composeRule.onNode(hasSetTextAction()).performTextReplacement("列表分类测试")
+            composeRule.onNodeWithText("保存").performClick()
+            composeRule.waitUntil(10_000) {
+                kotlinx.coroutines.runBlocking { dao.get(fixture.id)?.category == "列表分类测试" }
+            }
+            composeRule.onNodeWithTag("library-list-menu-${fixture.id}").performClick()
+            composeRule.onNodeWithText("移除").performClick()
+            composeRule.onNodeWithText("移除书架记录？").fetchSemanticsNode()
+            composeRule.onNodeWithText("取消").performClick()
+            assertTrue(kotlinx.coroutines.runBlocking { dao.get(fixture.id) != null })
             composeRule.onNodeWithTag("library-layout-grid").performClick()
             composeRule.onNodeWithTag("library-filter-toggle").performClick()
             composeRule.onNodeWithTag(cardTag).performTouchInput { longClick() }
