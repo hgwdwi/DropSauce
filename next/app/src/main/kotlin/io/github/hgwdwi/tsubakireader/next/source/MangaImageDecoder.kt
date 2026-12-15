@@ -83,7 +83,6 @@ object MangaImageDecoder {
             "图片像素总量超过 1.5 亿，已阻止解码以避免内存耗尽"
         }
 
-        val pixels = width.toLong() * height.toLong()
         val requiresTiling = height > MAX_DECODED_HEIGHT ||
             (height > TILE_THRESHOLD_HEIGHT && pixels > MAX_DECODED_PIXELS)
 
