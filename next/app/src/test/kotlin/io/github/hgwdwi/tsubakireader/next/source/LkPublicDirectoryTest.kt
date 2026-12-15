@@ -80,7 +80,7 @@ class LkPublicDirectoryTest {
               {"id":"1043","chapterCount":1,"chaptersLoaded":true,"chaptersLoadError":false,"chapters":2},
               2,
               [3,4],
-              {"id":"20","title":"Free chapter","order":5,"accessType":"public","locked":false,"unlocked":true,"braveRequired":false,"coinChapter":false,"coinPrice":0,"coinListPrice":0},
+              {"id":"20","title":"Free chapter","order":5,"accessType":"public","locked":false,"unlocked":true,"braveRequired":false,"coinChapter":false,"coinPrice":5,"coinListPrice":6},
               {"id":"21","title":"Brave chapter","order":7,"accessType":"brave","locked":true,"unlocked":false,"braveRequired":true,"coinChapter":false,"coinPrice":6,"coinListPrice":6},
               0,0,1
             ]
