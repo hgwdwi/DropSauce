@@ -239,6 +239,32 @@ class MangaReaderStoreTest {
         }
     }
 
+    @Test fun oddWidthTallStripRespectsTileWidthAndPixelBudget() {
+        val source = Bitmap.createBitmap(4097, 4101, Bitmap.Config.ARGB_8888)
+        val bytes = try {
+            source.eraseColor(Color.CYAN)
+            ByteArrayOutputStream().use { output ->
+                check(source.compress(Bitmap.CompressFormat.PNG, 100, output))
+                output.toByteArray()
+            }
+        } finally {
+            source.recycle()
+        }
+        val info = MangaImageDecoder.inspect(bytes)
+        assertTrue(info.requiresTiling)
+        assertEquals(4, info.sampleSize)
+        for (index in listOf(0, info.tileCount - 1).distinct()) {
+            val tile = MangaImageDecoder.decodeRegion(bytes, info, index)
+            try {
+                assertTrue(tile.width <= 2048)
+                assertTrue(tile.height <= 2048)
+                assertTrue(tile.width.toLong() * tile.height.toLong() <= 2_000_000L)
+            } finally {
+                tile.recycle()
+            }
+        }
+    }
+
     @Test fun decoderDownsamplesByPixelBudgetRatherThanStripHeightAlone() {
         val source = Bitmap.createBitmap(1200, 8000, Bitmap.Config.ARGB_8888)
         val bytes = try {
