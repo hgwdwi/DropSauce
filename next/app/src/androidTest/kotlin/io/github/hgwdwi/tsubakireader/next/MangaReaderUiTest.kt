@@ -420,6 +420,33 @@ class MangaReaderUiTest {
             }
             assertTrue(!MangaReaderStore(context).sideTapEnabled())
             assertTrue(!MangaReaderStore(context).showQuickModes())
+            composeRule.onNodeWithTag("reader-compact-navigation").assertIsDisplayed()
+            composeRule.onNodeWithContentDescription("上一页").performClick()
+            composeRule.waitUntil(10_000) {
+                store.restore(session) == 1 &&
+                    composeRule.onAllNodesWithText("2 / 3").fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithContentDescription("下一页").performClick()
+            composeRule.waitUntil(10_000) {
+                store.restore(session) == 2 &&
+                    composeRule.onAllNodesWithText("3 / 3").fetchSemanticsNodes().isNotEmpty()
+            }
+
+            // A slider tap must commit the chosen page when the gesture ends.
+            composeRule.onNodeWithTag("manga-reader-page-slider").performTouchInput {
+                click(androidx.compose.ui.geometry.Offset(center.x * 0.1f, center.y))
+            }
+            composeRule.waitUntil(10_000) {
+                store.restore(session) == 0 &&
+                    composeRule.onAllNodesWithText("1 / 3").fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithTag("manga-reader-page-slider").performTouchInput {
+                click(androidx.compose.ui.geometry.Offset(center.x * 1.9f, center.y))
+            }
+            composeRule.waitUntil(10_000) {
+                store.restore(session) == 2 &&
+                    composeRule.onAllNodesWithText("3 / 3").fetchSemanticsNodes().isNotEmpty()
+            }
 
             composeRule.onNodeWithContentDescription("阅读设置").performClick()
             composeRule.onNodeWithText("模式 · 横向从左到右").performScrollTo().performClick()
