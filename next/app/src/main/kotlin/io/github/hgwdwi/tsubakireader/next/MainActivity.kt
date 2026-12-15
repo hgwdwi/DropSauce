@@ -15,6 +15,7 @@ import io.github.hgwdwi.tsubakireader.next.data.filterLibrary
 import io.github.hgwdwi.tsubakireader.next.data.mihonGridColumnCount
 import io.github.hgwdwi.tsubakireader.next.data.chapterFingerprint
 import io.github.hgwdwi.tsubakireader.next.reader.MangaReaderScreen
+import io.github.hgwdwi.tsubakireader.next.reader.NovelReaderScreen
 import io.github.hgwdwi.tsubakireader.next.reader.MangaReaderSession
 import io.github.hgwdwi.tsubakireader.next.reader.MangaReaderStore
 import io.github.hgwdwi.tsubakireader.next.reader.MangaOfflineChapterStore
@@ -806,25 +807,24 @@ private fun TsubakiNextApp(
             statusMessage = "正在加载正文……"
             currentChapter = chapter
             readingContent = null
-            runCatching {
-                withContext(Dispatchers.IO) {
+            try {
+                val content = withContext(Dispatchers.IO) {
                     novelEngine.loadContent(descriptor(source), chapter)
                 }
-            }.onSuccess { content ->
                 readingContent = content
+                // A single manually opened chapter is not a complete source acceptance.
                 withContext(Dispatchers.IO) {
-                    database.sourceDao().updateVerificationState(
-                        source.id,
-                        "CONTENT_PASSED"
-                    )
                     database.libraryDao().recordRead(work, chapter.url, chapter.title, 0, 0, System.currentTimeMillis())
                     database.libraryDao().updateDirectory(work.id, chapters.size, chapterFingerprint(chapters.map { it.url }), System.currentTimeMillis())
                 }
-                statusMessage = "正文读取成功；该来源已通过当前完整链路，可手动启用"
-            }.onFailure { error ->
+                statusMessage = "正文读取成功"
+            } catch (error: kotlinx.coroutines.CancellationException) {
+                throw error
+            } catch (error: Exception) {
                 statusMessage = error.message ?: "正文加载失败"
+            } finally {
+                busy = false
             }
-            busy = false
         }
     }
 
@@ -1654,6 +1654,37 @@ private fun TsubakiNextApp(
         return
     }
 
+    val activeNovelChapter = currentChapter
+    val activeNovelWork = novelWork
+    if (activeNovelChapter != null && activeNovelWork != null &&
+        selectedTab == AppTab.Browse && browseSection == BrowseSection.NOVELS) {
+        val readerSource = novelSources.firstOrNull { it.id == activeNovelWork.sourceId }
+        TsubakiTheme {
+            NovelReaderScreen(
+                bookTitle = activeNovelWork.title,
+                chapterKey = activeNovelChapter.url,
+                chapterTitle = activeNovelChapter.title,
+                content = readingContent,
+                busy = busy || libraryBusy,
+                errorMessage = statusMessage,
+                canPrevious = readerSource != null && currentChapterIndex > 0,
+                canNext = readerSource != null && currentChapterIndex in 0 until chapters.lastIndex,
+                onClose = { currentChapter = null; readingContent = null },
+                onPrevious = {
+                    readerSource?.let { source -> chapters.getOrNull(currentChapterIndex - 1)?.let { openChapter(source, it) } }
+                },
+                onNext = {
+                    readerSource?.let { source -> chapters.getOrNull(currentChapterIndex + 1)?.let { openChapter(source, it) } }
+                },
+                onRetry = {
+                    if (readerSource != null) openChapter(readerSource, activeNovelChapter)
+                    else statusMessage = "原来源不可用，请返回目录"
+                }
+            )
+        }
+        return
+    }
+
     TsubakiTheme {
         pendingMihonInstall?.let { extension ->
             val prepared = preparedMihonApks[extension.packageName]
@@ -2110,15 +2141,22 @@ private fun TsubakiNextApp(
                                 selectedDetail?.let { detail ->
                                     item {
                                         val work = novelWork
-                                        val favorite = work?.let { saved ->
-                                            library.any { it.id == saved.id && it.favorite }
-                                        } == true
+                                        val savedWork = work?.let { saved -> library.firstOrNull { it.id == saved.id } }
+                                        val favorite = savedWork?.favorite == true
+                                        val lastChapter = chapters.firstOrNull { it.url == savedWork?.lastChapterUrl }
+                                        val resumeChapter = lastChapter ?: chapters.firstOrNull()
+                                        val resumeSource = novelSources.firstOrNull { it.id == work?.sourceId }
                                         NovelDetailPanel(
                                             detail = detail,
                                             sourceName = work?.sourceName ?: selectedSource?.name.orEmpty(),
                                             chapterCount = chapters.size,
                                             isFavorite = favorite,
-                                            onFavorite = { work?.let { saveFavorite(it, !favorite) } }
+                                            onFavorite = { work?.let { saveFavorite(it, !favorite) } },
+                                            resumeChapterTitle = resumeChapter?.title,
+                                            hasReadingProgress = lastChapter != null,
+                                            onRead = if (resumeSource != null && resumeChapter != null && !busy && !libraryBusy) {
+                                                { openChapter(resumeSource, resumeChapter) }
+                                            } else null
                                         )
                                     }
                                 }
@@ -2130,64 +2168,12 @@ private fun TsubakiNextApp(
                                         )
                                     }
                                     items(chapters, key = { "novel-chapter:" + it.url }) { chapter ->
+                                        val chapterSource = novelSources.firstOrNull { it.id == novelWork?.sourceId }
                                         NovelChapterRow(
                                             title = chapter.title,
-                                            enabled = !busy && selectedSource != null,
-                                            onRead = { selectedSource?.let { openChapter(it, chapter) } }
+                                            enabled = !busy && !libraryBusy && chapterSource != null,
+                                            onRead = { chapterSource?.let { openChapter(it, chapter) } }
                                         )
-                                    }
-                                }
-                                readingContent?.let { content ->
-                                    item {
-                                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                            Text(content.title, style = MaterialTheme.typography.titleLarge)
-                                            Text(
-                                                "本章已合并加载 " + content.pagesLoaded + " 页",
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                            if (content.isTruncated) {
-                                                Text(
-                                                    "本章超过 20 页，已暂停自动翻页；剩余内容地址：" +
-                                                        (content.nextPageUrl ?: ""),
-                                                    color = MaterialTheme.colorScheme.error,
-                                                    style = MaterialTheme.typography.bodySmall
-                                                )
-                                            }
-                                            Text(
-                                                content.text,
-                                                style = MaterialTheme.typography.bodyLarge
-                                            )
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.SpaceBetween
-                                            ) {
-                                                TextButton(
-                                                    onClick = {
-                                                        selectedSource?.let { source ->
-                                                            chapters.getOrNull(currentChapterIndex - 1)
-                                                                ?.let { openChapter(source, it) }
-                                                        }
-                                                    },
-                                                    enabled = !busy && currentChapterIndex > 0
-                                                ) {
-                                                    Text("上一章")
-                                                }
-                                                TextButton(
-                                                    onClick = {
-                                                        selectedSource?.let { source ->
-                                                            chapters.getOrNull(currentChapterIndex + 1)
-                                                                ?.let { openChapter(source, it) }
-                                                        }
-                                                    },
-                                                    enabled = !busy &&
-                                                        currentChapterIndex >= 0 &&
-                                                        currentChapterIndex < chapters.lastIndex
-                                                ) {
-                                                    Text("下一章")
-                                                }
-                                            }
-                                        }
                                     }
                                 }
                                 if (novelSources.isEmpty()) {
