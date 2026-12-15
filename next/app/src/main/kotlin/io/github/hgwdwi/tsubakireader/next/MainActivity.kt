@@ -1662,7 +1662,7 @@ private fun TsubakiNextApp(
         TsubakiTheme {
             NovelReaderScreen(
                 bookTitle = activeNovelWork.title,
-                chapterKey = activeNovelChapter.url,
+                chapterKey = activeNovelWork.id + ":" + activeNovelChapter.url,
                 chapterTitle = activeNovelChapter.title,
                 content = readingContent,
                 busy = busy || libraryBusy,
