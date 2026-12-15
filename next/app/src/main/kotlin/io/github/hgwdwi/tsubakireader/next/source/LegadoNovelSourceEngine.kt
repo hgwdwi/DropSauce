@@ -38,6 +38,7 @@ class LegadoNovelSourceEngine(
         const val MAX_TOC_PAGES = 20
         const val MAX_CONTENT_PAGES = 20
         const val MAX_CONTENT_TEST_CHAPTERS = 5
+        const val MAX_TEST_WORKS = 2
     }
 
     override suspend fun test(source: SourceDescriptor): SourceTestReport {
@@ -63,55 +64,71 @@ class LegadoNovelSourceEngine(
                 val hits = search(source, NovelSearchRequest(checkKeyword))
                 require(hits.isNotEmpty()) { "完整验收失败：测试关键词「$checkKeyword」没有搜索结果" }
 
-                stage = "DETAIL"
-                val detail = loadDetail(source, hits.first().detailUrl)
+                val workCandidates = hits.distinctBy { it.detailUrl }.take(MAX_TEST_WORKS)
+                val workFailures = mutableListOf<String>()
+                var verifiedReport: SourceTestReport? = null
+                for ((workIndex, hit) in workCandidates.withIndex()) {
+                    try {
+                        stage = "DETAIL"
+                        val detail = loadDetail(source, hit.detailUrl)
 
-                stage = "TOC"
-                val chapters = loadChapters(source, detail)
-                require(chapters.isNotEmpty()) { "完整验收失败：详情已打开，但没有提取到章节目录" }
+                        stage = "TOC"
+                        val chapters = loadChapters(source, detail)
+                        require(chapters.isNotEmpty()) { "详情已打开，但没有提取到章节目录" }
 
-                stage = "CONTENT"
-                val contentCandidates = chapters.take(MAX_CONTENT_TEST_CHAPTERS)
-                val contentFailures = mutableListOf<String>()
-                val requiredConsecutive = minOf(2, chapters.size)
-                val verified = mutableListOf<Pair<NovelChapter, NovelContent>>()
-                val seenContent = mutableSetOf<String>()
-                for (chapter in contentCandidates) {
-                    val attempt = runCatching { loadContent(source, chapter) }
-                    val candidate = attempt.getOrNull()
-                    val error = attempt.exceptionOrNull()
-                    if (error is kotlinx.coroutines.CancellationException) throw error
-                    val rejection = candidate?.let {
-                        when {
-                            it.isTruncated -> "正文分页未完整结束"
-                            NovelContentAcceptance.fingerprint(it.text) in seenContent -> "不同章节返回重复正文"
-                            else -> NovelContentAcceptance.rejectionReason(it.text)
+                        stage = "CONTENT"
+                        val contentCandidates = chapters.take(MAX_CONTENT_TEST_CHAPTERS)
+                        val contentFailures = mutableListOf<String>()
+                        val requiredConsecutive = minOf(2, chapters.size)
+                        val verified = mutableListOf<Pair<NovelChapter, NovelContent>>()
+                        val seenContent = mutableSetOf<String>()
+                        for (chapter in contentCandidates) {
+                            val attempt = runCatching { loadContent(source, chapter) }
+                            val candidate = attempt.getOrNull()
+                            val error = attempt.exceptionOrNull()
+                            if (error is kotlinx.coroutines.CancellationException) throw error
+                            val rejection = candidate?.let {
+                                when {
+                                    it.isTruncated -> "正文分页未完整结束"
+                                    NovelContentAcceptance.fingerprint(it.text) in seenContent -> "不同章节返回重复正文"
+                                    else -> NovelContentAcceptance.rejectionReason(it.text)
+                                }
+                            }
+                            if (candidate != null && rejection == null) {
+                                seenContent += NovelContentAcceptance.fingerprint(candidate.text)
+                                verified += chapter to candidate
+                                if (verified.size >= requiredConsecutive) break
+                            } else {
+                                verified.clear()
+                                contentFailures += "第 ${chapter.order + 1} 章：" +
+                                    (error?.message ?: rejection ?: "正文为空")
+                            }
                         }
-                    }
-                    if (candidate != null && rejection == null) {
-                        seenContent += NovelContentAcceptance.fingerprint(candidate.text)
-                        verified += chapter to candidate
-                        if (verified.size >= requiredConsecutive) break
-                    } else {
-                        verified.clear()
-                        contentFailures += "第 ${chapter.order + 1} 章：" +
-                            (error?.message ?: rejection ?: "正文为空")
+                        if (verified.size < requiredConsecutive) throw LegadoSourceException(
+                            "CONTENT",
+                            "前 ${contentCandidates.size} 章未找到连续 ${requiredConsecutive} 章有效且不重复的正文；" +
+                                contentFailures.joinToString("；").take(500)
+                        )
+                        val verifiedChapter = verified.first().first
+                        verifiedReport = SourceTestReport(
+                            sourceId = source.id,
+                            family = SourceFamily.NOVEL,
+                            verification = SourceVerification.CONTENT_PASSED,
+                            stage = stage,
+                            checkedAtEpochMs = now,
+                            safeMessage = "完整链路通过：搜索 ${hits.size} 条，第 ${workIndex + 1} 部作品，目录 ${chapters.size} 章，正文通过第 ${verifiedChapter.order + 1} 章起连续 ${verified.size} 章（共 ${verified.sumOf { it.second.text.length }} 字，${verified.sumOf { it.second.pagesLoaded }} 页，有效字符 ${verified.sumOf { NovelContentAcceptance.meaningfulCharacters(it.second.text) }}）"
+                        )
+                        break
+                    } catch (error: kotlinx.coroutines.CancellationException) {
+                        throw error
+                    } catch (error: Exception) {
+                        workFailures += "第 ${workIndex + 1} 部作品 / $stage：" +
+                            (error.message ?: "验收失败").take(500)
                     }
                 }
-                if (verified.size < requiredConsecutive) throw LegadoSourceException(
-                    "CONTENT",
-                    "前 ${contentCandidates.size} 章未找到连续 ${requiredConsecutive} 章有效且不重复的正文；" +
-                        contentFailures.joinToString("；").take(500)
-                )
-                val verifiedChapter = verified.first().first
-
-                SourceTestReport(
-                    sourceId = source.id,
-                    family = SourceFamily.NOVEL,
-                    verification = SourceVerification.CONTENT_PASSED,
-                    stage = stage,
-                    checkedAtEpochMs = now,
-                    safeMessage = "完整链路通过：搜索 ${hits.size} 条，目录 ${chapters.size} 章，正文通过第 ${verifiedChapter.order + 1} 章起连续 ${verified.size} 章（共 ${verified.sumOf { it.second.text.length }} 字，${verified.sumOf { it.second.pagesLoaded }} 页，有效字符 ${verified.sumOf { NovelContentAcceptance.meaningfulCharacters(it.second.text) }}）"
+                verifiedReport ?: throw LegadoSourceException(
+                    stage, "已尝试 ${workCandidates.size} 部作品，均未通过完整验收；" +
+                        workFailures.joinToString("；").take(1100)
                 )
             }
         }.getOrElse { error ->
