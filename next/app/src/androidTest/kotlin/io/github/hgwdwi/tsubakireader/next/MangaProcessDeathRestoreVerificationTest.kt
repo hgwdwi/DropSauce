@@ -32,6 +32,9 @@ class MangaProcessDeathRestoreVerificationTest {
         val database = ReaderDatabase.get(context)
         val readerStore = MangaReaderStore(context)
         val offlineStore = MangaOfflineChapterStore(context)
+        val processDeathPhase = InstrumentationRegistry.getArguments()
+            .getString("mangaProcessDeathVerifyPhase") ?: "post-force-stop"
+        require(processDeathPhase == "pre-force-stop" || processDeathPhase == "post-force-stop")
         var resumeRecord: io.github.hgwdwi.tsubakireader.next.data.MangaReaderResumeEntity? = null
 
         try {
@@ -59,6 +62,15 @@ class MangaProcessDeathRestoreVerificationTest {
             assertEquals(record.chapterUrl, session.chapter.url)
             assertEquals(3, session.pages.size)
 
+            if (processDeathPhase == "pre-force-stop") {
+                Log.i(
+                    "MangaAcceptance",
+                    "MANGA_PROCESS_RESUME_RESTORE_PASS source=${record.sourceId} " +
+                        "chapter=${record.chapterUrl} page=2 mode=LTR offline=YES"
+                )
+                return
+            }
+
             Log.i(
                 "MangaAcceptance",
                 "MANGA_OS_FORCE_STOP_RESTORE_PASS source=${record.sourceId} " +
@@ -70,20 +82,24 @@ class MangaProcessDeathRestoreVerificationTest {
                 runBlocking { database.mangaReaderResumeDao().get()?.active == false }
             }
         } finally {
-            val record = resumeRecord ?: runBlocking { database.mangaReaderResumeDao().get() }
-            if (record != null) {
-                val key = offlineStore.chapterKey(
-                    record.sourceId, record.sourceRevision, record.bookKey, record.chapterUrl
-                )
-                runBlocking {
-                    database.libraryDao().getAllOnce()
-                        .filter { it.sourceId == record.sourceId }
-                        .forEach { database.libraryDao().delete(it.id) }
-                    offlineStore.delete(key)
-                    database.sourceDao().deleteById(record.sourceId)
-                    database.mangaReaderResumeDao().delete()
-                    readerStore.saveMode(MangaReadingMode.VERTICAL)
-                    readerStore.clearCache()
+            if (processDeathPhase == "pre-force-stop") {
+                Log.i("MangaAcceptance", "MANGA_FORCE_STOP_FIXTURE_PRESERVED_AFTER_PRECHECK=YES")
+            } else {
+                val record = resumeRecord ?: runBlocking { database.mangaReaderResumeDao().get() }
+                if (record != null) {
+                    val key = offlineStore.chapterKey(
+                        record.sourceId, record.sourceRevision, record.bookKey, record.chapterUrl
+                    )
+                    runBlocking {
+                        database.libraryDao().getAllOnce()
+                            .filter { it.sourceId == record.sourceId }
+                            .forEach { database.libraryDao().delete(it.id) }
+                        offlineStore.delete(key)
+                        database.sourceDao().deleteById(record.sourceId)
+                        database.mangaReaderResumeDao().delete()
+                        readerStore.saveMode(MangaReadingMode.VERTICAL)
+                        readerStore.clearCache()
+                    }
                 }
             }
         }

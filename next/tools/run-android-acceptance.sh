@@ -115,7 +115,7 @@ run_class() {
 
     # Reassemble PNG screenshots from bounded logcat chunks; do not rely on run-as after instrumentation.
     local screenshot_dest="next/acceptance/screenshots"
-    if [[ "$cls" == "MangaMainActivityUiTest" || "$cls" == "MihonHomeNavigationUiTest" ]]; then
+    if [[ -z "$method" && ( "$cls" == "MangaMainActivityUiTest" || "$cls" == "MihonHomeNavigationUiTest" ) ]]; then
         mkdir -p "$screenshot_dest"
         python3 - "$out/live-evidence.log" "$screenshot_dest" "$cls" <<'PY' || rc=1
 import base64, pathlib, re, struct, sys
@@ -237,41 +237,48 @@ run_class MangaReaderUiTest 16
 run_class MangaMainActivityUiTest 6
 run_class "MangaMainActivityUiTest#nativeSourceFlowsThroughSearchDetailReaderAndProgressResume" 1 mangaProcessDeathPhase=prepare
 if grep -q "MANGA_FORCE_STOP_PREPARED .*offline=YES" next/acceptance/MangaMainActivityUiTest-nativeSourceFlowsThroughSearchDetailReaderAndProgressResume/live-evidence.log; then
-    app_id="io.github.hgwdwi.tsubakireader.next"
-    adb shell am start -W -n "$app_id/.MainActivity" > next/acceptance/manga-force-stop-relaunch.log 2>&1 || overall=1
-    restore_seen=0
-    for _ in $(seq 1 30); do
-        if adb logcat -d -s MangaAcceptance:I '*:S' 2>/dev/null | grep -q "MANGA_PROCESS_RESUME_RESTORE_PASS"; then
-            restore_seen=1
-            break
-        fi
-        sleep 1
-    done
-    old_pid="$(adb shell pidof "$app_id" 2>/dev/null | tr -d '\r' || true)"
-    if [[ "$restore_seen" != 1 || -z "$old_pid" ]]; then
-        echo "MANGA_OS_FORCE_STOP_PRECONDITION=FAIL restore_seen=$restore_seen old_pid=$old_pid" | tee -a next/acceptance/RESULT.txt
-        overall=1
-    else
-        adb shell am force-stop "$app_id"
-        stopped_pid=""
-        for _ in $(seq 1 10); do
-            stopped_pid="$(adb shell pidof "$app_id" 2>/dev/null | tr -d '\r' || true)"
-            [[ -z "$stopped_pid" ]] && break
+    # First prove that a fresh Activity can rebuild the preserved fixture before
+    # force-stopping the package. The test leaves the Room resume row and offline
+    # chapter intact for the OS-level kill that follows.
+    run_class MangaProcessDeathRestoreVerificationTest 1 mangaProcessDeathVerifyPhase=pre-force-stop
+    cp -f next/acceptance/MangaProcessDeathRestoreVerificationTest/live-evidence.log next/acceptance/MangaProcessDeathRestoreVerificationTest/live-evidence-pre-force-stop.log
+    if grep -q "MANGA_PROCESS_RESUME_RESTORE_PASS .*offline=YES" next/acceptance/MangaProcessDeathRestoreVerificationTest/live-evidence.log; then
+        app_id="io.github.hgwdwi.tsubakireader.next"
+        adb shell monkey -p "$app_id" -c android.intent.category.LAUNCHER 1 > next/acceptance/manga-force-stop-relaunch.log 2>&1 || overall=1
+        old_pid=""
+        for _ in $(seq 1 15); do
+            old_pid="$(adb shell pidof "$app_id" 2>/dev/null | tr -d '\r' || true)"
+            [[ -n "$old_pid" ]] && break
             sleep 1
         done
-        if [[ -n "$stopped_pid" ]]; then
-            echo "MANGA_OS_FORCE_STOP_TERMINATION=FAIL old_pid=$old_pid remaining_pid=$stopped_pid" | tee -a next/acceptance/RESULT.txt
+        if [[ -z "$old_pid" ]]; then
+            echo "MANGA_OS_FORCE_STOP_PRECONDITION=FAIL old_pid=missing" | tee -a next/acceptance/RESULT.txt
             overall=1
         else
-            echo "MANGA_OS_FORCE_STOP_TERMINATION=PASS old_pid=$old_pid new_process_required=YES" | tee -a next/acceptance/RESULT.txt
-            run_class MangaProcessDeathRestoreVerificationTest 1
-            if grep -q "MANGA_OS_FORCE_STOP_RESTORE_PASS .*offline=YES" next/acceptance/MangaProcessDeathRestoreVerificationTest/live-evidence.log; then
-                echo "MANGA_OS_FORCE_STOP_RESTORE=PASS" | tee -a next/acceptance/RESULT.txt
-            else
-                echo "MANGA_OS_FORCE_STOP_RESTORE=FAIL" | tee -a next/acceptance/RESULT.txt
+            adb shell am force-stop "$app_id"
+            stopped_pid=""
+            for _ in $(seq 1 10); do
+                stopped_pid="$(adb shell pidof "$app_id" 2>/dev/null | tr -d '\r' || true)"
+                [[ -z "$stopped_pid" ]] && break
+                sleep 1
+            done
+            if [[ -n "$stopped_pid" ]]; then
+                echo "MANGA_OS_FORCE_STOP_TERMINATION=FAIL old_pid=$old_pid remaining_pid=$stopped_pid" | tee -a next/acceptance/RESULT.txt
                 overall=1
+            else
+                echo "MANGA_OS_FORCE_STOP_TERMINATION=PASS old_pid=$old_pid new_process_required=YES" | tee -a next/acceptance/RESULT.txt
+                run_class MangaProcessDeathRestoreVerificationTest 1 mangaProcessDeathVerifyPhase=post-force-stop
+                if grep -q "MANGA_OS_FORCE_STOP_RESTORE_PASS .*offline=YES" next/acceptance/MangaProcessDeathRestoreVerificationTest/live-evidence.log; then
+                    echo "MANGA_OS_FORCE_STOP_RESTORE=PASS" | tee -a next/acceptance/RESULT.txt
+                else
+                    echo "MANGA_OS_FORCE_STOP_RESTORE=FAIL" | tee -a next/acceptance/RESULT.txt
+                    overall=1
+                fi
             fi
         fi
+    else
+        echo "MANGA_PROCESS_RESUME_PRECHECK=FAIL" | tee -a next/acceptance/RESULT.txt
+        overall=1
     fi
 else
     echo "MANGA_OS_FORCE_STOP_PREPARE=FAIL" | tee -a next/acceptance/RESULT.txt
