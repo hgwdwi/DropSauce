@@ -4,7 +4,6 @@ import io.github.hgwdwi.tsubakireader.next.reader.MangaPageLoadScheduler
 import io.github.hgwdwi.tsubakireader.next.reader.MangaReaderSession
 import io.github.hgwdwi.tsubakireader.next.source.MangaChapter
 import io.github.hgwdwi.tsubakireader.next.source.MangaDetail
-import io.github.hgwdwi.tsubakireader.next.source.MangaImageInfo
 import io.github.hgwdwi.tsubakireader.next.source.MangaPageRef
 import io.github.hgwdwi.tsubakireader.next.source.MangaSearchHit
 import io.github.hgwdwi.tsubakireader.next.source.MangaSearchRequest
@@ -136,7 +135,7 @@ class MangaPageLoadSchedulerTest {
         val chapter = MangaChapter(
             title = "Scheduler fixture chapter",
             url = "https://page-scheduler.example/chapter/1",
-            chapterNumber = 0,
+            order = 0,
         )
         val engine = object : MangaSourceEngine {
             override val engineId = "page-scheduler-fixture"
