@@ -17,6 +17,8 @@ import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Button
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -49,6 +51,9 @@ internal fun MangaDetailPanel(
     sourceName: String = "",
     chapterCount: Int = 0,
     onBack: (() -> Unit)? = null,
+    resumeChapterTitle: String? = null,
+    hasReadingProgress: Boolean = false,
+    onRead: (() -> Unit)? = null,
 ) {
     var descriptionExpanded by remember(detail.title) { mutableStateOf(false) }
     val description = detail.description?.trim().orEmpty()
@@ -151,6 +156,20 @@ internal fun MangaDetailPanel(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f).testTag("manga-detail-alternative-titles"),
                 )
+            }
+        }
+
+        if (onRead != null && resumeChapterTitle != null) {
+            Button(
+                onClick = onRead,
+                modifier = Modifier.fillMaxWidth().testTag("manga-detail-resume"),
+            ) {
+                Icon(Icons.Filled.PlayArrow, contentDescription = null)
+                Column(Modifier.padding(start = 8.dp).weight(1f)) {
+                    Text(if (hasReadingProgress) "继续阅读" else "开始阅读")
+                    Text(resumeChapterTitle, style = MaterialTheme.typography.labelSmall,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             }
         }
 

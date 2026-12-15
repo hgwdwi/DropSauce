@@ -17,6 +17,10 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.swipeLeft
@@ -127,7 +131,7 @@ class MangaReaderUiTest {
                     .fetchSemanticsNodes().isEmpty())
 
             composeRule.onNodeWithTag("webtoon-tile-list")
-                .performScrollToNode(hasContentDescription(lastTile))
+                .performScrollToIndex(info.tileCount - 1)
             composeRule.waitUntil(15_000) {
                 composeRule.onAllNodesWithContentDescription(lastTile)
                     .fetchSemanticsNodes().isNotEmpty()
@@ -432,17 +436,21 @@ class MangaReaderUiTest {
                     composeRule.onAllNodesWithText("3 / 3").fetchSemanticsNodes().isNotEmpty()
             }
 
-            // A slider tap must commit the chosen page when the gesture ends.
-            composeRule.onNodeWithTag("manga-reader-page-slider").performTouchInput {
-                click(androidx.compose.ui.geometry.Offset(center.x * 0.1f, center.y))
+            // Tap within the actual track, not the slider's outer touch padding.
+            composeRule.onNodeWithTag("manga-reader-page-slider").performTouchInput { click(center) }
+            composeRule.waitUntil(10_000) {
+                store.restore(session) == 1 &&
+                    composeRule.onAllNodesWithText("2 / 3").fetchSemanticsNodes().isNotEmpty()
             }
+            // The accessible progress action must also commit a logical page.
+            composeRule.onNodeWithTag("manga-reader-page-slider")
+                .performSemanticsAction(SemanticsActions.SetProgress) { it(0f) }
             composeRule.waitUntil(10_000) {
                 store.restore(session) == 0 &&
                     composeRule.onAllNodesWithText("1 / 3").fetchSemanticsNodes().isNotEmpty()
             }
-            composeRule.onNodeWithTag("manga-reader-page-slider").performTouchInput {
-                click(androidx.compose.ui.geometry.Offset(center.x * 1.9f, center.y))
-            }
+            composeRule.onNodeWithTag("manga-reader-page-slider")
+                .performSemanticsAction(SemanticsActions.SetProgress) { it(2f) }
             composeRule.waitUntil(10_000) {
                 store.restore(session) == 2 &&
                     composeRule.onAllNodesWithText("3 / 3").fetchSemanticsNodes().isNotEmpty()
@@ -483,6 +491,10 @@ class MangaReaderUiTest {
             // All fit options preserve the active page and persist independently of mode.
             composeRule.onNodeWithContentDescription("阅读设置").performClick()
             composeRule.onNodeWithTag("reader-image-fit-width").performScrollTo().performClick()
+            composeRule.onNodeWithTag("reader-image-fit-width").assertIsSelected()
+            composeRule.waitUntil(10_000) {
+                MangaReaderStore(context).readerImageFit() == io.github.hgwdwi.tsubakireader.next.reader.MangaReaderImageFit.WIDTH
+            }
             composeRule.onNodeWithText("完成").performScrollTo().performClick()
             assertEquals(io.github.hgwdwi.tsubakireader.next.reader.MangaReaderImageFit.WIDTH,
                 MangaReaderStore(context).readerImageFit())
@@ -490,12 +502,20 @@ class MangaReaderUiTest {
             composeRule.onNodeWithContentDescription("第 3 页").assertIsDisplayed()
             composeRule.onNodeWithContentDescription("阅读设置").performClick()
             composeRule.onNodeWithTag("reader-image-fit-original").performScrollTo().performClick()
+            composeRule.onNodeWithTag("reader-image-fit-original").assertIsSelected()
+            composeRule.waitUntil(10_000) {
+                MangaReaderStore(context).readerImageFit() == io.github.hgwdwi.tsubakireader.next.reader.MangaReaderImageFit.ORIGINAL
+            }
             composeRule.onNodeWithText("完成").performScrollTo().performClick()
             assertEquals(io.github.hgwdwi.tsubakireader.next.reader.MangaReaderImageFit.ORIGINAL,
                 MangaReaderStore(context).readerImageFit())
             composeRule.onNodeWithText("3 / 3").assertIsDisplayed()
             composeRule.onNodeWithContentDescription("阅读设置").performClick()
             composeRule.onNodeWithTag("reader-image-fit-screen").performScrollTo().performClick()
+            composeRule.onNodeWithTag("reader-image-fit-screen").assertIsSelected()
+            composeRule.waitUntil(10_000) {
+                MangaReaderStore(context).readerImageFit() == io.github.hgwdwi.tsubakireader.next.reader.MangaReaderImageFit.SCREEN
+            }
             composeRule.onNodeWithText("完成").performScrollTo().performClick()
 
             // Move to the next chapter; the reader must reload its page references and reset to page 1.

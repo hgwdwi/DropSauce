@@ -389,16 +389,13 @@ fun MangaReaderScreen(initialSession: MangaReaderSession, onClose: () -> Unit,
                     }
                 }
                 Text("横向图片显示", style = MaterialTheme.typography.titleMedium)
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    MangaReaderImageFit.entries.forEach { option ->
-                        FilterChip(
-                            selected = imageFit == option,
-                            onClick = { imageFit = option; store.saveReaderImageFit(option); zoom = 1f },
-                            label = { Text(option.label) },
-                            modifier = Modifier.testTag("reader-image-fit-${option.name.lowercase()}"),
-                        )
-                    }
+                MangaReaderImageFit.entries.forEach { option ->
+                    FilterChip(
+                        selected = imageFit == option,
+                        onClick = { imageFit = option; store.saveReaderImageFit(option); zoom = 1f },
+                        label = { Text(option.label) },
+                        modifier = Modifier.fillMaxWidth().testTag("reader-image-fit-${option.name.lowercase()}"),
+                    )
                 }
                 Text("适宽时可上下拖动；纵向条漫始终适宽", style = MaterialTheme.typography.bodySmall)
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -525,6 +522,7 @@ fun MangaReaderScreen(initialSession: MangaReaderSession, onClose: () -> Unit,
                                     value = sliderPreview ?: readerPageIndex.toFloat(),
                                     onValueChange = { sliderPreview = it },
                                     onValueChangeFinished = { finishSliderJump() },
+                                    steps = (readerPageCount - 2).coerceAtLeast(0),
                                     valueRange = 0f..(readerPageCount - 1).coerceAtLeast(1).toFloat(),
                                     enabled = !busy && readerPageCount > 1,
                                     modifier = Modifier.weight(1f).testTag("manga-reader-page-slider"),
@@ -546,6 +544,7 @@ fun MangaReaderScreen(initialSession: MangaReaderSession, onClose: () -> Unit,
                                 value = sliderPreview ?: readerPageIndex.toFloat(),
                                 onValueChange = { sliderPreview = it },
                                 onValueChangeFinished = { finishSliderJump() },
+                                    steps = (readerPageCount - 2).coerceAtLeast(0),
                                 valueRange = 0f..(readerPageCount - 1).coerceAtLeast(1).toFloat(),
                                 enabled = !busy && readerPageCount > 1,
                                 modifier = Modifier.fillMaxWidth().height(40.dp)
