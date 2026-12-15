@@ -1258,7 +1258,7 @@ private fun TsubakiNextApp(
     }
 
     fun openMangaChapter(source: SourceRecordEntity, chapter: MangaChapter) {
-        if (mangaBusy || extensionInstallBusyPackage != null || extensionStartupBusy) return
+        if (chapter.locked || mangaBusy || extensionInstallBusyPackage != null || extensionStartupBusy) return
         val detail = selectedMangaDetail ?: return
         val work = mangaWork?.takeIf { it.sourceId == source.id } ?: return
         val offlineKey = offlineChapterStore.chapterKey(
@@ -2493,13 +2493,25 @@ item {
                                 selectedMangaDetail?.let { detail ->
                                     item {
                                         val work = mangaWork
-                                        val favorite = work?.let { saved -> library.any { it.id == saved.id && it.favorite } } == true
+                                        val savedWork = work?.let { saved -> library.firstOrNull { it.id == saved.id } }
+                                        val favorite = savedWork?.favorite == true
+                                        val lastChapter = mangaChapters.firstOrNull {
+                                            !it.locked && it.url == savedWork?.lastChapterUrl
+                                        }
+                                        val resumeChapter = lastChapter ?: mangaChapters.firstOrNull { !it.locked }
+                                        val resumeSource = selectedMangaSource
                                         MangaDetailPanel(
                                             detail = detail,
                                             isFavorite = favorite,
                                             onFavorite = { work?.let { saveFavorite(it, !favorite) } },
                                             sourceName = work?.sourceName ?: selectedMangaSource?.name.orEmpty(),
                                             chapterCount = mangaChapters.size,
+                                            resumeChapterTitle = resumeChapter?.title,
+                                            hasReadingProgress = lastChapter != null,
+                                            onRead = if (resumeChapter != null && resumeSource != null && !mangaBusy &&
+                                                extensionInstallBusyPackage == null && !extensionStartupBusy) {
+                                                { openMangaChapter(resumeSource, resumeChapter) }
+                                            } else null,
                                             onBack = {
                                                 selectedMangaDetail = null
                                                 mangaChapters = emptyList()
@@ -2604,7 +2616,7 @@ item {
                                         readStateEnabled = !mangaBusy && mangaWork != null &&
                                             selectedMangaSource != null && mangaWork?.sourceId == selectedMangaSource?.id,
                                         openEnabled = !mangaBusy && extensionInstallBusyPackage == null &&
-                                            selectedMangaSource != null,
+                                            !extensionStartupBusy && selectedMangaSource != null && !chapter.locked,
                                         onOffline = {
                                             selectedMangaSource?.let { source ->
                                                 if (offlineSaved) deleteOfflineMangaChapter(source, chapter)
