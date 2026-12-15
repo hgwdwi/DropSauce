@@ -176,7 +176,10 @@ object MangaImageDecoder {
     }
 
     private fun inspectAvif(bytes: ByteArray): MangaImageInfo? {
-        val encoded = ByteBuffer.wrap(bytes)
+        if (!looksLikeAvif(bytes)) return null
+        // libavif JNI reads GetDirectBufferAddress; ByteBuffer.wrap() is heap-backed
+        // and would pass a null address to the native decoder.
+        val encoded = directBuffer(bytes)
         val isAvif = try {
             AvifDecoder.isAvifImage(encoded)
         } catch (_: LinkageError) {
@@ -185,8 +188,9 @@ object MangaImageDecoder {
         }
         if (!isAvif) return null
 
+        encoded.position(0)
         val avif = AvifDecoder.Info()
-        require(AvifDecoder.getInfo(ByteBuffer.wrap(bytes), bytes.size, avif)) {
+        require(AvifDecoder.getInfo(encoded, bytes.size, avif)) {
             "AVIF 图片头无效或不受支持"
         }
         val width = avif.width
@@ -225,7 +229,7 @@ object MangaImageDecoder {
         val height = maxOf(1, info.sourceHeight / info.sampleSize)
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val decoded = try {
-            AvifDecoder.decode(ByteBuffer.wrap(bytes), bytes.size, bitmap, 1)
+            AvifDecoder.decode(directBuffer(bytes), bytes.size, bitmap, 1)
         } catch (error: Throwable) {
             bitmap.recycle()
             throw error
@@ -236,6 +240,30 @@ object MangaImageDecoder {
         }
         return bitmap
     }
+
+    private fun looksLikeAvif(bytes: ByteArray): Boolean {
+        if (bytes.size < 16 ||
+            bytes[4] != 'f'.code.toByte() ||
+            bytes[5] != 't'.code.toByte() ||
+            bytes[6] != 'y'.code.toByte() ||
+            bytes[7] != 'p'.code.toByte()
+        ) return false
+        val limit = minOf(bytes.size - 3, 64)
+        for (index in 8 until limit) {
+            val brand = bytes[index] == 'a'.code.toByte() &&
+                bytes[index + 1] == 'v'.code.toByte() &&
+                bytes[index + 2] == 'i'.code.toByte() &&
+                (bytes[index + 3] == 'f'.code.toByte() || bytes[index + 3] == 's'.code.toByte())
+            if (brand) return true
+        }
+        return false
+    }
+
+    private fun directBuffer(bytes: ByteArray): ByteBuffer =
+        ByteBuffer.allocateDirect(bytes.size).apply {
+            put(bytes)
+            flip()
+        }
 
     private fun needsDownsampling(width: Int, height: Int, sampleSize: Int): Boolean {
         val decodedWidth = maxOf(1, width / sampleSize)
