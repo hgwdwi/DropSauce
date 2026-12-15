@@ -7,6 +7,8 @@ import androidx.test.platform.app.InstrumentationRegistry
 import io.github.hgwdwi.tsubakireader.next.reader.*
 import io.github.hgwdwi.tsubakireader.next.source.*
 import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.RandomAccessFile
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -14,6 +16,8 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
@@ -51,6 +55,113 @@ class MangaReaderStoreTest {
         assertEquals(8, completed.get())
         assertEquals("The two-permit budget should be fully utilized", 2, peak.get())
         assertEquals(0, active.get())
+    }
+
+    @Test fun pixelBudgetPreventsLargeAndSmallBitmapDecodesFromExceedingMemoryBudget() = runBlocking {
+        val scheduler = ReaderImageDecodeScheduler(maxConcurrentDecodes = 2, maxPixelUnits = 8)
+        val largeStarted = CompletableDeferred<Unit>()
+        val releaseLarge = CompletableDeferred<Unit>()
+        val smallStarted = CompletableDeferred<Unit>()
+
+        val large = launch(Dispatchers.Default) {
+            scheduler.withPermit(expectedPixels = 8_000_000L) {
+                largeStarted.complete(Unit)
+                releaseLarge.await()
+            }
+        }
+        withTimeout(3_000) { largeStarted.await() }
+
+        val small = launch(Dispatchers.Default) {
+            scheduler.withPermit(expectedPixels = 1_000_000L) {
+                smallStarted.complete(Unit)
+            }
+        }
+        delay(100)
+        assertFalse(
+            "An 8 MP decode reserves the complete 8 MP budget until its bitmap is ready",
+            smallStarted.isCompleted,
+        )
+
+        releaseLarge.complete(Unit)
+        withTimeout(3_000) { smallStarted.await() }
+        large.join()
+        small.join()
+        assertTrue(smallStarted.isCompleted)
+    }
+
+    @Test fun cancelledLargeReservationDoesNotBlockSmallerQueuedDecode() = runBlocking {
+        val scheduler = ReaderImageDecodeScheduler(maxConcurrentDecodes = 3, maxPixelUnits = 8)
+        val largeStarted = CompletableDeferred<Unit>()
+        val releaseLarge = CompletableDeferred<Unit>()
+        val blockedStarted = CompletableDeferred<Unit>()
+        val smallStarted = CompletableDeferred<Unit>()
+
+        val large = launch(Dispatchers.Default) {
+            scheduler.withPermit(expectedPixels = 6_000_000L) {
+                largeStarted.complete(Unit)
+                releaseLarge.await()
+            }
+        }
+        withTimeout(3_000) { largeStarted.await() }
+
+        val blocked = launch(Dispatchers.Default) {
+            scheduler.withPermit(expectedPixels = 4_000_000L) {
+                blockedStarted.complete(Unit)
+            }
+        }
+        delay(100)
+        assertFalse("A 4 MP request must wait while only 2 MP units remain",
+            blockedStarted.isCompleted)
+
+        val small = launch(Dispatchers.Default) {
+            scheduler.withPermit(expectedPixels = 2_000_000L) {
+                smallStarted.complete(Unit)
+            }
+        }
+        delay(100)
+        assertFalse("The smaller request must preserve FIFO order behind the queued large request",
+            smallStarted.isCompleted)
+
+        blocked.cancelAndJoin()
+        withTimeout(3_000) { smallStarted.await() }
+
+        releaseLarge.complete(Unit)
+        large.join()
+        small.join()
+        assertTrue("Removing a cancelled waiter must wake the next request", smallStarted.isCompleted)
+    }
+
+    @Test fun readerCacheEvictsOldestImageFilesAndLeavesPartialWritesUntouched() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val directory = File(context.cacheDir, "reader-cache-lru-fixture")
+        directory.deleteRecursively()
+        assertTrue(directory.mkdirs())
+
+        fun sparseFile(name: String, size: Long, modifiedAt: Long): File {
+            val file = File(directory, name)
+            RandomAccessFile(file, "rw").use { it.setLength(size) }
+            assertTrue(file.setLastModified(modifiedAt))
+            return file
+        }
+
+        val oldest = sparseFile("oldest.img", 60L, 1_000L)
+        val middle = sparseFile("middle.img", 60L, 2_000L)
+        val newest = sparseFile("newest.img", 60L, 3_000L)
+        val partial = sparseFile("pending.part", 500L, 4_000L)
+        val unrelated = sparseFile("notes.txt", 500L, 5_000L)
+
+        try {
+            val evicted = pruneReaderCacheFiles(directory, maxBytes = 100L)
+
+            assertEquals(listOf("oldest.img", "middle.img"), evicted)
+            assertFalse(oldest.exists())
+            assertFalse(middle.exists())
+            assertTrue("The newest image should remain in the LRU cache", newest.exists())
+            assertTrue("An in-progress cache write must not be pruned", partial.exists())
+            assertTrue("Unrelated files must not be pruned", unrelated.exists())
+        } finally {
+            directory.deleteRecursively()
+        }
     }
 
     @Test fun readerTileScrollPositionPersistsIndexAndOffsetAndRejectsStaleTileGeometry() {
@@ -250,6 +361,14 @@ class MangaReaderStoreTest {
         } finally {
             source.recycle()
         }
+
+        val info = MangaImageDecoder.inspect(bytes)
+        assertTrue("The tall source uses region geometry in continuous mode", info.requiresTiling)
+        assertEquals(
+            "The full-page memory estimate must follow BitmapFactory's actual downsampling policy",
+            2_400_000L,
+            MangaImageDecoder.estimatedPeakDecodePixels(info),
+        )
 
         val decoded = MangaImageDecoder.decode(bytes)
         try {

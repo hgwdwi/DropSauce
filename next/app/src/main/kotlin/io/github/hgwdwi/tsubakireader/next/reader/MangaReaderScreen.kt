@@ -738,7 +738,9 @@ private fun ReaderImage(
                     tiledPage = TiledReaderPage(bytes, info, session.cacheKey(index))
                 )
             } else {
-                val lease = decodeReaderBitmap {
+                val lease = decodeReaderBitmap(
+                    expectedPixels = MangaImageDecoder.estimatedPeakDecodePixels(info),
+                ) {
                     MangaImageDecoder.decode(bytes)
                 }
                 ReaderImageLoadResult(bitmap = lease)
@@ -1013,7 +1015,8 @@ private fun ReaderImageTile(
         lease = null
         failed = false
         try {
-            lease = decodeReaderBitmap {
+            val tilePixels = info.decodedWidth.toLong() * info.decodedHeightForTile(tileIndex)
+            lease = decodeReaderBitmap(expectedPixels = tilePixels) {
                 MangaImageDecoder.decodeRegion(bytes, info, tileIndex)
             }
         } catch (e: CancellationException) {

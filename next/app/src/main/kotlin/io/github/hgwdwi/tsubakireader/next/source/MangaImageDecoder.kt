@@ -37,11 +37,23 @@ data class MangaImageInfo internal constructor(
             "$format:${sourceWidth}x${sourceHeight}:sample=$sampleSize:tile=$sourceTileHeight:count=$tileCount"
         }
 
+    val decodedWidth: Int
+        get() = ceilDiv(sourceWidth, sampleSize).coerceAtLeast(1)
+
+    val decodedHeight: Int
+        get() = ceilDiv(sourceHeight, sampleSize).coerceAtLeast(1)
+
+    fun decodedHeightForTile(tileIndex: Int): Int =
+        ceilDiv(sourceHeightForTile(tileIndex), sampleSize).coerceAtLeast(1)
+
     fun sourceHeightForTile(tileIndex: Int): Int {
         require(tileIndex in 0 until tileCount)
         val top = tileIndex.toLong() * sourceTileHeight
         return minOf(sourceTileHeight.toLong(), sourceHeight.toLong() - top).toInt()
     }
+
+    private fun ceilDiv(value: Int, divisor: Int): Int =
+        ((value.toLong() + divisor - 1L) / divisor).toInt()
 }
 
 /**
@@ -67,6 +79,39 @@ object MangaImageDecoder {
     private const val MAX_TILE_PIXELS = 2_000_000
     private const val MAX_TILE_WIDTH = 2048
     private const val MAX_TILE_HEIGHT = 2048
+
+    /**
+     * Estimates the peak decode allocation in pixel-equivalents for the shared reader budget.
+     * BitmapFactory's full-page path can downsample more aggressively than its tile geometry;
+     * mirror that decision here instead of charging the larger region metadata dimensions.
+     */
+    fun estimatedPeakDecodePixels(info: MangaImageInfo): Long {
+        val outputWidth: Int
+        val outputHeight: Int
+        when (info.format) {
+            MangaImageFormat.AVIF -> {
+                outputWidth = info.decodedWidth
+                outputHeight = info.decodedHeight
+                val sourcePixels = info.sourceWidth.toLong() * info.sourceHeight
+                val outputPixels = outputWidth.toLong() * outputHeight
+                // libavif can retain source planes and a full-resolution fallback bitmap.
+                return sourcePixels * 2L + outputPixels
+            }
+            MangaImageFormat.JXL -> {
+                outputWidth = info.decodedWidth
+                outputHeight = info.decodedHeight
+            }
+            MangaImageFormat.BITMAP -> {
+                var sampleSize = 1
+                while (needsDownsampling(info.sourceWidth, info.sourceHeight, sampleSize)) {
+                    sampleSize *= 2
+                }
+                outputWidth = ceilDiv(info.sourceWidth, sampleSize)
+                outputHeight = ceilDiv(info.sourceHeight, sampleSize)
+            }
+        }
+        return outputWidth.toLong() * outputHeight
+    }
 
     /** Inspects encoded bytes without allocating the full decoded pixel buffer. */
     fun inspect(bytes: ByteArray): MangaImageInfo {
