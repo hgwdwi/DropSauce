@@ -15,6 +15,31 @@ enum class MangaReadingMode(val label: String) {
     val isRightToLeft: Boolean get() = this == RTL || this == DOUBLE_RTL
 }
 
+internal enum class ReaderTapAction { NONE, TOGGLE_CONTROLS, PREVIOUS, NEXT }
+
+/** Physical tap zones map to logical page order; strip readers retain scroll-only navigation. */
+internal fun readerTapAction(
+    x: Float,
+    y: Float,
+    mode: MangaReadingMode,
+    controlsVisible: Boolean,
+    zoom: Float,
+    busy: Boolean,
+): ReaderTapAction {
+    if (busy || !x.isFinite() || !y.isFinite() || x !in 0f..1f || y !in 0f..1f)
+        return ReaderTapAction.NONE
+    if (x in 0.25f..0.75f && y in 0.25f..0.75f)
+        return ReaderTapAction.TOGGLE_CONTROLS
+    if (controlsVisible || zoom != 1f || mode == MangaReadingMode.VERTICAL ||
+        mode == MangaReadingMode.WEBTOON || y !in 0.1f..0.9f)
+        return ReaderTapAction.NONE
+    return when {
+        x < 0.25f -> if (mode.isRightToLeft) ReaderTapAction.NEXT else ReaderTapAction.PREVIOUS
+        x > 0.75f -> if (mode.isRightToLeft) ReaderTapAction.PREVIOUS else ReaderTapAction.NEXT
+        else -> ReaderTapAction.NONE
+    }
+}
+
 data class MangaReaderSession(
     val source: SourceDescriptor,
     val revision: String,
