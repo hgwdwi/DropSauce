@@ -96,6 +96,19 @@ internal fun spreadPageIndices(spreadIndex: Int, pageCount: Int): List<Int> {
     return if (first + 1 < pageCount) listOf(first, first + 1) else listOf(first)
 }
 
+/**
+ * Report the last page of the final spread to chapter progress, while keeping
+ * the reader's position anchored to the first page of the spread.
+ * Earlier spreads and single-page modes retain their existing resume semantics.
+ */
+internal fun chapterProgressPage(position: Int, pageCount: Int, doublePage: Boolean): Int {
+    val page = restorePage(position, pageCount)
+    if (!doublePage || pageCount <= 0) return page
+    val spread = spreadIndexForPage(page, pageCount)
+    return if (spread == spreadCount(pageCount) - 1) pageCount - 1
+    else firstPageIndexForSpread(spread, pageCount)
+}
+
 /** Visual order is left-to-right, while the returned indices remain logical source order. */
 internal fun visualSpreadPageIndices(spreadIndex: Int, pageCount: Int, rightToLeft: Boolean): List<Int> {
     val logical = spreadPageIndices(spreadIndex, pageCount)
