@@ -46,6 +46,26 @@ class MangaReaderStore(context: Context) {
         prefs.edit().putBoolean("show_quick_modes", enabled).apply()
     }
 
+    fun readerBackground(): MangaReaderBackground = runCatching {
+        MangaReaderBackground.valueOf(prefs.getString("reader_background", "BLACK").orEmpty())
+    }.getOrDefault(MangaReaderBackground.BLACK)
+
+    fun saveReaderBackground(background: MangaReaderBackground) {
+        prefs.edit().putString("reader_background", background.name).apply()
+    }
+
+    fun customBrightnessEnabled(): Boolean = prefs.getBoolean("custom_brightness_enabled", false)
+
+    fun saveCustomBrightnessEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean("custom_brightness_enabled", enabled).apply()
+    }
+
+    fun readerBrightness(): Float = normalizeReaderBrightness(prefs.getFloat("reader_brightness", 0.5f))
+
+    fun saveReaderBrightness(value: Float) {
+        prefs.edit().putFloat("reader_brightness", normalizeReaderBrightness(value)).apply()
+    }
+
     fun restore(session: MangaReaderSession) =
         restorePage(prefs.getInt("page:" + session.progressKey, 0), session.pages.size)
 

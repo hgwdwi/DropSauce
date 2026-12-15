@@ -86,6 +86,15 @@ fun MangaReaderScreen(initialSession: MangaReaderSession, onClose: () -> Unit,
     var chapterPickerVisible by remember { mutableStateOf(false) }
     var sideTapEnabled by remember { mutableStateOf(store.sideTapEnabled()) }
     var showQuickModes by remember { mutableStateOf(store.showQuickModes()) }
+    var readerBackground by remember { mutableStateOf(store.readerBackground()) }
+    var customBrightness by remember { mutableStateOf(store.customBrightnessEnabled()) }
+    var brightness by remember { mutableStateOf(store.readerBrightness()) }
+    val canvasColor = when (readerBackground) {
+        MangaReaderBackground.BLACK -> Color.Black
+        MangaReaderBackground.GRAY -> Color(0xFF303030)
+        MangaReaderBackground.WHITE -> Color.White
+    }
+    val canvasContentColor = if (readerBackground == MangaReaderBackground.WHITE) Color.Black else Color.White
     val scope = rememberCoroutineScope()
     BackHandler {
         if (chapterPickerVisible) chapterPickerVisible = false
@@ -93,6 +102,7 @@ fun MangaReaderScreen(initialSession: MangaReaderSession, onClose: () -> Unit,
         else if (!busy) onClose()
     }
     ReaderImmersiveSystemBars(immersive = !controlsVisible)
+    ReaderWindowBrightness(customBrightness, brightness)
 
     fun setPosition(index: Int) {
         val requested = restorePage(index, session.pages.size)
@@ -342,6 +352,38 @@ fun MangaReaderScreen(initialSession: MangaReaderSession, onClose: () -> Unit,
                         modifier = Modifier.testTag("reader-quick-modes-switch"),
                     )
                 }
+                HorizontalDivider()
+                Text("阅读外观", style = MaterialTheme.typography.titleMedium)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    MangaReaderBackground.entries.forEach { option ->
+                        FilterChip(
+                            selected = readerBackground == option,
+                            onClick = { readerBackground = option; store.saveReaderBackground(option) },
+                            label = { Text(option.label) },
+                            modifier = Modifier.testTag("reader-background-${option.name.lowercase()}"),
+                        )
+                    }
+                }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("独立阅读亮度")
+                        Text("关闭时跟随系统；退出阅读自动恢复", style = MaterialTheme.typography.bodySmall)
+                    }
+                    Switch(
+                        checked = customBrightness,
+                        onCheckedChange = { customBrightness = it; store.saveCustomBrightnessEnabled(it) },
+                        modifier = Modifier.testTag("reader-custom-brightness-switch"),
+                    )
+                }
+                Text("亮度 ${(brightness * 100).roundToInt()}%")
+                Slider(
+                    value = brightness,
+                    onValueChange = { brightness = normalizeReaderBrightness(it) },
+                    onValueChangeFinished = { store.saveReaderBrightness(brightness) },
+                    enabled = customBrightness,
+                    valueRange = 0.05f..1f,
+                    modifier = Modifier.testTag("reader-brightness-slider"),
+                )
                 TextButton(onClick = { settingsVisible = false }, modifier = Modifier.align(Alignment.End)) {
                     Text("完成")
                 }
@@ -350,8 +392,8 @@ fun MangaReaderScreen(initialSession: MangaReaderSession, onClose: () -> Unit,
     }
 
     Scaffold(
-        containerColor = Color.Black,
-        contentColor = Color.White,
+        containerColor = canvasColor,
+        contentColor = canvasContentColor,
         topBar = {
             if (controlsVisible) {
                 TopAppBar(
@@ -484,7 +526,7 @@ fun MangaReaderScreen(initialSession: MangaReaderSession, onClose: () -> Unit,
         }
     ) { padding ->
         Box(
-            Modifier.fillMaxSize().padding(padding).background(Color.Black)
+            Modifier.fillMaxSize().padding(padding).background(canvasColor)
                 .testTag("manga-reader-content")
                 .pointerInput(Unit) {
                     // Observe only unconsumed taps after child gestures. Scrolling,
@@ -566,8 +608,33 @@ fun MangaReaderScreen(initialSession: MangaReaderSession, onClose: () -> Unit,
                     onClick = { controlsVisible = true },
                     modifier = Modifier.align(Alignment.TopEnd).padding(10.dp)
                 ) {
-                    Text("显示工具栏", color = Color.White)
+                    Text("显示工具栏", color = canvasContentColor)
                 }
+            }
+        }
+    }
+}
+
+/** Scope brightness to the host window and restore its original value on disposal. */
+@Composable
+private fun ReaderWindowBrightness(enabled: Boolean, brightness: Float) {
+    val view = LocalView.current
+    val window = remember(view.context) { view.context.readerActivity()?.window }
+    DisposableEffect(window, enabled) {
+        if (window == null || !enabled) {
+            onDispose { }
+        } else {
+            val original = window.attributes.screenBrightness
+            onDispose {
+                window.attributes = window.attributes.apply { screenBrightness = original }
+            }
+        }
+    }
+    SideEffect {
+        if (enabled && window != null) {
+            val value = normalizeReaderBrightness(brightness)
+            if (window.attributes.screenBrightness != value) {
+                window.attributes = window.attributes.apply { screenBrightness = value }
             }
         }
     }

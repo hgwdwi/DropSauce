@@ -307,6 +307,8 @@ class MangaReaderUiTest {
             store.saveMode(MangaReadingMode.VERTICAL)
             store.saveSideTapEnabled(true)
             store.saveShowQuickModes(true)
+            store.saveReaderBackground(io.github.hgwdwi.tsubakireader.next.reader.MangaReaderBackground.BLACK)
+            store.saveCustomBrightnessEnabled(false)
         }
 
         val images = mapOf(
@@ -436,6 +438,20 @@ class MangaReaderUiTest {
             assertTrue(MangaReaderStore(context).sideTapEnabled())
             assertTrue(MangaReaderStore(context).showQuickModes())
 
+            // Appearance choices persist independently of reading mode and page.
+            composeRule.onNodeWithContentDescription("阅读设置").performClick()
+            composeRule.onNodeWithTag("reader-background-white").performScrollTo().performClick()
+            composeRule.onNodeWithTag("reader-custom-brightness-switch").performScrollTo().performClick()
+            composeRule.onNodeWithText("完成").performScrollTo().performClick()
+            assertEquals(io.github.hgwdwi.tsubakireader.next.reader.MangaReaderBackground.WHITE,
+                MangaReaderStore(context).readerBackground())
+            assertTrue(MangaReaderStore(context).customBrightnessEnabled())
+            composeRule.onNodeWithText("3 / 3").assertIsDisplayed()
+            composeRule.onNodeWithContentDescription("阅读设置").performClick()
+            composeRule.onNodeWithTag("reader-background-black").performScrollTo().performClick()
+            composeRule.onNodeWithTag("reader-custom-brightness-switch").performScrollTo().performClick()
+            composeRule.onNodeWithText("完成").performScrollTo().performClick()
+
             // Move to the next chapter; the reader must reload its page references and reset to page 1.
             composeRule.onNodeWithText("后一列表章").performClick()
             composeRule.waitUntil(10_000) {
@@ -471,6 +487,8 @@ class MangaReaderUiTest {
                 store.saveMode(MangaReadingMode.VERTICAL)
                 store.saveSideTapEnabled(true)
                 store.saveShowQuickModes(true)
+                store.saveReaderBackground(io.github.hgwdwi.tsubakireader.next.reader.MangaReaderBackground.BLACK)
+                store.saveCustomBrightnessEnabled(false)
                 store.clearCache()
             }
         }
