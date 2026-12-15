@@ -50,7 +50,7 @@ class MangaImageDecoderTest {
     }
 
     @Test
-    fun tallAvifIsDownsampledBeforeBitmapAllocation() {
+    fun tallAvifReturnsBoundedDownsampledBitmapAfterNativeFallback() {
         val bytes = fixture(TALL_AVIF)
         val info = MangaImageDecoder.inspect(bytes)
         assertEquals(MangaImageFormat.AVIF, info.format)
