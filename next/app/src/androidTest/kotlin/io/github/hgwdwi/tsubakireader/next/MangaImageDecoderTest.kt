@@ -1,6 +1,5 @@
 package io.github.hgwdwi.tsubakireader.next
 
-import android.graphics.Bitmap
 import android.util.Base64
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.hgwdwi.tsubakireader.next.source.MangaImageDecoder
