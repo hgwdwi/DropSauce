@@ -37,11 +37,33 @@ data class MangaImageInfo internal constructor(
             "$format:${sourceWidth}x${sourceHeight}:sample=$sampleSize:tile=$sourceTileHeight:count=$tileCount"
         }
 
+    val decodedWidth: Int
+        get() = ceilDiv(sourceWidth, sampleSize).coerceAtLeast(1)
+
+    val decodedHeight: Int
+        get() = ceilDiv(sourceHeight, sampleSize).coerceAtLeast(1)
+
+    /** Conservative pixel-equivalent charge for the native decode's peak allocations. */
+    val estimatedPeakDecodePixels: Long
+        get() {
+            val outputPixels = decodedWidth.toLong() * decodedHeight
+            val sourcePixels = sourceWidth.toLong() * sourceHeight
+            // libavif may retain decoded YUV planes while producing/scaling the Android bitmap.
+            return if (format == MangaImageFormat.AVIF) sourcePixels * 3L + outputPixels
+            else outputPixels
+        }
+
+    fun decodedHeightForTile(tileIndex: Int): Int =
+        ceilDiv(sourceHeightForTile(tileIndex), sampleSize).coerceAtLeast(1)
+
     fun sourceHeightForTile(tileIndex: Int): Int {
         require(tileIndex in 0 until tileCount)
         val top = tileIndex.toLong() * sourceTileHeight
         return minOf(sourceTileHeight.toLong(), sourceHeight.toLong() - top).toInt()
     }
+
+    private fun ceilDiv(value: Int, divisor: Int): Int =
+        ((value.toLong() + divisor - 1L) / divisor).toInt()
 }
 
 /**
