@@ -152,6 +152,11 @@ class LegadoNovelSourceEngine(
         require(request.page >= 1) { "页码必须从 1 开始" }
 
         val config = LegadoSourceConfig.parse(source)
+        if (LkNovelJsonDecoder.applies(config.baseUrl)) {
+            val url = LkPublicDirectory.searchUrl(config.baseUrl, request.keyword, request.page)
+            val response = transport.get(url, config.headers, "UTF-8")
+            return LkPublicDirectory.searchHits(Jsoup.parse(response, url), source.id, url)
+        }
         val requestSpec = config.searchRequest(request.keyword, request.page)
         val response = when (requestSpec.method) {
             "GET" -> transport.get(requestSpec.url, requestSpec.headers, requestSpec.charsetName)
