@@ -26,8 +26,6 @@ data class MangaImageInfo internal constructor(
     val sourceTileHeight: Int,
     val tileCount: Int,
     val format: MangaImageFormat = MangaImageFormat.BITMAP,
-    internal val bitDepth: Int = 8,
-    internal val alphaPresent: Boolean = false,
 ) {
     /** Stable geometry identity used to invalidate saved tile offsets after image changes. */
     val geometryKey: String
@@ -181,19 +179,14 @@ object MangaImageDecoder {
         // libavif JNI reads GetDirectBufferAddress; ByteBuffer.wrap() is heap-backed
         // and would pass a null address to the native decoder.
         val encoded = directBuffer(bytes)
-        val isAvif = try {
-            AvifDecoder.isAvifImage(encoded)
+        val avif = AvifDecoder.Info()
+        val hasInfo = try {
+            AvifDecoder.getInfo(encoded, bytes.size, avif)
         } catch (_: LinkageError) {
             // A missing optional native library must not break JPEG/PNG/WebP decoding.
             false
         }
-        if (!isAvif) return null
-
-        encoded.position(0)
-        val avif = AvifDecoder.Info()
-        require(AvifDecoder.getInfo(encoded, bytes.size, avif)) {
-            "AVIF 图片头无效或不受支持"
-        }
+        if (!hasInfo) return null
         val width = avif.width
         val height = avif.height
         require(width > 0 && height > 0) { "AVIF 图片尺寸无效" }
@@ -215,8 +208,6 @@ object MangaImageDecoder {
             sourceTileHeight = height,
             tileCount = 1,
             format = MangaImageFormat.AVIF,
-            bitDepth = avif.depth,
-            alphaPresent = avif.alphaPresent,
         )
     }
 
