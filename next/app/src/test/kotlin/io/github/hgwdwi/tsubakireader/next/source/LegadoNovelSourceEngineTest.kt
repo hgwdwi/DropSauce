@@ -624,6 +624,40 @@ class LegadoNovelSourceEngineTest {
     }
 
     @Test
+    fun verificationFallsBackToSecondDistinctWorkWithoutTryingThird() = runBlocking {
+        val acceptanceJson = sourceJson.replace(
+            "\"lastChapter\": \".latest@text\"",
+            "\"lastChapter\": \".latest@text\", \"checkKeyWord\": \"Moon Light\""
+        )
+        val source = SourceDescriptor("multi-work", "Fixture", "https://example.test/", acceptanceJson, false)
+        val transport = FakeTransport(mapOf(
+            "https://example.test/" to "<html>Home</html>",
+            "https://example.test/search?q=Moon+Light&page=1" to """
+                <div class="book"><h2><a href="/book/1">First</a></h2></div>
+                <div class="book"><h2><a href="/book/1">Duplicate</a></h2></div>
+                <div class="book"><h2><a href="/book/2">Second</a></h2></div>
+                <div class="book"><h2><a href="/book/3">Third</a></h2></div>
+            """.trimIndent(),
+            "https://example.test/book/1" to "<h1>First</h1><a class='toc' href='/toc/1'>TOC</a>",
+            "https://example.test/toc/1" to "<ul class='chapters'><li><a href='/chapter/1'>Chapter 1</a></li></ul>",
+            "https://example.test/chapter/1" to "<div id='content'>請先登入後閱讀本章。</div>",
+            "https://example.test/book/2" to "<h1>Second</h1><a class='toc' href='/toc/2'>TOC</a>",
+            "https://example.test/toc/2" to """
+                <ul class="chapters"><li><a href="/chapter/2">Chapter 1</a></li>
+                <li><a href="/chapter/3">Chapter 2</a></li></ul>
+            """.trimIndent(),
+            "https://example.test/chapter/2" to "<div id='content'>${"The travelers walked along the river and arrived at the old stone bridge before sunset. ".repeat(3)}</div>",
+            "https://example.test/chapter/3" to "<div id='content'>${"The gardener opened the gate and invited the visitors into the kitchen for a warm meal. ".repeat(3)}</div>"
+        ))
+        val report = LegadoNovelSourceEngine(transport).test(source)
+        assertEquals(SourceVerification.CONTENT_PASSED, report.verification)
+        assertTrue(report.safeMessage.contains("第 2 部作品"))
+        assertTrue(report.safeMessage.contains("连续 2 章"))
+        assertEquals(1, transport.requestedUrls.count { it == "https://example.test/book/1" })
+        assertTrue("https://example.test/book/3" !in transport.requestedUrls)
+    }
+
+    @Test
     fun supportsEsjForumContentSelectorsAndHtmlExtraction() = runBlocking {
         val source = SourceDescriptor(
             id = "esj-content",
