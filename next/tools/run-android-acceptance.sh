@@ -53,7 +53,8 @@ run_class() {
     local cls="${selector%%#*}"
     local method=""
     if [[ "$selector" == *#* ]]; then method="${selector#*#}"; fi
-    local out="next/acceptance/${selector//\\#/_}"
+    local out="next/acceptance/$cls"
+    if [[ -n "$method" ]]; then out="$out-$method"; fi
     local -a extra_runner_args=()
     if [[ -n "${3:-}" ]]; then
         extra_runner_args+=("-Pandroid.testInstrumentationRunnerArguments.${3}")
