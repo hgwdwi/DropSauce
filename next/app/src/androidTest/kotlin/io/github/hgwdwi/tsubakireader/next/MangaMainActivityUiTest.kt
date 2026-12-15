@@ -6,6 +6,7 @@ import android.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -346,6 +347,23 @@ class MangaMainActivityUiTest {
             waitForReaderPage(1, 3, 30_000)
 
             composeRule.onNodeWithText("横向从左到右").performScrollTo().performClick()
+            composeRule.onNodeWithText("上一页").assertIsNotEnabled()
+            composeRule.onNodeWithText("缩放 1×").performClick()
+            composeRule.onNodeWithText("缩放 2×").assertIsEnabled()
+            composeRule.onNodeWithText("下一页").performClick()
+            waitForReaderPage(2, 3, 30_000)
+            composeRule.waitUntil(30_000) {
+                savedProgress()?.page == 1 && savedProgress()?.completed == false
+            }
+
+            // Page movement resets zoom, and reverse movement must persist the actual page.
+            composeRule.onNodeWithText("缩放 1×").assertIsEnabled()
+            composeRule.onNodeWithText("上一页").performClick()
+            waitForReaderPage(1, 3, 30_000)
+            composeRule.waitUntil(30_000) {
+                savedProgress()?.page == 0 && savedProgress()?.completed == false
+            }
+            composeRule.onNodeWithText("上一页").assertIsNotEnabled()
             composeRule.onNodeWithText("下一页").performClick()
             waitForReaderPage(2, 3, 30_000)
             composeRule.waitUntil(30_000) {
@@ -363,6 +381,9 @@ class MangaMainActivityUiTest {
             composeRule.waitUntil(30_000) {
                 savedProgress()?.page == 2 && savedProgress()?.completed == true
             }
+
+            composeRule.onNodeWithText("下一页").assertIsNotEnabled()
+            Log.i("MangaAcceptance", "MANGA_PAGE_BOUNDARY_REVERSE_ZOOM_PASS pages=3")
 
             val finalProgress = savedProgress()
             assertEquals(2, finalProgress?.page)
