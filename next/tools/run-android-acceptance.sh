@@ -169,6 +169,7 @@ print(f"{cls}: {len(cases)}/{expected} passed")
 PY
     if [[ "$cls" == "NovelCatalogLiveTest" ]]; then
         test "$(grep -c 'LIVE_NOVEL_PACK id=' "$out/live-evidence.log" || true)" -eq 5 || rc=1
+        test "$(grep -c 'LIVE_NOVEL_RULE_AUDIT id=' "$out/live-evidence.log" || true)" -eq 5 || rc=1
         if ! grep -q 'LIVE_NOVEL_BUILTIN_PASS' "$out/live-evidence.log" && \
            ! grep -Eq 'LIVE_NOVEL_BUILTIN_EXTERNAL_BLOCKED stage=(BASE_URL|SEARCH|DETAIL|TOC|CONTENT) reason=timeout enabled=false third_party_executed=NO' "$out/live-evidence.log"; then
             rc=1
