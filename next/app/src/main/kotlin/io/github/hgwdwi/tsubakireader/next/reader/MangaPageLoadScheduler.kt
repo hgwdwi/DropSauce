@@ -6,6 +6,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * Keeps only the newest chapter/page prefetch plan alive.
@@ -21,6 +23,7 @@ class MangaPageLoadScheduler(
     private val loadPage: suspend (MangaReaderSession, Int) -> Unit,
 ) {
     private val monitor = Any()
+    private val prefetchMutex = Mutex()
     private var prefetchJob: Job? = null
 
     init {
@@ -43,7 +46,13 @@ class MangaPageLoadScheduler(
                 for (target in targets) {
                     currentCoroutineContext().ensureActive()
                     try {
-                        loadPage(session, target)
+                        // A cancelled source adapter may finish a blocking socket read before
+                        // observing cancellation. The mutex prevents a replacement plan from
+                        // starting a second speculative request during that cleanup window.
+                        prefetchMutex.withLock {
+                            currentCoroutineContext().ensureActive()
+                            loadPage(session, target)
+                        }
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (_: Exception) {
