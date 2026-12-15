@@ -67,6 +67,10 @@ internal fun spreadCount(pageCount: Int): Int {
     return if (pageCount == 0) 0 else 1 + pageCount / 2
 }
 
+/** Converts the toolbar's page/spread index into a logical source page. */
+internal fun logicalPageForSliderIndex(index: Int, pageCount: Int, doublePage: Boolean): Int =
+    if (doublePage) firstPageIndexForSpread(index, pageCount) else restorePage(index, pageCount)
+
 internal fun spreadIndexForPage(pageIndex: Int, pageCount: Int): Int {
     require(pageCount >= 0)
     if (pageCount == 0) return 0
