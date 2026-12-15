@@ -406,6 +406,29 @@ class MangaMainActivityUiTest {
             composeRule.onNodeWithText("下一页").assertIsNotEnabled()
             Log.i("MangaAcceptance", "MANGA_PAGE_BOUNDARY_REVERSE_ZOOM_PASS pages=3")
 
+            // A three-page chapter has cover + one final two-page spread.
+            // Switching to double-page mode must retain completion even though
+            // the displayed spread is anchored to logical page index 1.
+            composeRule.onNodeWithText("双页从左到右").performScrollTo().performClick()
+            composeRule.waitUntil(30_000) {
+                composeRule.onAllNodesWithText("2–3 / 3").fetchSemanticsNodes().isNotEmpty() &&
+                    composeRule.onAllNodesWithContentDescription("第 2 页").fetchSemanticsNodes().isNotEmpty() &&
+                    composeRule.onAllNodesWithContentDescription("第 3 页").fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.waitUntil(30_000) {
+                savedProgress()?.page == 2 && savedProgress()?.completed == true
+            }
+            composeRule.onNodeWithText("下一页").assertIsNotEnabled()
+            Log.i("MangaAcceptance", "MANGA_FINAL_SPREAD_COMPLETION_PASS")
+
+            // Return to single-page mode before the remaining offline-manager assertions.
+            composeRule.onNodeWithText("横向从左到右").performScrollTo().performClick()
+            waitForReaderPage(2, 3, 30_000)
+            composeRule.onNodeWithText("下一页").performClick()
+            waitForReaderPage(3, 3, 30_000)
+            composeRule.waitUntil(30_000) {
+                savedProgress()?.page == 2 && savedProgress()?.completed == true
+            }
             val finalProgress = savedProgress()
             assertEquals(2, finalProgress?.page)
             assertEquals(3, finalProgress?.pageCount)
