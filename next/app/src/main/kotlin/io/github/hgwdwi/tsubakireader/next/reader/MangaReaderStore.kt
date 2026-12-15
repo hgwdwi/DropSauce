@@ -20,6 +20,27 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.coroutineContext
 
+/**
+ * Removes least-recently-used encoded page files until the cache is within its byte budget.
+ * Non-image files (including in-progress .part writes) are deliberately left untouched.
+ */
+internal fun pruneReaderCacheFiles(directory: File, maxBytes: Long): List<String> {
+    require(maxBytes >= 0L)
+    val files = directory.listFiles()?.filter { it.isFile && it.extension == "img" }
+        ?.sortedBy { it.lastModified() }.orEmpty()
+    var total = files.sumOf { it.length() }
+    val evicted = mutableListOf<String>()
+    for (file in files) {
+        if (total <= maxBytes) break
+        val length = file.length()
+        if (file.delete()) {
+            total -= length
+            evicted += file.name
+        }
+    }
+    return evicted
+}
+
 class MangaReaderStore(context: Context) {
     private val app = context.applicationContext
     private val directory = File(app.cacheDir, "manga-reader-v1")
@@ -243,14 +264,7 @@ class MangaReaderStore(context: Context) {
 
     /** Must be called with CACHE_LOCK held. */
     private fun pruneLocked() {
-        val files = directory.listFiles()?.filter { it.isFile && it.extension == "img" }
-            ?.sortedBy { it.lastModified() }.orEmpty()
-        var total = files.sumOf { it.length() }
-        for (file in files) {
-            if (total <= MAX_CACHE_BYTES) break
-            val length = file.length()
-            if (file.delete()) total -= length
-        }
+        pruneReaderCacheFiles(directory, MAX_CACHE_BYTES)
     }
 
     companion object {
