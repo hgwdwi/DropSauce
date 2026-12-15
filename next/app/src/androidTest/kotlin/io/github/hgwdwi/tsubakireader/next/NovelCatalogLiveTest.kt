@@ -52,7 +52,39 @@ class NovelCatalogLiveTest {
             Log.w("MangaAcceptance", "LIVE_LK_PUBLIC_BOOK_NOT_PASSED reason=" +
                 (error?.javaClass?.simpleName ?: "unknown") + " enabled=false search_verified=NO")
         }
-        // This is an optional source diagnostic, not a complete source-verification pass.
+        // Independently measure the current search pages and expanded catalogue.
+        // Do not hide a failing stage behind a successful two-chapter fixture.
+        val search = runCatching {
+            val first = engine.search(source, io.github.hgwdwi.tsubakireader.next.source.NovelSearchRequest("女神", 1))
+            val second = engine.search(source, io.github.hgwdwi.tsubakireader.next.source.NovelSearchRequest("女神", 2))
+            val firstIds = first.map { it.detailUrl }.toSet()
+            val secondIds = second.map { it.detailUrl }.toSet()
+            require(firstIds.size >= 2 && secondIds.size >= 2 && firstIds != secondIds) { "Search pagination unverified" }
+            firstIds.size to secondIds.size
+        }
+        search.exceptionOrNull()?.let { if (it is kotlinx.coroutines.CancellationException) throw it }
+        if (search.isSuccess) {
+            val counts = search.getOrThrow()
+            Log.i("MangaAcceptance", "LIVE_LK_SEARCH_PASS page1=" + counts.first + " page2=" + counts.second + " enabled=false")
+        } else {
+            Log.w("MangaAcceptance", "LIVE_LK_SEARCH_NOT_PASSED reason=" + search.exceptionOrNull()?.javaClass?.simpleName + " enabled=false")
+        }
+        val expanded = runCatching {
+            val detail = engine.loadDetail(source, "$base/book/1043")
+            val chapters = engine.loadChapters(source, detail)
+            require(chapters.size == 36 && chapters.map { it.url }.distinct().size == 36) { "Expanded catalogue incomplete or changed" }
+            require(chapters.map { it.order } == chapters.indices.toList()) { "Chapter ordering invalid" }
+            val locked = chapters.count { it.locked }
+            require(locked in 1 until chapters.size) { "Expected mixed public and restricted chapters" }
+            locked
+        }
+        expanded.exceptionOrNull()?.let { if (it is kotlinx.coroutines.CancellationException) throw it }
+        if (expanded.isSuccess) {
+            Log.i("MangaAcceptance", "LIVE_LK_EXPANDED_TOC_PASS chapters=36 locked=" + expanded.getOrThrow() + " enabled=false")
+        } else {
+            Log.w("MangaAcceptance", "LIVE_LK_EXPANDED_TOC_NOT_PASSED reason=" + expanded.exceptionOrNull()?.javaClass?.simpleName + " enabled=false")
+        }
+        // Diagnostics do not establish complete source verification.
         assertFalse(source.enabled)
         Unit
     }
