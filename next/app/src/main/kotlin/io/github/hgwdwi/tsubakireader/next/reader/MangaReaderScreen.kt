@@ -5,6 +5,13 @@ import android.content.Context
 import android.content.ContextWrapper
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import kotlin.math.roundToInt
 import androidx.compose.ui.graphics.Color
 import androidx.compose.material.icons.filled.ZoomIn
@@ -87,6 +94,7 @@ fun MangaReaderScreen(initialSession: MangaReaderSession, onClose: () -> Unit,
     var sideTapEnabled by remember { mutableStateOf(store.sideTapEnabled()) }
     var showQuickModes by remember { mutableStateOf(store.showQuickModes()) }
     var readerBackground by remember { mutableStateOf(store.readerBackground()) }
+    var imageFit by remember { mutableStateOf(store.readerImageFit()) }
     var customBrightness by remember { mutableStateOf(store.customBrightnessEnabled()) }
     var brightness by remember { mutableStateOf(store.readerBrightness()) }
     val canvasColor = when (readerBackground) {
@@ -364,6 +372,19 @@ fun MangaReaderScreen(initialSession: MangaReaderSession, onClose: () -> Unit,
                         )
                     }
                 }
+                Text("横向图片显示", style = MaterialTheme.typography.titleMedium)
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    MangaReaderImageFit.entries.forEach { option ->
+                        FilterChip(
+                            selected = imageFit == option,
+                            onClick = { imageFit = option; store.saveReaderImageFit(option); zoom = 1f },
+                            label = { Text(option.label) },
+                            modifier = Modifier.testTag("reader-image-fit-${option.name.lowercase()}"),
+                        )
+                    }
+                }
+                Text("适宽时可上下拖动；纵向条漫始终适宽", style = MaterialTheme.typography.bodySmall)
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("独立阅读亮度")
@@ -595,9 +616,9 @@ fun MangaReaderScreen(initialSession: MangaReaderSession, onClose: () -> Unit,
                     HorizontalPager(state = pager, modifier = Modifier.fillMaxSize(),
                         reverseLayout = mode.isRightToLeft, userScrollEnabled = !busy && zoom == 1f) { index ->
                         if (mode.isDoublePage) {
-                            MangaDoublePageSpread(store, session, index, mode, zoom)
+                            MangaDoublePageSpread(store, session, index, mode, zoom, imageFit)
                         } else {
-                            ReaderImage(store, session, index, vertical = false, zoom = if (index == position) zoom else 1f)
+                            ReaderImage(store, session, index, vertical = false, zoom = if (index == position) zoom else 1f, imageFit = imageFit)
                         }
                     }
                 }
@@ -833,7 +854,8 @@ private fun MangaDoublePageSpread(
     session: MangaReaderSession,
     spreadIndex: Int,
     mode: MangaReadingMode,
-    zoom: Float
+    zoom: Float,
+    imageFit: MangaReaderImageFit,
 ) {
     val pages = visualSpreadPageIndices(spreadIndex, session.pages.size, mode.isRightToLeft)
     if (pages.size == 1) {
@@ -841,13 +863,13 @@ private fun MangaDoublePageSpread(
         val placeOnRight = spreadIndex == 0 || mode.isRightToLeft
         Row(Modifier.fillMaxSize()) {
             if (placeOnRight) Spacer(Modifier.weight(1f))
-            ReaderImage(store, session, pages.single(), vertical = false, zoom = zoom, modifier = Modifier.weight(1f))
+            ReaderImage(store, session, pages.single(), vertical = false, zoom = zoom, modifier = Modifier.weight(1f), imageFit = imageFit)
             if (!placeOnRight) Spacer(Modifier.weight(1f))
         }
     } else {
         Row(Modifier.fillMaxSize()) {
             pages.forEach { page ->
-                ReaderImage(store, session, page, vertical = false, zoom = zoom, modifier = Modifier.weight(1f))
+                ReaderImage(store, session, page, vertical = false, zoom = zoom, modifier = Modifier.weight(1f), imageFit = imageFit)
             }
         }
     }
@@ -873,13 +895,14 @@ private fun ReaderImage(
     zoom: Float,
     modifier: Modifier = Modifier,
     pageDescription: String? = null,
+    imageFit: MangaReaderImageFit = MangaReaderImageFit.SCREEN,
 ) {
     var image by remember(session.chapterKey, index) { mutableStateOf<ReaderBitmapLease?>(null) }
     var tiledPage by remember(session.chapterKey, index) { mutableStateOf<TiledReaderPage?>(null) }
     var failed by remember(session.chapterKey, index) { mutableStateOf(false) }
     var failureMessage by remember(session.chapterKey, index) { mutableStateOf("") }
     var retry by remember(session.chapterKey, index) { mutableStateOf(0) }
-    var pan by remember(session.chapterKey, index, zoom) { mutableStateOf(Offset.Zero) }
+    var pan by remember(session.chapterKey, index, zoom, imageFit) { mutableStateOf(Offset.Zero) }
 
     LaunchedEffect(session.chapterKey, index, retry, vertical) {
         failed = false
@@ -938,21 +961,45 @@ private fun ReaderImage(
                     modifier = modifier.fillMaxWidth().aspectRatio(bitmap.width.toFloat() / bitmap.height),
                     contentScale = ContentScale.FillWidth)
             } else {
-                Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Image(bitmap, contentDescription = pageLabel,
-                        modifier = Modifier.fillMaxSize().graphicsLayer {
-                            scaleX = zoom; scaleY = zoom
-                            translationX = pan.x; translationY = pan.y
-                            clip = true
-                        }.pointerInput(zoom) {
-                            if (zoom > 1f) detectDragGestures { change, delta ->
-                                change.consume()
-                                val maxX = size.width * (zoom - 1f) / 2
-                                val maxY = size.height * (zoom - 1f) / 2
-                                pan = Offset((pan.x + delta.x).coerceIn(-maxX, maxX),
-                                    (pan.y + delta.y).coerceIn(-maxY, maxY))
+                // Draw the full scaled bitmap into a clipped viewport without allocating
+                // a giant intermediate bitmap or forcing an oversized Compose layout.
+                fun boundedPan(delta: Offset, w: Float, h: Float): Offset {
+                    val scale = readerImageScale(imageFit, bitmap.width, bitmap.height, w, h) * zoom
+                    val maxX = ((bitmap.width * scale - w) / 2f).coerceAtLeast(0f)
+                    val maxY = ((bitmap.height * scale - h) / 2f).coerceAtLeast(0f)
+                    return Offset((pan.x + delta.x).coerceIn(-maxX, maxX),
+                        (pan.y + delta.y).coerceIn(-maxY, maxY))
+                }
+                Canvas(
+                    modifier = modifier.fillMaxSize().clipToBounds()
+                        .semantics { contentDescription = pageLabel }
+                        .pointerInput(zoom, imageFit, bitmap.width, bitmap.height) {
+                            if (zoom > 1f) {
+                                detectDragGestures { change, delta ->
+                                    change.consume()
+                                    pan = boundedPan(delta, size.width.toFloat(), size.height.toFloat())
+                                }
+                            } else if (imageFit == MangaReaderImageFit.WIDTH &&
+                                bitmap.height.toFloat() * size.width / bitmap.width > size.height
+                            ) {
+                                detectVerticalDragGestures { change, delta ->
+                                    change.consume()
+                                    pan = boundedPan(Offset(0f, delta), size.width.toFloat(), size.height.toFloat())
+                                }
                             }
-                        }, contentScale = ContentScale.Fit)
+                        }
+                ) {
+                    val scale = readerImageScale(imageFit, bitmap.width, bitmap.height,
+                        size.width, size.height) * zoom
+                    val width = (bitmap.width * scale).roundToInt().coerceAtLeast(1)
+                    val height = (bitmap.height * scale).roundToInt().coerceAtLeast(1)
+                    val offset = boundedPan(Offset.Zero, size.width, size.height)
+                    drawImage(
+                        image = bitmap,
+                        dstOffset = IntOffset(((size.width - width) / 2f + offset.x).roundToInt(),
+                            ((size.height - height) / 2f + offset.y).roundToInt()),
+                        dstSize = IntSize(width, height),
+                    )
                 }
             }
         }
