@@ -9,6 +9,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -378,6 +379,89 @@ class MangaReaderUiTest {
             }
         } finally {
             // Let reader effects finish before clearing their shared on-disk cache.
+            composeRule.waitForIdle()
+            runBlocking {
+                store.saveMode(MangaReadingMode.VERTICAL)
+                store.clearCache()
+            }
+        }
+    }
+
+    @Test
+    fun pagedReaderSupportsPinchZoomAndKeepsPagerLockedWhileZoomed() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val store = MangaReaderStore(context)
+        runBlocking {
+            store.clearCache()
+            store.saveMode(MangaReadingMode.VERTICAL)
+        }
+
+        val images = mapOf(
+            0 to png(Color.RED),
+            1 to png(Color.GREEN),
+            2 to png(Color.BLUE),
+        )
+        val engine = ReaderFixtureEngine(images)
+        val source = SourceDescriptor(
+            id = "reader-pinch-zoom-fixture",
+            name = "Reader pinch zoom fixture",
+            baseUrl = "https://reader-pinch-zoom.example/",
+            rawConfiguration = "{}",
+            enabled = false,
+        )
+        val chapter = MangaChapter("第一话", "https://reader-pinch-zoom.example/chapter/1", 0)
+        val session = MangaReaderSession(
+            source = source,
+            revision = "pinch-zoom-v1",
+            engine = engine,
+            bookTitle = "缩放手势测试",
+            bookKey = "https://reader-pinch-zoom.example/comic",
+            chapters = listOf(chapter),
+            chapterIndex = 0,
+            pages = engine.pagesFor(chapter),
+        )
+
+        try {
+            composeRule.setContent {
+                MaterialTheme {
+                    MangaReaderScreen(initialSession = session, onClose = {})
+                }
+            }
+            composeRule.waitUntil(10_000) {
+                composeRule.onAllNodesWithContentDescription("第 1 页")
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithText("横向从左到右").performScrollTo().performClick()
+            composeRule.waitUntil(10_000) {
+                composeRule.onAllNodesWithTag("manga-reader-paged-image")
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+
+            composeRule.onNodeWithTag("manga-reader-paged-image").performTouchInput {
+                val anchor = center
+                down(0, anchor + Offset(-40f, 0f))
+                down(1, anchor + Offset(40f, 0f))
+                moveTo(0, anchor + Offset(-90f, 0f), 100)
+                moveTo(1, anchor + Offset(90f, 0f), 100)
+                up(0)
+                up(1)
+            }
+            composeRule.waitUntil(10_000) {
+                composeRule.onAllNodesWithText("缩放 2×")
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+
+            // At >1×, a one-finger drag pans the image instead of advancing the pager.
+            composeRule.onNodeWithTag("manga-reader-paged-image").performTouchInput {
+                val anchor = center
+                down(0, anchor)
+                moveTo(0, anchor + Offset(70f, 35f), 100)
+                up(0)
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText("1 / 3").assertIsDisplayed()
+            composeRule.onNodeWithContentDescription("第 1 页").assertIsDisplayed()
+        } finally {
             composeRule.waitForIdle()
             runBlocking {
                 store.saveMode(MangaReadingMode.VERTICAL)
