@@ -71,4 +71,30 @@ class LkPublicDirectoryTest {
             assertTrue(runCatching { LkPublicDirectory.searchHits(Jsoup.parse(html), "lk", url) }.isFailure)
         }
     }
+
+    @Test fun decodesCompleteNuxtMetadataAndFailsClosedOnPermissions() {
+        // Literal devalue-style references. No JavaScript evaluation.
+        val root = Jsoup.parse("""
+            <h1>Fixture</h1><p>2 章 · 最近更新</p>
+            <a href="/reader/1043/20">First</a>
+            <script id="__NUXT_DATA__" type="application/json">
+            [{"id":1,"chapterCount":2,"chaptersLoaded":3,"chaptersLoadError":4,"chapters":5},
+              "1043",2,true,false,[6,7],
+              {"id":8,"title":9,"order":10,"accessType":11,"locked":4,"unlocked":3,"braveRequired":4,"coinChapter":4,"coinPrice":12,"coinListPrice":12},
+              {"id":13,"title":14,"order":15,"accessType":16,"locked":3,"unlocked":4,"braveRequired":3,"coinChapter":4,"coinPrice":12,"coinListPrice":12},
+              "20","First",1,"public",0,"21","Second",2,"brave"]
+            </script>
+        """.trimIndent())
+        val chapters = LkPublicDirectory.chapters(root, book)
+        assertEquals(listOf("First", "Second"), chapters.map { it.title })
+        assertEquals(listOf(false, true), chapters.map { it.locked })
+        assertEquals(listOf(0, 1), chapters.map { it.order })
+        assertTrue(LkPublicDirectory.chapters(Jsoup.parse("<p>1 章 · 最近更新</p><a href='/reader/1043/20'>First</a>"), book).single().locked)
+        val script = root.selectFirst("script")!!
+        val original = script.data()
+        script.html(original.replace("\"1043\"", "\"9999\""))
+        assertTrue(runCatching { LkPublicDirectory.chapters(root, book) }.isFailure)
+        script.html(original.replace("[6,7]", "[6,6]"))
+        assertTrue(runCatching { LkPublicDirectory.chapters(root, book) }.isFailure)
+    }
 }
