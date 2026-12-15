@@ -14,15 +14,22 @@ import java.util.concurrent.atomic.AtomicBoolean
  * not own or deterministically release the pixel allocation. The page composable
  * closes this lease from DisposableEffect when the page leaves composition.
  */
-internal class ReaderBitmapLease(bitmap: Bitmap) : AutoCloseable {
+internal class ReaderBitmapLease(
+    bitmap: Bitmap,
+    private val memoryReservation: AutoCloseable? = null,
+) : AutoCloseable {
     private val ownedBitmap = bitmap
     private val closed = AtomicBoolean(false)
 
     val imageBitmap: ImageBitmap = bitmap.asImageBitmap()
 
     override fun close() {
-        if (closed.compareAndSet(false, true) && !ownedBitmap.isRecycled) {
-            ownedBitmap.recycle()
+        if (closed.compareAndSet(false, true)) {
+            try {
+                if (!ownedBitmap.isRecycled) ownedBitmap.recycle()
+            } finally {
+                memoryReservation?.close()
+            }
         }
     }
 }
