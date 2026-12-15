@@ -29,6 +29,9 @@ class MangaCatalogManagementTest {
             MangaCatalogManagement.repositoryPreset(MangaCatalogManagement.DEFAULT_INDEX)?.signingFingerprint)
         assertEquals(MangaCatalogManagement.COPY3000_SIGNER,
             MangaCatalogManagement.repositoryPreset(MangaCatalogManagement.COPY3000_INDEX)?.signingFingerprint)
+        assertEquals(MangaCatalogManagement.COPY20_SIGNER,
+            MangaCatalogManagement.repositoryPreset(MangaCatalogManagement.COPY20_INDEX)?.signingFingerprint)
+        assertEquals(3, MangaCatalogManagement.repositoryPresets.size)
         assertNull(MangaCatalogManagement.repositoryPreset("https://example.org/repo/index.json"))
     }
 

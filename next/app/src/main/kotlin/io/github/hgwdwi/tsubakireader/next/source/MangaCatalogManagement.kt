@@ -10,6 +10,8 @@ object MangaCatalogManagement {
     const val DEFAULT_SIGNER = "9add655a78e96c4ec7a53ef89dccb557cb5d767489fac5e785d671a5a75d4da2"
     const val COPY3000_INDEX = "https://raw.githubusercontent.com/aar0u/manga-extensions/repo/index.json"
     const val COPY3000_SIGNER = "344c59da3c2a33dbc593b686219a6cffe5f1cf411838f287c4b2c8ed7f1ca7c4"
+    const val COPY20_INDEX = "https://raw.githubusercontent.com/LittleSurvival/copymanga-copy20/repo/repo.json"
+    const val COPY20_SIGNER = "896d1ca35175c42baf61b1a157e4354df9568beed4ccc82a03762d1167005e79"
 
     data class RepositoryPreset(val id: String, val name: String, val indexUrl: String,
                                 val signingFingerprint: String, val description: String)
@@ -17,7 +19,9 @@ object MangaCatalogManagement {
         RepositoryPreset("keiyoushi", "Keiyoushi 官方通用仓库", DEFAULT_INDEX, DEFAULT_SIGNER,
             "社区维护的 Mihon 扩展索引。"),
         RepositoryPreset("copy3000", "Copy3000 / 热漫精选仓库", COPY3000_INDEX, COPY3000_SIGNER,
-            "aar0u 社区 fork；README 当前列出拷贝漫画 Copy3000 与热漫。")
+            "aar0u 社区 fork；README 当前列出拷贝漫画 Copy3000 与热漫。"),
+        RepositoryPreset("copy20", "LittleSurvival / Copy20 中文漫画仓库", COPY20_INDEX, COPY20_SIGNER,
+            "包含拷贝漫画（设置中可切换热辣 API）、Vomic 漫、包子漫画、漫蛙2及嬉皮漫画扩展；部分扩展标记为 18+。")
     )
     fun repositoryPreset(url: String): RepositoryPreset? =
         repositoryPresets.firstOrNull { it.indexUrl.equals(url.trim(), ignoreCase = true) }

@@ -67,23 +67,47 @@ class NovelCatalogLiveTest {
             )
             Log.i("MangaAcceptance", "LIVE_NOVEL_BUILTIN_DIAGNOSTIC verification=" +
                 report.verification.name + " stage=" + report.stage + " message=" + report.safeMessage)
-            assertEquals(
-                "内置 ESJ Zone 完整验收失败：" + report.stage + " / " + report.safeMessage,
-                SourceVerification.CONTENT_PASSED,
-                report.verification
-            )
-            assertEquals("CONTENT", report.stage)
-            dao.updateVerificationState(builtIn.id, report.verification.name)
-            assertEquals(1, dao.setEnabled(builtIn.id, true))
-            Log.i("MangaAcceptance", "LIVE_NOVEL_BUILTIN_PASS id=" + builtIn.id +
-                " stage=" + report.stage + " " + report.safeMessage)
+            assertFalse("Built-in ESJ source must start disabled", builtIn.enabled)
+            // A remote read timeout is an external availability block, not proof that the
+            // adapter works. Preserve IMPORTED_UNVERIFIED and keep the source disabled.
+            val externalNetworkTimeout = report.verification == SourceVerification.FAILED &&
+                report.stage in setOf("BASE_URL", "SEARCH", "DETAIL", "TOC", "CONTENT") &&
+                (report.safeMessage.contains("timeout", ignoreCase = true) ||
+                    report.safeMessage.contains("timed out", ignoreCase = true) ||
+                    report.safeMessage.contains("SocketTimeoutException", ignoreCase = true))
+            if (externalNetworkTimeout) {
+                val blocked = dao.getAll().single { it.id == builtIn.id }
+                assertFalse("External timeout must never enable ESJ Zone", blocked.enabled)
+                assertEquals("IMPORTED_UNVERIFIED", blocked.verificationState)
+                Log.w("MangaAcceptance",
+                    "LIVE_NOVEL_BUILTIN_EXTERNAL_BLOCKED stage=" + report.stage +
+                        " reason=timeout enabled=false third_party_executed=NO")
+            } else {
+                assertEquals(
+                    "内置 ESJ Zone 完整验收失败：" + report.stage + " / " + report.safeMessage,
+                    SourceVerification.CONTENT_PASSED,
+                    report.verification
+                )
+                assertEquals("CONTENT", report.stage)
+                dao.updateVerificationState(builtIn.id, report.verification.name)
+                assertEquals(1, dao.setEnabled(builtIn.id, true))
+                Log.i("MangaAcceptance", "LIVE_NOVEL_BUILTIN_PASS id=" + builtIn.id +
+                    " stage=" + report.stage + " " + report.safeMessage)
+            }
 
             val rows = dao.getAll()
             assertEquals(6, rows.size)
             val remoteRows = rows.filter { it.id != builtIn.id }
             assertEquals(5, remoteRows.size)
             assertTrue(remoteRows.all { !it.enabled && it.verificationState == "IMPORTED_UNVERIFIED" })
-            assertTrue(rows.single { it.id == builtIn.id }.enabled)
+            val builtInRow = rows.single { it.id == builtIn.id }
+            if (externalNetworkTimeout) {
+                assertFalse(builtInRow.enabled)
+                assertEquals("IMPORTED_UNVERIFIED", builtInRow.verificationState)
+            } else {
+                assertTrue(builtInRow.enabled)
+                assertEquals("CONTENT_PASSED", builtInRow.verificationState)
+            }
             Unit
         } finally { db.close() }
     }

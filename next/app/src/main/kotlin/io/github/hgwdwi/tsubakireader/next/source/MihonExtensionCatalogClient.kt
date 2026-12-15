@@ -172,7 +172,14 @@ class MihonExtensionCatalogClient(
                 return loadInternal(resolveUrl(baseUrl(url), indexV2), depth + 1)
             }
             if (url.endsWith("/repo.json", ignoreCase = true) && root["meta"] != null) {
-                return loadInternal(baseUrl(url) + "/index.min.json", depth + 1)
+                val repo = json.decodeFromString<RepoJson>(bytes.decodeToString())
+                val legacy = loadInternal(baseUrl(url) + "/index.min.json", depth + 1)
+                val meta = repo.meta
+                return legacy.copy(
+                    storeName = meta?.name?.takeIf(String::isNotBlank) ?: legacy.storeName,
+                    signingFingerprint = meta?.signingKeyFingerprint
+                        ?.takeIf(String::isNotBlank) ?: legacy.signingFingerprint
+                )
             }
             val store = runCatching {
                 json.decodeFromString<JsonExtensionStore>(bytes.decodeToString())
@@ -536,5 +543,12 @@ internal data class NetworkExtensionStore(
 
 @Serializable
 private data class RepoJson(
-    @SerialName("index_v2") val indexV2: String = ""
+    @SerialName("index_v2") val indexV2: String = "",
+    val meta: RepoJsonMeta? = null
+)
+
+@Serializable
+private data class RepoJsonMeta(
+    val name: String = "",
+    @SerialName("signingKeyFingerprint") val signingKeyFingerprint: String = ""
 )

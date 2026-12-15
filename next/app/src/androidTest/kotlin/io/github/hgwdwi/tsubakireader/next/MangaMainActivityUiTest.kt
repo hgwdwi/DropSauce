@@ -6,12 +6,17 @@ import android.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeRight
+import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -39,6 +44,7 @@ import java.net.URI
 import java.util.concurrent.Executors
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -52,6 +58,143 @@ import org.junit.runner.RunWith
 class MangaMainActivityUiTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<MainActivity>()
+
+    @Test
+    fun builtInCopyAndRelaSourcesAreSeededDisabledUntilTheirOwnAcceptancePasses() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val database = ReaderDatabase.get(context)
+        val expected = io.github.hgwdwi.tsubakireader.next.source.NativeCopyApiMangaSourcePresets.records()
+
+        composeRule.waitUntil(30_000) {
+            runBlocking {
+                val savedIds = database.sourceDao().getAll().map { it.id }.toSet()
+                expected.all { it.id in savedIds }
+            }
+        }
+        val saved = runBlocking {
+            val rows = database.sourceDao().getAll()
+            expected.map { preset -> rows.single { it.id == preset.id } }
+        }
+        assertEquals(listOf("拷贝漫画（原生）", "热辣漫画（原生）"), saved.map { it.name })
+        assertTrue("Built-in native manga sources must start disabled", saved.all { !it.enabled })
+        assertTrue(
+            "Built-in native manga sources must start unverified",
+            saved.all { it.verificationState == "IMPORTED_UNVERIFIED" }
+        )
+        Log.i("MangaAcceptance", "BUILTIN_COPY_RELA_SEED_PASS count=2 enabled=0 verification=IMPORTED_UNVERIFIED")
+    }
+
+    @Test
+    fun builtInNativeApiSourcesAreClearlyIdentifiedInSourceManager() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val database = ReaderDatabase.get(context)
+        val expected = io.github.hgwdwi.tsubakireader.next.source.NativeCopyApiMangaSourcePresets.records()
+        composeRule.waitUntil(30_000) {
+            runBlocking {
+                val ids = database.sourceDao().getAll().map { it.id }.toSet()
+                expected.all { it.id in ids }
+            }
+        }
+
+        composeRule.onNodeWithTag("navigation-tab-browse").performClick()
+        val mainList = composeRule.onNodeWithTag("main-list")
+        mainList.performScrollToNode(hasTestTag("browse-section-sources"))
+        composeRule.onNodeWithTag("browse-section-sources").performClick()
+
+        val copy = expected.first()
+        mainList.performScrollToNode(hasTestTag("novel-source-${copy.id}"))
+        composeRule.onNodeWithTag("novel-source-${copy.id}").fetchSemanticsNode()
+        composeRule.onNodeWithText("拷贝漫画专用原生 API 引擎 · 不运行第三方扩展 APK").fetchSemanticsNode()
+
+        val rela = expected.last()
+        mainList.performScrollToNode(hasTestTag("novel-source-${rela.id}"))
+        composeRule.onNodeWithTag("novel-source-${rela.id}").fetchSemanticsNode()
+        composeRule.onNodeWithText("热辣漫画专用原生 API 引擎 · 不运行第三方扩展 APK").fetchSemanticsNode()
+        Log.i("MangaAcceptance", "BUILTIN_COPY_RELA_SOURCE_MANAGER_UI_PASS labels=2 native_engine=YES")
+    }
+
+    @Test
+    fun builtInShenshiSourceIsSeededDisabledUntilItsOwnAcceptancePasses() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val database = ReaderDatabase.get(context)
+        val preset = io.github.hgwdwi.tsubakireader.next.source.ShenshiNativeSourcePreset.record()
+
+        composeRule.waitUntil(30_000) {
+            runBlocking { database.sourceDao().getAll().any { it.id == preset.id } }
+        }
+        val saved = runBlocking {
+            database.sourceDao().getAll().single { it.id == preset.id }
+        }
+        assertEquals("MANGA_NATIVE_JSON", saved.classification)
+        assertEquals("SHENSHI_NATIVE_V1", saved.ruleCompatibility)
+        assertFalse("Built-in Shenshi source must start disabled", saved.enabled)
+        assertEquals("IMPORTED_UNVERIFIED", saved.verificationState)
+        Log.i("MangaAcceptance", "BUILTIN_SHENSHI_SEED_PASS enabled=0 verification=IMPORTED_UNVERIFIED")
+    }
+
+    @Test
+    fun builtInShenshiSourceIsClearlyIdentifiedInSourceManager() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val database = ReaderDatabase.get(context)
+        val preset = io.github.hgwdwi.tsubakireader.next.source.ShenshiNativeSourcePreset.record()
+
+        composeRule.waitUntil(30_000) {
+            runBlocking { database.sourceDao().getAll().any { it.id == preset.id } }
+        }
+        composeRule.onNodeWithTag("navigation-tab-browse").performClick()
+        val mainList = composeRule.onNodeWithTag("main-list")
+        mainList.performScrollToNode(hasTestTag("browse-section-sources"))
+        composeRule.onNodeWithTag("browse-section-sources").performClick()
+        mainList.performScrollToNode(hasTestTag("novel-source-${preset.id}"))
+        composeRule.onNodeWithTag("novel-source-${preset.id}").fetchSemanticsNode()
+        composeRule.onNodeWithText("绅士漫画专用原生 HTML 引擎 · 不运行第三方扩展 APK")
+            .fetchSemanticsNode()
+        Log.i("MangaAcceptance", "BUILTIN_SHENSHI_SOURCE_MANAGER_UI_PASS native_engine=YES")
+    }
+
+    @Test
+    fun mangaAcceptanceToolsLiveInSourceManagerAndUseChineseStatusLabels() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val database = ReaderDatabase.get(context)
+        val expected = io.github.hgwdwi.tsubakireader.next.source.NativeCopyApiMangaSourcePresets.records()
+
+        composeRule.waitUntil(30_000) {
+            runBlocking {
+                val savedIds = database.sourceDao().getAll().map { it.id }.toSet()
+                expected.all { it.id in savedIds }
+            }
+        }
+
+        composeRule.onNodeWithTag("navigation-tab-browse").performClick()
+        val mainList = composeRule.onNodeWithTag("main-list")
+        mainList.performScrollToNode(hasTestTag("browse-section-manga"))
+        composeRule.onNodeWithTag("browse-section-manga").performClick()
+        mainList.performScrollToNode(hasTestTag("manga-source-selector"))
+        assertTrue(
+            "Acceptance diagnostics must not clutter the manga discovery screen",
+            composeRule.onAllNodesWithTag("manga-acceptance-tools-toggle").fetchSemanticsNodes().isEmpty()
+        )
+
+        mainList.performScrollToNode(hasTestTag("browse-section-sources"))
+        composeRule.onNodeWithTag("browse-section-sources").performClick()
+        mainList.performScrollToNode(hasTestTag("manga-acceptance-tools-toggle"))
+        assertTrue(
+            "Manga source acceptance form must be collapsed by default",
+            composeRule.onAllNodesWithTag("manga-acceptance-source-selector").fetchSemanticsNodes().isEmpty()
+        )
+        composeRule.onNodeWithTag("manga-acceptance-tools-toggle").performClick()
+        composeRule.onNodeWithTag("manga-acceptance-source-selector").fetchSemanticsNode()
+        composeRule.onNodeWithTag("manga-acceptance-keyword").fetchSemanticsNode()
+        composeRule.onNodeWithTag("manga-acceptance-title").fetchSemanticsNode()
+        composeRule.onNodeWithTag("manga-acceptance-chapter").fetchSemanticsNode()
+        composeRule.onNodeWithTag("manga-acceptance-submit").fetchSemanticsNode()
+        captureScreenshot("manga-source-acceptance-manager")
+
+        mainList.performScrollToNode(hasTestTag("novel-source-${expected.first().id}"))
+        val statusText = composeRule.onNodeWithTag("source-status-${expected.first().id}")
+            .fetchSemanticsNode().config[SemanticsProperties.Text].joinToString("") { it.text }
+        assertTrue("Expected the seeded novel source to remain unverified", statusText.contains("待完整验收"))
+    }
 
     @Test
     fun nativeSourceFlowsThroughSearchDetailReaderAndProgressResume() {
@@ -208,6 +351,23 @@ class MangaMainActivityUiTest {
             waitForReaderPage(1, 3, 30_000)
 
             composeRule.onNodeWithText("横向从左到右").performScrollTo().performClick()
+            composeRule.onNodeWithText("上一页").assertIsNotEnabled()
+            composeRule.onNodeWithText("缩放 1×").performClick()
+            composeRule.onNodeWithText("缩放 2×").assertIsEnabled()
+            composeRule.onNodeWithText("下一页").performClick()
+            waitForReaderPage(2, 3, 30_000)
+            composeRule.waitUntil(30_000) {
+                savedProgress()?.page == 1 && savedProgress()?.completed == false
+            }
+
+            // Page movement resets zoom, and reverse movement must persist the actual page.
+            composeRule.onNodeWithText("缩放 1×").assertIsEnabled()
+            composeRule.onNodeWithText("上一页").performClick()
+            waitForReaderPage(1, 3, 30_000)
+            composeRule.waitUntil(30_000) {
+                savedProgress()?.page == 0 && savedProgress()?.completed == false
+            }
+            composeRule.onNodeWithText("上一页").assertIsNotEnabled()
             composeRule.onNodeWithText("下一页").performClick()
             waitForReaderPage(2, 3, 30_000)
             composeRule.waitUntil(30_000) {
@@ -220,11 +380,31 @@ class MangaMainActivityUiTest {
             composeRule.onNodeWithTag(chapterTag).performClick()
             waitForReaderPage(2, 3, 30_000)
 
+            // Switching direction must retain the logical page. In RTL, a rightward
+            // swipe advances the chapter and a leftward swipe returns to the prior page.
+            composeRule.onNodeWithText("横向从右到左").performScrollTo().performClick()
+            waitForReaderPage(2, 3, 30_000)
+            assertEquals(MangaReadingMode.RTL, readerStore.mode())
+            composeRule.onNodeWithContentDescription("第 2 页").performTouchInput { swipeRight() }
+            waitForReaderPage(3, 3, 30_000)
+            composeRule.waitUntil(30_000) { savedProgress()?.page == 2 }
+            composeRule.onNodeWithContentDescription("第 3 页").performTouchInput { swipeLeft() }
+            waitForReaderPage(2, 3, 30_000)
+            composeRule.waitUntil(30_000) { savedProgress()?.page == 1 }
+
+            composeRule.onNodeWithText("横向从左到右").performScrollTo().performClick()
+            waitForReaderPage(2, 3, 30_000)
+            assertEquals(MangaReadingMode.LTR, readerStore.mode())
+            Log.i("MangaAcceptance", "MANGA_RTL_GESTURE_MODE_SWITCH_PASS")
+
             composeRule.onNodeWithText("下一页").performClick()
             waitForReaderPage(3, 3, 30_000)
             composeRule.waitUntil(30_000) {
                 savedProgress()?.page == 2 && savedProgress()?.completed == true
             }
+
+            composeRule.onNodeWithText("下一页").assertIsNotEnabled()
+            Log.i("MangaAcceptance", "MANGA_PAGE_BOUNDARY_REVERSE_ZOOM_PASS pages=3")
 
             val finalProgress = savedProgress()
             assertEquals(2, finalProgress?.page)

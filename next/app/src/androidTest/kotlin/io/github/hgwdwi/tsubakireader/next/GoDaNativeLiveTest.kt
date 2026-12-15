@@ -50,10 +50,13 @@ class GoDaNativeLiveTest {
         }
         composeRule.onNodeWithTag("manga-source-option-" + preset.id).performClick()
 
-        mainList.performScrollToNode(hasTestTag("manga-search-query"))
-        composeRule.onNodeWithTag("manga-search-query").performTextInput("脑洞学生会")
-        mainList.performScrollToNode(hasTestTag("manga-advanced-tools-toggle"))
-        composeRule.onNodeWithTag("manga-advanced-tools-toggle").performClick()
+        // Full source acceptance lives in Browse > Sources, not in the manga discovery panel.
+        mainList.performScrollToNode(hasTestTag("browse-section-sources"))
+        composeRule.onNodeWithTag("browse-section-sources").performClick()
+        mainList.performScrollToNode(hasTestTag("manga-acceptance-tools-toggle"))
+        composeRule.onNodeWithTag("manga-acceptance-tools-toggle").performClick()
+        mainList.performScrollToNode(hasTestTag("manga-acceptance-keyword"))
+        composeRule.onNodeWithTag("manga-acceptance-keyword").performTextInput("脑洞学生会")
         mainList.performScrollToNode(hasTestTag("manga-acceptance-title"))
         composeRule.onNodeWithTag("manga-acceptance-title").performTextInput("脑洞学生会")
         mainList.performScrollToNode(hasTestTag("manga-acceptance-chapter"))
@@ -69,9 +72,13 @@ class GoDaNativeLiveTest {
                 } == true
             }
         }
-        mainList.performScrollToNode(hasTestTag("manga-status-message"))
-        val status = textForTag("manga-status-message")
-        assertTrue("App acceptance did not pass: " + status, status.contains("五级验收通过"))
+        composeRule.waitUntil(20_000) {
+            composeRule.onAllNodesWithTag("manga-acceptance-report-status")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        mainList.performScrollToNode(hasTestTag("manga-acceptance-report-status"))
+        val status = textForTag("manga-acceptance-report-status")
+        assertTrue("App acceptance did not pass: " + status, status.contains("最近验收：通过"))
 
         val saved = runBlocking {
             database.sourceDao().getAll().single { it.id == preset.id }

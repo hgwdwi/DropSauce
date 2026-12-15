@@ -1,6 +1,7 @@
 package io.github.hgwdwi.tsubakireader.next
 
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -46,7 +47,7 @@ class BuiltInNovelSourceUiTest {
         mainList.performScrollToNode(hasTestTag(sourceCardTag))
         composeRule.onNodeWithTag(sourceCardTag).fetchSemanticsNode()
         composeRule.onNodeWithText("ESJ Zone 标签搜索（内置）").fetchSemanticsNode()
-        composeRule.onNodeWithText("分类：NOVEL_LEGADO · 规则兼容：BASIC_CSS_GET · 状态：IMPORTED_UNVERIFIED").fetchSemanticsNode()
+        composeRule.onNodeWithTag("source-status-${source.id}").assertTextEquals("类型：小说书源 · 引擎：基础 CSS / GET · 状态：待完整验收")
         composeRule.onNodeWithTag("novel-source-test-${source.id}").fetchSemanticsNode()
         composeRule.onNodeWithTag("novel-source-enabled-${source.id}").assertIsNotEnabled()
         composeRule.onNodeWithTag("novel-source-use-${source.id}").assertIsNotEnabled()
