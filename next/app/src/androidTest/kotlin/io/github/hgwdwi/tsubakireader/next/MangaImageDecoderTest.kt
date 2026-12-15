@@ -1,9 +1,11 @@
 package io.github.hgwdwi.tsubakireader.next
 
+import android.graphics.Color
 import android.util.Base64
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.hgwdwi.tsubakireader.next.source.MangaImageDecoder
 import io.github.hgwdwi.tsubakireader.next.source.MangaImageFormat
+import org.koitharu.kotatsu.core.image.JxlDecoder
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -70,11 +72,69 @@ class MangaImageDecoderTest {
         }
     }
 
+    @Test
+    fun decodesBareJxlCodestreamAndPreservesPixels() {
+        val bytes = fixture(JXL_CODESTREAM)
+        val info = MangaImageDecoder.inspect(bytes)
+        assertEquals(MangaImageFormat.JXL, info.format)
+        assertEquals(16, info.sourceWidth)
+        assertEquals(8, info.sourceHeight)
+        assertEquals(1, info.sampleSize)
+
+        val bitmap = MangaImageDecoder.decode(bytes)
+        try {
+            assertEquals(16, bitmap.width)
+            assertEquals(8, bitmap.height)
+            assertEquals(Color.RED, bitmap.getPixel(0, 0))
+            assertEquals(Color.RED, bitmap.getPixel(7, 7))
+            assertEquals(Color.BLUE, bitmap.getPixel(8, 0))
+            assertEquals(Color.BLUE, bitmap.getPixel(15, 7))
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
+    @Test
+    fun decodesJxlContainerSignatureBox() {
+        val bytes = fixture(JXL_CONTAINER)
+        val info = MangaImageDecoder.inspect(bytes)
+        assertEquals(MangaImageFormat.JXL, info.format)
+        assertEquals(16, info.sourceWidth)
+        assertEquals(8, info.sourceHeight)
+
+        val bitmap = MangaImageDecoder.decode(bytes)
+        try {
+            assertEquals(Color.RED, bitmap.getPixel(0, 0))
+            assertEquals(Color.BLUE, bitmap.getPixel(15, 7))
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
+    @Test
+    fun nativeJxlScanlineDecoderDownsamplesWithoutFullSizeBitmap() {
+        val bitmap = JxlDecoder.decodeScaled(fixture(JXL_CODESTREAM), 2)
+            ?: error("JXL scaled decode returned null")
+        try {
+            assertEquals(8, bitmap.width)
+            assertEquals(4, bitmap.height)
+            assertEquals(Color.RED, bitmap.getPixel(0, 0))
+            assertEquals(Color.BLUE, bitmap.getPixel(7, 3))
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
     private fun fixture(value: String): ByteArray = Base64.decode(value, Base64.DEFAULT)
 
     private companion object {
         // Small deterministic AV1-in-AVIF fixtures encoded with libaom; kept inline to
         // avoid network access or binary fixture setup during device acceptance.
+        // Tiny deterministic fixtures from the libjxl Android decoder test corpus.
+        const val JXL_CODESTREAM =
+            "/wrBQUBxIQgAAQBoAEsYixUA1IiMwegFQgDwpiQD8B8l6N/2B6ME"
+        const val JXL_CONTAINER =
+            "AAAADEpYTCANCocKAAAAFGZ0eXBqeGwgAAAAAGp4bCAAAAAvanhsY/8KwUFAcSEIAAEAaABLGIsVANSIjMHoBUIA8KYkA/AfJejf9gejBA=="
         const val TINY_AVIF =
             "AAAAIGZ0eXBhdmlmAAAAAGF2aWZtaWYxbWlhZk1BMUIAAAD5bWV0YQAAAAAAAAAvaGRscgAAAAAAAAAAcGljdAAAAAAAAAAAAAAAAFBpY3R1cmVIYW5kbGVyAAAAAA5waXRtAAAAAAABAAAAHmlsb2MAAAAARAAAAQABAAAAAQAAASEAAAASAAAAKGlpbmYAAAAAAAEAAAAaaW5mZQIAAAAAAQAAYXYwMUNvbG9yAAAAAGppcHJwAAAAS2lwY28AAAAUaXNwZQAAAAAAAAAIAAAACAAAABBwaXhpAAAAAAMICAgAAAAMYXYxQ4EADAAAAAATY29scm5jbHgAAgACAAIAAAAAF2lwbWEAAAAAAAAAAQABBAECgwQAAAAabWRhdAoFGAi/bAIyCRAAAAAHx1IMqg=="
         const val LARGE_AVIF =
