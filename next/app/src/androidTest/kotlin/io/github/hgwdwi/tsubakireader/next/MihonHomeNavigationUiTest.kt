@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.util.Log
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -44,16 +45,45 @@ class MihonHomeNavigationUiTest {
         val dao = io.github.hgwdwi.tsubakireader.next.data.ReaderDatabase.get(
             InstrumentationRegistry.getInstrumentation().targetContext
         ).libraryDao()
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val fixtureDir = File(context.cacheDir, "library-visual-fixture")
+        check(fixtureDir.exists() || fixtureDir.mkdirs())
+        val mangaCover = createFixtureCover(File(fixtureDir, "manga.png"), 0xFF456478.toInt(), "MANGA")
+        val novelCover = createFixtureCover(File(fixtureDir, "novel.png"), 0xFF78604F.toInt(), "NOVEL")
         val fixture = io.github.hgwdwi.tsubakireader.next.data.LibraryWork.create(
             "MANGA", "library-grid-action-fixture", "Fixture",
-            "https://library-action.example/work", "封面管理测试", null
-        ).copy(favorite = true)
-        kotlinx.coroutines.runBlocking { dao.insert(fixture) }
+            "https://library-action.example/work", "封面管理测试", mangaCover
+        ).copy(favorite = true, category = "漫画", chapterCount = 12,
+            lastChapterUrl = "https://library-action.example/chapter/1",
+            lastChapterTitle = "第1话", page = 4, pageCount = 24,
+            lastReadAt = 2L, hasUpdate = true)
+        val novel = io.github.hgwdwi.tsubakireader.next.data.LibraryWork.create(
+            "NOVEL", "library-visual-novel-fixture", "Fixture",
+            "https://library-visual.example/novel", "轻小说封面测试", novelCover
+        ).copy(favorite = true, category = "轻小说", chapterCount = 8,
+            lastChapterUrl = "https://library-visual.example/chapter/1",
+            lastChapterTitle = "第一章", lastReadAt = 1L)
+        kotlinx.coroutines.runBlocking {
+            dao.insert(fixture)
+            dao.insert(novel)
+        }
         try {
             val cardTag = "library-grid-card-${fixture.id}"
             composeRule.waitUntil(20_000) {
                 composeRule.onAllNodesWithTag(cardTag).fetchSemanticsNodes().isNotEmpty()
             }
+            composeRule.waitUntil(20_000) {
+                composeRule.onAllNodesWithTag("library-grid-card-${novel.id}").fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithTag(cardTag).assertIsDisplayed()
+            composeRule.onNodeWithTag("library-grid-card-${novel.id}").assertIsDisplayed()
+            captureScreenshot("library-populated-grid")
+            composeRule.onNodeWithTag("library-filter-toggle").performClick()
+            composeRule.onNodeWithTag("library-layout-list").performClick()
+            composeRule.onNodeWithText("封面管理测试").assertIsDisplayed()
+            captureScreenshot("library-populated-list")
+            composeRule.onNodeWithTag("library-layout-grid").performClick()
+            composeRule.onNodeWithTag("library-filter-toggle").performClick()
             composeRule.onNodeWithTag(cardTag).performTouchInput { longClick() }
             composeRule.onNodeWithText("分类").performClick()
             composeRule.onNode(hasSetTextAction()).performTextReplacement("测试分类")
@@ -72,7 +102,11 @@ class MihonHomeNavigationUiTest {
             composeRule.onNodeWithText("取消").performClick()
             assertTrue(kotlinx.coroutines.runBlocking { dao.get(fixture.id) != null })
         } finally {
-            kotlinx.coroutines.runBlocking { dao.delete(fixture.id) }
+            kotlinx.coroutines.runBlocking {
+                dao.delete(fixture.id)
+                dao.delete(novel.id)
+            }
+            fixtureDir.deleteRecursively()
         }
         assertTrue(
             "Mihon-style library should keep category chips collapsed by default",
@@ -125,6 +159,29 @@ class MihonHomeNavigationUiTest {
 
         composeRule.onNodeWithTag("navigation-tab-more").performClick()
         composeRule.onNodeWithText("完整备份 v1").fetchSemanticsNode()
+    }
+
+    /** Deterministic synthetic cover; visual QA does not depend on network image hosts. */
+    private fun createFixtureCover(file: File, color: Int, title: String): String {
+        val bitmap = Bitmap.createBitmap(240, 360, Bitmap.Config.ARGB_8888)
+        try {
+            val canvas = android.graphics.Canvas(bitmap)
+            val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+            canvas.drawColor(color)
+            paint.color = android.graphics.Color.WHITE
+            paint.alpha = 180
+            canvas.drawCircle(120f, 130f, 58f, paint)
+            paint.alpha = 255
+            paint.textSize = 30f
+            paint.textAlign = android.graphics.Paint.Align.CENTER
+            canvas.drawText(title, 120f, 280f, paint)
+            FileOutputStream(file).use {
+                check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it))
+            }
+        } finally {
+            bitmap.recycle()
+        }
+        return android.net.Uri.fromFile(file).toString()
     }
 
     private fun captureScreenshot(name: String) {
