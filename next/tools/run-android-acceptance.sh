@@ -115,8 +115,8 @@ log_path, destination, cls = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2]
 expected = {
     "MangaMainActivityUiTest": ["manga-search-results", "manga-source-acceptance-manager"],
     "MihonHomeNavigationUiTest": [
-        "library-default", "library-filter-expanded", "browse-overview",
-        "browse-extensions", "browse-manga",
+        "library-default", "library-populated-grid", "library-populated-list",
+        "library-filter-expanded", "browse-overview", "browse-extensions", "browse-manga",
     ],
 }[cls]
 pattern = re.compile(r"SCREENSHOT_CHUNK name=(\S+) part=(\d+)/(\d+) data=([A-Za-z0-9+/=]+)")
