@@ -9,6 +9,8 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -119,5 +121,62 @@ class BrowseResultCardsUiTest {
         composeRule.onNodeWithText("返回").performClick()
         composeRule.onNodeWithTag("novel-detail-panel").assertIsDisplayed()
         composeRule.runOnIdle { assertEquals(1, opened) }
+    }
+
+    @Test
+    fun novelReaderSettingsAndParagraphPositionSurviveReopening() {
+        val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
+        val store = io.github.hgwdwi.tsubakireader.next.reader.NovelReaderStore(context)
+        val old = store.preferences()
+        val default = io.github.hgwdwi.tsubakireader.next.reader.NovelReaderPreferences()
+        val chapterKey = "novel-resume-fixture:" + java.util.UUID.randomUUID()
+        val text = (0..39).joinToString("\n") { "独立段落 $it：" + "测试正文。".repeat(20) }
+        val contentKey = io.github.hgwdwi.tsubakireader.next.reader.novelReaderDigest("false:" + text)
+        var reading by androidx.compose.runtime.mutableStateOf(true)
+        try {
+            store.savePreferences(default)
+            composeRule.setContent {
+                MaterialTheme {
+                    if (reading) {
+                        io.github.hgwdwi.tsubakireader.next.reader.NovelReaderScreen(
+                            bookTitle = "阅读位置测试", chapterKey = chapterKey, chapterTitle = "测试章节",
+                            content = io.github.hgwdwi.tsubakireader.next.source.NovelContent(
+                                "测试章节", text, null, null
+                            ),
+                            busy = false, errorMessage = "", canPrevious = false, canNext = false,
+                            onClose = { reading = false }, onPrevious = {}, onNext = {}, onRetry = {}
+                        )
+                    } else {
+                        androidx.compose.material3.Button(onClick = { reading = true }) {
+                            androidx.compose.material3.Text("重新打开")
+                        }
+                    }
+                }
+            }
+            composeRule.onNodeWithTag("novel-settings").performClick()
+            composeRule.onNodeWithTag("novel-font-size").performSemanticsAction(
+                androidx.compose.ui.semantics.SemanticsActions.SetProgress
+            ) { it(24f) }
+            composeRule.onNodeWithTag("novel-font-SERIF").performClick()
+            composeRule.onNodeWithTag("novel-theme-LIGHT").performClick()
+            composeRule.onNodeWithTag("novel-settings-done").performClick()
+            assertEquals(24, store.preferences().fontSize)
+            assertEquals(io.github.hgwdwi.tsubakireader.next.reader.NovelReaderFont.SERIF, store.preferences().font)
+            assertEquals(io.github.hgwdwi.tsubakireader.next.reader.NovelReaderTheme.LIGHT, store.preferences().theme)
+            composeRule.onNodeWithTag("novel-reader-content").performScrollToIndex(12)
+            composeRule.onNodeWithText("独立段落 12：", substring = true).assertIsDisplayed()
+            composeRule.onNodeWithText("返回").performClick()
+            composeRule.waitForIdle()
+            assertEquals(12, store.restore(chapterKey, contentKey, "different-layout", 40).first)
+            assertEquals(0, store.restore(chapterKey, contentKey, "different-layout", 40).second)
+            assertEquals(0 to 0, store.restore(chapterKey, "changed-content", "different-layout", 40))
+            assertEquals(0 to 0, store.restore(chapterKey + ":different-work", contentKey, "different-layout", 40))
+            composeRule.onNodeWithText("重新打开").performClick()
+            composeRule.onNodeWithText("独立段落 12：", substring = true).assertIsDisplayed()
+            composeRule.onNodeWithText("返回").performClick()
+        } finally {
+            composeRule.runOnIdle { reading = false }
+            store.savePreferences(old)
+        }
     }
 }
