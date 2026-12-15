@@ -87,7 +87,7 @@ class MangaReaderStoreTest {
         assertTrue(smallStarted.isCompleted)
     }
 
-    @Test fun cancelledDecodeReleasesPartiallyAcquiredPixelBudget() = runBlocking {
+    @Test fun cancelledLargeReservationDoesNotBlockSmallerQueuedDecode() = runBlocking {
         val scheduler = ReaderImageDecodeScheduler(maxConcurrentDecodes = 3, maxPixelUnits = 8)
         val largeStarted = CompletableDeferred<Unit>()
         val releaseLarge = CompletableDeferred<Unit>()
@@ -108,23 +108,25 @@ class MangaReaderStoreTest {
             }
         }
         delay(100)
-        assertFalse("The second decode should wait for its remaining two memory units",
+        assertFalse("A 4 MP request must wait while only 2 MP units remain",
             blockedStarted.isCompleted)
 
-        blocked.cancelAndJoin()
         val small = launch(Dispatchers.Default) {
             scheduler.withPermit(expectedPixels = 2_000_000L) {
                 smallStarted.complete(Unit)
             }
         }
-        withTimeout(3_000) {
-            smallStarted.await()
-        }
+        delay(100)
+        assertFalse("The smaller request must preserve FIFO order behind the queued large request",
+            smallStarted.isCompleted)
+
+        blocked.cancelAndJoin()
+        withTimeout(3_000) { smallStarted.await() }
 
         releaseLarge.complete(Unit)
         large.join()
         small.join()
-        assertTrue("Cancellation must return every partially acquired memory unit", smallStarted.isCompleted)
+        assertTrue("Removing a cancelled waiter must wake the next request", smallStarted.isCompleted)
     }
 
     @Test fun readerTileScrollPositionPersistsIndexAndOffsetAndRejectsStaleTileGeometry() {
