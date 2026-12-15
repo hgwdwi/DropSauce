@@ -11,7 +11,6 @@ import androidx.compose.material.icons.filled.NavigateBefore
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.Icons
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.rememberTransformableState
 import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.horizontalScroll
@@ -634,7 +633,7 @@ private fun MangaDoublePageSpread(
             }
             .pointerInput(transformEnabled, zoom, pan, viewportSize) {
                 if (transformEnabled) {
-                    detectTapGestures(onDoubleTap = { tapOffset ->
+                    detectDoubleTapWithoutConsuming { tapOffset ->
                         val viewport = Size(viewportSize.width.toFloat(), viewportSize.height.toFloat())
                         val transform = toggleReaderDoubleTapZoom(
                             currentScale = zoom,
@@ -812,7 +811,7 @@ private fun ReaderImage(
                             val callback = onTransform
                             val currentBitmap = bitmap
                             if (transformEnabled && callback != null && currentBitmap != null) {
-                                detectTapGestures(onDoubleTap = { tapOffset ->
+                                detectDoubleTapWithoutConsuming { tapOffset ->
                                     val transform = toggleReaderDoubleTapZoom(
                                         currentScale = zoom,
                                         currentTranslation = pan,
@@ -869,7 +868,7 @@ private fun ReaderImage(
                                 val callback = onTransform
                                 val currentBitmap = bitmap
                                 if (transformEnabled && callback != null && currentBitmap != null) {
-                                    detectTapGestures(onDoubleTap = { tapOffset ->
+                                    detectDoubleTapWithoutConsuming { tapOffset ->
                                         val transform = toggleReaderDoubleTapZoom(
                                             currentScale = zoom,
                                             currentTranslation = pan,
