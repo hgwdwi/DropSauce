@@ -8,10 +8,10 @@ import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
@@ -25,6 +25,10 @@ class MangaReaderStore(context: Context) {
     private val directory = File(app.cacheDir, "manga-reader-v1")
     private val offline = MangaOfflineChapterStore(app)
     private val prefs = app.getSharedPreferences("manga-reader-progress-v1", Context.MODE_PRIVATE)
+    private val prefetchScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val prefetchScheduler = MangaPageLoadScheduler(prefetchScope) { session, position ->
+        prefetchPage(session, position)
+    }
 
     fun mode(): MangaReadingMode = runCatching {
         MangaReadingMode.valueOf(prefs.getString("mode", MangaReadingMode.VERTICAL.name).orEmpty())
@@ -63,6 +67,22 @@ class MangaReaderStore(context: Context) {
             .putInt("tile-index:$pageKey", tileIndex.coerceIn(0, tileCount - 1))
             .putInt("tile-offset:$pageKey", scrollOffset.coerceAtLeast(0))
             .apply()
+    }
+
+    /** Replaces any older speculative page-load plan. */
+    fun schedulePrefetch(session: MangaReaderSession, position: Int) {
+        prefetchScheduler.schedule(session, position)
+    }
+
+    /** Visible page loads call this before fetching so speculative work yields its permit. */
+    fun cancelPrefetch() {
+        prefetchScheduler.cancelPrefetch()
+    }
+
+    /** Releases reader-owned background work when the screen leaves composition. */
+    fun dispose() {
+        prefetchScheduler.cancelAll()
+        prefetchScope.cancel()
     }
 
     /**
@@ -187,27 +207,31 @@ class MangaReaderStore(context: Context) {
             MangaImageDecoder.decode(imageBytes(session, position, refresh))
         }
 
-    suspend fun prefetch(session: MangaReaderSession, position: Int) = coroutineScope {
-        // Fetch the next two logical pages together. DOWNLOAD_SLOTS still enforces the
-        // global limit of two simultaneous network/decode operations.
-        prefetchPositions(position, session.pages.size).map { next ->
-            async {
-                coroutineContext.ensureActive()
-                // Keep only encoded files, not decoded bitmaps, for off-screen prefetch.
-                try {
-                    imageBytes(session, next)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    // A visible page has its own retry action.
-                }
-            }
-        }.awaitAll()
-        Unit
+    /**
+     * Compatibility entry point for deterministic callers/tests. Production UI uses
+     * [schedulePrefetch], which is cancellable and keeps only the newest plan alive.
+     */
+    suspend fun prefetch(session: MangaReaderSession, position: Int) {
+        prefetchPositions(position, session.pages.size).forEach { next ->
+            prefetchPage(session, next)
+        }
+    }
+
+    internal suspend fun prefetchPage(session: MangaReaderSession, position: Int) {
+        coroutineContext.ensureActive()
+        try {
+            // Keep encoded files only; never retain decoded off-screen Bitmaps.
+            imageBytes(session, position)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // A visible page has its own retry action.
+        }
     }
 
     suspend fun clearCache() {
-        // Invalidate any older in-flight fetch before removing current cache entries.
+        // Stop speculative work and invalidate older in-flight fetches before pruning.
+        cancelPrefetch()
         CACHE_EPOCH.incrementAndGet()
         withContext(Dispatchers.IO) {
             CACHE_LOCK.withLock {
