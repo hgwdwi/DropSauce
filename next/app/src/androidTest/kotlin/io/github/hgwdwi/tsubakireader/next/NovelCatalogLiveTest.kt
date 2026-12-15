@@ -22,6 +22,41 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class NovelCatalogLiveTest {
+    @Test fun probesCurrentLkPublicBookWithoutEnablingSource(): Unit = runBlocking {
+        assumeTrue("Live network explicitly enabled",
+            InstrumentationRegistry.getArguments().getString("liveNetwork") == "true")
+        val base = "https://www.lightnovel.fun"
+        val source = SourceDescriptor("lk-public-probe", "LK public probe", base,
+            """{"bookSourceUrl":"$base","ruleToc":{"chapterList":"a"}}""", false)
+        val engine = LegadoNovelSourceEngine()
+        val attempt = runCatching {
+            val detail = engine.loadDetail(source, "$base/book/33301")
+            val chapters = engine.loadChapters(source, detail)
+            require(chapters.size == 2) { "Expected two public chapters in diagnostic fixture" }
+            val content = chapters.map { engine.loadContent(source, it) }
+            require(content.all {
+                !it.isTruncated && io.github.hgwdwi.tsubakireader.next.source.NovelContentAcceptance.rejectionReason(it.text) == null
+            }) { "Incomplete or insufficient public prose" }
+            val fingerprints = content.map {
+                io.github.hgwdwi.tsubakireader.next.source.NovelContentAcceptance.fingerprint(it.text)
+            }
+            require(fingerprints.distinct().size == 2) { "Duplicate chapter text" }
+            content.sumOf { it.text.length }
+        }
+        val error = attempt.exceptionOrNull()
+        if (error is kotlinx.coroutines.CancellationException) throw error
+        if (attempt.isSuccess) {
+            Log.i("MangaAcceptance", "LIVE_LK_PUBLIC_BOOK_PASS chapters=2 chars=" + attempt.getOrThrow() +
+                " enabled=false search_verified=NO")
+        } else {
+            Log.w("MangaAcceptance", "LIVE_LK_PUBLIC_BOOK_NOT_PASSED reason=" +
+                (error?.javaClass?.simpleName ?: "unknown") + " enabled=false search_verified=NO")
+        }
+        // This is an optional source diagnostic, not a complete source-verification pass.
+        assertFalse(source.enabled)
+        Unit
+    }
+
     @Test fun importsRealUpstreamPacksWithoutEnablingUnverifiedSources(): Unit = runBlocking {
         assumeTrue("Live network explicitly enabled",
             InstrumentationRegistry.getArguments().getString("liveNetwork") == "true")
