@@ -10,7 +10,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -33,14 +37,17 @@ internal fun NovelDetailPanel(
     sourceName: String,
     chapterCount: Int,
     isFavorite: Boolean,
-    onFavorite: () -> Unit
+    onFavorite: () -> Unit,
+    resumeChapterTitle: String? = null,
+    hasReadingProgress: Boolean = false,
+    onRead: (() -> Unit)? = null,
 ) {
     var descriptionExpanded by remember(detail.title) { mutableStateOf(false) }
     val description = detail.description?.trim().orEmpty()
 
-    Card(modifier = Modifier.fillMaxWidth().testTag("novel-detail-panel")) {
+    Column(modifier = Modifier.fillMaxWidth().testTag("novel-detail-panel")) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(14.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(
@@ -70,6 +77,7 @@ internal fun NovelDetailPanel(
                     Text(
                         detail.title,
                         style = MaterialTheme.typography.titleLarge,
+                        maxLines = 3, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.testTag("novel-detail-title")
                     )
                     detail.author?.takeIf(String::isNotBlank)?.let {
@@ -87,6 +95,22 @@ internal fun NovelDetailPanel(
                 }
             }
 
+            FilledTonalButton(
+                onClick = onFavorite,
+                modifier = Modifier.testTag("novel-detail-favorite")
+            ) {
+                Text(if (isFavorite) "已加入书架" else "加入书架")
+            }
+            if (onRead != null && resumeChapterTitle != null) {
+                Button(onClick = onRead, modifier = Modifier.fillMaxWidth().testTag("novel-detail-resume")) {
+                    Icon(Icons.Filled.PlayArrow, contentDescription = null)
+                    Column(Modifier.padding(start = 8.dp).weight(1f)) {
+                        Text(if (hasReadingProgress) "继续阅读" else "开始阅读")
+                        Text(resumeChapterTitle, style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
             if (description.isNotBlank()) {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text("简介", style = MaterialTheme.typography.labelMedium,
@@ -108,12 +132,7 @@ internal fun NovelDetailPanel(
                 }
             }
 
-            Button(
-                onClick = onFavorite,
-                modifier = Modifier.fillMaxWidth().testTag("novel-detail-favorite")
-            ) {
-                Text(if (isFavorite) "★ 已加入书架 · 取消收藏" else "＋ 加入书架")
-            }
+
         }
     }
 }
