@@ -6,9 +6,6 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerInputScope
-import androidx.compose.ui.input.pointer.calculateCentroid
-import androidx.compose.ui.input.pointer.calculatePan
-import androidx.compose.ui.input.pointer.calculateZoom
 import androidx.compose.ui.input.pointer.positionChange
 import kotlin.math.min
 
@@ -37,15 +34,28 @@ internal suspend fun PointerInputScope.detectReaderImageTransformGestures(
         do {
             val event = awaitPointerEvent(PointerEventPass.Initial)
             val pressed = event.changes.filter { it.pressed }
+            val pointerCountChanged = event.changes.any { it.pressed != it.previousPressed }
             when {
-                pressed.size >= 2 -> {
-                    val zoomChange = event.calculateZoom()
-                    val panChange = event.calculatePan()
+                pressed.size >= 2 && !pointerCountChanged -> {
+                    val currentCentroid = pressed.fold(Offset.Zero) { total, change ->
+                        total + change.position
+                    } / pressed.size.toFloat()
+                    val previousCentroid = pressed.fold(Offset.Zero) { total, change ->
+                        total + change.previousPosition
+                    } / pressed.size.toFloat()
+                    val currentSpan = pressed.fold(0f) { total, change ->
+                        total + (change.position - currentCentroid).getDistance()
+                    } / pressed.size
+                    val previousSpan = pressed.fold(0f) { total, change ->
+                        total + (change.previousPosition - previousCentroid).getDistance()
+                    } / pressed.size
+                    val zoomChange = if (previousSpan > 0f) currentSpan / previousSpan else 1f
+                    val panChange = currentCentroid - previousCentroid
                     if (zoomChange != 1f || panChange != Offset.Zero) {
                         val next = updateReaderImageTransform(
                             currentScale = scale,
                             currentTranslation = translation,
-                            centroid = event.calculateCentroid(useCurrent = true),
+                            centroid = currentCentroid,
                             zoomChange = zoomChange,
                             panChange = panChange,
                             viewport = viewport(),
@@ -57,7 +67,7 @@ internal suspend fun PointerInputScope.detectReaderImageTransformGestures(
                         event.changes.forEach { if (it.pressed) it.consume() }
                     }
                 }
-                pressed.size == 1 && scale > 1.001f -> {
+                pressed.size == 1 && !pointerCountChanged && scale > 1.001f -> {
                     val change = pressed.single()
                     val panChange = change.positionChange()
                     if (panChange != Offset.Zero) {
