@@ -280,6 +280,27 @@ class MangaOfflineChapterStore(context: Context) {
             .getOrNull()
     }
 
+    /** Invalidate only the damaged page, preserving all other downloaded pages.
+     * The chapter lock and byte comparison avoid removing a newly downloaded replacement.
+     */
+    internal suspend fun invalidateCorruptPage(
+        session: MangaReaderSession,
+        position: Int,
+        observedBytes: ByteArray,
+    ) = withContext(Dispatchers.IO) {
+        if (position !in session.pages.indices) return@withContext
+        val key = session.chapterKey
+        val lock = CHAPTER_LOCKS[(key.hashCode() and Int.MAX_VALUE) % CHAPTER_LOCKS.size]
+        lock.withLock {
+            val file = File(File(root, key), "${session.pages[position].pageNumber}.img")
+            if (file.isFile && file.length() == observedBytes.size.toLong()) {
+                val unchanged = runCatching { file.readBytes().contentEquals(observedBytes) }
+                    .getOrDefault(false)
+                if (unchanged) file.delete()
+            }
+        }
+    }
+
     suspend fun delete(chapterKey: String): Boolean = withContext(Dispatchers.IO) {
         if (!chapterKey.matches(Regex("[a-f0-9]{64}"))) return@withContext false
         val lock = CHAPTER_LOCKS[(chapterKey.hashCode() and Int.MAX_VALUE) % CHAPTER_LOCKS.size]
