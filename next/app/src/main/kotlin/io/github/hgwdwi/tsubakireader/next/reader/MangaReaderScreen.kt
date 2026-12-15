@@ -163,7 +163,9 @@ fun MangaReaderScreen(initialSession: MangaReaderSession, onClose: () -> Unit,
         logicalPageForSliderIndex(it.roundToInt(), toolbarSession.pages.size, mode.isDoublePage)
     }
     fun finishSliderJump() {
-        val target = previewLogicalPage
+        val target = sliderPreview?.let {
+            logicalPageForSliderIndex(it.roundToInt(), toolbarSession.pages.size, mode.isDoublePage)
+        }
         sliderPreview = null
         if (!busy && target != null) requestJump(target)
     }
