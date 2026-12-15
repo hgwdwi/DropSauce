@@ -1,18 +1,94 @@
 package io.github.hgwdwi.tsubakireader.next.reader
 
 import android.graphics.Bitmap
+import java.util.ArrayDeque
 import java.util.concurrent.atomic.AtomicReference
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+
+/**
+ * Atomically reserves weighted memory units. A queued large decode never holds a
+ * partial reservation that could block a smaller visible decode from using free memory.
+ */
+private class ReaderPixelMemoryBudget(private val maxUnits: Int) {
+    private data class Waiter(
+        val units: Int,
+        val ready: CompletableDeferred<Unit> = CompletableDeferred(),
+        var granted: Boolean = false,
+    )
+
+    private val lock = Mutex()
+    private val waiters = ArrayDeque<Waiter>()
+    private var availableUnits = maxUnits
+
+    suspend fun acquire(units: Int) {
+        require(units in 1..maxUnits)
+        val waiter = Waiter(units)
+        val acquiredImmediately = lock.withLock {
+            if (waiters.isEmpty() && availableUnits >= units) {
+                availableUnits -= units
+                waiter.granted = true
+                true
+            } else {
+                waiters.addLast(waiter)
+                false
+            }
+        }
+        if (acquiredImmediately) return
+
+        try {
+            waiter.ready.await()
+        } catch (cancelled: CancellationException) {
+            withContext(NonCancellable) {
+                lock.withLock {
+                    if (waiter.granted) {
+                        availableUnits += units
+                        waiter.granted = false
+                    } else {
+                        waiters.remove(waiter)
+                    }
+                    grantWaitingDecodes()
+                }
+            }
+            throw cancelled
+        }
+    }
+
+    suspend fun release(units: Int) {
+        withContext(NonCancellable) {
+            lock.withLock {
+                availableUnits += units
+                check(availableUnits <= maxUnits) { "Reader pixel budget released more than it reserved" }
+                grantWaitingDecodes()
+            }
+        }
+    }
+
+    /** Must be called with [lock] held. */
+    private fun grantWaitingDecodes() {
+        while (waiters.isNotEmpty()) {
+            val next = waiters.first()
+            if (availableUnits < next.units) return
+            waiters.removeFirst()
+            availableUnits -= next.units
+            next.granted = true
+            next.ready.complete(Unit)
+        }
+    }
+}
 
 /**
  * Bounds concurrent native Bitmap allocations by both decode count and estimated
  * peak pixel memory. One memory unit represents one million pixel-equivalents.
  *
- * Large AVIF decodes can hold source planes while producing a target Bitmap, so
- * callers pass a conservative estimate from image metadata. Requests larger than
- * the whole budget reserve every unit and therefore run exclusively.
+ * Large AVIF decodes reserve more memory units because source planes and a full-size
+ * fallback bitmap may coexist with the bounded Android output.
  */
 internal class ReaderImageDecodeScheduler(
     maxConcurrentDecodes: Int,
@@ -24,7 +100,7 @@ internal class ReaderImageDecodeScheduler(
     }
 
     private val concurrentPermits = Semaphore(maxConcurrentDecodes)
-    private val pixelPermits = Semaphore(maxPixelUnits)
+    private val pixelBudget = ReaderPixelMemoryBudget(maxPixelUnits)
     private val capacity = maxPixelUnits
 
     suspend fun <T> withPermit(
@@ -37,19 +113,15 @@ internal class ReaderImageDecodeScheduler(
             .toInt()
             .coerceAtLeast(1)
 
-        var acquiredPixelUnits = 0
-        var acquiredConcurrentSlot = false
+        concurrentPermits.acquire()
+        var pixelBudgetAcquired = false
         try {
-            concurrentPermits.acquire()
-            acquiredConcurrentSlot = true
-            repeat(requiredUnits) {
-                pixelPermits.acquire()
-                acquiredPixelUnits++
-            }
+            pixelBudget.acquire(requiredUnits)
+            pixelBudgetAcquired = true
             return block()
         } finally {
-            repeat(acquiredPixelUnits) { pixelPermits.release() }
-            if (acquiredConcurrentSlot) concurrentPermits.release()
+            if (pixelBudgetAcquired) pixelBudget.release(requiredUnits)
+            concurrentPermits.release()
         }
     }
 
