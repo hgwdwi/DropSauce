@@ -70,10 +70,10 @@ data class MangaImageInfo internal constructor(
 /**
  * Bounded raster decoder shared by the reader and instrumented acceptance tests.
  *
- * JPEG/PNG/WebP use Android's platform bitmap decoders. AVIF uses libavif's native scaling;
- * JPEG XL uses libjxl scanline callbacks to write sampled pixels directly into a bounded
- * Android Bitmap. Neither format requires a full-resolution Android output buffer.
- * Platform-supported raster formats retain the existing region-tile path.
+ * JPEG/PNG/WebP use Android's platform bitmap decoders. AVIF uses libavif's native scaling,
+ * with a pixel-capped full-resolution fallback only when libavif cannot scale an extra-tall source.
+ * JPEG XL uses libjxl scanline callbacks to write sampled pixels directly into a bounded Android
+ * Bitmap. Platform-supported raster formats retain the existing region-tile path.
  */
 object MangaImageDecoder {
     private const val MAX_ENCODED_BYTES = 20 * 1024 * 1024
