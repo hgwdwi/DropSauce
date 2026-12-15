@@ -312,13 +312,16 @@ class LegadoNovelSourceEngine(
             val text = LegadoCssRuleEvaluator.value(document, "@css:.nvl-content@all").let(::normalizeContent)
             if (text.isBlank() || NovelContentAcceptance.isAccessNotice(text))
                 throw LegadoSourceException("CONTENT_ACCESS", "没有可读取正文或访问受限")
-            return NovelContent(chapter.title, text, null, null)
+            return NovelContent(chapter.title, text, null, null,
+                isTruncated = NovelContentAcceptance.hasIncompleteNotice(text))
         }
         if (LkNovelJsonDecoder.applies(config.baseUrl) && declaredContentRule.contains("window.__NUXT__")) {
             val url = config.resolve(chapter.url)
             require(LkNovelJsonDecoder.applies(url)) { "LK 正文链接超出允许域名" }
             val response = transport.get(url, config.headers, config.responseCharsetName())
-            return LkNovelJsonDecoder.content(response, chapter.copy(url = url))
+            val content = LkNovelJsonDecoder.content(response, chapter.copy(url = url))
+            return content.copy(isTruncated = content.isTruncated ||
+                NovelContentAcceptance.hasIncompleteNotice(content.text))
         }
         val nativeBilinovelPagination = BilinovelPublicPagination.applies(config.baseUrl, rules.string("nextContentUrl"))
         val contentRule = if (nativeBilinovelPagination) "@css:#acontent@all" else declaredContentRule
@@ -371,6 +374,13 @@ class LegadoNovelSourceEngine(
                 break
             }
             contentPages += pageText
+            // A site's explicit partial-load notice invalidates completeness even
+            // when the preceding prose exceeds the acceptance length threshold.
+            if (NovelContentAcceptance.hasIncompleteNotice(pageText)) {
+                invalidPagination = true
+                remainingPageUrl = null
+                break
+            }
 
             if (contentPages.size == 1) {
                 val previous = ruleValue(document, rules.string("preContentUrl")).lineSequence().first()
