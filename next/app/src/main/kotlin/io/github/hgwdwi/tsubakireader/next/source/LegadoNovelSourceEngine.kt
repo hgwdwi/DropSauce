@@ -308,8 +308,19 @@ class LegadoNovelSourceEngine(
         val config = LegadoSourceConfig.parse(source)
         val rules = config.ruleObject("ruleContent")
         if (chapter.locked) throw LegadoSourceException("CONTENT_ACCESS", "章节受限；不会自动解锁")
-        if (LkNovelJsonDecoder.applies(config.baseUrl) && LkPublicDirectory.isReaderUrl(config.resolve(chapter.url)))
-            throw LegadoSourceException("UNSUPPORTED_RULE", "LK 新版正文选择器尚未完成真实验证")
+        if (LkNovelJsonDecoder.applies(config.baseUrl) && LkPublicDirectory.isReaderUrl(config.resolve(chapter.url))) {
+            val url = config.resolve(chapter.url)
+            val response = transport.get(url, config.headers, config.responseCharsetName())
+            val document = Jsoup.parse(response, url)
+            // Observed in the public LK raw-HTML probe. Exclude navigation and comments.
+            val container = document.select(".reader-text").singleOrNull()
+                ?: throw LegadoSourceException("LK_PUBLIC_CONTENT", "未找到唯一公开正文容器")
+            val text = normalizeContent(container.outerHtml())
+            if (text.isBlank() || NovelContentAcceptance.isAccessNotice(text))
+                throw LegadoSourceException("CONTENT_ACCESS", "正文为空或需要访问权限")
+            return NovelContent(chapter.title, text, null, null,
+                isTruncated = NovelContentAcceptance.hasIncompleteNotice(text))
+        }
         val declaredContentRule = rules.requiredString("content", "ruleContent.content")
         if (MasiroStaticDirectory.applies(config.baseUrl) && declaredContentRule.contains(".nvl-content")) {
             val url = config.resolve(chapter.url)
