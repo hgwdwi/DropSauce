@@ -11,7 +11,8 @@ import androidx.compose.material.icons.filled.NavigateBefore
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.Icons
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.rememberTransformableState
+import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -25,9 +26,11 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
@@ -65,6 +68,7 @@ fun MangaReaderScreen(initialSession: MangaReaderSession, onClose: () -> Unit,
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
     var zoom by remember(session.chapterKey, mode) { mutableStateOf(1f) }
+    var pan by remember(session.chapterKey, mode) { mutableStateOf(Offset.Zero) }
     var controlsVisible by remember { mutableStateOf(true) }
     val scope = rememberCoroutineScope()
     DisposableEffect(store) {
@@ -77,7 +81,11 @@ fun MangaReaderScreen(initialSession: MangaReaderSession, onClose: () -> Unit,
         val next = if (mode.isDoublePage) {
             firstPageIndexForSpread(spreadIndexForPage(requested, session.pages.size), session.pages.size)
         } else requested
-        if (position != next) { position = next; zoom = 1f }
+        if (position != next) {
+            position = next
+            zoom = 1f
+            pan = Offset.Zero
+        }
         store.save(session, next)
         continuousSession = session
         continuousPosition = next
@@ -149,6 +157,7 @@ fun MangaReaderScreen(initialSession: MangaReaderSession, onClose: () -> Unit,
                 TextButton(enabled = (jumpText.toIntOrNull()?.let { it in 1..toolbarSession.pages.size } == true), onClick = {
                     jump = (jumpText.toIntOrNull() ?: 1) - 1
                     zoom = 1f
+                    pan = Offset.Zero
                     jumpDialog = false
                 }) { Text("跳转") }
             },
@@ -255,6 +264,7 @@ fun MangaReaderScreen(initialSession: MangaReaderSession, onClose: () -> Unit,
                                         mode = option
                                         store.saveMode(option)
                                         zoom = 1f
+                                        pan = Offset.Zero
                                     },
                                     enabled = !busy,
                                     label = { Text(option.label, maxLines = 1) }
@@ -268,17 +278,20 @@ fun MangaReaderScreen(initialSession: MangaReaderSession, onClose: () -> Unit,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 TextButton(
-                                    onClick = { movePage(-1); zoom = 1f },
+                                    onClick = { movePage(-1); zoom = 1f; pan = Offset.Zero },
                                     enabled = readerPageIndex > 0 && !busy
                                 ) { Text("上一页", color = Color.White) }
                                 TextButton(
-                                    onClick = { zoom = if (zoom >= 3f) 1f else zoom + 1f }
+                                    onClick = {
+                                        zoom = if (zoom >= 3f) 1f else zoom + 1f
+                                        if (zoom == 1f) pan = Offset.Zero
+                                    }
                                 ) {
                                     Icon(Icons.Filled.ZoomIn, contentDescription = null, tint = Color.White)
                                     Text("缩放 ${zoom.toInt()}×", color = Color.White)
                                 }
                                 TextButton(
-                                    onClick = { movePage(1); zoom = 1f },
+                                    onClick = { movePage(1); zoom = 1f; pan = Offset.Zero },
                                     enabled = readerPageIndex < readerPageCount - 1 && !busy
                                 ) { Text("下一页", color = Color.White) }
                             }
@@ -344,9 +357,33 @@ fun MangaReaderScreen(initialSession: MangaReaderSession, onClose: () -> Unit,
                     HorizontalPager(state = pager, modifier = Modifier.fillMaxSize(),
                         reverseLayout = mode.isRightToLeft, userScrollEnabled = !busy && zoom == 1f) { index ->
                         if (mode.isDoublePage) {
-                            MangaDoublePageSpread(store, session, index, mode, zoom)
+                            MangaDoublePageSpread(
+                                store = store,
+                                session = session,
+                                spreadIndex = index,
+                                mode = mode,
+                                zoom = zoom,
+                                pan = pan,
+                                transformEnabled = index == readerPageIndex,
+                                onTransform = { nextZoom, nextPan ->
+                                    zoom = nextZoom
+                                    pan = nextPan
+                                },
+                            )
                         } else {
-                            ReaderImage(store, session, index, vertical = false, zoom = if (index == position) zoom else 1f)
+                            ReaderImage(
+                                store = store,
+                                session = session,
+                                index = index,
+                                vertical = false,
+                                zoom = if (index == position) zoom else 1f,
+                                pan = if (index == position) pan else Offset.Zero,
+                                transformEnabled = index == position,
+                                onTransform = { nextZoom, nextPan ->
+                                    zoom = nextZoom
+                                    pan = nextPan
+                                },
+                            )
                         }
                     }
                 }
@@ -515,21 +552,69 @@ private fun MangaDoublePageSpread(
     session: MangaReaderSession,
     spreadIndex: Int,
     mode: MangaReadingMode,
-    zoom: Float
+    zoom: Float,
+    pan: Offset,
+    transformEnabled: Boolean,
+    onTransform: (Float, Offset) -> Unit,
 ) {
     val pages = visualSpreadPageIndices(spreadIndex, session.pages.size, mode.isRightToLeft)
-    if (pages.size == 1) {
-        // The cover always sits on the right; an unmatched final page follows reading direction.
-        val placeOnRight = spreadIndex == 0 || mode.isRightToLeft
-        Row(Modifier.fillMaxSize()) {
-            if (placeOnRight) Spacer(Modifier.weight(1f))
-            ReaderImage(store, session, pages.single(), vertical = false, zoom = zoom, modifier = Modifier.weight(1f))
-            if (!placeOnRight) Spacer(Modifier.weight(1f))
-        }
-    } else {
-        Row(Modifier.fillMaxSize()) {
-            pages.forEach { page ->
-                ReaderImage(store, session, page, vertical = false, zoom = zoom, modifier = Modifier.weight(1f))
+    var viewportSize by remember(session.chapterKey, spreadIndex, mode) {
+        mutableStateOf(IntSize.Zero)
+    }
+    val transformState = rememberTransformableState { centroid, zoomChange, panChange, _ ->
+        val viewport = Size(viewportSize.width.toFloat(), viewportSize.height.toFloat())
+        val transform = updateReaderImageTransform(
+            currentScale = zoom,
+            currentTranslation = pan,
+            centroid = centroid,
+            zoomChange = zoomChange,
+            panChange = panChange,
+            viewport = viewport,
+            source = viewport,
+        )
+        onTransform(transform.scale, transform.translation)
+    }
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .onSizeChanged { viewportSize = it }
+            .graphicsLayer {
+                scaleX = zoom
+                scaleY = zoom
+                translationX = pan.x
+                translationY = pan.y
+                clip = true
+            }
+            .transformable(
+                state = transformState,
+                canPan = { transformEnabled && zoom > 1f },
+                enabled = transformEnabled,
+            )
+            .then(
+                if (transformEnabled) Modifier.testTag("manga-reader-spread")
+                else Modifier
+            ),
+    ) {
+        if (pages.size == 1) {
+            // The cover always sits on the right; an unmatched final page follows reading direction.
+            val placeOnRight = spreadIndex == 0 || mode.isRightToLeft
+            Row(Modifier.fillMaxSize()) {
+                if (placeOnRight) Spacer(Modifier.weight(1f))
+                ReaderImage(
+                    store, session, pages.single(), vertical = false, zoom = 1f,
+                    modifier = Modifier.weight(1f),
+                )
+                if (!placeOnRight) Spacer(Modifier.weight(1f))
+            }
+        } else {
+            Row(Modifier.fillMaxSize()) {
+                pages.forEach { page ->
+                    ReaderImage(
+                        store, session, page, vertical = false, zoom = 1f,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
             }
         }
     }
@@ -555,13 +640,16 @@ private fun ReaderImage(
     zoom: Float,
     modifier: Modifier = Modifier,
     pageDescription: String? = null,
+    pan: Offset = Offset.Zero,
+    transformEnabled: Boolean = false,
+    onTransform: ((Float, Offset) -> Unit)? = null,
 ) {
     var image by remember(session.chapterKey, index) { mutableStateOf<ReaderBitmapLease?>(null) }
     var tiledPage by remember(session.chapterKey, index) { mutableStateOf<TiledReaderPage?>(null) }
     var failed by remember(session.chapterKey, index) { mutableStateOf(false) }
     var failureMessage by remember(session.chapterKey, index) { mutableStateOf("") }
     var retry by remember(session.chapterKey, index) { mutableStateOf(0) }
-    var pan by remember(session.chapterKey, index, zoom) { mutableStateOf(Offset.Zero) }
+    var viewportSize by remember(session.chapterKey, index) { mutableStateOf(IntSize.Zero) }
 
     LaunchedEffect(session.chapterKey, index, retry, vertical) {
         // A page entering the composed/visible window has priority over speculative work.
@@ -606,6 +694,23 @@ private fun ReaderImage(
     ReaderBitmapLeaseEffect(lease)
     val bitmap = lease?.imageBitmap
     val pageLabel = pageDescription ?: "第 ${session.pages[index].pageNumber + 1} 页"
+    val transformState = rememberTransformableState { centroid, zoomChange, panChange, _ ->
+        val currentBitmap = bitmap
+        val callback = onTransform
+        if (transformEnabled && currentBitmap != null && callback != null) {
+            val viewport = Size(viewportSize.width.toFloat(), viewportSize.height.toFloat())
+            val transform = updateReaderImageTransform(
+                currentScale = zoom,
+                currentTranslation = pan,
+                centroid = centroid,
+                zoomChange = zoomChange,
+                panChange = panChange,
+                viewport = viewport,
+                source = Size(currentBitmap.width.toFloat(), currentBitmap.height.toFloat()),
+            )
+            callback(transform.scale, transform.translation)
+        }
+    }
 
     when {
         vertical && tiledPage != null -> {
@@ -622,21 +727,35 @@ private fun ReaderImage(
                     modifier = modifier.fillMaxWidth().aspectRatio(bitmap.width.toFloat() / bitmap.height),
                     contentScale = ContentScale.FillWidth)
             } else {
-                Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Image(bitmap, contentDescription = pageLabel,
-                        modifier = Modifier.fillMaxSize().graphicsLayer {
-                            scaleX = zoom; scaleY = zoom
-                            translationX = pan.x; translationY = pan.y
-                            clip = true
-                        }.pointerInput(zoom) {
-                            if (zoom > 1f) detectDragGestures { change, delta ->
-                                change.consume()
-                                val maxX = size.width * (zoom - 1f) / 2
-                                val maxY = size.height * (zoom - 1f) / 2
-                                pan = Offset((pan.x + delta.x).coerceIn(-maxX, maxX),
-                                    (pan.y + delta.y).coerceIn(-maxY, maxY))
+                Box(
+                    modifier
+                        .fillMaxSize()
+                        .onSizeChanged { viewportSize = it },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Image(
+                        bitmap = bitmap,
+                        contentDescription = pageLabel,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                scaleX = if (transformEnabled) zoom else 1f
+                                scaleY = if (transformEnabled) zoom else 1f
+                                translationX = if (transformEnabled) pan.x else 0f
+                                translationY = if (transformEnabled) pan.y else 0f
+                                clip = true
                             }
-                        }, contentScale = ContentScale.Fit)
+                            .transformable(
+                                state = transformState,
+                                canPan = { transformEnabled && zoom > 1f },
+                                enabled = transformEnabled,
+                            )
+                            .then(
+                                if (transformEnabled) Modifier.testTag("manga-reader-paged-image")
+                                else Modifier
+                            ),
+                        contentScale = ContentScale.Fit,
+                    )
                 }
             }
         }
