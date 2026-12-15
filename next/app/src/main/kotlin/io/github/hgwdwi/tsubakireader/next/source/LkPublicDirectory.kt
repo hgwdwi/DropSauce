@@ -3,6 +3,12 @@ package io.github.hgwdwi.tsubakireader.next.source
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.jsoup.nodes.Element
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.intOrNull
 
 /** Current public LK routes, separate from the legacy Nuxt /cn/series and /cn/detail routes. */
 internal object LkPublicDirectory {
@@ -63,6 +69,59 @@ internal object LkPublicDirectory {
         return NovelDetail(sourceId, title, null, null, null, bookUrl)
     }
 
+    /** Decode only the observed flat catalogue metadata. Never evaluate JavaScript or decode prose. */
+    private fun nuxtChapters(root: Element, base: HttpUrl, bookId: String, expected: Int): List<NovelChapter>? {
+        val scripts = root.select("script#__NUXT_DATA__")
+        if (scripts.isEmpty()) return null
+        if (scripts.size != 1) fail("LK 目录数据不唯一")
+        val raw = scripts.single().data()
+        if (raw.length > 4 * 1024 * 1024) fail("LK 目录数据超过限制")
+        val table = runCatching { Json.parseToJsonElement(raw) as? JsonArray }.getOrNull()
+            ?: fail("LK 目录不是 JSON 引用表")
+        if (table.size > 200_000) fail("LK 目录引用表超过限制")
+        fun resolve(ref: kotlinx.serialization.json.JsonElement?): kotlinx.serialization.json.JsonElement? {
+            val p = ref as? JsonPrimitive ?: return null
+            if (p.isString) return null
+            return p.intOrNull?.takeIf { it in table.indices }?.let { table[it] }
+        }
+        fun str(row: JsonObject, key: String): String? =
+            (resolve(row[key]) as? JsonPrimitive)?.takeIf { it.isString }?.content
+        fun number(row: JsonObject, key: String): Int? =
+            (resolve(row[key]) as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull
+        fun bool(row: JsonObject, key: String): Boolean? =
+            (resolve(row[key]) as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull
+        fun id(row: JsonObject): String? {
+            val p = resolve(row["id"]) as? JsonPrimitive ?: return null
+            return p.content.takeIf { Regex("[1-9][0-9]{0,18}").matches(it) }
+        }
+        val parents = table.filterIsInstance<JsonObject>().filter {
+            id(it) == bookId && it.containsKey("chapters") && it.containsKey("chapterCount")
+        }
+        val parent = parents.singleOrNull() ?: fail("LK 未找到唯一匹配作品的目录数据")
+        if (bool(parent, "chaptersLoaded") != true || bool(parent, "chaptersLoadError") != false ||
+            number(parent, "chapterCount") != expected) fail("LK 目录未完成加载或数量不一致")
+        val items = resolve(parent["chapters"]) as? JsonArray ?: fail("LK 章节列表无效")
+        if (items.size != expected) fail("LK 完整目录数量不一致")
+        val ids = mutableSetOf<String>()
+        val orders = mutableSetOf<Int>()
+        val chapters = items.map { item ->
+            val row = resolve(item) as? JsonObject ?: fail("LK 章节引用无效")
+            val cid = id(row) ?: fail("LK 章节 ID 无效")
+            val title = str(row, "title")?.trim()?.takeIf { it.isNotBlank() && it.length <= 500 }
+                ?: fail("LK 章节标题无效")
+            val order = number(row, "order")?.takeIf { it >= 0 } ?: fail("LK 章节顺序无效")
+            if (!ids.add(cid) || !orders.add(order)) fail("LK 目录 ID 或顺序重复")
+            // Unknown or inconsistent permission fields always stay locked.
+            val public = str(row, "accessType") == "public" &&
+                bool(row, "locked") == false && bool(row, "unlocked") == true &&
+                bool(row, "braveRequired") == false && bool(row, "coinChapter") == false &&
+                number(row, "coinPrice") == 0 && number(row, "coinListPrice") == 0
+            val url = base.newBuilder().encodedPath("/reader/$bookId/$cid").build().toString()
+            NovelChapter(title, url, order, locked = !public)
+        }.sortedBy { it.order }
+        return chapters.mapIndexed { index, chapter -> chapter.copy(order = index) }
+    }
+
     /** Validate the visible chapter count before treating a public DOM as a complete TOC. */
     fun chapters(root: Element, bookUrl: String): List<NovelChapter> {
         val base = publicUrl(bookUrl) ?: fail("LK 新版作品链接无效")
@@ -72,6 +131,9 @@ internal object LkPublicDirectory {
             .distinct().toList()
         val expected = counts.singleOrNull()?.takeIf { it in 1..MAX_CHAPTERS }
             ?: fail("无法确认完整目录章节数量")
+        nuxtChapters(root, base, bookId, expected)?.let { return it }
+        // A bare DOM has no reliable per-chapter permission metadata. Keep all
+        // entries locked unless the public metadata explicitly confirms access.
         val entries = linkedMapOf<String, NovelChapter>()
         for (anchor in root.select("a[href]")) {
             val target = base.resolve(anchor.attr("href")) ?: continue
@@ -85,7 +147,7 @@ internal object LkPublicDirectory {
             val canonical = base.newBuilder().encodedPath("/reader/$bookId/$cid").build().toString()
             val previous = entries[cid]
             if (previous != null && previous.title != title) fail("同章节 ID 的标题不一致")
-            if (previous == null) entries[cid] = NovelChapter(title, canonical, entries.size)
+            if (previous == null) entries[cid] = NovelChapter(title, canonical, entries.size, locked = true)
             if (entries.size > MAX_CHAPTERS) fail("LK 目录超过安全上限")
         }
         if (entries.size != expected)
