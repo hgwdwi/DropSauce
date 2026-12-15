@@ -21,6 +21,7 @@ import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.List
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -82,10 +83,15 @@ fun MangaReaderScreen(initialSession: MangaReaderSession, onClose: () -> Unit,
     var zoom by remember(session.chapterKey, mode) { mutableStateOf(1f) }
     var controlsVisible by remember { mutableStateOf(true) }
     var settingsVisible by remember { mutableStateOf(false) }
+    var chapterPickerVisible by remember { mutableStateOf(false) }
     var sideTapEnabled by remember { mutableStateOf(store.sideTapEnabled()) }
     var showQuickModes by remember { mutableStateOf(store.showQuickModes()) }
     val scope = rememberCoroutineScope()
-    BackHandler { if (settingsVisible) settingsVisible = false else if (!busy) onClose() }
+    BackHandler {
+        if (chapterPickerVisible) chapterPickerVisible = false
+        else if (settingsVisible) settingsVisible = false
+        else if (!busy) onClose()
+    }
     ReaderImmersiveSystemBars(immersive = !controlsVisible)
 
     fun setPosition(index: Int) {
@@ -144,7 +150,8 @@ fun MangaReaderScreen(initialSession: MangaReaderSession, onClose: () -> Unit,
     })
 
     fun switchChapter(index: Int) {
-        if (busy || index !in session.chapters.indices) return
+        if (busy || index !in session.chapters.indices || session.chapters[index].locked) return
+        if (index == toolbarSession.chapterIndex) return
         busy = true
         error = ""
         val previous = if (mode == MangaReadingMode.WEBTOON) continuousSession else session
@@ -191,6 +198,97 @@ fun MangaReaderScreen(initialSession: MangaReaderSession, onClose: () -> Unit,
             },
             dismissButton = { TextButton(onClick = { jumpDialog = false }) { Text("取消") } }
         )
+    }
+
+    if (chapterPickerVisible) {
+        val chapterListSession = toolbarSession
+        var query by remember { mutableStateOf("") }
+        var offlineKeys by remember { mutableStateOf<Set<String>>(emptySet()) }
+        LaunchedEffect(chapterListSession.bookKey, chapterListSession.revision) {
+            try {
+                offlineKeys = offlineStore.snapshot().chapters
+                    .filter { it.sourceId == chapterListSession.source.id &&
+                        it.bookKey == chapterListSession.bookKey &&
+                        it.sourceRevision == chapterListSession.revision }
+                    .map { it.chapterKey }.toSet()
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) { offlineKeys = emptySet() }
+        }
+        val matching = remember(chapterListSession.chapters, query) {
+            chapterListSession.chapters.indices.filter { index ->
+                query.isBlank() || chapterListSession.chapters[index].title.contains(query.trim(), ignoreCase = true)
+                    || (index + 1).toString() == query.trim()
+            }
+        }
+        val listState = rememberLazyListState(
+            initialFirstVisibleItemIndex = chapterListSession.chapterIndex
+        )
+        LaunchedEffect(query) {
+            val target = matching.indexOf(chapterListSession.chapterIndex).coerceAtLeast(0)
+            if (matching.isNotEmpty()) listState.scrollToItem(if (query.isBlank()) target else 0)
+        }
+        ModalBottomSheet(
+            onDismissRequest = { chapterPickerVisible = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        ) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+                .navigationBarsPadding().testTag("manga-reader-chapter-sheet")) {
+                Text("章节目录", style = MaterialTheme.typography.titleLarge)
+                Text("当前：${chapterListSession.chapter.title}", style = MaterialTheme.typography.bodySmall)
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it.take(120) },
+                    label = { Text("搜索章节") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().testTag("reader-chapter-query"),
+                )
+                Text("共 ${matching.size} / ${chapterListSession.chapters.size} 章",
+                    style = MaterialTheme.typography.bodySmall)
+                if (matching.isEmpty()) {
+                    Text("没有匹配章节", modifier = Modifier.padding(vertical = 24.dp))
+                } else {
+                    LazyColumn(state = listState, modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp)
+                        .testTag("reader-chapter-list")) {
+                        items(matching, key = { it }) { index ->
+                            val chapter = chapterListSession.chapters[index]
+                            val isCurrent = index == chapterListSession.chapterIndex
+                            val offlineKey = offlineStore.chapterKey(chapterListSession.source.id,
+                                chapterListSession.revision, chapterListSession.bookKey, chapter.url)
+                            val isLocal = offlineKey in offlineKeys
+                            val available = !chapter.locked && (isLocal ||
+                                chapterListSession.engine !== OfflineOnlyMangaSourceEngine)
+                            TextButton(
+                                onClick = {
+                                    chapterPickerVisible = false
+                                    if (!isCurrent) switchChapter(index)
+                                },
+                                enabled = !busy && (isCurrent || available),
+                                modifier = Modifier.fillMaxWidth().testTag("reader-chapter-option-$index"),
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(chapter.title, maxLines = 2)
+                                    Text(
+                                        listOfNotNull(
+                                            "第 ${index + 1} 项",
+                                            "当前章节".takeIf { isCurrent },
+                                            "已下载".takeIf { isLocal },
+                                            "锁定".takeIf { chapter.locked },
+                                            "离线不可用".takeIf { !available && !chapter.locked },
+                                        ).joinToString(" · "),
+                                        style = MaterialTheme.typography.bodySmall,
+                                    )
+                                }
+                                if (isCurrent) RadioButton(selected = true, onClick = null)
+                            }
+                            HorizontalDivider()
+                        }
+                    }
+                }
+                TextButton(onClick = { chapterPickerVisible = false }, modifier = Modifier.align(Alignment.End)) {
+                    Text("关闭目录")
+                }
+            }
+        }
     }
 
     if (settingsVisible) {
@@ -271,6 +369,9 @@ fun MangaReaderScreen(initialSession: MangaReaderSession, onClose: () -> Unit,
                         }
                     },
                     actions = {
+                        IconButton(onClick = { chapterPickerVisible = true }, enabled = !busy) {
+                            Icon(Icons.Filled.List, contentDescription = "章节目录")
+                        }
                         IconButton(onClick = { settingsVisible = true }, enabled = !busy) {
                             Icon(Icons.Filled.Settings, contentDescription = "阅读设置")
                         }
@@ -304,7 +405,8 @@ fun MangaReaderScreen(initialSession: MangaReaderSession, onClose: () -> Unit,
                         ) {
                             TextButton(
                                 onClick = { switchChapter(toolbarSession.chapterIndex - 1) },
-                                enabled = !busy && toolbarSession.chapterIndex > 0
+                                enabled = !busy && toolbarSession.chapterIndex > 0 &&
+                                    !toolbarSession.chapters[toolbarSession.chapterIndex - 1].locked
                             ) {
                                 Icon(Icons.Filled.NavigateBefore, contentDescription = null, tint = Color.White)
                                 Text("前一列表章", color = Color.White)
@@ -321,7 +423,8 @@ fun MangaReaderScreen(initialSession: MangaReaderSession, onClose: () -> Unit,
                             }
                             TextButton(
                                 onClick = { switchChapter(toolbarSession.chapterIndex + 1) },
-                                enabled = !busy && toolbarSession.chapterIndex < toolbarSession.chapters.lastIndex
+                                enabled = !busy && toolbarSession.chapterIndex < toolbarSession.chapters.lastIndex &&
+                                    !toolbarSession.chapters[toolbarSession.chapterIndex + 1].locked
                             ) {
                                 Text("后一列表章", color = Color.White)
                                 Icon(Icons.Filled.NavigateNext, contentDescription = null, tint = Color.White)

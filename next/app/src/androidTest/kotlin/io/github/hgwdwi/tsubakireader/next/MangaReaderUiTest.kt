@@ -444,6 +444,23 @@ class MangaReaderUiTest {
                         .fetchSemanticsNodes().isNotEmpty()
             }
             assertTrue("Next chapter page references were not requested", engine.loadedChapters.contains("第二话"))
+
+            // Search and select another chapter without leaving the reader.
+            composeRule.onNodeWithContentDescription("章节目录").performClick()
+            composeRule.onNodeWithTag("reader-chapter-query").performTextReplacement("不存在")
+            composeRule.onNodeWithText("没有匹配章节").assertIsDisplayed()
+            composeRule.onNodeWithTag("reader-chapter-query").performTextReplacement("第一话")
+            composeRule.onNodeWithTag("reader-chapter-option-0").performClick()
+            composeRule.waitUntil(10_000) {
+                composeRule.onAllNodesWithText("第一话").fetchSemanticsNodes().isNotEmpty() &&
+                    composeRule.onAllNodesWithText("3 / 3").fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithContentDescription("章节目录").performClick()
+            composeRule.onNodeWithText("当前章节", substring = true).assertIsDisplayed()
+            composeRule.onNodeWithText("关闭目录").performClick()
+            composeRule.waitUntil(10_000) {
+                composeRule.onAllNodesWithText("3 / 3").fetchSemanticsNodes().isNotEmpty()
+            }
             composeRule.waitUntil(5_000) {
                 progress.any { (chapter, page) -> chapter == "第一话" && page >= 1 }
             }
