@@ -5,6 +5,7 @@ import android.os.Bundle
 import android.util.Log
 import io.github.hgwdwi.tsubakireader.next.backup.ReaderBackupManager
 import io.github.hgwdwi.tsubakireader.next.data.LibraryWork
+import io.github.hgwdwi.tsubakireader.next.data.MangaReaderResumeEntity
 import io.github.hgwdwi.tsubakireader.next.data.LibraryFilter
 import io.github.hgwdwi.tsubakireader.next.data.LibrarySort
 import io.github.hgwdwi.tsubakireader.next.data.LibraryControls
@@ -17,6 +18,8 @@ import io.github.hgwdwi.tsubakireader.next.data.chapterFingerprint
 import io.github.hgwdwi.tsubakireader.next.reader.MangaReaderScreen
 import io.github.hgwdwi.tsubakireader.next.reader.MangaReaderSession
 import io.github.hgwdwi.tsubakireader.next.reader.MangaReaderStore
+import io.github.hgwdwi.tsubakireader.next.reader.MangaReaderSessionRestorer
+import io.github.hgwdwi.tsubakireader.next.reader.MangaReaderRestoreResult
 import io.github.hgwdwi.tsubakireader.next.reader.MangaOfflineChapterStore
 import io.github.hgwdwi.tsubakireader.next.reader.MangaOfflineChapterInfo
 import io.github.hgwdwi.tsubakireader.next.reader.MangaOfflineStorageSnapshot
@@ -504,6 +507,7 @@ private fun TsubakiNextApp(
     onExportFullBackup: () -> Unit,
     onImportFullBackup: () -> Unit
 ) {
+    val appContext = LocalContext.current.applicationContext
     var selectedTab by remember {
         mutableStateOf(if (readerState.mangaReaderSession.value != null) AppTab.Browse else AppTab.Library)
     }
@@ -732,6 +736,114 @@ private fun TsubakiNextApp(
         ShenshiNativeMangaSourceEngine.supports(descriptor(source)) -> shenshiNativeEngine
         GoDaNativeMangaSourceEngine.supports(descriptor(source)) -> goDaNativeEngine
         else -> mangaEngine
+    }
+
+    fun createResumeRecord(
+        session: MangaReaderSession,
+        page: Int,
+        work: LibraryWork? = mangaWork,
+    ): MangaReaderResumeEntity {
+        val matchingWork = work?.takeIf {
+            it.sourceId == session.source.id && it.detailUrl == session.bookKey
+        }
+        return MangaReaderResumeEntity(
+            id = 1,
+            workId = matchingWork?.id,
+            sourceId = session.source.id,
+            sourceName = session.source.name,
+            sourceRevision = session.revision,
+            bookKey = session.bookKey,
+            bookTitle = session.bookTitle,
+            chapterUrl = session.chapter.url,
+            chapterTitle = session.chapter.title,
+            chapterOrder = session.chapter.order,
+            page = page.coerceIn(0, session.pages.lastIndex),
+            readingMode = MangaReaderStore.savedMode(appContext).name,
+            active = true,
+            updatedAtEpochMs = System.currentTimeMillis(),
+        )
+    }
+
+    suspend fun beginResumeSession(
+        session: MangaReaderSession,
+        page: Int,
+        work: LibraryWork? = mangaWork,
+    ) {
+        val record = createResumeRecord(session, page, work)
+        withContext(Dispatchers.IO) { database.mangaReaderResumeDao().begin(record) }
+    }
+
+    fun persistResumeProgress(session: MangaReaderSession, page: Int) {
+        val record = createResumeRecord(session, page)
+        scope.launch(Dispatchers.IO) {
+            database.mangaReaderResumeDao().saveIfNewer(record)
+        }
+    }
+
+    LaunchedEffect(extensionStartupBusy, sources, loadedMihonSourceIds, mangaReaderSession) {
+        if (extensionStartupBusy || mangaReaderSession != null) return@LaunchedEffect
+        val pending = withContext(Dispatchers.IO) { database.mangaReaderResumeDao().get() }
+            ?: return@LaunchedEffect
+        if (!pending.active) return@LaunchedEffect
+
+        val sourceRows = withContext(Dispatchers.IO) { database.sourceDao().getAll() }
+        val restorer = MangaReaderSessionRestorer(
+            findSource = { sourceId -> sourceRows.firstOrNull { it.id == sourceId } },
+            engineFor = { source ->
+                if (source.classification == "MANGA_MIHO_APK" && source.id !in loadedMihonSourceIds) {
+                    error("原漫画扩展尚未加载")
+                }
+                mangaEngineFor(source)
+            },
+            loadOfflinePages = { sourceId, revision, bookKey, chapterUrl ->
+                val key = offlineChapterStore.chapterKey(sourceId, revision, bookKey, chapterUrl)
+                offlineChapterStore.loadPageRefs(key)
+            },
+        )
+        when (val restored = withContext(Dispatchers.IO) { restorer.restore(pending) }) {
+            is MangaReaderRestoreResult.Restored -> {
+                val restoredWork = pending.workId?.let { workId ->
+                    withContext(Dispatchers.IO) { database.libraryDao().get(workId) }
+                }
+                MangaReaderStore.persistMode(
+                    appContext,
+                    runCatching { MangaReadingMode.valueOf(pending.readingMode) }
+                        .getOrDefault(MangaReadingMode.VERTICAL),
+                )
+                selectedTab = AppTab.Browse
+                browseSection = BrowseSection.MANGA
+                selectedMangaSourceId = pending.sourceId
+                mangaWork = restoredWork
+                selectedMangaDetail = restored.detail ?: MangaDetail(
+                    sourceId = pending.sourceId,
+                    title = pending.bookTitle,
+                    description = null,
+                    coverUrl = null,
+                    chapterIndexUrl = pending.bookKey,
+                )
+                mangaChapters = restored.chapters
+                mangaPages = restored.session.pages
+                mangaResumePage = restored.page
+                val nextRecord = createResumeRecord(restored.session, restored.page, restoredWork)
+                withContext(Dispatchers.IO) { database.mangaReaderResumeDao().begin(nextRecord) }
+                mangaReaderSession = restored.session
+                mangaStatusMessage = when {
+                    restored.usedOfflineFallback -> "已从离线章节恢复上次阅读位置"
+                    restored.warning != null -> restored.warning
+                    else -> "已恢复上次漫画阅读位置"
+                }
+                Log.i(
+                    "MangaAcceptance",
+                    "MANGA_PROCESS_RESUME_RESTORE_PASS source=${pending.sourceId} " +
+                        "chapter=${pending.chapterUrl} page=${restored.page} offline=${restored.usedOfflineFallback}",
+                )
+            }
+            is MangaReaderRestoreResult.Unavailable -> {
+                mangaStatusMessage =
+                    "上次阅读暂时无法自动恢复：${restored.reason}。书架进度和离线文件仍保留，可重新打开作品。"
+                Log.w("MangaAcceptance", "MANGA_PROCESS_RESUME_RESTORE_UNAVAILABLE reason=${restored.reason}")
+            }
+        }
     }
 
     fun runSourceTest(source: SourceRecordEntity) {
@@ -1295,11 +1407,17 @@ private fun TsubakiNextApp(
                     mangaBusy = false
                     return@launch
                 }
+                val session = MangaReaderSession(
+                    descriptor(source), source.sourcePackHash, loaded.first.third,
+                    detail.title, work.detailUrl, chapterSnapshot, chapterIndex, normalized
+                )
+                val resumePage = (loaded.first.second?.page
+                    ?: MangaReaderStore.savedPage(appContext, session))
+                    .coerceIn(0, session.pages.lastIndex)
                 mangaPages = normalized
-                mangaResumePage = loaded.first.second?.page
-                mangaReaderSession = MangaReaderSession(descriptor(source), source.sourcePackHash,
-                    loaded.first.third, detail.title, work.detailUrl,
-                    chapterSnapshot, chapterIndex, normalized)
+                mangaResumePage = resumePage
+                beginResumeSession(session, resumePage, work)
+                mangaReaderSession = session
                 mangaStatusMessage = if (loaded.second) {
                     "已从本地离线章节打开，共 ${normalized.size} 页"
                 } else {
@@ -1384,9 +1502,14 @@ private fun TsubakiNextApp(
                         saved.bookTitle, saved.bookKey, listOf(chapter), 0, refs
                     )
                 }
+                val resumePage = MangaReaderStore.savedPage(appContext, session)
+                val work = library.firstOrNull {
+                    it.sourceId == saved.sourceId && it.detailUrl == saved.bookKey
+                }
                 mangaPages = session.pages
-                mangaResumePage = null
+                mangaResumePage = resumePage
                 mangaPreviewBitmap = null
+                beginResumeSession(session, resumePage, work)
                 mangaReaderSession = session
                 mangaStatusMessage = "已从离线管理打开：${saved.bookTitle} · ${saved.chapterTitle}"
             } catch (error: kotlinx.coroutines.CancellationException) {
@@ -1522,9 +1645,14 @@ private fun TsubakiNextApp(
                             if (index < 0 || toc.count { it.url == work.lastChapterUrl } != 1) mangaStatusMessage = "原章节未找到，请手动选择目录"
                             else {
                                 val pages = withContext(Dispatchers.IO) { normalizeReaderPages(engine.loadPages(descriptor(source), toc[index])) }
-                                mangaResumePage = work.page
-                                mangaReaderSession = MangaReaderSession(descriptor(source), source.sourcePackHash,
-                                    engine, detail.title, work.detailUrl, toc, index, pages)
+                                val session = MangaReaderSession(
+                                    descriptor(source), source.sourcePackHash, engine,
+                                    detail.title, work.detailUrl, toc, index, pages
+                                )
+                                val resumePage = work.page.coerceIn(0, session.pages.lastIndex)
+                                mangaResumePage = resumePage
+                                beginResumeSession(session, resumePage, refreshedWork)
+                                mangaReaderSession = session
                             }
                         }
                     }
@@ -1604,23 +1732,38 @@ private fun TsubakiNextApp(
     val activeReader = mangaReaderSession
     if (activeReader != null) {
         TsubakiTheme {
-            MangaReaderScreen(activeReader, onClose = { mangaReaderSession = null; mangaResumePage = null },
-                initialPage = mangaResumePage, onProgress = { session, page ->
-                    // Keep the non-Parcelable engine/session graph alive across Activity recreation.
-                    mangaReaderSession = session
-                    mangaResumePage = page
-                    val work = mangaWork?.takeIf { it.sourceId == session.source.id && it.detailUrl == session.bookKey }
-                    if (work != null) {
-                        val at = System.currentTimeMillis()
-                        scope.launch {
-                            try {
-                                withContext(Dispatchers.IO) {
-                                    database.libraryDao().recordMangaRead(
-                                        work, session.chapter.url, session.chapter.title, page, session.pages.size, at
-                                    )
-                                }
-                            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
-                            catch (_: Exception) { libraryMessage = "阅读进度保存失败" }
+            MangaReaderScreen(activeReader, onClose = {
+                mangaReaderSession = null
+                mangaResumePage = null
+                scope.launch(Dispatchers.IO) {
+                    database.mangaReaderResumeDao().markInactive(System.currentTimeMillis())
+                }
+            }, initialPage = mangaResumePage, onProgress = { session, page ->
+                    // Ignore callbacks from a reader that was explicitly closed or replaced.
+                    val activeSession = mangaReaderSession
+                    if (activeSession != null &&
+                        activeSession.source.id == session.source.id &&
+                        activeSession.bookKey == session.bookKey
+                    ) {
+                        mangaReaderSession = session
+                        mangaResumePage = page
+                        persistResumeProgress(session, page)
+                        val work = mangaWork?.takeIf {
+                            it.sourceId == session.source.id && it.detailUrl == session.bookKey
+                        }
+                        if (work != null) {
+                            val at = System.currentTimeMillis()
+                            scope.launch {
+                                try {
+                                    withContext(Dispatchers.IO) {
+                                        database.libraryDao().recordMangaRead(
+                                            work, session.chapter.url, session.chapter.title,
+                                            page, session.pages.size, at
+                                        )
+                                    }
+                                } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                                catch (_: Exception) { libraryMessage = "阅读进度保存失败" }
+                            }
                         }
                     }
                 })

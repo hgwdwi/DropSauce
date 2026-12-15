@@ -348,4 +348,101 @@ class LibraryDatabaseTest {
         }
     }
 
+    @Test fun migration6To7CreatesDurableMangaReaderResumeTable() {
+        val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+        val helper = FrameworkSQLiteOpenHelperFactory().create(
+            SupportSQLiteOpenHelper.Configuration.builder(ctx)
+                .name(null)
+                .callback(object : SupportSQLiteOpenHelper.Callback(6) {
+                    override fun onCreate(db: SupportSQLiteDatabase) {
+                        db.execSQL("CREATE TABLE migration_fixture (id INTEGER NOT NULL PRIMARY KEY)")
+                    }
+                    override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+                })
+                .build()
+        )
+        try {
+            val db = helper.writableDatabase
+            ReaderDatabase.MIGRATION_6_7.migrate(db)
+            val columns = mutableSetOf<String>()
+            db.query("PRAGMA table_info(manga_reader_resume)").use { cursor ->
+                while (cursor.moveToNext()) columns += cursor.getString(1)
+            }
+            assertEquals(
+                setOf(
+                    "id", "workId", "sourceId", "sourceName", "sourceRevision", "bookKey",
+                    "bookTitle", "chapterUrl", "chapterTitle", "chapterOrder", "page",
+                    "readingMode", "active", "updatedAtEpochMs"
+                ),
+                columns
+            )
+            db.execSQL(
+                "INSERT INTO manga_reader_resume(id, workId, sourceId, sourceName, sourceRevision, " +
+                    "bookKey, bookTitle, chapterUrl, chapterTitle, chapterOrder, page, readingMode, active, updatedAtEpochMs) " +
+                    "VALUES (1, NULL, 'source', 'Fixture', 'rev', '/book', 'Book', '/chapter/1', 'Chapter 1', 1, 2, 'RTL', 1, 100)"
+            )
+            db.query("SELECT active, page FROM manga_reader_resume WHERE id = 1").use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals(1, cursor.getInt(0))
+                assertEquals(2, cursor.getInt(1))
+            }
+        } finally {
+            helper.close()
+        }
+    }
+
+    @Test fun mangaReaderResumeIntentSurvivesDatabaseCloseAndReopenAndHonorsExplicitClose() = runBlocking {
+        val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+        val databaseName = "manga-reader-resume-${System.currentTimeMillis()}.db"
+        val initial = MangaReaderResumeEntity(
+            id = 1,
+            workId = "work-resume",
+            sourceId = "source-resume",
+            sourceName = "Fixture",
+            sourceRevision = "source-rev-1",
+            bookKey = "https://resume.invalid/book",
+            bookTitle = "进程恢复测试",
+            chapterUrl = "https://resume.invalid/chapter/8",
+            chapterTitle = "第八话",
+            chapterOrder = 8,
+            page = 4,
+            readingMode = "RTL",
+            active = true,
+            updatedAtEpochMs = 1_000L,
+        )
+        var db: ReaderDatabase? = null
+        try {
+            db = Room.databaseBuilder(ctx, ReaderDatabase::class.java, databaseName).build()
+            db.mangaReaderResumeDao().begin(initial)
+            db.close()
+            db = null
+
+            // A new Room instance reads the same durable intent, as it would after process death.
+            db = Room.databaseBuilder(ctx, ReaderDatabase::class.java, databaseName).build()
+            val restored = requireNotNull(db.mangaReaderResumeDao().get())
+            assertTrue(restored.active)
+            assertEquals("source-resume", restored.sourceId)
+            assertEquals("https://resume.invalid/book", restored.bookKey)
+            assertEquals("https://resume.invalid/chapter/8", restored.chapterUrl)
+            assertEquals(4, restored.page)
+            assertEquals("RTL", restored.readingMode)
+
+            // A late callback from before close cannot resurrect the dismissed session.
+            db.mangaReaderResumeDao().markInactive(2_000L)
+            db.mangaReaderResumeDao().saveIfNewer(initial.copy(page = 1, updatedAtEpochMs = 1_500L))
+            val dismissed = requireNotNull(db.mangaReaderResumeDao().get())
+            assertFalse(dismissed.active)
+            assertEquals(4, dismissed.page)
+
+            // Opening a new session deliberately starts a new active generation.
+            db.mangaReaderResumeDao().begin(initial.copy(page = 2, updatedAtEpochMs = 3_000L))
+            val reopened = requireNotNull(db.mangaReaderResumeDao().get())
+            assertTrue(reopened.active)
+            assertEquals(2, reopened.page)
+        } finally {
+            db?.close()
+            ctx.deleteDatabase(databaseName)
+        }
+    }
+
 }

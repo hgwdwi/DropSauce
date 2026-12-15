@@ -24,6 +24,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.lifecycle.ViewModelProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.hgwdwi.tsubakireader.next.data.ReaderDatabase
@@ -205,6 +206,8 @@ class MangaMainActivityUiTest {
         val chapterUrl = server.baseUrl + "chapter/1"
         val readerStore = MangaReaderStore(context)
         val offlineStore = MangaOfflineChapterStore(context)
+        val processDeathPhase = InstrumentationRegistry.getArguments()
+            .getString("mangaProcessDeathPhase")
         var sourceId: String? = null
         var offlineChapterKey: String? = null
 
@@ -373,6 +376,20 @@ class MangaMainActivityUiTest {
             composeRule.waitUntil(30_000) {
                 savedProgress()?.page == 1 && savedProgress()?.completed == false
             }
+            composeRule.waitUntil(30_000) {
+                runBlocking {
+                    val resume = database.mangaReaderResumeDao().get()
+                    resume?.active == true && resume.page == 1 && resume.chapterUrl == chapterUrl
+                }
+            }
+
+            if (processDeathPhase == "prepare") {
+                Log.i(
+                    "MangaAcceptance",
+                    "MANGA_FORCE_STOP_PREPARED source=${source.id} chapter=$chapterUrl page=1 mode=LTR offline=YES"
+                )
+                return
+            }
 
             // Recreate the real Activity as Android does for an orientation/configuration change.
             // The session graph is retained by ViewModel; the page index remains persisted on disk.
@@ -380,8 +397,29 @@ class MangaMainActivityUiTest {
             waitForReaderPage(2, 3, 30_000)
             assertEquals("Library progress must survive Activity recreation", 1, savedProgress()?.page)
 
+            // Simulate loss of every in-memory reader object, then recreate the Activity.
+            // Startup must rebuild the session from the Room resume record and offline manifest.
+            val retained = ViewModelProvider(composeRule.activity)[MangaReaderRetainedState::class.java]
+            retained.mangaReaderSession.value = null
+            retained.mangaResumePage.value = null
+            retained.mangaWork.value = null
+            retained.selectedMangaSourceId.value = ""
+            retained.selectedMangaDetail.value = null
+            retained.mangaChapters.value = emptyList()
+            composeRule.activityRule.scenario.recreate()
+            waitForReaderPage(2, 3, 30_000)
+            assertEquals(MangaReadingMode.LTR, readerStore.mode())
+            val processRestoreRecord = runBlocking { database.mangaReaderResumeDao().get() }
+            assertTrue(processRestoreRecord?.active == true)
+            assertEquals(1, processRestoreRecord?.page)
+            assertEquals("LTR", processRestoreRecord?.readingMode)
+            Log.i("MangaAcceptance", "MANGA_PROCESS_RESUME_REBUILD_PASS page=2 mode=LTR offline=YES")
+
             // Close and reopen through the app's chapter list; the second page must be restored.
             composeRule.onNodeWithText("返回").performClick()
+            composeRule.waitUntil(10_000) {
+                runBlocking { database.mangaReaderResumeDao().get()?.active == false }
+            }
             mainList.performScrollToNode(hasTestTag(chapterTag))
             composeRule.onNodeWithTag(chapterTag).performClick()
             waitForReaderPage(2, 3, 30_000)
@@ -445,16 +483,21 @@ class MangaMainActivityUiTest {
             }
         } finally {
             runCatching { composeRule.waitForIdle() }
-            runBlocking {
-                sourceId?.let { id ->
-                    database.libraryDao().getAllOnce()
-                        .filter { it.sourceId == id }
-                        .forEach { database.libraryDao().delete(it.id) }
-                    database.sourceDao().deleteById(id)
+            if (processDeathPhase != "prepare") {
+                runBlocking {
+                    sourceId?.let { id ->
+                        database.libraryDao().getAllOnce()
+                            .filter { it.sourceId == id }
+                            .forEach { database.libraryDao().delete(it.id) }
+                        database.sourceDao().deleteById(id)
+                    }
+                    offlineChapterKey?.let { offlineStore.delete(it) }
+                    database.mangaReaderResumeDao().delete()
+                    readerStore.saveMode(MangaReadingMode.VERTICAL)
+                    readerStore.clearCache()
                 }
-                offlineChapterKey?.let { offlineStore.delete(it) }
-                readerStore.saveMode(MangaReadingMode.VERTICAL)
-                readerStore.clearCache()
+            } else {
+                Log.i("MangaAcceptance", "MANGA_FORCE_STOP_FIXTURE_PRESERVED=YES")
             }
             server.close()
         }

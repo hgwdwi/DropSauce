@@ -49,11 +49,19 @@ if [[ "$preflight_rc" != 0 ]]; then
 fi
 echo "PREFLIGHT_BUILD_EXIT=0" | tee -a next/acceptance/RESULT.txt
 run_class() {
-    local cls="$1" expected="$2"
+    local selector="$1" expected="$2"
+    local cls="${selector%%#*}"
+    local method=""
+    if [[ "$selector" == *#* ]]; then method="${selector#*#}"; fi
     local out="next/acceptance/$cls"
+    if [[ -n "$method" ]]; then out="$out-$method"; fi
+    local -a extra_runner_args=()
+    if [[ -n "${3:-}" ]]; then
+        extra_runner_args+=("-Pandroid.testInstrumentationRunnerArguments.${3}")
+    fi
     local timeout_seconds=240
     case "$cls" in
-        MangaReaderUiTest|MangaMainActivityUiTest|BrowseResultCardsUiTest|MihonHomeNavigationUiTest|BuiltInNovelSourceUiTest|MihonExtensionCatalogUiTest|MihonCopy20ExtensionCatalogLiveTest|MihonExtensionApkPreparationUiTest|MangaDiscoveryControlsUiTest|MangaChapterListControlsUiTest)
+        MangaReaderUiTest|MangaMainActivityUiTest|MangaProcessDeathRestoreVerificationTest|BrowseResultCardsUiTest|MihonHomeNavigationUiTest|BuiltInNovelSourceUiTest|MihonExtensionCatalogUiTest|MihonCopy20ExtensionCatalogLiveTest|MihonExtensionApkPreparationUiTest|MangaDiscoveryControlsUiTest|MangaChapterListControlsUiTest)
             timeout_seconds=300
             ;;
         MangaLiveNetworkTest|NativeMangaMainActivityLiveTest|GoDaNativeLiveTest|DumanwuNativeLiveTest|ShenshiNativeLiveTest|GoDaNativeMainActivityLiveTest|NovelCatalogLiveTest)
@@ -72,8 +80,8 @@ run_class() {
     adb logcat -G 8M >/dev/null 2>&1 || true
     adb logcat -c >/dev/null 2>&1 || true
     timeout --signal=TERM --kill-after=15s "${timeout_seconds}s" ./gradlew -p next --no-daemon :app:connectedDebugAndroidTest \
-        "-Pandroid.testInstrumentationRunnerArguments.class=io.github.hgwdwi.tsubakireader.next.$cls" \
-        -Pandroid.testInstrumentationRunnerArguments.liveNetwork=true 2>&1 | tee "$out/gradle.log" || rc=$?
+        "-Pandroid.testInstrumentationRunnerArguments.class=io.github.hgwdwi.tsubakireader.next.$selector" \
+        -Pandroid.testInstrumentationRunnerArguments.liveNetwork=true "${extra_runner_args[@]}" 2>&1 | tee "$out/gradle.log" || rc=$?
     adb logcat -d -s MangaAcceptance:I '*:S' > "$out/live-evidence.log" 2>&1 || true
 
     # Android Emulator occasionally drops its ADB transport during APK uninstall/reinstall.
@@ -92,8 +100,8 @@ run_class() {
             local retry_rc=0
             rm -rf "$reports"
             timeout --signal=TERM --kill-after=15s "${timeout_seconds}s" ./gradlew -p next --no-daemon :app:connectedDebugAndroidTest \
-                "-Pandroid.testInstrumentationRunnerArguments.class=io.github.hgwdwi.tsubakireader.next.$cls" \
-                -Pandroid.testInstrumentationRunnerArguments.liveNetwork=true 2>&1 | tee "$out/gradle-retry.log" || retry_rc=$?
+                "-Pandroid.testInstrumentationRunnerArguments.class=io.github.hgwdwi.tsubakireader.next.$selector" \
+                -Pandroid.testInstrumentationRunnerArguments.liveNetwork=true "${extra_runner_args[@]}" 2>&1 | tee "$out/gradle-retry.log" || retry_rc=$?
             adb logcat -d -s MangaAcceptance:I '*:S' > "$out/live-evidence.log" 2>&1 || true
             rc=$retry_rc
         else
@@ -107,7 +115,7 @@ run_class() {
 
     # Reassemble PNG screenshots from bounded logcat chunks; do not rely on run-as after instrumentation.
     local screenshot_dest="next/acceptance/screenshots"
-    if [[ "$cls" == "MangaMainActivityUiTest" || "$cls" == "MihonHomeNavigationUiTest" ]]; then
+    if [[ -z "$method" && ( "$cls" == "MangaMainActivityUiTest" || "$cls" == "MihonHomeNavigationUiTest" ) ]]; then
         mkdir -p "$screenshot_dest"
         python3 - "$out/live-evidence.log" "$screenshot_dest" "$cls" <<'PY' || rc=1
 import base64, pathlib, re, struct, sys
@@ -147,13 +155,13 @@ for name in expected:
 PY
     fi
     # A successful Gradle task alone is not evidence that the requested class ran.
-    python3 - "$out/reports" "$cls" "$expected" <<'PY' || rc=1
+    python3 - "$out/reports" "$cls" "$method" "$expected" <<'PY' || rc=1
 import pathlib, sys, xml.etree.ElementTree as ET
-root, cls, expected = pathlib.Path(sys.argv[1]), sys.argv[2], int(sys.argv[3])
+root, cls, method, expected = pathlib.Path(sys.argv[1]), sys.argv[2], sys.argv[3], int(sys.argv[4])
 cases = []
 for path in root.rglob("TEST-*.xml"):
     for case in ET.parse(path).iter("testcase"):
-        if case.attrib.get("classname", "").endswith("." + cls):
+        if case.attrib.get("classname", "").endswith("." + cls) and (not method or case.attrib.get("name") == method):
             cases.append(case)
 assert len(cases) >= expected, f"{cls}: expected at least {expected}, got {len(cases)}"
 assert all(not any(case.find(tag) is not None for tag in ("failure", "error", "skipped")) for case in cases), f"{cls}: non-passing cases"
@@ -227,6 +235,55 @@ run_class MangaImageDecoderTest 6
 run_class MangaOfflineChapterStoreTest 4
 run_class MangaReaderUiTest 16
 run_class MangaMainActivityUiTest 6
+run_class "MangaMainActivityUiTest#nativeSourceFlowsThroughSearchDetailReaderAndProgressResume" 1 mangaProcessDeathPhase=prepare
+if grep -q "MANGA_FORCE_STOP_PREPARED .*offline=YES" next/acceptance/MangaMainActivityUiTest-nativeSourceFlowsThroughSearchDetailReaderAndProgressResume/live-evidence.log; then
+    # First prove that a fresh Activity can rebuild the preserved fixture before
+    # force-stopping the package. The test leaves the Room resume row and offline
+    # chapter intact for the OS-level kill that follows.
+    run_class MangaProcessDeathRestoreVerificationTest 1 mangaProcessDeathVerifyPhase=pre-force-stop
+    cp -f next/acceptance/MangaProcessDeathRestoreVerificationTest/live-evidence.log next/acceptance/MangaProcessDeathRestoreVerificationTest/live-evidence-pre-force-stop.log
+    if grep -q "MANGA_PROCESS_RESUME_RESTORE_PASS .*offline=YES" next/acceptance/MangaProcessDeathRestoreVerificationTest/live-evidence.log; then
+        app_id="io.github.hgwdwi.tsubakireader.next"
+        adb shell monkey -p "$app_id" -c android.intent.category.LAUNCHER 1 > next/acceptance/manga-force-stop-relaunch.log 2>&1 || overall=1
+        old_pid=""
+        for _ in $(seq 1 15); do
+            old_pid="$(adb shell pidof "$app_id" 2>/dev/null | tr -d '\r' || true)"
+            [[ -n "$old_pid" ]] && break
+            sleep 1
+        done
+        if [[ -z "$old_pid" ]]; then
+            echo "MANGA_OS_FORCE_STOP_PRECONDITION=FAIL old_pid=missing" | tee -a next/acceptance/RESULT.txt
+            overall=1
+        else
+            adb shell am force-stop "$app_id"
+            stopped_pid=""
+            for _ in $(seq 1 10); do
+                stopped_pid="$(adb shell pidof "$app_id" 2>/dev/null | tr -d '\r' || true)"
+                [[ -z "$stopped_pid" ]] && break
+                sleep 1
+            done
+            if [[ -n "$stopped_pid" ]]; then
+                echo "MANGA_OS_FORCE_STOP_TERMINATION=FAIL old_pid=$old_pid remaining_pid=$stopped_pid" | tee -a next/acceptance/RESULT.txt
+                overall=1
+            else
+                echo "MANGA_OS_FORCE_STOP_TERMINATION=PASS old_pid=$old_pid new_process_required=YES" | tee -a next/acceptance/RESULT.txt
+                run_class MangaProcessDeathRestoreVerificationTest 1 mangaProcessDeathVerifyPhase=post-force-stop
+                if grep -q "MANGA_OS_FORCE_STOP_RESTORE_PASS .*offline=YES" next/acceptance/MangaProcessDeathRestoreVerificationTest/live-evidence.log; then
+                    echo "MANGA_OS_FORCE_STOP_RESTORE=PASS" | tee -a next/acceptance/RESULT.txt
+                else
+                    echo "MANGA_OS_FORCE_STOP_RESTORE=FAIL" | tee -a next/acceptance/RESULT.txt
+                    overall=1
+                fi
+            fi
+        fi
+    else
+        echo "MANGA_PROCESS_RESUME_PRECHECK=FAIL" | tee -a next/acceptance/RESULT.txt
+        overall=1
+    fi
+else
+    echo "MANGA_OS_FORCE_STOP_PREPARE=FAIL" | tee -a next/acceptance/RESULT.txt
+    overall=1
+fi
 run_class BrowseResultCardsUiTest 1
 run_class MihonHomeNavigationUiTest 1
 run_class BuiltInNovelSourceUiTest 1
@@ -235,7 +292,7 @@ run_class MihonCopy20ExtensionCatalogLiveTest 1
 run_class MihonExtensionApkPreparationUiTest 1
 run_class MangaDiscoveryControlsUiTest 3
 run_class MangaChapterListControlsUiTest 1
-run_class LibraryDatabaseTest 7
+run_class LibraryDatabaseTest 9
 run_class MangaLiveNetworkTest 4
 run_class NativeMangaMainActivityLiveTest 1
 run_class GoDaNativeLiveTest 1
