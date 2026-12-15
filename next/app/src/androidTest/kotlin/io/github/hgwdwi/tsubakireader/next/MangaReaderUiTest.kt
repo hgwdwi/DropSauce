@@ -6,7 +6,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.onAllNodes
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -1423,8 +1422,9 @@ class MangaReaderUiTest {
                 }
             }
 
-            val composedImages = composeRule.onAllNodes(
-                hasContentDescription("第一话 · 第", substring = true),
+            val composedImages = composeRule.onAllNodesWithContentDescription(
+                "第一话 · 第",
+                substring = true,
             ).fetchSemanticsNodes().size
             assertTrue(
                 "A 72-page chapter must not keep all page bitmaps composed ($composedImages live nodes)",
