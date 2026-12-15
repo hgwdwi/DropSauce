@@ -115,6 +115,7 @@ class MangaReaderUiTest {
             chapterIndex = 0,
             pages = engine.pagesFor(chapter),
         )
+        val scheduler = ReaderImageDecodeScheduler.shared
 
         try {
             composeRule.setContent {
@@ -149,21 +150,43 @@ class MangaReaderUiTest {
             composeRule.waitUntil(5_000) {
                 store.restoreTileScrollPosition(session.cacheKey(0), info.geometryKey, info.tileCount).first == info.tileCount - 1
             }
+
+            val tileList = composeRule.onNodeWithTag("webtoon-tile-list")
+            repeat(3) {
+                tileList.performScrollToNode(hasContentDescription(firstTile))
+                composeRule.waitUntil(10_000) {
+                    composeRule.onAllNodesWithContentDescription(firstTile)
+                        .fetchSemanticsNodes().isNotEmpty()
+                }
+                assertTrue("Tile scrolling must keep retained bitmap memory bounded", scheduler.reservedPixelUnits <= 8)
+
+                tileList.performScrollToNode(hasContentDescription(lastTile))
+                composeRule.waitUntil(10_000) {
+                    composeRule.onAllNodesWithContentDescription(lastTile)
+                        .fetchSemanticsNodes().isNotEmpty()
+                }
+                assertTrue("Off-screen tiles must release their bitmap reservations", scheduler.reservedPixelUnits <= 8)
+            }
+
             composeRule.runOnIdle { showReader.value = false }
             composeRule.waitUntil(5_000) {
-                composeRule.onAllNodesWithTag("webtoon-tile-list").fetchSemanticsNodes().isEmpty()
+                composeRule.onAllNodesWithTag("webtoon-tile-list").fetchSemanticsNodes().isEmpty() &&
+                    scheduler.reservedPixelUnits == 0
             }
             composeRule.runOnIdle { showReader.value = true }
             composeRule.waitUntil(15_000) {
                 composeRule.onAllNodesWithContentDescription(lastTile)
                     .fetchSemanticsNodes().isNotEmpty()
             }
+            composeRule.runOnIdle { showReader.value = false }
+            composeRule.waitUntil(5_000) { scheduler.reservedPixelUnits == 0 }
         } finally {
             composeRule.waitForIdle()
             runBlocking {
                 store.saveMode(MangaReadingMode.VERTICAL)
                 store.clearCache()
             }
+            store.dispose()
         }
     }
 
