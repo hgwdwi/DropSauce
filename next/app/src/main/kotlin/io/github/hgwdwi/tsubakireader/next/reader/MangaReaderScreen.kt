@@ -739,7 +739,7 @@ private fun ReaderImage(
                 )
             } else {
                 val lease = decodeReaderBitmap(
-                    expectedPixels = info.estimatedPeakDecodePixels,
+                    expectedPixels = MangaImageDecoder.estimatedPeakDecodePixels(info),
                 ) {
                     MangaImageDecoder.decode(bytes)
                 }
