@@ -489,8 +489,31 @@ class MangaMainActivityUiTest {
             composeRule.onNodeWithTag("manga-offline-open-$savedKey").performClick()
             waitForReaderPage(3, 3, 30_000)
             composeRule.onNodeWithText("返回").performClick()
-            mainList.performScrollToNode(hasTestTag("manga-offline-manager-toggle"))
 
+            // Recreate the activity to discard Compose-only state, while the fixture
+            // server remains stopped and the evictable cache is empty.
+            runBlocking { readerStore.clearCache() }
+            composeRule.activityRule.scenario.recreate()
+            composeRule.onNodeWithTag("navigation-tab-history").performClick()
+            composeRule.waitUntil(30_000) {
+                runCatching {
+                    composeRule.onNodeWithText("续读").assertIsEnabled()
+                    true
+                }.getOrDefault(false)
+            }
+            composeRule.onNodeWithText("续读").performClick()
+            waitForReaderPage(3, 3, 30_000)
+            Log.i("MangaAcceptance", "MANGA_OFFLINE_HISTORY_RECREATE_PASS")
+            composeRule.onNodeWithText("返回").performClick()
+
+            composeRule.onNodeWithTag("navigation-tab-browse").performClick()
+            mainList.performScrollToNode(hasTestTag("browse-section-manga"))
+            composeRule.onNodeWithTag("browse-section-manga").performClick()
+            mainList.performScrollToNode(hasTestTag("manga-offline-manager-toggle"))
+            composeRule.onNodeWithTag("manga-offline-manager-toggle").performClick()
+            composeRule.waitUntil(30_000) {
+                composeRule.onAllNodesWithTag(savedItemTag).fetchSemanticsNodes().isNotEmpty()
+            }
             composeRule.onNodeWithTag("manga-offline-delete-$savedKey").performClick()
             composeRule.waitUntil(30_000) {
                 composeRule.onAllNodesWithTag(savedItemTag).fetchSemanticsNodes().isEmpty()

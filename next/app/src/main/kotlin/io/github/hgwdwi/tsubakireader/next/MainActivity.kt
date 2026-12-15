@@ -1441,11 +1441,48 @@ private fun TsubakiNextApp(
     fun loadLibraryWork(work: LibraryWork, resume: Boolean, checkOnly: Boolean = false) {
         if (libraryBusy || busy || mangaBusy || extensionInstallBusyPackage != null || extensionStartupBusy) return
         val source = workSource(work)
-        if (source == null) { libraryMessage = "原来源不可用，保留书架记录"; return }
         libraryBusy = true
         scope.launch {
             try {
                 val dao = database.libraryDao()
+                // History resume must not require a network directory refresh when a
+                // complete local copy of the exact last-read chapter is available.
+                if (resume && !checkOnly && work.family == "MANGA" && work.lastChapterUrl.isNotBlank()) {
+                    val local = withContext(Dispatchers.IO) {
+                        val saved = offlineChapterStore.snapshot().chapters.firstOrNull {
+                            it.sourceId == work.sourceId &&
+                                it.bookKey == work.detailUrl &&
+                                it.chapterUrl == work.lastChapterUrl &&
+                                (source == null || it.sourceRevision == source.sourcePackHash)
+                        }
+                        val refs = saved?.let { offlineChapterStore.loadPageRefs(it.chapterKey) }
+                        if (saved != null && refs != null) {
+                            val descriptor = SourceDescriptor(
+                                saved.sourceId, saved.sourceName, "offline://local", "{}", false
+                            )
+                            val chapter = MangaChapter(saved.chapterTitle, saved.chapterUrl, 0)
+                            val session = MangaReaderSession(
+                                descriptor, saved.sourceRevision, OfflineOnlyMangaSourceEngine,
+                                saved.bookTitle, saved.bookKey, listOf(chapter), 0,
+                                normalizeReaderPages(refs)
+                            )
+                            session to (dao.getChapterProgress(work.id, chapter.url)?.page ?: work.page)
+                        } else null
+                    }
+                    if (local != null) {
+                        clearMangaReadingState()
+                        mangaWork = work
+                        mangaPages = local.first.pages
+                        mangaResumePage = local.second
+                        mangaReaderSession = local.first
+                        libraryMessage = "已从离线副本恢复上次阅读位置"
+                        return@launch
+                    }
+                }
+                if (source == null) {
+                    libraryMessage = "原来源不可用，保留书架记录"
+                    return@launch
+                }
                 if (work.family == "NOVEL") {
                     val (detail, toc) = withContext(Dispatchers.IO) {
                         val d = novelEngine.loadDetail(descriptor(source), work.detailUrl)
