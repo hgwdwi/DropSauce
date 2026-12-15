@@ -1,6 +1,7 @@
 package io.github.hgwdwi.tsubakireader.next.source
 
 import org.jsoup.Jsoup
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -39,5 +40,35 @@ class LkPublicDirectoryTest {
         assertTrue(runCatching { LkPublicDirectory.chapters(missingCount, book) }.isFailure)
         val conflict = Jsoup.parse("<p>1 章 · 最近更新</p><a href='/reader/1043/1'>第一章</a><a href='/reader/1043/1'>第二章</a>")
         assertTrue(runCatching { LkPublicDirectory.chapters(conflict, book) }.isFailure)
+    }
+
+    @Test fun publicSearchBuildsEncodedPageUrlAndParsesObservedRows() {
+        val url = LkPublicDirectory.searchUrl("https://www.lightnovel.fun", "女神 & 魔法", 2)
+        val parsed = url.toHttpUrlOrNull()!!
+        assertEquals("/search", parsed.encodedPath)
+        assertEquals("女神 & 魔法", parsed.queryParameter("keyword"))
+        assertEquals("2", parsed.queryParameter("page"))
+        val root = Jsoup.parse("""
+            <div class="search-results">
+              <article class="search-book-row">
+                <a class="search-book-link" href="/book/10"><span class="search-hit">作品甲</span></a>
+                <img class="pc-book-cover-img" src="/covers/10.jpg">
+              </article>
+              <article class="search-book-row">
+                <a class="search-book-link" href="/book/11">作品乙</a>
+              </article>
+            </div><a href="/book/999">非搜索结果</a>
+        """.trimIndent())
+        val hits = LkPublicDirectory.searchHits(root, "lk", url)
+        assertEquals(listOf("作品甲", "作品乙"), hits.map { it.title })
+        assertEquals(listOf("https://www.lightnovel.fun/book/10", "https://www.lightnovel.fun/book/11"), hits.map { it.detailUrl })
+    }
+
+    @Test fun rejectsInvalidOrUnverifiedSearchResultPages() {
+        val url = LkPublicDirectory.searchUrl("https://www.lightnovel.fun", "女神", 1)
+        for (html in listOf("<h1>登录</h1>", "<div class='search-results'></div>",
+            "<div class='search-results'><article class='search-book-row'><a class='search-book-link' href='https://example.test/book/10'>外部</a></article></div>")) {
+            assertTrue(runCatching { LkPublicDirectory.searchHits(Jsoup.parse(html), "lk", url) }.isFailure)
+        }
     }
 }
