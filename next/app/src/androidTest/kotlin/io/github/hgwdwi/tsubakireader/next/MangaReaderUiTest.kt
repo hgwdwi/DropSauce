@@ -649,7 +649,7 @@ class MangaReaderUiTest {
             pages = engine.pagesFor(chapters[0]),
         )
         val progress = CopyOnWriteArrayList<Pair<String, Int>>()
-        val chapterTransitions = CopyOnWriteArrayList<Pair<String, Int>>()
+        val chapterTransitions = CopyOnWriteArrayList<Triple<String, String, Int>>()
         val secondSession = session.withChapter(1, engine.pagesFor(chapters[1]))
 
         try {
@@ -692,7 +692,7 @@ class MangaReaderUiTest {
 
             assertTrue(
                 "Crossing into the next webtoon chapter must emit a resume-target transition",
-                chapterTransitions.any { (chapter, _) -> chapter == "第二话" },
+                chapterTransitions.any { (previous, chapter, _) -> previous == "第一话" && chapter == "第二话" },
             )
             assertTrue(
                 "The first chapter progress must advance independently before crossing the boundary",
