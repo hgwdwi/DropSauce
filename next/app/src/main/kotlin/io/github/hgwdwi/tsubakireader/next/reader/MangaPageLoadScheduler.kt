@@ -14,8 +14,9 @@ import kotlinx.coroutines.sync.withLock
  *
  * Visible page loads are owned by the reader composables. They call [cancelPrefetch]
  * before starting, so speculative work cannot occupy both global download slots.
- * Prefetch is deliberately sequential: at most one speculative request can be active,
- * leaving the other download permit available to visible pages.
+ * Prefetch is deliberately sequential: the rolling plan includes at most two forward
+ * neighbors and one backward neighbor, in next/previous/farther order. The global
+ * request scheduler also reserves capacity for visible work across all reader loads.
  */
 class MangaPageLoadScheduler(
     private val scope: CoroutineScope,
@@ -42,7 +43,7 @@ class MangaPageLoadScheduler(
         synchronized(monitor) {
             prefetchJob?.cancel()
             prefetchJob = scope.launch {
-                val targets = prefetchPositions(anchor, session.pages.size).take(lookAheadPages)
+                val targets = prefetchPositions(anchor, session.pages.size, lookAheadPages)
                 for (target in targets) {
                     currentCoroutineContext().ensureActive()
                     try {

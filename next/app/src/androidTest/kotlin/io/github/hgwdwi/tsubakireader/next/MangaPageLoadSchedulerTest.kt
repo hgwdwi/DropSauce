@@ -92,8 +92,29 @@ class MangaPageLoadSchedulerTest {
             withTimeout(3_000) { firstCancelled.await() }
             withTimeout(3_000) { latestPlanCompleted.await() }
 
-            assertEquals(listOf(1, 5, 6), loaded.toList())
+            assertEquals(listOf(1, 5, 3, 6), loaded.toList())
             assertFalse("The stale plan must not continue to page 2", loaded.contains(2))
+        } finally {
+            scheduler.cancelAll()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun prefetchWarmsNextThenPreviousThenFartherWithoutIncludingCurrentPage() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val loaded = Collections.synchronizedList(mutableListOf<Int>())
+        val completed = CompletableDeferred<Unit>()
+        val scheduler = MangaPageLoadScheduler(scope) { _, page ->
+            loaded.add(page)
+            if (loaded.size == 3) completed.complete(Unit)
+        }
+
+        try {
+            scheduler.schedule(fixtureSession(), 4)
+            withTimeout(3_000) { completed.await() }
+            assertEquals(listOf(5, 3, 6), loaded.toList())
+            assertFalse(loaded.contains(4))
         } finally {
             scheduler.cancelAll()
             scope.cancel()

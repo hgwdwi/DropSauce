@@ -126,6 +126,62 @@ class MangaReaderStoreTest {
         assertEquals(0, scheduler.activeRequestCount)
     }
 
+    @Test fun speculativeRequestsReserveOneDownloadSlotForVisiblePages() = runBlocking {
+        val scheduler = ReaderImageRequestScheduler(maxConcurrentRequests = 2)
+        val firstStarted = CompletableDeferred<Unit>()
+        val holdFirst = CompletableDeferred<Unit>()
+        val nextStarted = CompletableDeferred<Unit>()
+        val visibleStarted = CompletableDeferred<Unit>()
+        val holdVisible = CompletableDeferred<Unit>()
+
+        val first = launch(Dispatchers.Default) {
+            scheduler.withPermit(ReaderImageRequestPriority.PREFETCH) {
+                firstStarted.complete(Unit)
+                holdFirst.await()
+            }
+        }
+        try {
+            withTimeout(3_000) { firstStarted.await() }
+            val next = launch(Dispatchers.Default) {
+                scheduler.withPermit(ReaderImageRequestPriority.PREFETCH) {
+                    nextStarted.complete(Unit)
+                }
+            }
+            try {
+                withTimeout(3_000) {
+                    while (scheduler.queuedPrefetchRequests != 1) delay(5)
+                }
+                assertFalse(nextStarted.isCompleted)
+                val visible = launch(Dispatchers.Default) {
+                    scheduler.withPermit(ReaderImageRequestPriority.VISIBLE) {
+                        visibleStarted.complete(Unit)
+                        holdVisible.await()
+                    }
+                }
+                try {
+                    withTimeout(3_000) { visibleStarted.await() }
+                    assertEquals(2, scheduler.activeRequestCount)
+                    assertFalse("Background work may not consume the reserved slot", nextStarted.isCompleted)
+                    // Cancellation of an active speculative owner must free its accounting.
+                    first.cancelAndJoin()
+                    withTimeout(3_000) { nextStarted.await() }
+                    next.join()
+                    assertEquals(1, scheduler.activeRequestCount)
+                } finally {
+                    holdVisible.complete(Unit)
+                    visible.cancelAndJoin()
+                }
+            } finally {
+                next.cancelAndJoin()
+            }
+        } finally {
+            holdFirst.complete(Unit)
+            first.cancelAndJoin()
+        }
+        assertEquals(0, scheduler.activeRequestCount)
+        assertEquals(0, scheduler.queuedPrefetchRequests)
+    }
+
     @Test fun speculativeReaderPagesDoNotAllocateBitmapsUntilVisible() = runBlocking {
         val scheduler = ReaderImageDecodeScheduler(maxConcurrentDecodes = 2, maxPixelUnits = 4)
         val speculative = decodeReaderBitmapForPriority(

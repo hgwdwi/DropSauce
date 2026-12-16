@@ -9,14 +9,16 @@ import kotlinx.coroutines.ensureActive
 /**
  * Gives visible reader pages admission priority over speculative prefetch requests.
  *
- * Requests of the same priority remain FIFO. A prefetch already inside a non-cooperative
- * source fetch is not forcibly interrupted; queued prefetches never jump ahead of a visible
- * request, and cancellation removes a queued prefetch without leaking a permit.
+ * Requests of the same priority remain FIFO. With multiple slots, speculative requests
+ * can never consume the final slot, even when lazy composition and explicit prefetch
+ * submit work concurrently. Single-slot callers retain FIFO-with-visible-priority.
+ * A non-cooperative source fetch is not forcibly interrupted; cancellation releases
+ * both the total and speculative accounting when the owner exits.
  */
 internal class ReaderImageRequestScheduler(
     private val maxConcurrentRequests: Int,
 ) {
-    private class Waiter {
+    private class Waiter(val priority: ReaderImageRequestPriority) {
         val ready = CompletableDeferred<Unit>()
         var granted = false
     }
@@ -29,6 +31,8 @@ internal class ReaderImageRequestScheduler(
     private val visibleWaiters = ArrayDeque<Waiter>()
     private val prefetchWaiters = ArrayDeque<Waiter>()
     private var activeRequests = 0
+    private var activePrefetch = 0
+    private val maxConcurrentPrefetch = (maxConcurrentRequests - 1).coerceAtLeast(1)
 
     internal val queuedVisibleRequests: Int
         get() = synchronized(lock) { visibleWaiters.size }
@@ -48,19 +52,18 @@ internal class ReaderImageRequestScheduler(
             currentCoroutineContext().ensureActive()
             return block()
         } finally {
-            release()
+            release(priority)
         }
     }
 
     private suspend fun acquire(priority: ReaderImageRequestPriority) {
-        val waiter = Waiter()
+        val waiter = Waiter(priority)
         val acquiredImmediately = synchronized(lock) {
-            val canStart = activeRequests < maxConcurrentRequests &&
+            val canStart = canGrantLocked(priority) &&
                 visibleWaiters.isEmpty() &&
                 (priority == ReaderImageRequestPriority.VISIBLE || prefetchWaiters.isEmpty())
             if (canStart) {
-                activeRequests += 1
-                waiter.granted = true
+                grantLocked(waiter)
                 true
             } else {
                 if (priority == ReaderImageRequestPriority.VISIBLE) {
@@ -78,7 +81,7 @@ internal class ReaderImageRequestScheduler(
         } catch (cancelled: CancellationException) {
             val newlyGranted = synchronized(lock) {
                 if (waiter.granted) {
-                    activeRequests -= 1
+                    releaseLocked(waiter.priority)
                     waiter.granted = false
                 } else {
                     visibleWaiters.remove(waiter)
@@ -91,13 +94,32 @@ internal class ReaderImageRequestScheduler(
         }
     }
 
-    private fun release() {
+    private fun release(priority: ReaderImageRequestPriority) {
         val newlyGranted = synchronized(lock) {
-            check(activeRequests > 0) { "Reader image request permit released without an owner" }
-            activeRequests -= 1
+            releaseLocked(priority)
             grantWaitingRequestsLocked()
         }
         newlyGranted.forEach { it.ready.complete(Unit) }
+    }
+
+    private fun canGrantLocked(priority: ReaderImageRequestPriority): Boolean =
+        activeRequests < maxConcurrentRequests &&
+            (priority == ReaderImageRequestPriority.VISIBLE || activePrefetch < maxConcurrentPrefetch)
+
+    private fun grantLocked(waiter: Waiter) {
+        check(canGrantLocked(waiter.priority))
+        activeRequests += 1
+        if (waiter.priority == ReaderImageRequestPriority.PREFETCH) activePrefetch += 1
+        waiter.granted = true
+    }
+
+    private fun releaseLocked(priority: ReaderImageRequestPriority) {
+        check(activeRequests > 0) { "Reader image request permit released without an owner" }
+        if (priority == ReaderImageRequestPriority.PREFETCH) {
+            check(activePrefetch > 0) { "Speculative permit released without an owner" }
+            activePrefetch -= 1
+        }
+        activeRequests -= 1
     }
 
     /** Must be called with [lock] held. */
@@ -106,11 +128,11 @@ internal class ReaderImageRequestScheduler(
         while (activeRequests < maxConcurrentRequests) {
             val next = when {
                 visibleWaiters.isNotEmpty() -> visibleWaiters.removeFirst()
-                prefetchWaiters.isNotEmpty() -> prefetchWaiters.removeFirst()
+                prefetchWaiters.isNotEmpty() && canGrantLocked(ReaderImageRequestPriority.PREFETCH) ->
+                    prefetchWaiters.removeFirst()
                 else -> null
             } ?: break
-            activeRequests += 1
-            next.granted = true
+            grantLocked(next)
             granted += next
         }
         return granted

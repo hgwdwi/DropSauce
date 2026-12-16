@@ -57,9 +57,23 @@ internal fun readerKey(vararg parts: String): String =
 internal fun restorePage(saved: Int, pageCount: Int): Int =
     if (pageCount <= 0) 0 else saved.coerceIn(0, pageCount - 1)
 
-/** Bounded forward prefetch in logical page order, independent of reading direction. */
-internal fun prefetchPositions(position: Int, count: Int): List<Int> =
-    listOf(position + 1, position + 2).filter { it in 0 until count }
+/**
+ * Small rolling window in logical source order: next, previous, then farther ahead.
+ * The anchor is already owned by the visible reader; never include it in this plan.
+ */
+internal fun prefetchPositions(
+    position: Int,
+    count: Int,
+    lookAheadPages: Int = MangaPageLoadScheduler.DEFAULT_LOOK_AHEAD_PAGES,
+): List<Int> {
+    require(lookAheadPages in 1..MangaPageLoadScheduler.MAX_LOOK_AHEAD_PAGES)
+    if (position !in 0 until count) return emptyList()
+    return buildList {
+        if (position + 1 < count) add(position + 1)
+        if (position > 0) add(position - 1)
+        if (lookAheadPages == 2 && position < count - 2) add(position + 2)
+    }
+}
 
 /** A double-page reader keeps the cover alone, then pairs subsequent logical pages. */
 internal fun spreadCount(pageCount: Int): Int {
