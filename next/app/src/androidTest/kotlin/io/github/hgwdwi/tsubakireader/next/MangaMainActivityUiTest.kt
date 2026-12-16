@@ -47,15 +47,18 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.FixMethodOrder
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.junit.runners.MethodSorters
 
 /**
  * Full MainActivity-to-reader flow using a deterministic localhost native manga source.
  * The debug-only network policy permits cleartext only for localhost; release builds are unchanged.
  */
 @RunWith(AndroidJUnit4::class)
+@FixMethodOrder(MethodSorters.NAME_ASCENDING)
 class MangaMainActivityUiTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<MainActivity>()
@@ -198,7 +201,7 @@ class MangaMainActivityUiTest {
     }
 
     @Test
-    fun nativeSourceFlowsThroughSearchDetailReaderAndProgressResume() {
+    fun zz_nativeSourceFlowsThroughSearchDetailReaderAndProgressResume() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val database = ReaderDatabase.get(context)
         val server = MangaFixtureServer(listOf(png(Color.RED), png(Color.GREEN), png(Color.BLUE)))
