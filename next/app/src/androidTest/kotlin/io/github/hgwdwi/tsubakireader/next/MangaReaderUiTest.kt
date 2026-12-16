@@ -450,6 +450,7 @@ class MangaReaderUiTest {
             store.saveMode(MangaReadingMode.VERTICAL)
         }
 
+        val unique = System.currentTimeMillis()
         val loadStarted = CountDownLatch(1)
         val releaseLoad = CountDownLatch(1)
         val images = mapOf(
@@ -464,7 +465,7 @@ class MangaReaderUiTest {
             releasePageLoad = releaseLoad,
         )
         val source = SourceDescriptor(
-            id = "reader-rapid-switch-fixture",
+            id = "reader-rapid-switch-fixture-$unique",
             name = "Rapid switch fixture",
             baseUrl = "https://reader-rapid-switch.example/",
             rawConfiguration = "{}",
@@ -476,10 +477,10 @@ class MangaReaderUiTest {
         )
         val session = MangaReaderSession(
             source = source,
-            revision = "rapid-switch-v1",
+            revision = "rapid-switch-v1-$unique",
             engine = engine,
             bookTitle = "快速切章测试",
-            bookKey = "https://reader-rapid-switch.example/comic",
+            bookKey = "https://reader-rapid-switch.example/comic/$unique",
             chapters = chapters,
             chapterIndex = 0,
             pages = engine.pagesFor(chapters[0]),
