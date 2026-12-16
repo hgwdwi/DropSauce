@@ -480,9 +480,8 @@ class LibraryDatabaseTest {
         val db = Room.databaseBuilder(ctx, ReaderDatabase::class.java, databaseName).build()
         val writerScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val writer = MangaReaderProgressWriter(
-            writerScope,
-            db.mangaReaderResumeDao(),
-            db.libraryDao(),
+            scope = writerScope,
+            database = db,
         )
         val work = LibraryWork.create(
             family = "MANGA",
@@ -571,4 +570,56 @@ class LibraryDatabaseTest {
             ctx.deleteDatabase(databaseName)
         }
     }
+    @Test fun mangaResumeAndShelfProgressRollbackTogetherWhenShelfWriteFails() = runBlocking {
+        val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+        val databaseName = "manga-progress-atomic-${System.currentTimeMillis()}.db"
+        val db = Room.databaseBuilder(ctx, ReaderDatabase::class.java, databaseName).build()
+        val writerScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val writer = MangaReaderProgressWriter(
+            scope = writerScope,
+            database = db,
+        )
+        val invalidWork = LibraryWork.create(
+            family = "NOVEL",
+            sourceId = "source-atomic-progress",
+            sourceName = "Fixture",
+            detailUrl = "https://atomic.invalid/book",
+            title = "事务回滚测试",
+            coverUrl = null,
+        )
+        fun record(page: Int) = MangaReaderResumeEntity(
+            id = 1,
+            workId = invalidWork.id,
+            sourceId = invalidWork.sourceId,
+            sourceName = invalidWork.sourceName,
+            sourceRevision = "atomic-rev",
+            bookKey = invalidWork.detailUrl,
+            bookTitle = invalidWork.title,
+            chapterUrl = "https://atomic.invalid/chapter/1",
+            chapterTitle = "第一话",
+            chapterOrder = 1,
+            page = page,
+            readingMode = "WEBTOON",
+            active = true,
+            updatedAtEpochMs = 1_000L,
+        )
+        try {
+            writer.begin(record(0))
+            val failedProgress = writer.enqueueProgress(record(3), invalidWork, 5)
+            val failure = runCatching { failedProgress.await() }.exceptionOrNull()
+            assertNotNull("A non-manga shelf write must fail", failure)
+
+            val persistedResume = requireNotNull(db.mangaReaderResumeDao().get())
+            assertTrue(persistedResume.active)
+            assertEquals("A failed shelf transaction must roll back the resume page", 0, persistedResume.page)
+            assertNull(db.libraryDao().get(invalidWork.id))
+            assertNull(db.libraryDao().getChapterProgress(invalidWork.id, record(3).chapterUrl))
+        } finally {
+            writer.close()
+            writerScope.cancel()
+            db.close()
+            ctx.deleteDatabase(databaseName)
+        }
+    }
+
 }
