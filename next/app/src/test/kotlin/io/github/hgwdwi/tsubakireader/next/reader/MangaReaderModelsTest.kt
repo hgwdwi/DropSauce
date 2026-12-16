@@ -14,8 +14,14 @@ class MangaReaderModelsTest {
         assertEquals(0, restorePage(-5, 3))
         assertEquals(2, restorePage(10, 3))
         assertEquals(listOf(1, 2), prefetchPositions(0, 3))
-        assertEquals(listOf(2), prefetchPositions(1, 3))
-        assertTrue(prefetchPositions(2, 3).isEmpty())
+        assertEquals(listOf(2, 0), prefetchPositions(1, 3))
+        assertEquals(listOf(1), prefetchPositions(2, 3))
+        assertEquals(listOf(5, 3, 6), prefetchPositions(4, 8))
+        assertEquals(listOf(5, 3), prefetchPositions(4, 8, lookAheadPages = 1))
+        assertTrue(prefetchPositions(0, 1).isEmpty())
+        assertTrue(prefetchPositions(-1, 3).isEmpty())
+        assertTrue(prefetchPositions(0, 0).isEmpty())
+        assertTrue(prefetchPositions(3, 3).isEmpty())
     }
     @Test fun pageOrderIsStableAndDuplicatesRejected() {
         val a = MangaPageRef(0, "https://example.org/0")
