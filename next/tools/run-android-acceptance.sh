@@ -271,10 +271,11 @@ run_process_death_pair() {
     fi
     adb logcat -d -s MangaAcceptance:I '*:S' > "$out/live-evidence.log" 2>&1 || true
     if [[ "$rc" == 0 ]] && grep -Eq 'OK \([0-9]+ tests?\)' "$out/gradle.log" && \
+       grep -q 'startupRestoreRetriesAfterFailedManualChapterOpen' "$out/gradle.log" && \
        grep -q 'zz_nativeSourceFlowsThroughSearchDetailReaderAndProgressResume' "$out/gradle.log" && \
        grep -q 'forceStoppedProcessRebuildsTheExactOfflineReaderSessionFromRoom' "$out/gradle.log" && \
        ! grep -Eq 'FAILURES!!!|INSTRUMENTATION_FAILED|INSTRUMENTATION_ABORTED' "$out/gradle.log"; then
-        echo "MANGA_PROCESS_DEATH_PAIR_TESTS=2/2_PASS" | tee -a "$out/runner.log"
+        echo "MANGA_PROCESS_DEATH_PAIR_TESTS=3/3_PASS" | tee -a "$out/runner.log"
     else
         echo "MANGA_PROCESS_DEATH_PAIR_TESTS=FAIL" | tee -a "$out/runner.log"
         rc=1
@@ -290,7 +291,7 @@ run_class MangaReaderStoreTest 20
 run_class MangaPageLoadSchedulerTest 4
 run_class MangaImageDecoderTest 6
 run_class MangaOfflineChapterStoreTest 4
-run_class MangaReaderUiTest 16
+run_class MangaReaderUiTest 17
 run_process_death_pair
 pair_out="next/acceptance/MangaProcessDeathPair"
 if grep -q "MANGA_FORCE_STOP_PREPARED .*offline=YES" "$pair_out/live-evidence.log" &&
