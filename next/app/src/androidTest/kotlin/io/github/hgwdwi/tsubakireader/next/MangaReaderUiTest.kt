@@ -3,6 +3,7 @@ package io.github.hgwdwi.tsubakireader.next
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.os.Build
+import android.os.Bundle
 import android.os.Debug
 import android.os.SystemClock
 import android.util.Log
@@ -1769,16 +1770,22 @@ class MangaReaderUiTest {
             val coldP95 = percentileMs(coldLatenciesMs, 0.95)
             val warmP50 = percentileMs(warmLatenciesMs, 0.50)
             val warmP95 = percentileMs(warmLatenciesMs, 0.95)
-            Log.i(
-                "MangaAcceptance",
+            val performanceEvidence =
                 "MANGA_READER_PERF device=${Build.MODEL} api=${Build.VERSION.SDK_INT} pages=100 firstPaintMs=$firstPaintMs " +
                     "coldP50Ms=$coldP50 coldP95Ms=$coldP95 " +
                     "warmP50Ms=$warmP50 warmP95Ms=$warmP95 " +
                     "peakReservedUnits=${peakReservedUnits.get()} maxReservedUnits=${scheduler.maxPixelUnits} " +
                     "peakNativePssKb=${peakNativePssKb.get()} peakTotalPssKb=${peakTotalPssKb.get()} " +
                     "requestsAfterCold=$requestsAfterColdPass requestsAfterWarm=$requestsAfterWarmPass " +
-                    "composedImages=$composedImages",
+                    "composedImages=$composedImages"
+            Log.i("MangaAcceptance", performanceEvidence)
+            // Also publish through the instrumentation stream: adb logcat filtering can
+            // drop test-process entries on some emulator images even when the test passes.
+            InstrumentationRegistry.getInstrumentation().sendStatus(
+                0,
+                Bundle().apply { putString("stream", performanceEvidence) },
             )
+            println(performanceEvidence)
 
             composeRule.runOnIdle { showReader.value = false }
             composeRule.waitUntil(5_000) { scheduler.reservedPixelUnits == 0 }
