@@ -61,7 +61,11 @@ fun MangaReaderScreen(
     val context = LocalContext.current
     val store = remember(context.applicationContext) { MangaReaderStore(context) }
     val offlineStore = remember(context.applicationContext) { MangaOfflineChapterStore(context) }
-    var session by remember(initialSession) { mutableStateOf(initialSession) }
+    // Keep the continuous reader's chapter list alive while the host updates its durable
+    // resume target at each Webtoon boundary. A different book/source still creates a new session.
+    var session by remember(initialSession.source.id, initialSession.revision, initialSession.bookKey) {
+        mutableStateOf(initialSession)
+    }
     var mode by remember { mutableStateOf(store.mode()) }
     var position by remember(session.chapterKey) { mutableStateOf(
         if (session.chapterKey == initialSession.chapterKey && initialPage != null) restorePage(initialPage, session.pages.size)
@@ -81,6 +85,13 @@ fun MangaReaderScreen(
     val scope = rememberCoroutineScope()
     DisposableEffect(store) {
         onDispose { store.dispose() }
+    }
+    LaunchedEffect(initialSession, mode) {
+        // Non-continuous readers follow externally selected chapters immediately. In Webtoon
+        // mode the internal continuous list owns the visible chapter until the user changes mode.
+        if (mode != MangaReadingMode.WEBTOON && session.chapterKey != initialSession.chapterKey) {
+            session = initialSession
+        }
     }
     BackHandler { if (!busy) onClose() }
 
