@@ -23,8 +23,29 @@ object MangaCatalogManagement {
         RepositoryPreset("copy20", "LittleSurvival / Copy20 中文漫画仓库", COPY20_INDEX, COPY20_SIGNER,
             "包含拷贝漫画（设置中可切换热辣 API）、Vomic 漫、包子漫画、漫蛙2及嬉皮漫画扩展；部分扩展标记为 18+。")
     )
-    fun repositoryPreset(url: String): RepositoryPreset? =
-        repositoryPresets.firstOrNull { it.indexUrl.equals(url.trim(), ignoreCase = true) }
+    // Exact official aliases only. A lookalike host, custom path, query or credentials
+    // must not acquire the built-in repository's trusted identity.
+    private val keiyoushiIndexAliases = buildSet {
+        for (base in listOf(
+            "https://raw.githubusercontent.com/keiyoushi/extensions/repo",
+            "https://raw.githubusercontent.com/keiyoushi/extensions/refs/heads/repo",
+            "https://github.com/keiyoushi/extensions/raw/repo",
+            "https://github.com/keiyoushi/extensions/raw/refs/heads/repo",
+        )) {
+            add(base)
+            for (name in listOf("repo.json", "index.min.json", "index.json", "index.pb")) {
+                add("$base/$name")
+            }
+        }
+    }
+
+    internal fun canonicalKeiyoushiIndex(url: String): String? =
+        DEFAULT_INDEX.takeIf { url.trim().trimEnd('/') in keiyoushiIndexAliases }
+
+    fun repositoryPreset(url: String): RepositoryPreset? {
+        val canonical = canonicalKeiyoushiIndex(url) ?: url.trim()
+        return repositoryPresets.firstOrNull { it.indexUrl == canonical }
+    }
 
     enum class Language(val label: String) {
         ALL("全部语言"), CHINESE("中文"), JAPANESE("日文"), ENGLISH("英文"), MULTI("多语言")

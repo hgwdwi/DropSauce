@@ -125,6 +125,16 @@ class MihonExtensionCatalogClient(
 
     suspend fun load(indexUrlOrRepoBase: String): MihonExtensionCatalogSnapshot =
         withContext(Dispatchers.IO) {
+            val officialKeiyoushiIndex = MangaCatalogManagement.canonicalKeiyoushiIndex(indexUrlOrRepoBase)
+            if (officialKeiyoushiIndex != null) {
+                // Keiyoushi no longer publishes repo.json. Redirect only known official
+                // aliases to the canonical Protobuf URL and enforce the existing pin.
+                val catalog = loadInternal(officialKeiyoushiIndex, depth = 0)
+                require(catalog.signingFingerprint.equals(MangaCatalogManagement.DEFAULT_SIGNER, ignoreCase = true)) {
+                    "Keiyoushi 签名指纹已变更；拒绝加载，请核实上游公告"
+                }
+                return@withContext catalog
+            }
             val initial = normalizeHttpsUrl(indexUrlOrRepoBase)
             val target = when {
                 initial.endsWith("/index.min.json", ignoreCase = true) -> {
