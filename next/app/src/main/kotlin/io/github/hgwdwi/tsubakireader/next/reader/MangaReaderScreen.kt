@@ -56,7 +56,7 @@ fun MangaReaderScreen(
     onClose: () -> Unit,
     initialPage: Int? = null,
     onProgress: (MangaReaderSession, Int) -> Unit = { _, _ -> },
-    onChapterChanged: ((MangaReaderSession, Int) -> Unit)? = null,
+    onChapterChanged: ((previous: MangaReaderSession, next: MangaReaderSession, page: Int) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val store = remember(context.applicationContext) { MangaReaderStore(context) }
@@ -368,7 +368,7 @@ fun MangaReaderScreen(
                                 zoom = 1f
                                 pan = Offset.Zero
                             }
-                            if (chapterChanged) onChapterChanged?.invoke(active, page)
+                            if (chapterChanged) onChapterChanged?.invoke(continuousSession, active, page)
                             continuousSession = active
                             continuousPosition = page
                             onProgress(active, page)
