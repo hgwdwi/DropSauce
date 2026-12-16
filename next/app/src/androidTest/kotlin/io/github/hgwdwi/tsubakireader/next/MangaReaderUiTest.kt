@@ -22,6 +22,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.swipeUp
@@ -245,7 +246,17 @@ class MangaReaderUiTest {
                 composeRule.onAllNodesWithContentDescription(firstTile)
                     .fetchSemanticsNodes().isNotEmpty()
             }
-            val outerContinuousList = composeRule.onNodeWithTag("webtoon-continuous-list")
+            // Position the inner list at the final tile, then wait for its actual bitmap.
+            // A fling can otherwise pass the last tile before its asynchronous decode finishes
+            // and detach it before the test can sample its content description.
+            // The handoff itself below still uses a real touch gesture.
+            composeRule.onNodeWithTag("webtoon-tile-list").performScrollToIndex(info.tileCount - 1)
+            composeRule.waitUntil(15_000) {
+                composeRule.onAllNodesWithContentDescription(lastTile)
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithContentDescription(lastTile).assertIsDisplayed()
+
             fun verticalScrollRange(tag: String): Pair<Float, Float>? = runCatching {
                 val node = composeRule.onAllNodesWithTag(tag).fetchSemanticsNodes().singleOrNull()
                     ?: return@runCatching null
@@ -262,7 +273,6 @@ class MangaReaderUiTest {
                 ?: error("The outer continuous reader must expose its vertical scroll range")
             var innerValueBeforeHandoff = 0f
             var innerMaxBeforeHandoff = 0f
-            var lastTileObserved = false
             var outerHandoffObserved = false
 
             // A single swipe can finish the inner list and hand its remaining delta
@@ -272,9 +282,6 @@ class MangaReaderUiTest {
                 val innerRange = verticalScrollRange("webtoon-tile-list") ?: break
                 innerValueBeforeHandoff = innerRange.first
                 innerMaxBeforeHandoff = innerRange.second
-                lastTileObserved = lastTileObserved ||
-                    composeRule.onAllNodesWithContentDescription(lastTile)
-                        .fetchSemanticsNodes().isNotEmpty()
                 if (innerRange.first >= innerRange.second - 1f) break
 
                 val gesture = runCatching {
@@ -286,9 +293,6 @@ class MangaReaderUiTest {
                 if (innerAfterGesture != null) {
                     innerValueBeforeHandoff = innerAfterGesture.first
                     innerMaxBeforeHandoff = innerAfterGesture.second
-                    lastTileObserved = lastTileObserved ||
-                        composeRule.onAllNodesWithContentDescription(lastTile)
-                            .fetchSemanticsNodes().isNotEmpty()
                 }
 
                 val outerAfterGesture = verticalScrollRange("webtoon-continuous-list")?.first
@@ -328,12 +332,11 @@ class MangaReaderUiTest {
                 remainingInnerScroll <= handoffTolerance,
             )
             assertTrue("The outer continuous reader must consume the handed-off swipe", outerHandoffObserved)
-            assertTrue(
-                "The final inner tile must have been composed before handoff",
-                lastTileObserved ||
-                    composeRule.onAllNodesWithContentDescription(lastTile)
-                        .fetchSemanticsNodes().isNotEmpty(),
-            )
+            // The parent may have moved before the next page's asynchronous decode completes.
+            composeRule.waitUntil(15_000) {
+                composeRule.onAllNodesWithContentDescription(secondPage)
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
             composeRule.onNodeWithContentDescription(secondPage).assertIsDisplayed()
         } finally {
             composeRule.waitForIdle()
@@ -1822,6 +1825,170 @@ class MangaReaderUiTest {
             } finally {
                 bitmap.recycle()
             }
+        }
+    }
+
+
+    @Test
+    fun continuousReaderRemainsResponsiveDuringRapidFlickBursts() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val store = MangaReaderStore(context)
+        runBlocking {
+            store.clearCache()
+            store.saveMode(MangaReadingMode.WEBTOON)
+        }
+
+        val pageCount = 120
+        val unique = System.currentTimeMillis()
+        val imageBytes = png(240, 320, Color.DKGRAY)
+        val engine = ReaderFixtureEngine(
+            images = (0 until pageCount).associateWith { imageBytes },
+            pageCount = pageCount,
+        )
+        val source = SourceDescriptor(
+            id = "reader-rapid-flick-fixture-$unique",
+            name = "Reader rapid flick fixture",
+            baseUrl = "https://reader-rapid-flick.example/",
+            rawConfiguration = "{}",
+            enabled = false,
+        )
+        val chapter = MangaChapter(
+            "快速滑动",
+            "https://reader-rapid-flick.example/chapter/1",
+            0,
+        )
+        val session = MangaReaderSession(
+            source = source,
+            revision = "rapid-flick-v1-$unique",
+            engine = engine,
+            bookTitle = "快速滑动稳定性测试",
+            bookKey = "https://reader-rapid-flick.example/comic/$unique",
+            chapters = listOf(chapter),
+            chapterIndex = 0,
+            pages = engine.pagesFor(chapter),
+        )
+        val showReader = mutableStateOf(true)
+        val scheduler = ReaderImageDecodeScheduler.shared
+        val sampling = AtomicBoolean(true)
+        val peakReservedUnits = AtomicInteger()
+        val peakNativePssKb = AtomicInteger()
+        val peakTotalPssKb = AtomicInteger()
+        val memoryMonitor = Thread({
+            while (sampling.get()) {
+                peakReservedUnits.updateAndGet { maxOf(it, scheduler.reservedPixelUnits) }
+                runCatching {
+                    val memory = Debug.MemoryInfo()
+                    Debug.getMemoryInfo(memory)
+                    peakNativePssKb.updateAndGet { maxOf(it, memory.nativePss) }
+                    peakTotalPssKb.updateAndGet { maxOf(it, memory.totalPss) }
+                }
+                SystemClock.sleep(20)
+            }
+        }, "manga-reader-flick-memory-monitor").apply { isDaemon = true }
+
+        fun decodedPages(): List<Int> =
+            composeRule.onAllNodesWithContentDescription("快速滑动 · 第", substring = true)
+                .fetchSemanticsNodes()
+                .flatMap { node ->
+                    node.config[SemanticsProperties.ContentDescription]
+                }
+                .mapNotNull { description ->
+                    Regex("第 (\\d+) 页").find(description)?.groupValues?.getOrNull(1)?.toIntOrNull()
+                }
+
+        try {
+            check(scheduler.reservedPixelUnits == 0) {
+                "The rapid-flick run must start without retained reader bitmap reservations"
+            }
+            memoryMonitor.start()
+            composeRule.setContent {
+                if (showReader.value) {
+                    MaterialTheme {
+                        MangaReaderScreen(initialSession = session, onClose = {})
+                    }
+                }
+            }
+            composeRule.waitUntil(15_000) {
+                composeRule.onAllNodesWithContentDescription("快速滑动 · 第 1 页")
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+
+            val list = composeRule.onNodeWithTag("webtoon-continuous-list")
+            val gestureStartedAt = SystemClock.elapsedRealtimeNanos()
+            list.performTouchInput {
+                repeat(10) { swipeUp(durationMillis = 100) }
+            }
+            val gestureDispatchMs =
+                (SystemClock.elapsedRealtimeNanos() - gestureStartedAt) / 1_000_000L
+
+            val settleStartedAt = SystemClock.elapsedRealtimeNanos()
+            composeRule.waitUntil(20_000) {
+                decodedPages().maxOrNull()?.let { it >= 6 } == true
+            }
+            val settleMs = (SystemClock.elapsedRealtimeNanos() - settleStartedAt) / 1_000_000L
+            val reachedPage = decodedPages().maxOrNull() ?: 0
+            val requestsAfterFlicks = engine.imageRequests.get()
+            val composedImages = decodedPages().size
+
+            assertTrue(
+                "Ten rapid flicks must advance beyond the initial viewport (reached page $reachedPage)",
+                reachedPage >= 6,
+            )
+            assertTrue(
+                "Rapid scrolling must keep the native bitmap budget bounded",
+                scheduler.reservedPixelUnits <= scheduler.maxPixelUnits,
+            )
+            assertTrue(
+                "The lazy reader must not retain the entire 120-page chapter ($composedImages decoded images)",
+                composedImages < 20,
+            )
+            assertTrue(
+                "Only pages in this chapter may be fetched",
+                requestsAfterFlicks in 1..pageCount,
+            )
+            assertTrue("The memory monitor must observe bitmap reservations", peakReservedUnits.get() > 0)
+            assertTrue(
+                "Observed bitmap reservations must remain within the configured budget",
+                peakReservedUnits.get() <= scheduler.maxPixelUnits,
+            )
+
+            // Revisit a page that was already displayed: its encoded bytes must come from cache.
+            val requestsBeforeWarmRead = engine.imageRequests.get()
+            runBlocking { store.image(session, reachedPage - 1).recycle() }
+            assertEquals(
+                "Revisiting a decoded page must not issue another network request",
+                requestsBeforeWarmRead,
+                engine.imageRequests.get(),
+            )
+
+            sampling.set(false)
+            memoryMonitor.join(2_000)
+            val flickEvidence =
+                "MANGA_READER_FLICK_PERF device=${Build.MODEL} api=${Build.VERSION.SDK_INT} pages=$pageCount flicks=10 " +
+                    "reachedPage=$reachedPage gestureDispatchMs=$gestureDispatchMs settleMs=$settleMs " +
+                    "requests=$requestsAfterFlicks warmRevisitRequests=${engine.imageRequests.get()} " +
+                    "peakReservedUnits=${peakReservedUnits.get()} maxReservedUnits=${scheduler.maxPixelUnits} " +
+                    "peakNativePssKb=${peakNativePssKb.get()} peakTotalPssKb=${peakTotalPssKb.get()} " +
+                    "composedImages=$composedImages"
+            Log.i("MangaAcceptance", flickEvidence)
+            InstrumentationRegistry.getInstrumentation().sendStatus(
+                0,
+                Bundle().apply { putString("stream", flickEvidence) },
+            )
+            println(flickEvidence)
+
+            composeRule.runOnIdle { showReader.value = false }
+            composeRule.waitUntil(5_000) { scheduler.reservedPixelUnits == 0 }
+        } finally {
+            sampling.set(false)
+            runCatching { memoryMonitor.join(2_000) }
+            runCatching { composeRule.runOnIdle { showReader.value = false } }
+            runCatching { composeRule.waitUntil(5_000) { scheduler.reservedPixelUnits == 0 } }
+            runBlocking {
+                store.saveMode(MangaReadingMode.VERTICAL)
+                store.clearCache()
+            }
+            store.dispose()
         }
     }
 

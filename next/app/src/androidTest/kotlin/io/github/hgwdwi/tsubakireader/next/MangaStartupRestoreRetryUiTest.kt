@@ -30,7 +30,7 @@ import java.net.URI
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -189,12 +189,21 @@ class MangaStartupRestoreRetryUiTest {
                 server.chapterTwoRequestStarted.await(15, TimeUnit.SECONDS),
             )
             Log.i("MangaAcceptance", "MANGA_STARTUP_RETRY_MANUAL_CHAPTER_REQUEST_STARTED")
-            composeRule.waitUntil(30_000) {
+            // Hold both the initial and retried chapter-one responses until we verify
+            // the failed manual write. Otherwise a successful fast restore replaces the
+            // browse UI before the injected error can be inspected.
+            composeRule.waitUntil(30_000) { server.retryRequestStarted.count == 0L }
+            mainList.performScrollToNode(hasTestTag("manga-status-message"))
+            composeRule.waitUntil(10_000) {
                 textForTag("manga-status-message").contains("injected manual chapter open failure")
             }
+            val pendingAfterFailure = runBlocking { database.mangaReaderResumeDao().get() }
+            assertTrue(pendingAfterFailure?.active == true)
+            assertEquals(chapterOneUrl, pendingAfterFailure?.chapterUrl)
+            assertEquals(1, pendingAfterFailure?.page)
 
-            // The manual chapter's resume write fails. Its finally block must clear mangaBusy;
-            // that key change restarts the cancelled startup restore for chapter one.
+            // The new request proves the manual operation cleared mangaBusy and restarted
+            // restoration. Release the fixture responses and verify the real reader.
             server.releaseBlockedRequest.countDown()
             waitForReaderPage(2, 3, 30_000)
             // The reader replaces the browse UI, so its visible page and durable resume row
@@ -266,8 +275,9 @@ class MangaStartupRestoreRetryUiTest {
         private val workers = Executors.newCachedThreadPool { task ->
             Thread(task, "manga-restore-retry-client").apply { isDaemon = true }
         }
-        private val blockFirstRequest = AtomicBoolean(true)
+        private val blockedRequests = AtomicInteger()
         val blockedRequestStarted = CountDownLatch(1)
+        val retryRequestStarted = CountDownLatch(1)
         val chapterTwoRequestStarted = CountDownLatch(1)
         val releaseBlockedRequest = CountDownLatch(1)
 
@@ -299,9 +309,15 @@ class MangaStartupRestoreRetryUiTest {
                 }
                 val target = requestLine.split(" ").getOrNull(1).orEmpty()
                 val path = runCatching { URI(target).path }.getOrDefault(target.substringBefore('?'))
-                if (path == blockedPath && blockFirstRequest.compareAndSet(true, false)) {
-                    blockedRequestStarted.countDown()
-                    releaseBlockedRequest.await(20, TimeUnit.SECONDS)
+                if (path == blockedPath) {
+                    if (blockedRequests.incrementAndGet() == 1) {
+                        blockedRequestStarted.countDown()
+                    } else {
+                        retryRequestStarted.countDown()
+                    }
+                    check(releaseBlockedRequest.await(60, TimeUnit.SECONDS)) {
+                        "The test did not release the chapter-one fixture response"
+                    }
                 }
                 if (path.startsWith("/chapter/2")) {
                     chapterTwoRequestStarted.countDown()
