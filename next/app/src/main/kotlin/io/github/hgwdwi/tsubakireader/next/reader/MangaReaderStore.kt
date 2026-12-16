@@ -12,6 +12,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
@@ -20,12 +21,32 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.coroutineContext
 
+internal const val DEFAULT_STALE_PART_AGE_MILLIS = 24L * 60L * 60L * 1000L
+
 /**
- * Removes least-recently-used encoded page files until the cache is within its byte budget.
- * Non-image files (including in-progress .part writes) are deliberately left untouched.
+ * Removes orphaned cache writes and least-recently-used encoded pages.
+ * Fresh .part files are left alone because another request may still be writing them;
+ * abandoned partial writes older than [stalePartAgeMillis] are safe to remove.
  */
-internal fun pruneReaderCacheFiles(directory: File, maxBytes: Long): List<String> {
+internal fun pruneReaderCacheFiles(
+    directory: File,
+    maxBytes: Long,
+    nowMillis: Long = System.currentTimeMillis(),
+    stalePartAgeMillis: Long = DEFAULT_STALE_PART_AGE_MILLIS,
+): List<String> {
     require(maxBytes >= 0L)
+    require(stalePartAgeMillis > 0L)
+
+    val staleBefore = nowMillis - stalePartAgeMillis
+    directory.listFiles()
+        ?.filter { it.isFile && it.extension == "part" }
+        ?.forEach { file ->
+            val modifiedAt = file.lastModified()
+            val stale = modifiedAt <= 0L ||
+                (nowMillis >= modifiedAt && modifiedAt <= staleBefore)
+            if (stale) file.delete()
+        }
+
     val files = directory.listFiles()?.filter { it.isFile && it.extension == "img" }
         ?.sortedBy { it.lastModified() }.orEmpty()
     var total = files.sumOf { it.length() }
@@ -49,6 +70,14 @@ class MangaReaderStore(context: Context) {
     private val prefetchScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val prefetchScheduler = MangaPageLoadScheduler(prefetchScope) { session, position ->
         prefetchPage(session, position)
+    }
+
+    init {
+        // A process can die between writing a .part file and atomically renaming it.
+        // Sweep stale partials off the UI thread when a reader store is first created.
+        prefetchScope.launch {
+            CACHE_LOCK.withLock { pruneLocked() }
+        }
     }
 
     fun mode(): MangaReadingMode = savedMode(app)
