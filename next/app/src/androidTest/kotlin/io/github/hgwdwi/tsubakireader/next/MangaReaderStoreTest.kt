@@ -29,6 +29,103 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class MangaReaderStoreTest {
+    @Test fun visibleImageRequestsOvertakeQueuedPrefetchRequests() = runBlocking {
+        val scheduler = ReaderImageRequestScheduler(maxConcurrentRequests = 1)
+        val activeStarted = CompletableDeferred<Unit>()
+        val releaseActive = CompletableDeferred<Unit>()
+        val visibleStarted = CompletableDeferred<Unit>()
+        val prefetchStarted = CompletableDeferred<Unit>()
+        val order = mutableListOf<String>()
+
+        val active = launch(Dispatchers.Default) {
+            scheduler.withPermit(ReaderImageRequestPriority.VISIBLE) {
+                order += "active"
+                activeStarted.complete(Unit)
+                releaseActive.await()
+            }
+        }
+        withTimeout(3_000) { activeStarted.await() }
+
+        val prefetch = launch(Dispatchers.Default) {
+            scheduler.withPermit(ReaderImageRequestPriority.PREFETCH) {
+                order += "prefetch"
+                prefetchStarted.complete(Unit)
+            }
+        }
+        withTimeout(3_000) {
+            while (scheduler.queuedPrefetchRequests != 1) delay(5)
+        }
+
+        val visible = launch(Dispatchers.Default) {
+            scheduler.withPermit(ReaderImageRequestPriority.VISIBLE) {
+                order += "visible"
+                visibleStarted.complete(Unit)
+            }
+        }
+        withTimeout(3_000) {
+            while (scheduler.queuedVisibleRequests != 1) delay(5)
+        }
+
+        releaseActive.complete(Unit)
+        withTimeout(3_000) { visibleStarted.await() }
+        withTimeout(3_000) { prefetchStarted.await() }
+        active.join()
+        visible.join()
+        prefetch.join()
+
+        assertEquals(
+            "A queued visible page must be admitted before older speculative work",
+            listOf("active", "visible", "prefetch"),
+            order,
+        )
+        assertEquals(0, scheduler.activeRequestCount)
+    }
+
+    @Test fun cancelledQueuedPrefetchReleasesItsPlaceForVisiblePage() = runBlocking {
+        val scheduler = ReaderImageRequestScheduler(maxConcurrentRequests = 1)
+        val activeStarted = CompletableDeferred<Unit>()
+        val releaseActive = CompletableDeferred<Unit>()
+        val visibleStarted = CompletableDeferred<Unit>()
+        val prefetchStarted = CompletableDeferred<Unit>()
+
+        val active = launch(Dispatchers.Default) {
+            scheduler.withPermit(ReaderImageRequestPriority.VISIBLE) {
+                activeStarted.complete(Unit)
+                releaseActive.await()
+            }
+        }
+        withTimeout(3_000) { activeStarted.await() }
+
+        val prefetch = launch(Dispatchers.Default) {
+            scheduler.withPermit(ReaderImageRequestPriority.PREFETCH) {
+                prefetchStarted.complete(Unit)
+            }
+        }
+        withTimeout(3_000) {
+            while (scheduler.queuedPrefetchRequests != 1) delay(5)
+        }
+
+        prefetch.cancelAndJoin()
+        assertEquals("Cancellation must remove a queued speculative request", 0,
+            scheduler.queuedPrefetchRequests)
+
+        val visible = launch(Dispatchers.Default) {
+            scheduler.withPermit(ReaderImageRequestPriority.VISIBLE) {
+                visibleStarted.complete(Unit)
+            }
+        }
+        withTimeout(3_000) {
+            while (scheduler.queuedVisibleRequests != 1) delay(5)
+        }
+
+        releaseActive.complete(Unit)
+        withTimeout(3_000) { visibleStarted.await() }
+        active.join()
+        visible.join()
+        assertFalse("Cancelled prefetch must never start", prefetchStarted.isCompleted)
+        assertEquals(0, scheduler.activeRequestCount)
+    }
+
     @Test fun readerImageDecodeSchedulerCapsConcurrentBitmapAllocations() = runBlocking {
         val scheduler = ReaderImageDecodeScheduler(maxConcurrentDecodes = 2)
         val active = AtomicInteger()

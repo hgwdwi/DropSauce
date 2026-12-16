@@ -15,9 +15,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.coroutineContext
 
@@ -135,14 +133,26 @@ class MangaReaderStore(context: Context) {
      * Loads one page without serializing unrelated pages behind a network request.
      *
      * A striped per-key mutex coalesces duplicate requests for the same page, while a
-     * shared semaphore bounds simultaneous network fetches. Cache metadata and pruning
-     * remain protected by a short global lock; that lock is never held while waiting for
+     * priority-aware scheduler bounds simultaneous network fetches and admits visible pages first.
+     * Cache metadata and pruning     * remain protected by a short global lock; that lock is never held while waiting for
      * a source or decoding a Bitmap.
      */
     suspend fun imageBytes(
         session: MangaReaderSession,
         position: Int,
         refresh: Boolean = false,
+    ): ByteArray = imageBytesInternal(
+        session = session,
+        position = position,
+        refresh = refresh,
+        priority = ReaderImageRequestPriority.VISIBLE,
+    )
+
+    private suspend fun imageBytesInternal(
+        session: MangaReaderSession,
+        position: Int,
+        refresh: Boolean,
+        priority: ReaderImageRequestPriority,
     ): ByteArray = withContext(Dispatchers.IO) {
         val key = session.cacheKey(position)
         val target = File(directory, "$key.img")
@@ -205,7 +215,7 @@ class MangaReaderStore(context: Context) {
             }
 
             coroutineContext.ensureActive()
-            val bytes = DOWNLOAD_SLOTS.withPermit {
+            val bytes = DOWNLOAD_SCHEDULER.withPermit(priority) {
                 coroutineContext.ensureActive()
                 val fetched = session.engine.fetchImage(session.source, session.pages[position])
                 coroutineContext.ensureActive()
@@ -267,7 +277,12 @@ class MangaReaderStore(context: Context) {
         coroutineContext.ensureActive()
         try {
             // Keep encoded files only; never retain decoded off-screen Bitmaps.
-            imageBytes(session, position)
+            imageBytesInternal(
+                session = session,
+                position = position,
+                refresh = false,
+                priority = ReaderImageRequestPriority.PREFETCH,
+            )
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
@@ -320,7 +335,7 @@ class MangaReaderStore(context: Context) {
 
         private val CACHE_LOCK = Mutex()
         private val KEY_LOCKS = Array(KEY_LOCK_STRIPES) { Mutex() }
-        private val DOWNLOAD_SLOTS = Semaphore(MAX_PARALLEL_IMAGE_LOADS)
+        private val DOWNLOAD_SCHEDULER = ReaderImageRequestScheduler(MAX_PARALLEL_IMAGE_LOADS)
         private val CACHE_EPOCH = AtomicLong(0)
 
         private const val MAX_IMAGE_BYTES = 20 * 1024 * 1024
