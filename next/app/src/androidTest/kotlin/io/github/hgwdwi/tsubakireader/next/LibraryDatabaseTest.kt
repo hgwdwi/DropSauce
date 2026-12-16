@@ -753,3 +753,24 @@ class LibraryDatabaseTest {
         }
     }
 }
+
+private class MangaReaderWriterGateDispatcher : CoroutineDispatcher(), Closeable {
+    private val gate = CountDownLatch(1)
+    private val executor = Executors.newSingleThreadExecutor()
+
+    override fun dispatch(context: CoroutineContext, block: Runnable) {
+        executor.execute {
+            gate.await()
+            block.run()
+        }
+    }
+
+    fun release() {
+        gate.countDown()
+    }
+
+    override fun close() {
+        release()
+        executor.shutdownNow()
+    }
+}
