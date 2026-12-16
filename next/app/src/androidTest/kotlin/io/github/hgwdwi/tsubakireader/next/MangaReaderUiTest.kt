@@ -2,6 +2,9 @@ package io.github.hgwdwi.tsubakireader.next
 
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.os.Debug
+import android.os.SystemClock
+import android.util.Log
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -48,6 +51,7 @@ import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -1628,6 +1632,173 @@ class MangaReaderUiTest {
             }
             store.dispose()
         }
+    }
+
+    @Test
+    fun continuousReaderEmitsColdAndWarmHundredPagePerformanceEvidence() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val store = MangaReaderStore(context)
+        runBlocking {
+            store.clearCache()
+            store.saveMode(MangaReadingMode.WEBTOON)
+        }
+
+        val pageCount = 100
+        val imageBytes = png(240, 320, Color.DKGRAY)
+        val engine = ReaderFixtureEngine(
+            images = (0 until pageCount).associateWith { imageBytes },
+            pageCount = pageCount,
+        )
+        val source = SourceDescriptor(
+            id = "reader-performance-fixture",
+            name = "Reader performance fixture",
+            baseUrl = "https://reader-performance.example/",
+            rawConfiguration = "{}",
+            enabled = false,
+        )
+        val chapter = MangaChapter(
+            "性能基准",
+            "https://reader-performance.example/chapter/1",
+            0,
+        )
+        val session = MangaReaderSession(
+            source = source,
+            revision = "performance-v1",
+            engine = engine,
+            bookTitle = "百页性能基准",
+            bookKey = "https://reader-performance.example/comic",
+            chapters = listOf(chapter),
+            chapterIndex = 0,
+            pages = engine.pagesFor(chapter),
+        )
+        val showReader = mutableStateOf(true)
+        val scheduler = ReaderImageDecodeScheduler.shared
+        val sampling = AtomicBoolean(true)
+        val peakReservedUnits = AtomicInteger()
+        val peakNativePssKb = AtomicInteger()
+        val peakTotalPssKb = AtomicInteger()
+        val memoryMonitor = Thread({
+            while (sampling.get()) {
+                peakReservedUnits.updateAndGet { maxOf(it, scheduler.reservedPixelUnits) }
+                runCatching {
+                    val memory = Debug.MemoryInfo()
+                    Debug.getMemoryInfo(memory)
+                    peakNativePssKb.updateAndGet { maxOf(it, memory.nativePss) }
+                    peakTotalPssKb.updateAndGet { maxOf(it, memory.totalPss) }
+                }
+                SystemClock.sleep(20)
+            }
+        }, "manga-reader-perf-memory-monitor").apply { isDaemon = true }
+
+        val coldLatenciesMs = mutableListOf<Long>()
+        val warmLatenciesMs = mutableListOf<Long>()
+        var firstPaintMs = -1L
+        var requestsAfterColdPass = 0
+        var requestsAfterWarmPass = 0
+
+        try {
+            check(scheduler.reservedPixelUnits == 0) {
+                "The performance run must start with no retained reader bitmap reservations"
+            }
+            memoryMonitor.start()
+            val firstPaintStartedAt = SystemClock.elapsedRealtimeNanos()
+            composeRule.setContent {
+                if (showReader.value) {
+                    MaterialTheme {
+                        MangaReaderScreen(initialSession = session, onClose = {})
+                    }
+                }
+            }
+            val firstPage = "性能基准 · 第 1 页"
+            composeRule.waitUntil(15_000) {
+                composeRule.onAllNodesWithContentDescription(firstPage)
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            firstPaintMs = (SystemClock.elapsedRealtimeNanos() - firstPaintStartedAt) / 1_000_000L
+
+            val list = composeRule.onNodeWithTag("webtoon-continuous-list")
+            val checkpoints = listOf(10, 20, 30, 40, 50, 60, 70, 80, 90, 100)
+            fun measurePass(targets: List<Int>, output: MutableList<Long>) {
+                targets.forEach { page ->
+                    val description = "性能基准 · 第 $page 页"
+                    val startedAt = SystemClock.elapsedRealtimeNanos()
+                    list.performScrollToNode(hasContentDescription(description))
+                    composeRule.waitUntil(15_000) {
+                        composeRule.onAllNodesWithContentDescription(description)
+                            .fetchSemanticsNodes().isNotEmpty() &&
+                            scheduler.reservedPixelUnits <= scheduler.maxPixelUnits
+                    }
+                    output += (SystemClock.elapsedRealtimeNanos() - startedAt) / 1_000_000L
+                    assertTrue(
+                        "The reader must stay inside its weighted native bitmap budget",
+                        scheduler.reservedPixelUnits <= scheduler.maxPixelUnits,
+                    )
+                }
+            }
+
+            // First visit measures encoded-cache misses and native decode on demand.
+            measurePass(checkpoints, coldLatenciesMs)
+            requestsAfterColdPass = engine.imageRequests.get()
+
+            // Repeat the same checkpoints to measure the warm encoded-cache path.
+            measurePass(checkpoints, warmLatenciesMs)
+            requestsAfterWarmPass = engine.imageRequests.get()
+
+            val composedImages = composeRule.onAllNodesWithContentDescription(
+                "性能基准 · 第",
+                substring = true,
+            ).fetchSemanticsNodes().size
+            assertTrue(
+                "A 100-page chapter must not retain every page in the composition window ($composedImages nodes)",
+                composedImages < 12,
+            )
+            assertTrue("The cold pass must include all ten checkpoints", coldLatenciesMs.size == 10)
+            assertTrue("The warm pass must include all ten checkpoints", warmLatenciesMs.size == 10)
+            assertTrue("First paint latency must be measured", firstPaintMs >= 0L)
+            assertTrue("The run must observe native bitmap reservations", peakReservedUnits.get() > 0)
+            assertTrue(
+                "Observed native bitmap reservations must not exceed the configured budget",
+                peakReservedUnits.get() <= scheduler.maxPixelUnits,
+            )
+
+            sampling.set(false)
+            memoryMonitor.join(2_000)
+            val coldP50 = percentileMs(coldLatenciesMs, 0.50)
+            val coldP95 = percentileMs(coldLatenciesMs, 0.95)
+            val warmP50 = percentileMs(warmLatenciesMs, 0.50)
+            val warmP95 = percentileMs(warmLatenciesMs, 0.95)
+            Log.i(
+                "MangaAcceptance",
+                "MANGA_READER_PERF pages=100 firstPaintMs=$firstPaintMs " +
+                    "coldP50Ms=$coldP50 coldP95Ms=$coldP95 " +
+                    "warmP50Ms=$warmP50 warmP95Ms=$warmP95 " +
+                    "peakReservedUnits=${peakReservedUnits.get()} maxReservedUnits=${scheduler.maxPixelUnits} " +
+                    "peakNativePssKb=${peakNativePssKb.get()} peakTotalPssKb=${peakTotalPssKb.get()} " +
+                    "requestsAfterCold=$requestsAfterColdPass requestsAfterWarm=$requestsAfterWarmPass " +
+                    "composedImages=$composedImages",
+            )
+
+            composeRule.runOnIdle { showReader.value = false }
+            composeRule.waitUntil(5_000) { scheduler.reservedPixelUnits == 0 }
+        } finally {
+            sampling.set(false)
+            runCatching { memoryMonitor.join(2_000) }
+            runCatching { composeRule.runOnIdle { showReader.value = false } }
+            runCatching { composeRule.waitUntil(5_000) { scheduler.reservedPixelUnits == 0 } }
+            runBlocking {
+                store.saveMode(MangaReadingMode.VERTICAL)
+                store.clearCache()
+            }
+            store.dispose()
+        }
+    }
+
+    private fun percentileMs(samples: List<Long>, percentile: Double): Long {
+        require(samples.isNotEmpty())
+        require(percentile in 0.0..1.0)
+        val sorted = samples.sorted()
+        val rank = kotlin.math.ceil(sorted.size * percentile).toInt().coerceAtLeast(1)
+        return sorted[(rank - 1).coerceAtMost(sorted.lastIndex)]
     }
 
     private fun png(color: Int): ByteArray = png(240, 320, color)
