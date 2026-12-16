@@ -289,7 +289,7 @@ pair_out="next/acceptance/MangaProcessDeathPair"
 if grep -q "MANGA_FORCE_STOP_PREPARED .*offline=YES" "$pair_out/live-evidence.log" &&
    grep -q "MANGA_PROCESS_RESUME_RESTORE_PASS .*mode=LTR offline=YES" "$pair_out/live-evidence.log"; then
     app_id="io.github.hgwdwi.tsubakireader.next"
-    adb shell monkey -p "$app_id" -c android.intent.category.LAUNCHER 1 > "$pair_out/force-stop-prelaunch.log" 2>&1 || overall=1
+    adb shell am start -W -n "$app_id/.MainActivity" > "$pair_out/force-stop-prelaunch.log" 2>&1 || overall=1
     old_pid=""
     for _ in $(seq 1 20); do
         old_pid="$(adb shell pidof "$app_id" 2>/dev/null | tr -d '\r' || true)"
@@ -313,7 +313,7 @@ if grep -q "MANGA_FORCE_STOP_PREPARED .*offline=YES" "$pair_out/live-evidence.lo
             overall=1
         else
             echo "MANGA_OS_FORCE_STOP_TERMINATION=PASS old_pid=$old_pid new_process_required=YES" | tee -a next/acceptance/RESULT.txt
-            adb shell monkey -p "$app_id" -c android.intent.category.LAUNCHER 1 > "$pair_out/force-stop-relaunch.log" 2>&1 || overall=1
+            adb shell am start -W -n "$app_id/.MainActivity" > "$pair_out/force-stop-relaunch.log" 2>&1 || overall=1
             relaunched_pid=""
             for _ in $(seq 1 30); do
                 relaunched_pid="$(adb shell pidof "$app_id" 2>/dev/null | tr -d '\r' || true)"
