@@ -370,6 +370,7 @@ fun MangaReaderScreen(
                         initialPage = position,
                         activeChapterKey = continuousSession.chapterKey,
                         activePage = continuousPosition,
+                        chapterSwitchInProgress = busy,
                         jumpPage = jump,
                         zoom = zoom,
                         pan = pan,
@@ -486,6 +487,7 @@ private fun MangaContinuousReader(
     initialPage: Int,
     activeChapterKey: String,
     activePage: Int,
+    chapterSwitchInProgress: Boolean,
     jumpPage: Int?,
     zoom: Float,
     pan: Offset,
@@ -535,54 +537,91 @@ private fun MangaContinuousReader(
         }
     }
 
-    LaunchedEffect(listState, pages.size, nextChapterIndex, retryToken) {
-        snapshotFlow {
-            val lastVisiblePage = listState.layoutInfo.visibleItemsInfo
-                .lastOrNull { it.index < pages.size }?.index
-                ?: listState.firstVisibleItemIndex
-            Triple(lastVisiblePage, pages.size, loading)
-        }.distinctUntilChanged().collect { (lastVisiblePage, _, isLoading) ->
-            val visiblePage = pages.getOrNull(lastVisiblePage)
-            val approachingEndOfLoadedChapter = visiblePage != null &&
-                visiblePage.session.chapterIndex == nextChapterIndex - 1 &&
-                visiblePage.pageIndex >= visiblePage.session.pages.lastIndex - 1
-            if (!isLoading && loadError.isBlank() &&
-                nextChapterIndex < initialSession.chapters.size &&
-                approachingEndOfLoadedChapter
-            ) {
-                loading = true
-                loadError = ""
-                val chapterIndex = nextChapterIndex
-                try {
-                    val chapter = initialSession.chapters[chapterIndex]
-                    val refs = withContext(Dispatchers.IO) {
-                        val key = offlineStore.chapterKey(
-                            initialSession.source.id,
-                            initialSession.revision,
-                            initialSession.bookKey,
-                            chapter.url,
-                        )
-                        offlineStore.loadPageRefs(key)
-                            ?: initialSession.engine.loadPages(initialSession.source, chapter)
-                    }
-                    val nextSession = initialSession.withChapter(chapterIndex, refs)
-                    pages.addAll(nextSession.pages.indices.map { MangaContinuousPage(nextSession, it) })
-                    nextChapterIndex = chapterIndex + 1
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    loadError = "下一章加载失败；检查网络或书源后重试"
-                } finally {
-                    loading = false
-                }
+    fun firstVisiblePage(): MangaContinuousPage? =
+        pages.getOrNull(listState.firstVisibleItemIndex) ?: pages.lastOrNull()
+
+    fun lastVisiblePageInChapter(first: MangaContinuousPage): MangaContinuousPage =
+        listState.layoutInfo.visibleItemsInfo.asReversed().firstNotNullOfOrNull { info ->
+            pages.getOrNull(info.index)?.takeIf {
+                it.session.chapterIndex == first.session.chapterIndex
             }
+        } ?: first
+
+    // Resolve only one upcoming chapter. Reversing out of the boundary cancels the
+    // obsolete request; a short chapter cannot cascade into later chapters merely
+    // because their first few pages happen to fit in the viewport.
+    LaunchedEffect(listState, initialSession, retryToken, chapterSwitchInProgress) {
+        if (chapterSwitchInProgress) return@LaunchedEffect
+        snapshotFlow {
+            val first = firstVisiblePage()
+            val candidate = initialSession.chapters.getOrNull(nextChapterIndex)
+            if (first != null && candidate != null && loadError.isBlank() &&
+                shouldWarmNextChapter(
+                    activeChapterIndex = first.session.chapterIndex,
+                    nextChapterIndex = nextChapterIndex,
+                    lastVisiblePageIndex = lastVisiblePageInChapter(first).pageIndex,
+                    pageCount = first.session.pages.size,
+                    nextChapterLocked = candidate.locked,
+                )
+            ) nextChapterIndex else null
+        }.distinctUntilChanged().collectLatest { chapterIndex ->
+            if (chapterIndex == null) return@collectLatest
+            // Ignore transitory positions during a rapid reverse flick.
+            delay(180)
+            loading = true
+            try {
+                val chapter = initialSession.chapters[chapterIndex]
+                val refs = withContext(Dispatchers.IO) {
+                    val key = offlineStore.chapterKey(
+                        initialSession.source.id,
+                        initialSession.revision,
+                        initialSession.bookKey,
+                        chapter.url,
+                    )
+                    offlineStore.loadPageRefs(key)
+                        ?: initialSession.engine.loadPages(initialSession.source, chapter)
+                }
+                val nextSession = initialSession.withChapter(chapterIndex, refs)
+                // Appending references does not commit reading progress.
+                pages.addAll(nextSession.pages.indices.map { MangaContinuousPage(nextSession, it) })
+                nextChapterIndex = chapterIndex + 1
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                loadError = "下一章加载失败；检查网络或书源后重试"
+            } finally {
+                loading = false
+            }
+        }
+    }
+
+    // Once the next chapter has been resolved, warm only its first encoded page.
+    // This uses the shared speculative permit and cache, never a decoded bitmap.
+    // Moving away, entering the next chapter, switching mode or closing the reader
+    // cancels this work; actual visible loading retains its independent retry path.
+    LaunchedEffect(listState, initialSession, chapterSwitchInProgress) {
+        if (chapterSwitchInProgress) return@LaunchedEffect
+        snapshotFlow {
+            val first = firstVisiblePage()
+            val upcoming = pages.lastOrNull()?.session
+            if (first != null && upcoming != null &&
+                shouldWarmNextChapter(
+                    activeChapterIndex = first.session.chapterIndex,
+                    nextChapterIndex = upcoming.chapterIndex,
+                    lastVisiblePageIndex = lastVisiblePageInChapter(first).pageIndex,
+                    pageCount = first.session.pages.size,
+                    nextChapterLocked = upcoming.chapter.locked,
+                )
+            ) upcoming else null
+        }.distinctUntilChanged().collectLatest { upcoming ->
+            if (upcoming != null) store.prefetchPage(upcoming, 0)
         }
     }
 
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize().testTag("webtoon-continuous-list"),
-        userScrollEnabled = zoom == 1f,
+        userScrollEnabled = zoom == 1f && !chapterSwitchInProgress,
     ) {
         items(
             items = pages,
@@ -630,6 +669,8 @@ private fun MangaContinuousReader(
                             retryToken++
                         }) { Text("重试加载下一章") }
                     }
+                    initialSession.chapters.getOrNull(nextChapterIndex)?.locked == true ->
+                        Text("下一章受限，请手动选择章节")
                     nextChapterIndex < initialSession.chapters.size -> Text("继续下滑加载下一章")
                     else -> Text("已经读到最后一章")
                 }
