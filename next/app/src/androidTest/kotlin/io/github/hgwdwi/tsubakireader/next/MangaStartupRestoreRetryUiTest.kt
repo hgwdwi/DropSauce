@@ -3,6 +3,7 @@ package io.github.hgwdwi.tsubakireader.next
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.util.Log
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -163,15 +164,31 @@ class MangaStartupRestoreRetryUiTest {
                 """
                 CREATE TRIGGER $triggerName
                 BEFORE INSERT ON manga_reader_resume
-                WHEN NEW.chapterUrl = '$chapterTwoUrl'
+                WHEN NEW.chapterUrl LIKE '%/chapter/2%'
                 BEGIN
                     SELECT RAISE(ABORT, 'injected manual chapter open failure');
                 END
                 """.trimIndent()
             )
 
+            val triggerCount = database.openHelper.writableDatabase.query(
+                "SELECT COUNT(*) FROM sqlite_master WHERE type='trigger' AND name=?",
+                arrayOf(triggerName),
+            ).use { cursor ->
+                check(cursor.moveToFirst())
+                cursor.getInt(0)
+            }
+            assertEquals("The injected chapter-open failure trigger must be installed", 1, triggerCount)
+
             mainList.performScrollToNode(hasTestTag("manga-chapter-open-第2话"))
-            composeRule.onNodeWithTag("manga-chapter-open-第2话").performClick()
+            val chapterTwoButton = composeRule.onNodeWithTag("manga-chapter-open-第2话")
+            chapterTwoButton.assertIsEnabled()
+            chapterTwoButton.performClick()
+            assertTrue(
+                "Opening chapter two must reach the fixture server before the injected resume-write failure",
+                server.chapterTwoRequestStarted.await(15, TimeUnit.SECONDS),
+            )
+            Log.i("MangaAcceptance", "MANGA_STARTUP_RETRY_MANUAL_CHAPTER_REQUEST_STARTED")
             composeRule.waitUntil(30_000) {
                 textForTag("manga-status-message").contains("injected manual chapter open failure")
             }
@@ -251,6 +268,7 @@ class MangaStartupRestoreRetryUiTest {
         }
         private val blockFirstRequest = AtomicBoolean(true)
         val blockedRequestStarted = CountDownLatch(1)
+        val chapterTwoRequestStarted = CountDownLatch(1)
         val releaseBlockedRequest = CountDownLatch(1)
 
         val port: Int get() = server.localPort
@@ -284,6 +302,9 @@ class MangaStartupRestoreRetryUiTest {
                 if (path == blockedPath && blockFirstRequest.compareAndSet(true, false)) {
                     blockedRequestStarted.countDown()
                     releaseBlockedRequest.await(20, TimeUnit.SECONDS)
+                }
+                if (path.startsWith("/chapter/2")) {
+                    chapterTwoRequestStarted.countDown()
                 }
                 val response = when (path) {
                     "/search" -> Triple(
