@@ -26,6 +26,7 @@ class MangaReaderRetainedState : ViewModel() {
     val selectedMangaSourceId: MutableState<String> = mutableStateOf("")
     val selectedMangaDetail: MutableState<MangaDetail?> = mutableStateOf(null)
     val mangaChapters: MutableState<List<MangaChapter>> = mutableStateOf(emptyList())
+    val mangaReaderToken: MutableState<MangaReaderProgressWriter.ReaderToken?> = mutableStateOf(null)
 
     private var progressWriter: MangaReaderProgressWriter? = null
 
@@ -36,6 +37,7 @@ class MangaReaderRetainedState : ViewModel() {
         ).also { progressWriter = it }
 
     override fun onCleared() {
+        mangaReaderToken.value = null
         progressWriter?.close()
         super.onCleared()
     }
