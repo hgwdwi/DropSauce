@@ -509,11 +509,11 @@ class LibraryDatabaseTest {
         )
         try {
             val firstChapter = record(1, 0)
-            writer.begin(firstChapter)
+            val firstReaderToken = writer.beginReader(firstChapter)
 
             // Same-millisecond callbacks must retain event order and persist the final page.
-            val pageOne = writer.enqueueProgress(record(1, 1), work, 5)
-            val pageTwo = writer.enqueueProgress(record(1, 2), work, 5)
+            val pageOne = writer.enqueueProgress(record(1, 1), firstReaderToken, work, 5)
+            val pageTwo = writer.enqueueProgress(record(1, 2), firstReaderToken, work, 5)
             pageOne.await()
             pageTwo.await()
             val committedResume = requireNotNull(db.mangaReaderResumeDao().get())
@@ -529,16 +529,16 @@ class LibraryDatabaseTest {
             )
 
             // A page queued before the chapter boundary is valid and must be committed first.
-            val finalOldChapterPage = writer.enqueueProgress(record(1, 3), work, 5)
+            val finalOldChapterPage = writer.enqueueProgress(record(1, 3), firstReaderToken, work, 5)
             val secondChapter = record(2, 0)
-            val beginSecondChapter = writer.enqueueBegin(secondChapter)
+            val beginSecondChapter = writer.enqueueBegin(secondChapter, firstReaderToken)
             finalOldChapterPage.await()
             beginSecondChapter.await()
             assertEquals(3, db.libraryDao().getChapterProgress(work.id, firstChapter.chapterUrl)?.page)
 
             // A delayed callback from the previous chapter, arriving after the switch, is ignored.
-            val staleOldChapter = writer.enqueueProgress(record(1, 4), work, 5)
-            val secondChapterPage = writer.enqueueProgress(record(2, 1), work, 5)
+            val staleOldChapter = writer.enqueueProgress(record(1, 4), firstReaderToken, work, 5)
+            val secondChapterPage = writer.enqueueProgress(record(2, 1), firstReaderToken, work, 5)
             staleOldChapter.await()
             secondChapterPage.await()
             val switched = requireNotNull(db.mangaReaderResumeDao().get())
@@ -548,9 +548,9 @@ class LibraryDatabaseTest {
             assertEquals(3, db.libraryDao().getChapterProgress(work.id, firstChapter.chapterUrl)?.page)
 
             // The final page queued before close is saved; callbacks arriving after close are ignored.
-            val finalPageBeforeClose = writer.enqueueProgress(record(2, 2), work, 5)
-            val close = writer.enqueueClose(2_000L)
-            val lateProgress = writer.enqueueProgress(record(2, 3), work, 5)
+            val finalPageBeforeClose = writer.enqueueProgress(record(2, 2), firstReaderToken, work, 5)
+            val close = writer.enqueueClose(firstReaderToken, 2_000L)
+            val lateProgress = writer.enqueueProgress(record(2, 3), firstReaderToken, work, 5)
             finalPageBeforeClose.await()
             close.await()
             lateProgress.await()
@@ -560,10 +560,10 @@ class LibraryDatabaseTest {
             assertEquals(2, db.libraryDao().getChapterProgress(work.id, secondChapter.chapterUrl)?.page)
 
             // A deliberate reopen after close creates a new active intent.
-            val racingClose = writer.enqueueClose(3_000L)
-            val rejectedWhileClosed = writer.enqueueProgress(record(1, 4), work, 5)
-            val reopen = writer.enqueueBegin(record(1, 2))
-            val reopenedPage = writer.enqueueProgress(record(1, 3), work, 5)
+            val racingClose = writer.enqueueClose(firstReaderToken, 3_000L)
+            val rejectedWhileClosed = writer.enqueueProgress(record(1, 4), firstReaderToken, work, 5)
+            val (reopenedToken, reopen) = writer.enqueueOpen(record(1, 2))
+            val reopenedPage = writer.enqueueProgress(record(1, 3), reopenedToken, work, 5)
             racingClose.await()
             rejectedWhileClosed.await()
             reopen.await()
@@ -572,6 +572,25 @@ class LibraryDatabaseTest {
             assertTrue(reopened.active)
             assertEquals(firstChapter.chapterUrl, reopened.chapterUrl)
             assertEquals(3, reopened.page)
+
+            // Reopening the exact same chapter creates a new reader lifetime. Late progress and
+            // close callbacks retained by the previous screen must not affect the new reader.
+            writer.enqueueClose(reopenedToken, 4_000L).await()
+            val (sameTargetToken, beginSameTarget) = writer.enqueueOpen(record(1, 2))
+            val staleSameTargetProgress =
+                writer.enqueueProgress(record(1, 4), reopenedToken, work, 5)
+            val staleSameTargetClose = writer.enqueueClose(reopenedToken, 5_000L)
+            val currentSameTargetProgress =
+                writer.enqueueProgress(record(1, 3), sameTargetToken, work, 5)
+            beginSameTarget.await()
+            staleSameTargetProgress.await()
+            staleSameTargetClose.await()
+            currentSameTargetProgress.await()
+
+            val sameTargetReopened = requireNotNull(db.mangaReaderResumeDao().get())
+            assertTrue("A stale close callback must not close the reopened reader", sameTargetReopened.active)
+            assertEquals(firstChapter.chapterUrl, sameTargetReopened.chapterUrl)
+            assertEquals(3, sameTargetReopened.page)
         } finally {
             writer.close()
             writerScope.cancel()
@@ -613,7 +632,7 @@ class LibraryDatabaseTest {
             updatedAtEpochMs = 1_000L,
         )
         try {
-            writer.begin(record(0))
+            val readerToken = writer.beginReader(record(0))
             val initialResume = requireNotNull(db.mangaReaderResumeDao().get())
             // Fail after LibraryDao.remember() inserts the work, but before chapter progress
             // is committed. The enclosing ReaderDatabase transaction must roll back all rows.
@@ -626,7 +645,7 @@ class LibraryDatabaseTest {
                 END
                 """.trimIndent()
             )
-            val failedProgress = writer.enqueueProgress(record(3), work, 5)
+            val failedProgress = writer.enqueueProgress(record(3), readerToken, work, 5)
             val failure = runCatching { failedProgress.await() }.exceptionOrNull()
             assertNotNull("The injected chapter progress write must fail", failure)
 
