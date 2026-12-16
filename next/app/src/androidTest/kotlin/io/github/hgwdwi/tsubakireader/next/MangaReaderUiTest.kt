@@ -1887,7 +1887,7 @@ class MangaReaderUiTest {
             composeRule.onAllNodesWithContentDescription("快速滑动 · 第", substring = true)
                 .fetchSemanticsNodes()
                 .flatMap { node ->
-                    node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
+                    node.config[SemanticsProperties.ContentDescription]
                 }
                 .mapNotNull { description ->
                     Regex("第 (\\d+) 页").find(description)?.groupValues?.getOrNull(1)?.toIntOrNull()
