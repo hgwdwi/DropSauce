@@ -107,8 +107,8 @@ internal class ReaderImageRequestScheduler(
             val next = when {
                 visibleWaiters.isNotEmpty() -> visibleWaiters.removeFirst()
                 prefetchWaiters.isNotEmpty() -> prefetchWaiters.removeFirst()
-                else -> break
-            }
+                else -> null
+            } ?: break
             activeRequests += 1
             next.granted = true
             granted += next
