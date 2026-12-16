@@ -223,7 +223,11 @@ PY
         grep -q 'third_party_executed=NO' "$out/live-evidence.log" || rc=1
     fi
     if [[ "$cls" == "MangaReaderUiTest" ]]; then
-        grep -q 'MANGA_READER_PERF pages=100 firstPaintMs=' "$out/live-evidence.log" || rc=1
+        if ! grep -q 'MANGA_READER_PERF pages=100 firstPaintMs=' "$out/live-evidence.log" &&
+           ! grep -q 'MANGA_READER_PERF device=.* pages=100 firstPaintMs=' "$out/gradle.log"; then
+            echo "MANGA_READER_PERF_EVIDENCE_MISSING=1" | tee -a "$out/runner.log"
+            rc=1
+        fi
     fi
     printf '%s_EXIT=%s\n' "$cls" "$rc" | tee -a next/acceptance/RESULT.txt
     if [[ "$rc" != 0 ]]; then overall=1; fi
