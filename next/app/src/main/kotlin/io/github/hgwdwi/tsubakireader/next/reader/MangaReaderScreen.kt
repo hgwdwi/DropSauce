@@ -392,6 +392,12 @@ fun MangaReaderScreen(
                     )
                 } else {
                     val pager = rememberPagerState(initialPage = readerPageIndex) { readerPageCount }
+                    LaunchedEffect(pager) {
+                        // A swipe invalidates stale prefetch before the pager settles on its new page.
+                        snapshotFlow { pager.currentPage }.distinctUntilChanged().collect {
+                            store.cancelPrefetch()
+                        }
+                    }
                     LaunchedEffect(pager, mode, session.pages.size) {
                         // Re-map the current logical page when switching between single pages and spreads.
                         // rememberPagerState keeps its old page index when only pageCount changes.
@@ -780,6 +786,10 @@ private fun ReaderImage(
                     priority = requestPriority,
                 )
             }
+            if (requestPriority == ReaderImageRequestPriority.PREFETCH) {
+                // Keep encoded bytes warm; allocate a native Bitmap only after the page enters the viewport.
+                return@LaunchedEffect
+            }
             val info = withContext(Dispatchers.IO) { MangaImageDecoder.inspect(bytes) }
             val loaded = if (vertical && info.requiresTiling) {
                 if (requestPriority == ReaderImageRequestPriority.VISIBLE) {
@@ -806,9 +816,11 @@ private fun ReaderImage(
         } catch (e: CancellationException) {
             throw e
         } catch (e: OfflineChapterImageUnavailableException) {
-            failed = true
-            failureMessage = e.message
-                ?: "离线章节图片缺失或损坏，请返回离线管理重新下载该章节"
+            if (requestPriority == ReaderImageRequestPriority.VISIBLE) {
+                failed = true
+                failureMessage = e.message
+                    ?: "离线章节图片缺失或损坏，请返回离线管理重新下载该章节"
+            }
         } catch (e: Exception) {
             if (requestPriority == ReaderImageRequestPriority.VISIBLE) {
                 failed = true
