@@ -40,10 +40,13 @@ class MangaReaderProgressWriter(
                 }
                 try {
                     val previousResume = resumeDao.get()
-                    val work = (mutation as? Mutation.Progress)?.work
+                    val progress = mutation as? Mutation.Progress
+                    val work = progress?.work
                     val previousWork = work?.let { libraryDao.get(it.id) }
-                    val previousChapter = work?.let {
-                        libraryDao.getChapterProgress(it.id, (mutation as Mutation.Progress).record.chapterUrl)
+                    val previousChapter = if (progress != null && work != null) {
+                        libraryDao.getChapterProgress(work.id, progress.record.chapterUrl)
+                    } else {
+                        null
                     }
                     val timestamp = maxOf(
                         mutation.requestedAtEpochMs,
