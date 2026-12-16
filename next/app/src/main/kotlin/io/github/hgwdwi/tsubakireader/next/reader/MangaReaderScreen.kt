@@ -792,13 +792,9 @@ private fun ReaderImage(
             }
             val info = withContext(Dispatchers.IO) { MangaImageDecoder.inspect(bytes) }
             val loaded = if (vertical && info.requiresTiling) {
-                if (requestPriority == ReaderImageRequestPriority.VISIBLE) {
-                    ReaderImageLoadResult(
-                        tiledPage = TiledReaderPage(bytes, info, session.cacheKey(index))
-                    )
-                } else {
-                    null
-                }
+                ReaderImageLoadResult(
+                    tiledPage = TiledReaderPage(bytes, info, session.cacheKey(index))
+                )
             } else {
                 val lease = decodeReaderBitmapForPriority(
                     priority = requestPriority,
