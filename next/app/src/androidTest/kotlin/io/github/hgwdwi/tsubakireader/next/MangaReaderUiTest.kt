@@ -1643,6 +1643,7 @@ class MangaReaderUiTest {
             store.saveMode(MangaReadingMode.WEBTOON)
         }
 
+        val unique = System.currentTimeMillis()
         val pageCount = 100
         val imageBytes = png(240, 320, Color.DKGRAY)
         val engine = ReaderFixtureEngine(
@@ -1650,7 +1651,7 @@ class MangaReaderUiTest {
             pageCount = pageCount,
         )
         val source = SourceDescriptor(
-            id = "reader-performance-fixture",
+            id = "reader-performance-fixture-$unique",
             name = "Reader performance fixture",
             baseUrl = "https://reader-performance.example/",
             rawConfiguration = "{}",
@@ -1663,10 +1664,10 @@ class MangaReaderUiTest {
         )
         val session = MangaReaderSession(
             source = source,
-            revision = "performance-v1",
+            revision = "performance-v1-$unique",
             engine = engine,
             bookTitle = "百页性能基准",
-            bookKey = "https://reader-performance.example/comic",
+            bookKey = "https://reader-performance.example/comic/$unique",
             chapters = listOf(chapter),
             chapterIndex = 0,
             pages = engine.pagesFor(chapter),
