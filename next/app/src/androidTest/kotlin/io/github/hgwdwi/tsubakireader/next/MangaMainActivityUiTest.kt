@@ -28,6 +28,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.hgwdwi.tsubakireader.next.data.ReaderDatabase
+import io.github.hgwdwi.tsubakireader.next.data.MangaReaderResumeEntity
 import io.github.hgwdwi.tsubakireader.next.reader.MangaReaderStore
 import io.github.hgwdwi.tsubakireader.next.reader.MangaOfflineChapterStore
 import io.github.hgwdwi.tsubakireader.next.reader.MangaReadingMode
@@ -43,6 +44,9 @@ import java.net.Socket
 import java.net.SocketException
 import java.net.URI
 import java.util.concurrent.Executors
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -507,6 +511,164 @@ class MangaMainActivityUiTest {
     }
 
 
+    @Test
+    fun zz_startupRestoreRetriesAfterFailedManualChapterOpen() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val database = ReaderDatabase.get(context)
+        val server = MangaFixtureServer(
+            listOf(png(Color.RED), png(Color.GREEN), png(Color.BLUE)),
+            blockedPath = "/chapter/1",
+            includeSecondChapter = true,
+        )
+        val sourceName = "UI Restore Retry Fixture ${server.port}"
+        val chapterOneUrl = server.baseUrl + "chapter/1"
+        val chapterTwoUrl = server.baseUrl + "chapter/2"
+        val triggerName = "fail_manual_chapter_two"
+        val builtinSourceId = io.github.hgwdwi.tsubakireader.next.source
+            .NativeCopyApiMangaSourcePresets.records().first().id
+        var sourceId: String? = null
+
+        try {
+            val pack = """
+                [
+                  {
+                    "schema": "tsubaki-manga-source",
+                    "schemaVersion": "1",
+                    "name": "$sourceName",
+                    "baseUrl": "${server.baseUrl}",
+                    "search": {
+                      "url": "/search?q={{keyword}}&page={{page}}",
+                      "itemSelector": "a.result",
+                      "title": ".title@text",
+                      "detailUrl": "@href",
+                      "latestChapter": ".latest@text"
+                    },
+                    "detail": {
+                      "title": "h1@text",
+                      "description": ".summary@text"
+                    },
+                    "chapters": {
+                      "itemSelector": "a.chapter",
+                      "title": "@text",
+                      "url": "@href"
+                    },
+                    "pages": {
+                      "itemSelector": "img.page",
+                      "imageUrl": "@src"
+                    }
+                  }
+                ]
+            """.trimIndent()
+            val imported = runBlocking {
+                MangaSourcePackImporter.import(
+                    ByteArrayInputStream(pack.encodeToByteArray()),
+                    database.sourceDao(),
+                )
+            }
+            assertEquals(1, imported.imported)
+            val source = runBlocking {
+                database.sourceDao().getAll().single { it.name == sourceName }
+            }
+            sourceId = source.id
+
+            val mainList = composeRule.onNodeWithTag("main-list")
+            composeRule.onNodeWithTag("navigation-tab-browse").performClick()
+            mainList.performScrollToNode(hasTestTag("browse-section-manga"))
+            composeRule.onNodeWithTag("browse-section-manga").performClick()
+            mainList.performScrollToNode(hasTestTag("manga-source-selector"))
+            composeRule.onNodeWithTag("manga-source-selector").performClick()
+            composeRule.waitUntil(20_000) {
+                composeRule.onAllNodesWithTag("manga-source-option-${source.id}")
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithTag("manga-source-option-${source.id}").performClick()
+
+            mainList.performScrollToNode(hasTestTag("manga-search-query"))
+            composeRule.onNodeWithTag("manga-search-query").performTextInput("Fixture")
+            mainList.performScrollToNode(hasTestTag("manga-search-submit"))
+            composeRule.onNodeWithTag("manga-search-submit").performClick()
+            composeRule.waitUntil(30_000) {
+                textForTag("manga-status-message").contains("搜索完成，第 1 页找到 30 条")
+            }
+            mainList.performScrollToNode(hasTestTag("manga-result-open-Fixture Manga"))
+            composeRule.onNodeWithTag("manga-result-open-Fixture Manga").performClick()
+            composeRule.waitUntil(30_000) {
+                textForTag("manga-status-message").contains("章节加载完成，共 2 章")
+            }
+
+            val detailUrl = URI(source.sourceUrl).resolve("/comic/fixture?item=1").toString()
+            val pending = MangaReaderResumeEntity(
+                id = 1,
+                workId = null,
+                sourceId = source.id,
+                sourceName = source.name,
+                sourceRevision = source.sourcePackHash,
+                bookKey = detailUrl,
+                bookTitle = "Fixture Manga",
+                chapterUrl = chapterOneUrl,
+                chapterTitle = "第1话",
+                chapterOrder = 0,
+                page = 1,
+                readingMode = "LTR",
+                active = true,
+                updatedAtEpochMs = System.currentTimeMillis(),
+            )
+            runBlocking { database.mangaReaderResumeDao().begin(pending) }
+
+            // Changing the source list re-triggers startup restoration. The first chapter-page
+            // request is held so a manual open can supersede the in-flight restoration.
+            runBlocking { database.sourceDao().setEnabled(builtinSourceId, true) }
+            composeRule.waitUntil(30_000) { server.blockedRequestStarted.count == 0L }
+
+            database.openHelper.writableDatabase.execSQL(
+                """
+                CREATE TRIGGER $triggerName
+                BEFORE INSERT ON manga_reader_resume
+                WHEN NEW.chapterUrl = '$chapterTwoUrl'
+                BEGIN
+                    SELECT RAISE(ABORT, 'injected manual chapter open failure');
+                END
+                """.trimIndent()
+            )
+
+            mainList.performScrollToNode(hasTestTag("manga-chapter-open-第2话"))
+            composeRule.onNodeWithTag("manga-chapter-open-第2话").performClick()
+            composeRule.waitUntil(30_000) {
+                textForTag("manga-status-message").contains("injected manual chapter open failure")
+            }
+
+            // The failed manual open must release mangaBusy. That state transition restarts the
+            // still-active startup restore, which must recover chapter one at its saved page.
+            server.releaseBlockedRequest.countDown()
+            waitForReaderPage(2, 3, 30_000)
+            composeRule.waitUntil(30_000) {
+                textForTag("manga-status-message").contains("已恢复上次漫画阅读位置")
+            }
+            val restored = runBlocking { database.mangaReaderResumeDao().get() }
+            assertTrue(restored?.active == true)
+            assertEquals(chapterOneUrl, restored?.chapterUrl)
+            assertEquals(1, restored?.page)
+            Log.i("MangaAcceptance", "MANGA_STARTUP_RESTORE_RETRY_AFTER_MANUAL_OPEN_FAILURE_PASS page=2")
+
+        } finally {
+            server.releaseBlockedRequest.countDown()
+            runCatching { composeRule.waitForIdle() }
+            runCatching { database.openHelper.writableDatabase.execSQL("DROP TRIGGER IF EXISTS $triggerName") }
+            runCatching { composeRule.onNodeWithText("返回").performClick() }
+            runBlocking {
+                sourceId?.let { id ->
+                    database.libraryDao().getAllOnce()
+                        .filter { it.sourceId == id }
+                        .forEach { database.libraryDao().delete(it.id) }
+                    database.sourceDao().deleteById(id)
+                }
+                database.mangaReaderResumeDao().delete()
+                database.sourceDao().setEnabled(builtinSourceId, false)
+            }
+            server.close()
+        }
+    }
+
     private fun captureScreenshot(name: String) {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val directory = File(context.filesDir, "qa-screenshots")
@@ -573,7 +735,14 @@ class MangaMainActivityUiTest {
         }
     }
 
-    private class MangaFixtureServer(private val images: List<ByteArray>) : Closeable {
+    private class MangaFixtureServer(
+        private val images: List<ByteArray>,
+        private val blockedPath: String? = null,
+        private val includeSecondChapter: Boolean = false,
+    ) : Closeable {
+        val blockedRequestStarted = CountDownLatch(1)
+        val releaseBlockedRequest = CountDownLatch(1)
+        private val blockFirstRequest = AtomicBoolean(blockedPath != null)
         private val server = ServerSocket(0, 16, InetAddress.getByName("localhost"))
         private val acceptor = Executors.newSingleThreadExecutor { task ->
             Thread(task, "manga-fixture-accept").apply { isDaemon = true }
@@ -609,6 +778,10 @@ class MangaMainActivityUiTest {
                 }
                 val target = requestLine.split(" ").getOrNull(1).orEmpty()
                 val path = runCatching { URI(target).path }.getOrDefault(target.substringBefore('?'))
+                if (path == blockedPath && blockFirstRequest.compareAndSet(true, false)) {
+                    blockedRequestStarted.countDown()
+                    releaseBlockedRequest.await(20, TimeUnit.SECONDS)
+                }
                 val response = when (path) {
                     "/search" -> Triple(
                         "200 OK",
@@ -634,10 +807,11 @@ class MangaMainActivityUiTest {
                               <h1>Fixture Manga</h1>
                               <p class="summary">本地端到端测试漫画</p>
                               <a class="chapter" href="/chapter/1">第1话</a>
+                              ${if (includeSecondChapter) """<a class="chapter" href="/chapter/2">第2话</a>""" else ""}
                             </body></html>
                         """.trimIndent().encodeToByteArray()
                     )
-                    "/chapter/1" -> Triple(
+                    "/chapter/1", "/chapter/2" -> Triple(
                         "200 OK",
                         "text/html; charset=utf-8",
                         """
@@ -670,6 +844,7 @@ class MangaMainActivityUiTest {
         }
 
         override fun close() {
+            releaseBlockedRequest.countDown()
             runCatching { server.close() }
             acceptor.shutdownNow()
             workers.shutdownNow()
