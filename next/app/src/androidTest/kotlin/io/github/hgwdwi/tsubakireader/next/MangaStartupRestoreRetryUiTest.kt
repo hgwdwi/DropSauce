@@ -192,11 +192,13 @@ class MangaStartupRestoreRetryUiTest {
             // Hold both the initial and retried chapter-one responses until we verify
             // the failed manual write. Otherwise a successful fast restore replaces the
             // browse UI before the injected error can be inspected.
-            composeRule.waitUntil(30_000) { server.retryRequestStarted.count == 0L }
             mainList.performScrollToNode(hasTestTag("manga-status-message"))
             composeRule.waitUntil(10_000) {
                 textForTag("manga-status-message").contains("injected manual chapter open failure")
             }
+            Log.i("MangaAcceptance", "MANGA_STARTUP_RETRY_MANUAL_FAILURE_VISIBLE")
+            composeRule.waitUntil(30_000) { server.retryRequestStarted.count == 0L }
+            Log.i("MangaAcceptance", "MANGA_STARTUP_RETRY_SECOND_REQUEST_STARTED")
             val pendingAfterFailure = runBlocking { database.mangaReaderResumeDao().get() }
             assertTrue(pendingAfterFailure?.active == true)
             assertEquals(chapterOneUrl, pendingAfterFailure?.chapterUrl)
@@ -310,7 +312,9 @@ class MangaStartupRestoreRetryUiTest {
                 val target = requestLine.split(" ").getOrNull(1).orEmpty()
                 val path = runCatching { URI(target).path }.getOrDefault(target.substringBefore('?'))
                 if (path == blockedPath) {
-                    if (blockedRequests.incrementAndGet() == 1) {
+                    val attempt = blockedRequests.incrementAndGet()
+                    Log.i("MangaAcceptance", "MANGA_STARTUP_RETRY_FIXTURE_REQUEST attempt=$attempt")
+                    if (attempt == 1) {
                         blockedRequestStarted.countDown()
                     } else {
                         retryRequestStarted.countDown()

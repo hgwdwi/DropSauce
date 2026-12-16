@@ -8,7 +8,9 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
+import java.io.IOException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -16,8 +18,11 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.Response
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Element
 
@@ -446,7 +451,7 @@ class OkHttpMangaHtmlTransport(
 ) : MangaHtmlTransport {
 
     override suspend fun get(url: String, headers: Map<String, String>): String =
-        withContext(Dispatchers.IO) {
+        suspendCancellableCoroutine { continuation ->
             val request = Request.Builder()
                 .url(url)
                 .apply {
@@ -459,15 +464,34 @@ class OkHttpMangaHtmlTransport(
                 }
                 .get()
                 .build()
-            client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) {
-                    throw MangaSourceException(
-                        "HTTP",
-                        "HTTP " + response.code + "：" + response.request.url.host
-                    )
+            val call = client.newCall(request)
+            // Cancel the actual socket/response read, not just the awaiting
+            // coroutine. An old restore must release the metadata request slot.
+            continuation.invokeOnCancellation { call.cancel() }
+            if (!continuation.isActive) return@suspendCancellableCoroutine
+            call.enqueue(object : Callback {
+                override fun onFailure(call: Call, e: IOException) {
+                    continuation.resumeWith(Result.failure(e))
                 }
-                response.body.string()
-            }
+
+                override fun onResponse(call: Call, response: Response) {
+                    val result = try {
+                        Result.success(response.use {
+                            if (!it.isSuccessful) {
+                                throw MangaSourceException(
+                                    "HTTP", "HTTP " + it.code + "：" + it.request.url.host
+                                )
+                            }
+                            it.body.string()
+                        })
+                    } catch (error: Exception) {
+                        Result.failure(error)
+                    }
+                    // The response is always closed, including a late callback
+                    // after coroutine cancellation. Never hand a live body to UI.
+                    continuation.resumeWith(result)
+                }
+            })
         }
 
     private companion object {
