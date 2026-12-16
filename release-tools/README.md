@@ -43,3 +43,38 @@ python release-tools/test_verify_reader_candidate.py
 ~~~
 
 Offline metadata is trusted only when collected from the authenticated GitHub API; it is not a cryptographically signed attestation. A ready status does not prove third-party extensions are malware-free or imply a real-device performance improvement. Actual publication remains a separate decision.
+
+
+## Upgrade continuity gate (P53)
+
+Before telling users that a new APK can be installed over a previous one, run the
+separate conservative preflight with official Android SDK Build Tools (`apksigner`
+and `aapt` on PATH or explicitly supplied):
+
+~~~powershell
+python release-tools/verify_apk_upgrade.py --previous previous.apk --candidate candidate.apk
+python release-tools/test_verify_apk_upgrade.py
+~~~
+
+`STATIC_UPGRADE_COMPATIBLE` only means package, verified signer set and version
+code are compatible; a real-device upgrade and database/reading-history
+regression test are still required. `BLOCKED_UPGRADE` or `BLOCKED_INSPECTION`
+must not be described as an in-place upgrade. Certificate rotation is intentionally
+not supported by this conservative check. The result is independent of
+`READY_DEBUG_CANDIDATE`, which covers device acceptance rather than upgrades.
+
+Actual P46/P47 evidence, independently checked against the archived APK bytes
+and Android v2 signature digest: both have the same package and version code 14,
+but the P46 signer SHA-256 is
+`92dec5d1506bef72f81556ba32424893dfb0f26909a43f268b0ba04553784b0a`
+and P47 is
+`9d2264d46990de6e41919277c15f7c1f1663ccf3d32d333ab74139aea5443bac`.
+Do not recommend uninstalling either without a verified backup/restore path.
+The comparison used an independent v2 inspection because official Build Tools
+were not locally available; the new CLI wrapper's parser and policy unit tests
+do not replace an actual SDK tool run.
+
+Future repeatable signed builds require a persistent private signing key held
+outside the repository in protected credentials and a pinned public certificate
+fingerprint. Do not commit or log private keys or passwords. Existing APKs
+signed with different keys cannot be made interchangeable by the new gate.
