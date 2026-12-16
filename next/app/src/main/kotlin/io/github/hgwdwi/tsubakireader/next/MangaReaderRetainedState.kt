@@ -3,6 +3,9 @@ package io.github.hgwdwi.tsubakireader.next
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import io.github.hgwdwi.tsubakireader.next.data.ReaderDatabase
+import io.github.hgwdwi.tsubakireader.next.reader.MangaReaderProgressWriter
 import io.github.hgwdwi.tsubakireader.next.data.LibraryWork
 import io.github.hgwdwi.tsubakireader.next.reader.MangaReaderSession
 import io.github.hgwdwi.tsubakireader.next.source.MangaChapter
@@ -23,4 +26,18 @@ class MangaReaderRetainedState : ViewModel() {
     val selectedMangaSourceId: MutableState<String> = mutableStateOf("")
     val selectedMangaDetail: MutableState<MangaDetail?> = mutableStateOf(null)
     val mangaChapters: MutableState<List<MangaChapter>> = mutableStateOf(emptyList())
+
+    private var progressWriter: MangaReaderProgressWriter? = null
+
+    fun progressWriter(database: ReaderDatabase): MangaReaderProgressWriter =
+        progressWriter ?: MangaReaderProgressWriter(
+            scope = viewModelScope,
+            resumeDao = database.mangaReaderResumeDao(),
+            libraryDao = database.libraryDao(),
+        ).also { progressWriter = it }
+
+    override fun onCleared() {
+        progressWriter?.close()
+        super.onCleared()
+    }
 }
