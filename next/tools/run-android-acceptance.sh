@@ -3,6 +3,8 @@ set -Eeuo pipefail
 mkdir -p next/acceptance
 overall=0
 : > next/acceptance/RESULT.txt
+# Validate the evidence parser offline before any Android test is run.
+python3 next/tools/test_reader_acceptance_evidence.py
 
 wait_for_android_device() {
     local deadline=$((SECONDS + 60))
@@ -163,9 +165,21 @@ for path in root.rglob("TEST-*.xml"):
     for case in ET.parse(path).iter("testcase"):
         if case.attrib.get("classname", "").endswith("." + cls) and (not method or case.attrib.get("name") == method):
             cases.append(case)
-assert len(cases) >= expected, f"{cls}: expected at least {expected}, got {len(cases)}"
-assert all(not any(case.find(tag) is not None for tag in ("failure", "error", "skipped")) for case in cases), f"{cls}: non-passing cases"
-print(f"{cls}: {len(cases)} passed (minimum {expected})")
+names = {case.attrib.get("name", "") for case in cases}
+names.discard("")
+assert len(names) >= expected, f"{cls}: expected at least {expected} distinct cases, got {len(names)}"
+nonpassing = sorted({case.attrib.get("name", "") for case in cases
+                     if any(case.find(tag) is not None for tag in ("failure", "error", "skipped"))})
+assert not nonpassing, f"{cls}: non-passing cases {nonpassing}"
+required = {
+    "MangaReaderStoreTest": {"speculativeRequestsReserveOneDownloadSlotForVisiblePages"},
+    "MangaPageLoadSchedulerTest": {"prefetchWarmsNextThenPreviousThenFartherWithoutIncludingCurrentPage"},
+    "MangaReaderUiTest": {"continuousReaderEmitsColdAndWarmHundredPagePerformanceEvidence",
+                         "continuousReaderRemainsResponsiveDuringRapidFlickBursts",
+                         "webtoonBoundaryWarmsFirstPageWithoutAdvancingResumeOrLoadingThirdChapter"},
+}
+assert method or required.get(cls, set()) <= names, f"{cls}: missing required regressions {required.get(cls, set()) - names}"
+print(f"{cls}: {len(names)} distinct cases passed (minimum {expected})")
 PY
     if [[ "$cls" == "NovelCatalogLiveTest" ]]; then
         test "$(grep -c 'LIVE_NOVEL_PACK id=' "$out/live-evidence.log" || true)" -eq 5 || rc=1
@@ -222,17 +236,13 @@ PY
         grep -q 'LIVE_MIHON_INSTALL_CONFIRM_CANCEL_PASS package=' "$out/live-evidence.log" || rc=1
         grep -q 'third_party_executed=NO' "$out/live-evidence.log" || rc=1
     fi
-    if [[ "$cls" == "MangaReaderUiTest" ]]; then
-        if ! grep -q 'MANGA_READER_PERF pages=100 firstPaintMs=' "$out/live-evidence.log" &&
-           ! grep -q 'MANGA_READER_PERF device=.* pages=100 firstPaintMs=' "$out/gradle.log"; then
-            echo "MANGA_READER_PERF_EVIDENCE_MISSING=1" | tee -a "$out/runner.log"
-            rc=1
-        fi
-        if ! grep -q 'MANGA_READER_FLICK_PERF device=.* pages=120 flicks=10 ' "$out/live-evidence.log" &&
-           ! grep -q 'MANGA_READER_FLICK_PERF device=.* pages=120 flicks=10 ' "$out/gradle.log"; then
-            echo "MANGA_READER_FLICK_PERF_EVIDENCE_MISSING=1" | tee -a "$out/runner.log"
-            rc=1
-        fi
+    if [[ "$cls" == "MangaReaderUiTest" && -z "$method" ]]; then
+        # Always retain structured evidence, even when an unrelated test failed.
+        # The parser ties each benchmark to its passing final XML test case and
+        # checks final per-test logcat when logcat/Gradle streams are incomplete.
+        python3 next/tools/reader_acceptance_evidence.py extract "$out" \
+            --expected-tests "$expected" --require-boundary --require-target-cache-evidence \
+            --output "$out/reader-performance.json" | tee -a "$out/runner.log" || rc=1
     fi
     printf '%s_EXIT=%s\n' "$cls" "$rc" | tee -a next/acceptance/RESULT.txt
     if [[ "$rc" != 0 ]]; then overall=1; fi
@@ -282,13 +292,18 @@ run_process_death_pair() {
             "$instrumentation" 2>&1 | tee "$out/gradle.log" || rc=$?
     fi
     adb logcat -d -s MangaAcceptance:I '*:S' > "$out/live-evidence.log" 2>&1 || true
-    if [[ "$rc" == 0 ]] && grep -Eq 'OK \([0-9]+ tests?\)' "$out/gradle.log" && \
+    if [[ "$rc" == 0 ]] && grep -Fq 'OK (9 tests)' "$out/gradle.log" && \
        grep -q 'startupRestoreRetriesAfterFailedManualChapterOpen' "$out/gradle.log" && \
        grep -q 'mangaSearchSerializesDuplicateSubmitsBeforeNetworkCompletion' "$out/gradle.log" && \
+       grep -q 'builtInCopyAndRelaSourcesAreSeededDisabledUntilTheirOwnAcceptancePasses' "$out/gradle.log" && \
+       grep -q 'builtInNativeApiSourcesAreClearlyIdentifiedInSourceManager' "$out/gradle.log" && \
+       grep -q 'builtInShenshiSourceIsSeededDisabledUntilItsOwnAcceptancePasses' "$out/gradle.log" && \
+       grep -q 'builtInShenshiSourceIsClearlyIdentifiedInSourceManager' "$out/gradle.log" && \
+       grep -q 'mangaAcceptanceToolsLiveInSourceManagerAndUseChineseStatusLabels' "$out/gradle.log" && \
        grep -q 'zz_nativeSourceFlowsThroughSearchDetailReaderAndProgressResume' "$out/gradle.log" && \
        grep -q 'forceStoppedProcessRebuildsTheExactOfflineReaderSessionFromRoom' "$out/gradle.log" && \
        ! grep -Eq 'FAILURES!!!|INSTRUMENTATION_FAILED|INSTRUMENTATION_ABORTED' "$out/gradle.log"; then
-        echo "MANGA_PROCESS_DEATH_PAIR_TESTS=4/4_PASS" | tee -a "$out/runner.log"
+        echo "MANGA_PROCESS_DEATH_PAIR_TESTS=9/9_PASS" | tee -a "$out/runner.log"
     else
         echo "MANGA_PROCESS_DEATH_PAIR_TESTS=FAIL" | tee -a "$out/runner.log"
         rc=1
@@ -300,11 +315,11 @@ run_class MangaDeviceFixtureTest 2
 run_class MihonSourcePersistenceDeviceTest 1
 run_class MihonExecutionPolicyDeviceTest 1
 run_class LegadoRuleAndroidCompatibilityTest 1
-run_class MangaReaderStoreTest 24
-run_class MangaPageLoadSchedulerTest 4
+run_class MangaReaderStoreTest 25
+run_class MangaPageLoadSchedulerTest 5
 run_class MangaImageDecoderTest 6
 run_class MangaOfflineChapterStoreTest 4
-run_class MangaReaderUiTest 19
+run_class MangaReaderUiTest 20
 run_process_death_pair
 pair_out="next/acceptance/MangaProcessDeathPair"
 if grep -q "MANGA_FORCE_STOP_PREPARED .*offline=YES" "$pair_out/live-evidence.log" &&
