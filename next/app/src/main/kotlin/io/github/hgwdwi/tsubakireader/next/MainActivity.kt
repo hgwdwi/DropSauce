@@ -1749,14 +1749,16 @@ private fun TsubakiNextApp(
                         Log.w("MangaProgress", "关闭阅读器时保存恢复状态失败", error)
                     }
                 }
-            }, initialPage = mangaResumePage, onChapterChanged = { session, page ->
-                    // A chapter boundary is an explicit new resume target. Commit it before
-                    // accepting subsequent page callbacks from that chapter.
+            }, initialPage = mangaResumePage, onChapterChanged = { previousSession, session, page ->
+                    // A chapter boundary is an explicit new resume target. Accept it only
+                    // when the active UI session is still the chapter that triggered the transition.
                     val activeSession = mangaReaderSession
                     if (activeSession != null &&
-                        activeSession.source.id == session.source.id &&
-                        activeSession.bookKey == session.bookKey &&
-                        activeSession.revision == session.revision
+                        activeSession.source.id == previousSession.source.id &&
+                        activeSession.bookKey == previousSession.bookKey &&
+                        activeSession.revision == previousSession.revision &&
+                        activeSession.chapter.url == previousSession.chapter.url &&
+                        session.chapter.url != previousSession.chapter.url
                     ) {
                         mangaReaderSession = session
                         mangaResumePage = page
