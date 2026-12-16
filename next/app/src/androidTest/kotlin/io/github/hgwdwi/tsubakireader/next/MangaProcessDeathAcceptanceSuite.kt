@@ -8,11 +8,13 @@ import org.junit.runners.Suite
  * invocation. A comma-separated AndroidJUnitRunner class selector only executed the
  * first class on the emulator, so the suite is the single selectable test entry point.
  *
- * MangaMainActivityUiTest fixes method order and runs the fixture-producing flow last;
- * the verifier then launches a fresh MainActivity while the Room/offline fixture remains.
+ * The restore-retry regression runs first and cleans its fixture. MangaMainActivityUiTest
+ * then fixes method order and runs the process-death fixture-producing flow last; the verifier
+ * launches a fresh MainActivity while that Room/offline fixture remains.
  */
 @RunWith(Suite::class)
 @Suite.SuiteClasses(
+    MangaStartupRestoreRetryUiTest::class,
     MangaMainActivityUiTest::class,
     MangaProcessDeathRestoreVerificationTest::class,
 )
