@@ -7,7 +7,12 @@ import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.hgwdwi.tsubakireader.next.data.*
+import io.github.hgwdwi.tsubakireader.next.reader.MangaReaderProgressWriter
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -465,6 +470,93 @@ class LibraryDatabaseTest {
             assertEquals(1, requireNotNull(db.mangaReaderResumeDao().get()).page)
         } finally {
             db?.close()
+            ctx.deleteDatabase(databaseName)
+        }
+    }
+
+    @Test fun mangaProgressWriterSerializesPagesAndInvalidatesSupersededChaptersAndClose() = runBlocking {
+        val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+        val databaseName = "manga-progress-writer-${System.currentTimeMillis()}.db"
+        val db = Room.databaseBuilder(ctx, ReaderDatabase::class.java, databaseName).build()
+        val writerScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val writer = MangaReaderProgressWriter(
+            writerScope,
+            db.mangaReaderResumeDao(),
+            db.libraryDao(),
+        )
+        val work = LibraryWork.create(
+            family = "MANGA",
+            sourceId = "source-progress-writer",
+            sourceName = "Fixture",
+            detailUrl = "https://writer.invalid/book",
+            title = "进度队列测试",
+            coverUrl = null,
+        )
+        fun record(chapter: Int, page: Int) = MangaReaderResumeEntity(
+            id = 1,
+            workId = work.id,
+            sourceId = work.sourceId,
+            sourceName = work.sourceName,
+            sourceRevision = "writer-rev",
+            bookKey = work.detailUrl,
+            bookTitle = work.title,
+            chapterUrl = "https://writer.invalid/chapter/${chapter}",
+            chapterTitle = "第${chapter}话",
+            chapterOrder = chapter,
+            page = page,
+            readingMode = "LTR",
+            active = true,
+            updatedAtEpochMs = 1_000L,
+        )
+        try {
+            val firstChapter = record(1, 0)
+            writer.begin(firstChapter)
+
+            // Same-millisecond callbacks must retain event order and persist the final page.
+            val pageOne = writer.enqueueProgress(record(1, 1), work, 3)
+            val pageTwo = writer.enqueueProgress(record(1, 2), work, 3)
+            pageOne.await()
+            pageTwo.await()
+            assertEquals(2, db.mangaReaderResumeDao().get()?.page)
+            assertEquals(2, db.libraryDao().getChapterProgress(work.id, firstChapter.chapterUrl)?.page)
+
+            // A pending old-chapter callback cannot overwrite a newer chapter target.
+            val staleOldChapter = writer.enqueueProgress(record(1, 7), work, 3)
+            val secondChapter = record(2, 0)
+            val beginSecondChapter = writer.enqueueBegin(secondChapter)
+            val secondChapterPage = writer.enqueueProgress(record(2, 1), work, 3)
+            staleOldChapter.await()
+            beginSecondChapter.await()
+            secondChapterPage.await()
+            val switched = requireNotNull(db.mangaReaderResumeDao().get())
+            assertEquals(secondChapter.chapterUrl, switched.chapterUrl)
+            assertEquals(1, switched.page)
+            assertEquals(1, db.libraryDao().getChapterProgress(work.id, secondChapter.chapterUrl)?.page)
+
+            // A progress callback queued after an explicit close must not reactivate the reader
+            // or update the library's chapter progress.
+            val close = writer.enqueueClose(2_000L)
+            val lateProgress = writer.enqueueProgress(record(2, 2), work, 3)
+            close.await()
+            lateProgress.await()
+            val closed = requireNotNull(db.mangaReaderResumeDao().get())
+            assertFalse(closed.active)
+            assertEquals(1, closed.page)
+            assertEquals(1, db.libraryDao().getChapterProgress(work.id, secondChapter.chapterUrl)?.page)
+
+            // A deliberate new open supersedes a queued close and creates a new active intent.
+            val racingClose = writer.enqueueClose(3_000L)
+            val reopen = writer.enqueueBegin(record(1, 2))
+            racingClose.await()
+            reopen.await()
+            val reopened = requireNotNull(db.mangaReaderResumeDao().get())
+            assertTrue(reopened.active)
+            assertEquals(firstChapter.chapterUrl, reopened.chapterUrl)
+            assertEquals(2, reopened.page)
+        } finally {
+            writer.close()
+            writerScope.cancel()
+            db.close()
             ctx.deleteDatabase(databaseName)
         }
     }
