@@ -16,6 +16,7 @@ import io.github.hgwdwi.tsubakireader.next.data.filterLibrary
 import io.github.hgwdwi.tsubakireader.next.data.mihonGridColumnCount
 import io.github.hgwdwi.tsubakireader.next.data.chapterFingerprint
 import io.github.hgwdwi.tsubakireader.next.reader.MangaReaderScreen
+import io.github.hgwdwi.tsubakireader.next.reader.MangaReaderProgressWriter
 import io.github.hgwdwi.tsubakireader.next.reader.MangaReaderSession
 import io.github.hgwdwi.tsubakireader.next.reader.MangaReaderStore
 import io.github.hgwdwi.tsubakireader.next.reader.MangaReaderSessionRestorer
@@ -649,6 +650,7 @@ private fun TsubakiNextApp(
     }
 
     val scope = rememberCoroutineScope()
+    val mangaProgressWriter = remember(readerState, database) { readerState.progressWriter(database) }
 
     fun refreshOfflineStorage() {
         scope.launch {
@@ -770,15 +772,18 @@ private fun TsubakiNextApp(
         work: LibraryWork? = mangaWork,
     ) {
         val record = createResumeRecord(session, page, work)
-        withContext(Dispatchers.IO) { database.mangaReaderResumeDao().begin(record) }
+        mangaProgressWriter.begin(record)
     }
 
-    fun persistResumeProgress(session: MangaReaderSession, page: Int) {
-        val record = createResumeRecord(session, page)
-        scope.launch(Dispatchers.IO) {
-            database.mangaReaderResumeDao().saveIfNewer(record)
-        }
-    }
+    fun persistResumeProgress(
+        session: MangaReaderSession,
+        page: Int,
+        work: LibraryWork?,
+    ) = mangaProgressWriter.enqueueProgress(
+        createResumeRecord(session, page, work),
+        work,
+        session.pages.size,
+    )
 
     LaunchedEffect(extensionStartupBusy, sources, loadedMihonSourceIds, mangaReaderSession) {
         if (extensionStartupBusy || mangaReaderSession != null) return@LaunchedEffect
@@ -825,7 +830,7 @@ private fun TsubakiNextApp(
                 mangaPages = restored.session.pages
                 mangaResumePage = restored.page
                 val nextRecord = createResumeRecord(restored.session, restored.page, restoredWork)
-                withContext(Dispatchers.IO) { database.mangaReaderResumeDao().begin(nextRecord) }
+                mangaProgressWriter.begin(nextRecord)
                 mangaReaderSession = restored.session
                 mangaStatusMessage = when {
                     restored.usedOfflineFallback -> "已从离线章节恢复上次阅读位置"
@@ -1735,8 +1740,15 @@ private fun TsubakiNextApp(
             MangaReaderScreen(activeReader, onClose = {
                 mangaReaderSession = null
                 mangaResumePage = null
-                scope.launch(Dispatchers.IO) {
-                    database.mangaReaderResumeDao().markInactive(System.currentTimeMillis())
+                val closeWrite = mangaProgressWriter.enqueueClose(System.currentTimeMillis())
+                scope.launch {
+                    try {
+                        closeWrite.await()
+                    } catch (error: kotlinx.coroutines.CancellationException) {
+                        throw error
+                    } catch (error: Exception) {
+                        Log.w("MangaProgress", "关闭阅读器时保存恢复状态失败", error)
+                    }
                 }
             }, initialPage = mangaResumePage, onChapterChanged = { session, page ->
                     // A chapter boundary is an explicit new resume target. Commit it before
@@ -1749,7 +1761,17 @@ private fun TsubakiNextApp(
                     ) {
                         mangaReaderSession = session
                         mangaResumePage = page
-                        scope.launch { beginResumeSession(session, page) }
+                        val beginWrite = mangaProgressWriter.enqueueBegin(createResumeRecord(session, page))
+                        scope.launch {
+                            try {
+                                beginWrite.await()
+                            } catch (error: kotlinx.coroutines.CancellationException) {
+                                throw error
+                            } catch (error: Exception) {
+                                mangaStatusMessage = "章节切换后恢复位置保存失败"
+                                Log.w("MangaProgress", "章节切换恢复位置保存失败", error)
+                            }
+                        }
                     }
                 }, onProgress = { session, page ->
                     // Reject callbacks from a closed reader, replaced work, or a prior chapter.
@@ -1762,22 +1784,18 @@ private fun TsubakiNextApp(
                     ) {
                         mangaReaderSession = session
                         mangaResumePage = page
-                        persistResumeProgress(session, page)
                         val work = mangaWork?.takeIf {
                             it.sourceId == session.source.id && it.detailUrl == session.bookKey
                         }
-                        if (work != null) {
-                            val at = System.currentTimeMillis()
-                            scope.launch {
-                                try {
-                                    withContext(Dispatchers.IO) {
-                                        database.libraryDao().recordMangaRead(
-                                            work, session.chapter.url, session.chapter.title,
-                                            page, session.pages.size, at
-                                        )
-                                    }
-                                } catch (e: kotlinx.coroutines.CancellationException) { throw e }
-                                catch (_: Exception) { libraryMessage = "阅读进度保存失败" }
+                        val progressWrite = persistResumeProgress(session, page, work)
+                        scope.launch {
+                            try {
+                                progressWrite.await()
+                            } catch (error: kotlinx.coroutines.CancellationException) {
+                                throw error
+                            } catch (error: Exception) {
+                                libraryMessage = "阅读进度保存失败"
+                                Log.w("MangaProgress", "漫画进度保存失败", error)
                             }
                         }
                     }
