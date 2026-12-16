@@ -270,7 +270,8 @@ class MangaStartupRestoreRetryUiTest {
         }
 
         private fun respond(client: Socket) {
-            client.use { socket ->
+            try {
+                client.use { socket ->
                 socket.soTimeout = 10_000
                 val reader = socket.getInputStream().bufferedReader(Charsets.US_ASCII)
                 val requestLine = reader.readLine() ?: return
@@ -342,9 +343,12 @@ class MangaStartupRestoreRetryUiTest {
                 output.write(headers.toByteArray(Charsets.US_ASCII))
                 output.write(response.third)
                 output.flush()
+                }
+            } catch (_: SocketException) {
+                // A cancelled client may close the socket while the fixture holds a response.
+                // Treat the resulting broken pipe as expected cancellation, not a test-process crash.
             }
         }
-
         override fun close() {
             releaseBlockedRequest.countDown()
             runCatching { server.close() }

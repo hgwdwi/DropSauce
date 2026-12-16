@@ -1164,34 +1164,37 @@ private fun TsubakiNextApp(
             Log.w("MangaUiSearch", "REJECTED reason=blank_query source=${source.id}")
             return
         }
+
+        // Claim the shared manga-operation slot before launching. This makes the guard
+        // authoritative even when two UI callbacks arrive before the next recomposition.
+        mangaBusy = true
         mangaDiscoveryMode = MangaDiscoveryMode.SEARCH
+        mangaSearchQuery = query
+        mangaSearchPage = 0
+        mangaSearchHasNextPage = null
         val filters = mangaFilterValues.map { (index, value) ->
             MangaSourceFilterValue(index, value)
         }
+        mangaStatusMessage = "正在搜索漫画……"
+        mangaSearchResults = emptyList()
+        selectedMangaDetail = null
+        mangaChapters = emptyList()
+        mangaPages = emptyList()
+        mangaPreviewBitmap = null
         Log.i("MangaUiSearch", "REQUEST source=${source.id} queryLength=${query.length} filters=${filters.size}")
+
         scope.launch {
-            mangaBusy = true
-            mangaSearchQuery = query
-            mangaSearchPage = 0
-            mangaSearchHasNextPage = null
-            mangaStatusMessage = "正在搜索漫画……"
-            mangaSearchResults = emptyList()
-            selectedMangaDetail = null
-            mangaChapters = emptyList()
-            mangaPages = emptyList()
-            mangaPreviewBitmap = null
-            runCatching {
-                withContext(Dispatchers.IO) {
-                    val page = mangaEngineFor(source).searchPage(
+            try {
+                val page = withContext(Dispatchers.IO) {
+                    val result = mangaEngineFor(source).searchPage(
                         descriptor(source),
                         MangaSearchRequest(keyword = query, page = 1, filters = filters)
                     )
-                    require(page.page == 1 && page.hits.all { it.sourceId == source.id }) {
+                    require(result.page == 1 && result.hits.all { it.sourceId == source.id }) {
                         "漫画来源返回了不匹配的搜索结果"
                     }
-                    page
+                    result
                 }
-            }.onSuccess { page ->
                 if (selectedMangaSource?.id == source.id && mangaSearchQuery == query) {
                     mangaSearchResults = page.hits
                     mangaSearchPage = page.page
@@ -1203,16 +1206,20 @@ private fun TsubakiNextApp(
                     mangaStatusMessage = "搜索已返回，但当前来源或关键词已改变；结果未覆盖当前页面"
                     Log.w("MangaUiSearch", "STALE_RESULT requestSource=${source.id} currentSource=${selectedMangaSource?.id} queryStillCurrent=${mangaSearchQuery == query}")
                 }
-            }.onFailure { error ->
+            } catch (error: kotlinx.coroutines.CancellationException) {
+                throw error
+            } catch (error: Exception) {
                 mangaStatusMessage = error.message ?: "漫画搜索失败"
                 Log.e("MangaUiSearch", "FAILED source=${source.id} error=${error.javaClass.simpleName}: ${error.message}", error)
+            } finally {
+                mangaBusy = false
             }
-            mangaBusy = false
         }
     }
 
     fun runMangaBrowse(source: SourceRecordEntity, mode: MangaDiscoveryMode) {
         if (mode == MangaDiscoveryMode.SEARCH || mangaBusy) return
+        mangaBusy = true
         mangaDiscoveryMode = mode
         mangaSearchQuery = ""
         mangaSearchPage = 0
@@ -1222,51 +1229,51 @@ private fun TsubakiNextApp(
         mangaChapters = emptyList()
         mangaPages = emptyList()
         mangaPreviewBitmap = null
+        mangaStatusMessage = if (mode == MangaDiscoveryMode.POPULAR) {
+            "正在加载热门漫画……"
+        } else {
+            "正在加载最新更新……"
+        }
         scope.launch {
-            mangaBusy = true
-            mangaStatusMessage = if (mode == MangaDiscoveryMode.POPULAR) {
-                "正在加载热门漫画……"
-            } else {
-                "正在加载最新更新……"
-            }
-            runCatching {
-                withContext(Dispatchers.IO) {
-                    val page = mangaEngineFor(source).browsePage(
+            try {
+                val page = withContext(Dispatchers.IO) {
+                    val result = mangaEngineFor(source).browsePage(
                         descriptor(source),
                         MangaBrowseRequest(mode = mode, page = 1)
                     )
-                    require(page.page == 1 && page.hits.all { it.sourceId == source.id }) {
+                    require(result.page == 1 && result.hits.all { it.sourceId == source.id }) {
                         "漫画来源返回了不匹配的浏览结果"
                     }
-                    page
+                    result
                 }
-            }.onSuccess { page ->
                 if (selectedMangaSource?.id == source.id && mangaDiscoveryMode == mode) {
                     mangaSearchResults = page.hits
                     mangaSearchPage = page.page
                     mangaSearchHasNextPage = page.hits.isNotEmpty() &&
                         page.page < MAX_MANGA_SEARCH_PAGES && page.hasNextPage != false
                     mangaStatusMessage = (if (mode == MangaDiscoveryMode.POPULAR) "热门漫画" else "最新更新") +
-                        "加载完成，第 1 页找到 ${page.hits.size} 条"
+                        "加载完成，第 1 页找到 " + page.hits.size + " 条"
                 }
-            }.onFailure { error ->
+            } catch (error: kotlinx.coroutines.CancellationException) {
+                throw error
+            } catch (error: Exception) {
                 if (selectedMangaSource?.id == source.id && mangaDiscoveryMode == mode) {
                     mangaStatusMessage = error.message ?: "漫画列表加载失败"
                 }
+            } finally {
+                mangaBusy = false
             }
-            mangaBusy = false
         }
     }
 
     fun loadMangaSourceFilters(source: SourceRecordEntity) {
         if (mangaBusy || mangaDiscoveryMode != MangaDiscoveryMode.SEARCH) return
+        mangaBusy = true
         scope.launch {
-            mangaBusy = true
-            runCatching {
-                withContext(Dispatchers.IO) {
+            try {
+                val filters = withContext(Dispatchers.IO) {
                     mangaEngineFor(source).loadFilters(descriptor(source))
                 }
-            }.onSuccess { filters ->
                 if (selectedMangaSource?.id == source.id && mangaDiscoveryMode == MangaDiscoveryMode.SEARCH) {
                     mangaSourceFilters = filters
                     mangaFilterValues = filters.associate { it.index to it.initialValue }
@@ -1286,10 +1293,13 @@ private fun TsubakiNextApp(
                         mangaStatusMessage = "当前来源没有可用的分类或标签筛选条件"
                     }
                 }
-            }.onFailure { error ->
+            } catch (error: kotlinx.coroutines.CancellationException) {
+                throw error
+            } catch (error: Exception) {
                 mangaStatusMessage = error.message ?: "读取来源筛选条件失败"
+            } finally {
+                mangaBusy = false
             }
-            mangaBusy = false
         }
     }
 
@@ -1308,13 +1318,13 @@ private fun TsubakiNextApp(
         ) return
 
         val nextPage = currentPage + 1
+        mangaBusy = true
+        mangaStatusMessage = "正在加载第 ${nextPage} 页漫画结果……"
         scope.launch {
-            mangaBusy = true
-            mangaStatusMessage = "正在加载第 ${nextPage} 页漫画结果……"
-            runCatching {
-                withContext(Dispatchers.IO) {
+            try {
+                val page = withContext(Dispatchers.IO) {
                     val engine = mangaEngineFor(source)
-                    val page = if (mode == MangaDiscoveryMode.SEARCH) {
+                    val result = if (mode == MangaDiscoveryMode.SEARCH) {
                         engine.searchPage(
                             descriptor(source),
                             MangaSearchRequest(
@@ -1331,12 +1341,11 @@ private fun TsubakiNextApp(
                             MangaBrowseRequest(mode = mode, page = nextPage)
                         )
                     }
-                    require(page.page == nextPage && page.hits.all { it.sourceId == source.id }) {
+                    require(result.page == nextPage && result.hits.all { it.sourceId == source.id }) {
                         "漫画来源返回了不匹配的分页结果"
                     }
-                    page
+                    result
                 }
-            }.onSuccess { page ->
                 if (
                     selectedMangaSource?.id == source.id &&
                     mangaDiscoveryMode == mode &&
@@ -1351,53 +1360,62 @@ private fun TsubakiNextApp(
                         page.page < MAX_MANGA_SEARCH_PAGES && page.hasNextPage != false
                     mangaStatusMessage = "第 ${page.page} 页加载完成，本页新增 ${newHits.size} 条，累计 ${mangaSearchResults.size} 条"
                 }
-            }.onFailure { error ->
+            } catch (error: kotlinx.coroutines.CancellationException) {
+                throw error
+            } catch (error: Exception) {
                 mangaStatusMessage = error.message ?: "漫画分页加载失败"
+            } finally {
+                mangaBusy = false
             }
-            mangaBusy = false
         }
     }
 
     fun openManga(source: SourceRecordEntity, hit: MangaSearchHit) {
         if (mangaBusy || libraryBusy || hit.sourceId != source.id) return
+        mangaBusy = true
         mangaWork = null
+        mangaStatusMessage = "正在读取漫画详情和章节……"
+        selectedMangaDetail = null
+        mangaChapters = emptyList()
+        mangaPages = emptyList()
+        mangaPreviewBitmap = null
         scope.launch {
-            mangaBusy = true
-            mangaStatusMessage = "正在读取漫画详情和章节……"
-            selectedMangaDetail = null
-            mangaChapters = emptyList()
-            mangaPages = emptyList()
-            mangaPreviewBitmap = null
-            runCatching {
-                withContext(Dispatchers.IO) {
+            try {
+                val result = withContext(Dispatchers.IO) {
                     val engine = mangaEngineFor(source)
                     val detail = engine.loadDetail(descriptor(source), hit.detailUrl)
                     val toc = engine.loadChapters(descriptor(source), detail)
                     detail to toc
                 }
-            }.onSuccess { result ->
-                selectedMangaDetail = result.first
-                mangaChapters = result.second
-                mangaChapterReversed = false
-                mangaWork = LibraryWork.create(
-                    family = "MANGA",
-                    sourceId = source.id,
-                    sourceName = source.name,
-                    detailUrl = hit.detailUrl,
-                    title = result.first.title,
-                    coverUrl = result.first.coverUrl,
-                    author = result.first.author,
-                    artist = result.first.artist,
-                    genres = result.first.genres,
-                    description = result.first.description,
-                    publicationStatus = result.first.status,
-                    alternativeTitles = result.first.alternativeTitles
-                )
-                mangaStatusMessage = "章节加载完成，共 " + result.second.size + " 章"
-            }.onFailure { error ->
+                if (selectedMangaSource?.id == source.id) {
+                    selectedMangaDetail = result.first
+                    mangaChapters = result.second
+                    mangaChapterReversed = false
+                    mangaWork = LibraryWork.create(
+                        family = "MANGA",
+                        sourceId = source.id,
+                        sourceName = source.name,
+                        detailUrl = hit.detailUrl,
+                        title = result.first.title,
+                        coverUrl = result.first.coverUrl,
+                        author = result.first.author,
+                        artist = result.first.artist,
+                        genres = result.first.genres,
+                        description = result.first.description,
+                        publicationStatus = result.first.status,
+                        alternativeTitles = result.first.alternativeTitles
+                    )
+                    mangaStatusMessage = "章节加载完成，共 " + result.second.size + " 章"
+                } else {
+                    mangaStatusMessage = "作品详情已返回，但当前漫画来源已改变；结果未覆盖当前页面"
+                }
+            } catch (error: kotlinx.coroutines.CancellationException) {
+                throw error
+            } catch (error: Exception) {
                 mangaStatusMessage = error.message ?: "漫画详情或章节加载失败"
+            } finally {
+                mangaBusy = false
             }
-            mangaBusy = false
         }
     }
 
@@ -1563,22 +1581,25 @@ private fun TsubakiNextApp(
     }
 
     fun verifyFirstMangaImage(source: SourceRecordEntity) {
+        if (mangaBusy) return
         val page = mangaPages.firstOrNull() ?: return
+        mangaBusy = true
+        mangaStatusMessage = "正在下载并解码首张漫画图片……"
         scope.launch {
-            mangaBusy = true
-            mangaStatusMessage = "正在下载并解码首张漫画图片……"
-            runCatching {
-                withContext(Dispatchers.IO) {
+            try {
+                val bitmap = withContext(Dispatchers.IO) {
                     val bytes = mangaEngineFor(source).fetchImage(descriptor(source), page)
                     MangaImageDecoder.decode(bytes)
                 }
-            }.onSuccess { bitmap ->
                 mangaPreviewBitmap = bitmap.asImageBitmap()
                 mangaStatusMessage = "首张图片预览通过；仍需完成五级连续三页验收才能启用来源"
-            }.onFailure { error ->
+            } catch (error: kotlinx.coroutines.CancellationException) {
+                throw error
+            } catch (error: Exception) {
                 mangaStatusMessage = error.message ?: "首张图片验证失败"
+            } finally {
+                mangaBusy = false
             }
-            mangaBusy = false
         }
     }
 

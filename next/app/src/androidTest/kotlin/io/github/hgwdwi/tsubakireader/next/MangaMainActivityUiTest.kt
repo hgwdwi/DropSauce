@@ -7,6 +7,7 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -42,7 +43,11 @@ import java.net.ServerSocket
 import java.net.Socket
 import java.net.SocketException
 import java.net.URI
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -198,6 +203,119 @@ class MangaMainActivityUiTest {
         val statusText = composeRule.onNodeWithTag("source-status-${expected.first().id}")
             .fetchSemanticsNode().config[SemanticsProperties.Text].joinToString("") { it.text }
         assertTrue("Expected the seeded novel source to remain unverified", statusText.contains("待完整验收"))
+    }
+
+    @Test
+    fun mangaSearchSerializesDuplicateSubmitsBeforeNetworkCompletion() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val database = ReaderDatabase.get(context)
+        val server = MangaFixtureServer(
+            listOf(png(Color.RED), png(Color.GREEN), png(Color.BLUE)),
+            blockFirstSearch = true,
+        )
+        val sourceName = "UI Search Serialization Fixture ${server.port}"
+        var sourceId: String? = null
+
+        try {
+            val pack = """
+                [
+                  {
+                    "schema": "tsubaki-manga-source",
+                    "schemaVersion": "1",
+                    "name": "$sourceName",
+                    "baseUrl": "${server.baseUrl}",
+                    "search": {
+                      "url": "/search?q={{keyword}}&page={{page}}",
+                      "itemSelector": "a.result",
+                      "title": ".title@text",
+                      "detailUrl": "@href",
+                      "latestChapter": ".latest@text"
+                    },
+                    "detail": {
+                      "title": "h1@text",
+                      "description": ".summary@text"
+                    },
+                    "chapters": {
+                      "itemSelector": "a.chapter",
+                      "title": "@text",
+                      "url": "@href"
+                    },
+                    "pages": {
+                      "itemSelector": "img.page",
+                      "imageUrl": "@src"
+                    }
+                  }
+                ]
+            """.trimIndent()
+            val imported = runBlocking {
+                MangaSourcePackImporter.import(
+                    ByteArrayInputStream(pack.encodeToByteArray()),
+                    database.sourceDao(),
+                )
+            }
+            assertEquals(1, imported.imported)
+            var source = runBlocking {
+                database.sourceDao().getAll().single { it.name == sourceName }
+            }
+            sourceId = source.id
+            source = source.copy(
+                enabled = true,
+                verificationState = "MANGA_ACCEPTANCE_PASSED",
+                mangaAcceptanceJson = "{}",
+            )
+            runBlocking { database.sourceDao().updateRecords(listOf(source)) }
+
+            val mainList = composeRule.onNodeWithTag("main-list")
+            composeRule.onNodeWithTag("navigation-tab-browse").performClick()
+            mainList.performScrollToNode(hasTestTag("browse-section-manga"))
+            composeRule.onNodeWithTag("browse-section-manga").performClick()
+            mainList.performScrollToNode(hasTestTag("manga-source-selector"))
+            composeRule.onNodeWithTag("manga-source-selector").performClick()
+            composeRule.waitUntil(20_000) {
+                composeRule.onAllNodesWithTag("manga-source-option-${source.id}")
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithTag("manga-source-option-${source.id}").performClick()
+
+            mainList.performScrollToNode(hasTestTag("manga-search-query"))
+            composeRule.onNodeWithTag("manga-search-query").performTextInput("Fixture")
+            mainList.performScrollToNode(hasTestTag("manga-search-submit"))
+            // Deliver both taps in one input batch, before Compose gets a frame to disable
+            // the control. The operation guard must still allow only one network request.
+            composeRule.onNodeWithTag("manga-search-submit").performTouchInput {
+                click()
+                click()
+            }
+
+            composeRule.waitUntil(20_000) { server.searchRequestStarted.count == 0L }
+            Thread.sleep(250)
+            assertEquals(
+                "Two same-frame submits must be collapsed into one search request",
+                1,
+                server.searchRequestCount.get(),
+            )
+            composeRule.onNodeWithTag("manga-search-submit").assertIsNotEnabled()
+
+            server.releaseSearchRequest.countDown()
+            mainList.performScrollToNode(hasTestTag("manga-status-message"))
+            composeRule.waitUntil(30_000) {
+                textForTag("manga-status-message").contains("搜索完成，第 1 页找到 30 条")
+            }
+            assertEquals(1, server.searchRequestCount.get())
+            Log.i("MangaAcceptance", "MANGA_SEARCH_DUPLICATE_SUBMIT_SERIALIZATION_PASS requests=1")
+        } finally {
+            server.releaseSearchRequest.countDown()
+            runCatching { composeRule.waitForIdle() }
+            runBlocking {
+                sourceId?.let { id ->
+                    database.libraryDao().getAllOnce()
+                        .filter { it.sourceId == id }
+                        .forEach { database.libraryDao().delete(it.id) }
+                    database.sourceDao().deleteById(id)
+                }
+            }
+            server.close()
+        }
     }
 
     @Test
@@ -573,7 +691,14 @@ class MangaMainActivityUiTest {
         }
     }
 
-    private class MangaFixtureServer(private val images: List<ByteArray>) : Closeable {
+    private class MangaFixtureServer(
+        private val images: List<ByteArray>,
+        blockFirstSearch: Boolean = false,
+    ) : Closeable {
+        val searchRequestCount = AtomicInteger(0)
+        val searchRequestStarted = CountDownLatch(1)
+        val releaseSearchRequest = CountDownLatch(1)
+        private val shouldBlockFirstSearch = AtomicBoolean(blockFirstSearch)
         private val server = ServerSocket(0, 16, InetAddress.getByName("localhost"))
         private val acceptor = Executors.newSingleThreadExecutor { task ->
             Thread(task, "manga-fixture-accept").apply { isDaemon = true }
@@ -609,6 +734,13 @@ class MangaMainActivityUiTest {
                 }
                 val target = requestLine.split(" ").getOrNull(1).orEmpty()
                 val path = runCatching { URI(target).path }.getOrDefault(target.substringBefore('?'))
+                if (path == "/search") {
+                    searchRequestCount.incrementAndGet()
+                    if (shouldBlockFirstSearch.compareAndSet(true, false)) {
+                        searchRequestStarted.countDown()
+                        releaseSearchRequest.await(20, TimeUnit.SECONDS)
+                    }
+                }
                 val response = when (path) {
                     "/search" -> Triple(
                         "200 OK",
@@ -670,6 +802,7 @@ class MangaMainActivityUiTest {
         }
 
         override fun close() {
+            releaseSearchRequest.countDown()
             runCatching { server.close() }
             acceptor.shutdownNow()
             workers.shutdownNow()

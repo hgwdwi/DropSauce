@@ -272,10 +272,11 @@ run_process_death_pair() {
     adb logcat -d -s MangaAcceptance:I '*:S' > "$out/live-evidence.log" 2>&1 || true
     if [[ "$rc" == 0 ]] && grep -Eq 'OK \([0-9]+ tests?\)' "$out/gradle.log" && \
        grep -q 'startupRestoreRetriesAfterFailedManualChapterOpen' "$out/gradle.log" && \
+       grep -q 'mangaSearchSerializesDuplicateSubmitsBeforeNetworkCompletion' "$out/gradle.log" && \
        grep -q 'zz_nativeSourceFlowsThroughSearchDetailReaderAndProgressResume' "$out/gradle.log" && \
        grep -q 'forceStoppedProcessRebuildsTheExactOfflineReaderSessionFromRoom' "$out/gradle.log" && \
        ! grep -Eq 'FAILURES!!!|INSTRUMENTATION_FAILED|INSTRUMENTATION_ABORTED' "$out/gradle.log"; then
-        echo "MANGA_PROCESS_DEATH_PAIR_TESTS=3/3_PASS" | tee -a "$out/runner.log"
+        echo "MANGA_PROCESS_DEATH_PAIR_TESTS=4/4_PASS" | tee -a "$out/runner.log"
     else
         echo "MANGA_PROCESS_DEATH_PAIR_TESTS=FAIL" | tee -a "$out/runner.log"
         rc=1
