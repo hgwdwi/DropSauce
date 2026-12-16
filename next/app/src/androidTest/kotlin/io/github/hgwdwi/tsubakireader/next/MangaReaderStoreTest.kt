@@ -126,6 +126,38 @@ class MangaReaderStoreTest {
         assertEquals(0, scheduler.activeRequestCount)
     }
 
+    @Test fun speculativeReaderPagesDoNotAllocateBitmapsUntilVisible() = runBlocking {
+        val scheduler = ReaderImageDecodeScheduler(maxConcurrentDecodes = 2, maxPixelUnits = 4)
+        val speculative = decodeReaderBitmapForPriority(
+            priority = ReaderImageRequestPriority.PREFETCH,
+            expectedPixels = 4_000_000L,
+            retainedPixels = 4_000_000L,
+            scheduler = scheduler,
+        ) {
+            throw AssertionError("A speculative page must not start native Bitmap decoding")
+        }
+
+        assertNull("Offscreen pages should warm encoded bytes without retaining a Bitmap", speculative)
+        assertEquals("Offscreen pages must not reserve native bitmap memory", 0,
+            scheduler.reservedPixelUnits)
+
+        val visible = decodeReaderBitmapForPriority(
+            priority = ReaderImageRequestPriority.VISIBLE,
+            expectedPixels = 4_000_000L,
+            retainedPixels = 1_000_000L,
+            scheduler = scheduler,
+        ) {
+            Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888)
+        }
+
+        assertNotNull("A visible page must proceed with bitmap decoding", visible)
+        assertEquals("Only the retained visible bitmap should remain reserved", 1,
+            scheduler.reservedPixelUnits)
+        visible!!.close()
+        assertEquals("Disposing the visible page must release its reservation", 0,
+            scheduler.reservedPixelUnits)
+    }
+
     @Test fun readerImageDecodeSchedulerCapsConcurrentBitmapAllocations() = runBlocking {
         val scheduler = ReaderImageDecodeScheduler(maxConcurrentDecodes = 2)
         val active = AtomicInteger()
