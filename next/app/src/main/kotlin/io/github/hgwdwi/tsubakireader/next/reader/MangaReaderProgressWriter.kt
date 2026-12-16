@@ -16,18 +16,24 @@ import kotlinx.coroutines.launch
  * Serializes durable manga progress mutations and rejects callbacks for superseded or closed
  * reader targets before they enter the queue.
  *
- * The lock makes target changes and queue insertion one atomic ordering decision. Events already
- * queued before a chapter switch or close are allowed to commit in FIFO order; callbacks arriving
- * after the switch/close are rejected. This preserves the final page before a transition without
- * allowing a delayed callback to overwrite the new chapter or reactivate a closed reader.
+ * A reader token distinguishes separate opens of the same source, work, and chapter. This matters
+ * when an old screen callback arrives after the user has closed and reopened that exact chapter.
+ * Chapter changes retain the token; a new reader open receives a new one.
+ *
+ * The lock makes token/target changes and queue insertion one atomic ordering decision. Events
+ * already queued before a chapter switch or close commit in FIFO order; callbacks arriving after
+ * that boundary are rejected.
  */
 class MangaReaderProgressWriter(
     scope: CoroutineScope,
     private val database: ReaderDatabase,
     dispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) : Closeable {
+    class ReaderToken internal constructor()
+
     private val lock = Any()
     private var activeTarget: ResumeTarget? = null
+    private var activeReaderToken: ReaderToken? = null
     private var closed = true
     private val queue = Channel<Mutation>(Channel.UNLIMITED)
     private val resumeDao get() = database.mangaReaderResumeDao()
@@ -85,27 +91,64 @@ class MangaReaderProgressWriter(
         }
     }
 
-    suspend fun begin(record: MangaReaderResumeEntity) {
-        enqueueBegin(record).await()
-    }
-
-    fun enqueueBegin(record: MangaReaderResumeEntity): kotlinx.coroutines.Deferred<Unit> =
+    /**
+     * Starts a distinct reader lifetime, even if it targets the same chapter as the previous one.
+     * The returned token must accompany every later progress, chapter-change, and close callback.
+     */
+    fun enqueueOpen(record: MangaReaderResumeEntity): Pair<ReaderToken, kotlinx.coroutines.Deferred<Unit>> =
         synchronized(lock) {
+            val token = ReaderToken()
+            activeReaderToken = token
             activeTarget = ResumeTarget.from(record)
             closed = false
-            enqueue(Mutation.Begin(
+            token to enqueue(Mutation.Begin(
                 requestedAtEpochMs = record.updatedAtEpochMs,
                 record = record,
                 completion = CompletableDeferred(),
             ))
         }
 
+    suspend fun beginReader(record: MangaReaderResumeEntity): ReaderToken {
+        val (token, completion) = enqueueOpen(record)
+        try {
+            completion.await()
+        } catch (error: Exception) {
+            synchronized(lock) {
+                if (activeReaderToken === token) {
+                    activeReaderToken = null
+                    activeTarget = null
+                    closed = true
+                }
+            }
+            throw error
+        }
+        return token
+    }
+
+    /** Moves the current reader's durable target to another chapter without changing its token. */
+    fun enqueueBegin(
+        record: MangaReaderResumeEntity,
+        token: ReaderToken,
+    ): kotlinx.coroutines.Deferred<Unit> = synchronized(lock) {
+        if (closed || activeReaderToken !== token) {
+            CompletableDeferred(Unit)
+        } else {
+            activeTarget = ResumeTarget.from(record)
+            enqueue(Mutation.Begin(
+                requestedAtEpochMs = record.updatedAtEpochMs,
+                record = record,
+                completion = CompletableDeferred(),
+            ))
+        }
+    }
+
     fun enqueueProgress(
         record: MangaReaderResumeEntity,
+        token: ReaderToken,
         work: LibraryWork?,
         pageCount: Int,
     ): kotlinx.coroutines.Deferred<Unit> = synchronized(lock) {
-        if (closed || activeTarget != ResumeTarget.from(record)) {
+        if (closed || activeReaderToken !== token || activeTarget != ResumeTarget.from(record)) {
             CompletableDeferred(Unit)
         } else {
             enqueue(Mutation.Progress(
@@ -118,14 +161,22 @@ class MangaReaderProgressWriter(
         }
     }
 
-    fun enqueueClose(atEpochMs: Long): kotlinx.coroutines.Deferred<Unit> =
-        synchronized(lock) {
+    fun enqueueClose(
+        token: ReaderToken,
+        atEpochMs: Long,
+    ): kotlinx.coroutines.Deferred<Unit> = synchronized(lock) {
+        if (closed || activeReaderToken !== token) {
+            CompletableDeferred(Unit)
+        } else {
             closed = true
+            activeTarget = null
+            activeReaderToken = null
             enqueue(Mutation.Close(
                 requestedAtEpochMs = atEpochMs,
                 completion = CompletableDeferred(),
             ))
         }
+    }
 
     private fun enqueue(mutation: Mutation): kotlinx.coroutines.Deferred<Unit> {
         val sent = queue.trySend(mutation)
@@ -135,6 +186,7 @@ class MangaReaderProgressWriter(
             )
             closed = true
             activeTarget = null
+            activeReaderToken = null
         }
         return mutation.completion
     }
@@ -143,6 +195,7 @@ class MangaReaderProgressWriter(
         synchronized(lock) {
             closed = true
             activeTarget = null
+            activeReaderToken = null
             queue.close()
         }
     }
