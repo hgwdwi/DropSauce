@@ -1,5 +1,8 @@
 package io.github.hgwdwi.tsubakireader.next.backup
 
+import androidx.room.withTransaction
+import io.github.hgwdwi.tsubakireader.next.data.BackupMergeReport
+import io.github.hgwdwi.tsubakireader.next.data.ReaderDatabase
 import io.github.hgwdwi.tsubakireader.next.data.LibraryWork
 import io.github.hgwdwi.tsubakireader.next.data.MangaChapterProgress
 import io.github.hgwdwi.tsubakireader.next.data.SourceRecordEntity
@@ -48,6 +51,11 @@ data class ReaderBackupMergeData(
     val mangaChapterProgress: List<MangaChapterProgress> = emptyList()
 )
 
+data class ReaderBackupRestoreResult(
+    val report: BackupMergeReport,
+    val mangaReadingMode: MangaReadingMode
+)
+
 object ReaderBackupManager {
     private const val FORMAT = "tsubaki-reader-backup"
     private const val VERSION = 1
@@ -60,6 +68,33 @@ object ReaderBackupManager {
         prettyPrintIndent = "  "
         encodeDefaults = true
         ignoreUnknownKeys = false
+    }
+
+    /**
+     * Read all database-backed backup records in a single Room transaction.
+     * A concurrent shelf deletion cannot leave orphan progress in the export.
+     * Encoding happens outside the transaction; reader mode is a separate preference.
+     */
+    suspend fun exportFromDatabase(
+        database: ReaderDatabase,
+        mangaReadingMode: MangaReadingMode
+    ): ByteArray {
+        val snapshot = database.withTransaction {
+            ReaderBackupMergeData(
+                sources = database.sourceDao().getAll(),
+                library = database.libraryDao().getAllOnce(),
+                mangaReadingMode = mangaReadingMode,
+                mangaChapterProgress = database.libraryDao().getAllChapterProgress()
+            )
+        }
+        return encode(snapshot.sources, snapshot.library, snapshot.mangaReadingMode, snapshot.mangaChapterProgress)
+    }
+
+    /** Decode and validate the entire untrusted backup before any database mutation. */
+    suspend fun restoreToDatabase(database: ReaderDatabase, input: InputStream): ReaderBackupRestoreResult {
+        val data = mergeData(decode(input))
+        val report = database.mergeBackup(data.sources, data.library, data.mangaChapterProgress)
+        return ReaderBackupRestoreResult(report, data.mangaReadingMode)
     }
 
     fun encode(

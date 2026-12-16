@@ -202,6 +202,10 @@ abstract class LibraryDao {
     abstract suspend fun categorize(id: String, category: String)
     @Query("UPDATE library_works SET lastChapterUrl = :chapterUrl, lastChapterTitle = :chapterTitle, page = :page, pageCount = :pages, lastReadAt = :at WHERE id = :id AND lastReadAt <= :at")
     abstract suspend fun updateProgress(id: String, chapterUrl: String, chapterTitle: String, page: Int, pages: Int, at: Long)
+    // Import-specific strict comparison: equal timestamps are ambiguous and keep
+    // the local record. Live reader callbacks retain their existing behavior.
+    @Query("UPDATE library_works SET lastChapterUrl = :chapterUrl, lastChapterTitle = :chapterTitle, page = :page, pageCount = :pages, lastReadAt = :at WHERE id = :id AND lastReadAt < :at")
+    abstract suspend fun mergeWorkProgressIfNewer(id: String, chapterUrl: String, chapterTitle: String, page: Int, pages: Int, at: Long): Int
     @Query("UPDATE library_works SET chapterCount = :count, chapterFingerprint = :fingerprint, lastCheckedAt = :at, hasUpdate = CASE WHEN chapterFingerprint != '' AND chapterFingerprint != :fingerprint THEN 1 ELSE hasUpdate END WHERE id = :id AND lastCheckedAt <= :at")
     abstract suspend fun updateDirectory(id: String, count: Int, fingerprint: String, at: Long)
     @Query("UPDATE library_works SET hasUpdate = 0 WHERE id = :id")
@@ -290,7 +294,7 @@ abstract class LibraryDao {
         var merged = 0
         records.forEach { incoming ->
             val current = getChapterProgress(incoming.workId, incoming.chapterUrl)
-            if (current == null || current.lastReadAt <= incoming.lastReadAt) {
+            if (current == null || current.lastReadAt < incoming.lastReadAt) {
                 putChapterProgress(incoming)
                 merged++
             }

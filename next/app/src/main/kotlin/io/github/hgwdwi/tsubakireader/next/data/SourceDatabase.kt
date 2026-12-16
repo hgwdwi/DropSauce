@@ -74,7 +74,8 @@ interface SourceDao {
 data class BackupMergeReport(
     val sourcesAdded: Int,
     val worksAdded: Int,
-    val chapterProgressMerged: Int = 0
+    val chapterProgressMerged: Int = 0,
+    val workProgressMerged: Int = 0
 )
 
 @Database(
@@ -123,6 +124,7 @@ abstract class ReaderDatabase : RoomDatabase() {
         chapterProgress: List<MangaChapterProgress> = emptyList()
     ): BackupMergeReport = withTransaction {
         require(sources.all { !it.enabled && it.mangaAcceptanceJson.isBlank() &&
+            it.verificationState in setOf("IMPORTED_UNVERIFIED", "INVALID_URL") &&
             it.classification in setOf("NOVEL_LEGADO", "MANGA_NATIVE_JSON", "PENDING_REVIEW") }) {
             "备份恢复只接受停用且未携带验收信任的小说、待审核或原生漫画来源"
         }
@@ -134,12 +136,25 @@ abstract class ReaderDatabase : RoomDatabase() {
             "备份章节进度引用了不存在的漫画作品"
         }
         val sourceRows = sourceDao().insertIfAbsent(sources)
-        val workRows = libraryDao().insertIfAbsent(works)
-        val progressMerged = libraryDao().mergeChapterProgress(chapterProgress)
+        val library = libraryDao()
+        val workRows = library.insertIfAbsent(works)
+        // Preserve local favorite/category/metadata. Only strictly newer position
+        // records may update an existing work; equal timestamps keep local state.
+        var workProgressMerged = 0
+        works.zip(workRows).forEach { (incoming, rowId) ->
+            if (rowId == -1L && incoming.lastReadAt > 0 && incoming.lastChapterUrl.isNotBlank()) {
+                workProgressMerged += library.mergeWorkProgressIfNewer(
+                    incoming.id, incoming.lastChapterUrl, incoming.lastChapterTitle,
+                    incoming.page, incoming.pageCount, incoming.lastReadAt
+                )
+            }
+        }
+        val progressMerged = library.mergeChapterProgress(chapterProgress)
         BackupMergeReport(
-            sourceRows.count { it != -1L },
-            workRows.count { it != -1L },
-            progressMerged
+            sourcesAdded = sourceRows.count { it != -1L },
+            worksAdded = workRows.count { it != -1L },
+            chapterProgressMerged = progressMerged,
+            workProgressMerged = workProgressMerged
         )
     }
 
