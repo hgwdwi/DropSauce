@@ -33,6 +33,23 @@ class MangaCatalogManagementTest {
             MangaCatalogManagement.repositoryPreset(MangaCatalogManagement.COPY20_INDEX)?.signingFingerprint)
         assertEquals(3, MangaCatalogManagement.repositoryPresets.size)
         assertNull(MangaCatalogManagement.repositoryPreset("https://example.org/repo/index.json"))
+        assertEquals(MangaCatalogManagement.DEFAULT_SIGNER,
+            MangaCatalogManagement.repositoryPreset(
+                "https://raw.githubusercontent.com/keiyoushi/extensions/repo/repo.json",
+            )?.signingFingerprint)
+        assertEquals(MangaCatalogManagement.DEFAULT_SIGNER,
+            MangaCatalogManagement.repositoryPreset(
+                "https://github.com/keiyoushi/extensions/raw/repo/index.pb",
+            )?.signingFingerprint)
+        assertNull(MangaCatalogManagement.repositoryPreset(
+            "https://raw.githubusercontent.com.evil.example/keiyoushi/extensions/repo/index.pb",
+        ))
+        assertNull(MangaCatalogManagement.repositoryPreset(
+            "https://raw.githubusercontent.com/keiyoushi/extensions/repo/index.pb?redirect=1",
+        ))
+        assertNull(MangaCatalogManagement.repositoryPreset(
+            "https://raw.githubusercontent.com/someone/extensions/repo/index.pb",
+        ))
     }
 
     @Test fun templateUsesExistingImporterAndStartsDisabled() {

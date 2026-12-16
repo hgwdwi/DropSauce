@@ -6,6 +6,8 @@ on:
     paths:
       - next/app/**
       - next/tools/run-goda-live-acceptance.sh
+      - next/tools/verify-keiyoushi-extension-apk.py
+      - next/tools/test_verify_keiyoushi_extension_apk.py
       - .github/workflows/goda-live-acceptance.yml
   workflow_dispatch:
     inputs:
@@ -71,9 +73,7 @@ jobs:
           set -Eeuo pipefail
           mkdir -p next/acceptance/goda-preflight next/acceptance/goda-live
           curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
-            https://raw.githubusercontent.com/keiyoushi/extensions/repo/repo.json \
-            -o next/acceptance/goda-preflight/repo.json
-          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+            --max-filesize 25165824 \
             https://raw.githubusercontent.com/keiyoushi/extensions/repo/index.json \
             -o next/acceptance/goda-preflight/index.json
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
@@ -81,7 +81,6 @@ jobs:
           test -x "$APKSIGNER"
           test -x "$AAPT"
           python3 next/tools/verify-keiyoushi-extension-apk.py \
-            --repo-json next/acceptance/goda-preflight/repo.json \
             --index-json next/acceptance/goda-preflight/index.json \
             --output-dir next/acceptance/goda-preflight \
             --apksigner "$APKSIGNER" \

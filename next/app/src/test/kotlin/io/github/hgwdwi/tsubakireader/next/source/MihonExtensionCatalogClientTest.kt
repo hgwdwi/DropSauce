@@ -85,6 +85,60 @@ class MihonExtensionCatalogClientTest {
     }
 
     @Test
+    fun migratesKnownKeiyoushiAliasesToPinnedModernIndexWithoutFetchingRemovedFiles() = runBlocking {
+        val proto = ProtoBuf.encodeToByteArray(
+            NetworkExtensionStore(
+                name = "Keiyoushi",
+                signingKey = MangaCatalogManagement.DEFAULT_SIGNER,
+                extensionList = NetworkExtensionStore.ExtensionList(
+                    listOf(
+                        NetworkExtensionStore.Extension(
+                            name = "GoDa",
+                            packageName = "eu.kanade.tachiyomi.extension.zh.baozimhorg",
+                            resources = NetworkExtensionStore.Resources(
+                                apkUrl = "https://github.com/keiyoushi/extensions/releases/download/test/tachiyomi-zh.baozimhorg-v1.6.40.apk",
+                            ),
+                            extensionLib = "1.6",
+                            versionCode = 106040,
+                            versionName = "1.6.40",
+                        ),
+                    ),
+                ),
+            ),
+        )
+        val urls = listOf(
+            "https://raw.githubusercontent.com/keiyoushi/extensions/repo/repo.json",
+            "https://raw.githubusercontent.com/keiyoushi/extensions/repo/index.min.json",
+            "https://raw.githubusercontent.com/keiyoushi/extensions/repo/index.json",
+            "https://github.com/keiyoushi/extensions/raw/repo/index.pb",
+        )
+        for (url in urls) {
+            val transport = FakeTransport(mapOf(MangaCatalogManagement.DEFAULT_INDEX to gzip(proto)))
+            val result = MihonExtensionCatalogClient(transport).load(url)
+            assertEquals(MangaCatalogManagement.DEFAULT_SIGNER, result.signingFingerprint)
+            assertEquals(MangaCatalogManagement.DEFAULT_INDEX, result.indexUrl)
+            assertEquals(1, result.entries.size)
+            assertEquals(listOf(MangaCatalogManagement.DEFAULT_INDEX), transport.requestedUrls)
+        }
+    }
+
+    @Test
+    fun rejectsChangedKeiyoushiSignerEvenWhenUsingLegacyAlias() = runBlocking {
+        val index = """{"name":"Keiyoushi","signingKey":"${"a".repeat(64)}","extensionList":{"extensions":[]}}"""
+        val transport = FakeTransport(
+            mapOf(MangaCatalogManagement.DEFAULT_INDEX to index.encodeToByteArray())
+        )
+        val result = runCatching {
+            MihonExtensionCatalogClient(transport).load(
+                "https://raw.githubusercontent.com/keiyoushi/extensions/repo/repo.json",
+            )
+        }
+        assertTrue(result.isFailure)
+        assertTrue(result.exceptionOrNull()?.message.orEmpty().contains("签名指纹已变更"))
+        assertEquals(listOf(MangaCatalogManagement.DEFAULT_INDEX), transport.requestedUrls)
+    }
+
+    @Test
     fun readsOfficialStyleJsonIndexWithStringInt64Fields() = runBlocking {
         val index = """
             {
