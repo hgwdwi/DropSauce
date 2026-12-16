@@ -359,11 +359,8 @@ class MainActivity : ComponentActivity() {
                         importError.value = false
                         runCatching {
                             val bytes = withContext(Dispatchers.IO) {
-                                ReaderBackupManager.encode(
-                                    database.sourceDao().getAll(),
-                                    database.libraryDao().getAllOnce(),
-                                    MangaReaderStore(applicationContext).mode(),
-                                    database.libraryDao().getAllChapterProgress()
+                                ReaderBackupManager.exportFromDatabase(
+                                    database, MangaReaderStore(applicationContext).mode()
                                 )
                             }
                             withContext(Dispatchers.IO) {
@@ -390,21 +387,17 @@ class MainActivity : ComponentActivity() {
                         importError.value = false
                         runCatching {
                             withContext(Dispatchers.IO) {
-                                val payload = contentResolver.openInputStream(uri)?.use {
-                                    ReaderBackupManager.decode(it)
+                                contentResolver.openInputStream(uri)?.use {
+                                    ReaderBackupManager.restoreToDatabase(database, it)
                                 } ?: error("无法打开完整备份文件")
-                                val data = ReaderBackupManager.mergeData(payload)
-                                val report = database.mergeBackup(
-                                    data.sources, data.library, data.mangaChapterProgress
-                                )
-                                data to report
                             }
                         }.onSuccess { result ->
-                            MangaReaderStore(applicationContext).saveMode(result.first.mangaReadingMode)
-                            importStatus.value = "恢复完成：新增来源 " + result.second.sourcesAdded +
-                                " 条、书架作品 " + result.second.worksAdded +
-                                " 条、章节进度 " + result.second.chapterProgressMerged +
-                                " 条；已有记录保留，恢复来源全部停用并需重新验收"
+                            MangaReaderStore(applicationContext).saveMode(result.mangaReadingMode)
+                            importStatus.value = "恢复完成：新增来源 " + result.report.sourcesAdded +
+                                " 条、书架作品 " + result.report.worksAdded +
+                                " 条，更新作品进度 " + result.report.workProgressMerged +
+                                " 条、章节进度 " + result.report.chapterProgressMerged +
+                                " 条；已收藏和分类保留，新导入来源停用并需重新验收"
                         }.onFailure { error ->
                             importError.value = true
                             importStatus.value = error.message ?: "完整备份恢复失败"

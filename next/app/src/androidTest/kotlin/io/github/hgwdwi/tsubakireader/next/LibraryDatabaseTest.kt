@@ -7,6 +7,10 @@ import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.hgwdwi.tsubakireader.next.data.*
+import io.github.hgwdwi.tsubakireader.next.backup.ReaderBackupManager
+import io.github.hgwdwi.tsubakireader.next.reader.MangaReadingMode
+import io.github.hgwdwi.tsubakireader.next.source.LegadoSourcePackImporter
+import java.util.UUID
 import io.github.hgwdwi.tsubakireader.next.reader.MangaReaderProgressWriter
 import java.io.Closeable
 import kotlinx.coroutines.runBlocking
@@ -773,5 +777,150 @@ private class MangaReaderWriterGateDispatcher : CoroutineDispatcher(), Closeable
     override fun close() {
         release()
         executor.shutdownNow()
+    }
+
+    @Test fun portableBackupRestoresCleanDatabaseAndSurvivesReopen() = runBlocking {
+        val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+        val name = "portable-backup-${UUID.randomUUID()}.db"
+        val old = Room.inMemoryDatabaseBuilder(ctx, ReaderDatabase::class.java).build()
+        val novelSource = LegadoSourcePackImporter.parse(
+            """[{"bookSourceName":"Migration novel","bookSourceType":0,"bookSourceUrl":"https://migration.invalid/","searchUrl":"/search?q={{key}}","ruleSearch":{"bookList":"div.book","name":"a@text","bookUrl":"a@href"},"ruleToc":{"chapterList":"a.chapter","chapterName":"a@text","chapterUrl":"a@href"},"ruleContent":{"content":"#content@html"}}]""".encodeToByteArray()
+        ).first.single().copy(enabled = true, verificationState = "CONTENT_PASSED")
+        val novel = LibraryWork.create(
+            "NOVEL", novelSource.id, "Migration novel", "https://migration.invalid/novel", "Migration novel title", null
+        ).copy(favorite = true, category = "小说收藏", lastChapterUrl = "/novel/8",
+            lastChapterTitle = "第八章", page = 3, pageCount = 12, lastReadAt = 800L)
+        // An unavailable extension must not prevent the portable restoration of user records.
+        val manga = LibraryWork.create(
+            "MANGA", "mihon:fixture:106040:4242", "Missing extension",
+            "https://migration.invalid/manga", "Migration manga title", null,
+            author = "作者", artist = "画师", genres = listOf("悬疑"), alternativeTitles = listOf("别名")
+        ).copy(favorite = true, category = "漫画收藏", lastChapterUrl = "/manga/2",
+            lastChapterTitle = "第二话", page = 5, pageCount = 20, lastReadAt = 900L)
+        val chapters = listOf(
+            MangaChapterProgress(manga.id, "/manga/1", "第一话", 9, 10, 700L, true),
+            MangaChapterProgress(manga.id, "/manga/2", "第二话", 5, 20, 900L, false)
+        )
+        var target: ReaderDatabase? = null
+        try {
+            old.sourceDao().insertIfAbsent(listOf(novelSource))
+            old.libraryDao().insertIfAbsent(listOf(novel, manga))
+            chapters.forEach { old.libraryDao().putChapterProgress(it) }
+            val bytes = ReaderBackupManager.exportFromDatabase(old, MangaReadingMode.RTL)
+            target = Room.databaseBuilder(ctx, ReaderDatabase::class.java, name).build()
+            val first = ReaderBackupManager.restoreToDatabase(requireNotNull(target), bytes.inputStream())
+            assertEquals(1, first.report.sourcesAdded)
+            assertEquals(2, first.report.worksAdded)
+            assertEquals(2, first.report.chapterProgressMerged)
+            assertEquals(0, first.report.workProgressMerged)
+            assertEquals(MangaReadingMode.RTL, first.mangaReadingMode)
+            target.close()
+            target = null
+
+            target = Room.databaseBuilder(ctx, ReaderDatabase::class.java, name).build()
+            val restored = requireNotNull(target)
+            assertEquals(listOf(novel, manga).associateBy { it.id },
+                restored.libraryDao().getAllOnce().associateBy { it.id })
+            assertEquals(chapters.associateBy { it.chapterUrl },
+                restored.libraryDao().getAllChapterProgress().associateBy { it.chapterUrl })
+            val source = restored.sourceDao().getAll().single()
+            assertEquals(novelSource.id, source.id)
+            assertFalse(source.enabled)
+            assertEquals("IMPORTED_UNVERIFIED", source.verificationState)
+            assertTrue(source.mangaAcceptanceJson.isBlank())
+            assertFalse(restored.sourceDao().getAll().any { it.id == manga.sourceId })
+
+            val repeat = ReaderBackupManager.restoreToDatabase(restored, bytes.inputStream())
+            assertEquals(BackupMergeReport(0, 0, 0, 0), repeat.report)
+            assertEquals(2, restored.libraryDao().getAllOnce().size)
+            assertEquals(2, restored.libraryDao().getAllChapterProgress().size)
+        } finally {
+            old.close()
+            target?.close()
+            ctx.deleteDatabase(name)
+        }
+    }
+
+    @Test fun portableBackupMergesStrictlyNewerProgressWithoutOverwritingLocalMetadata() = runBlocking {
+        val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+        val db = Room.inMemoryDatabaseBuilder(ctx, ReaderDatabase::class.java).build()
+        try {
+            val dao = db.libraryDao()
+            val local = LibraryWork.create("MANGA", "migration-fixture", "Local source", "/book", "Local title", null)
+                .copy(favorite = true, category = "本机分类", lastChapterUrl = "/old",
+                    lastChapterTitle = "旧位置", page = 1, pageCount = 10, lastReadAt = 200L)
+            val imported = local.copy(title = "Backup title", favorite = false, category = "备份分类",
+                lastChapterUrl = "/new", lastChapterTitle = "新位置", page = 7, pageCount = 20, lastReadAt = 300L)
+            val localTie = MangaChapterProgress(local.id, "/tie", "本机未读", 0, 0, 250L, false)
+            val localNewer = MangaChapterProgress(local.id, "/local-newer", "本机已读", 4, 5, 400L, true)
+            dao.insert(local)
+            dao.putChapterProgress(localTie)
+            dao.putChapterProgress(localNewer)
+            val incomingNew = MangaChapterProgress(local.id, "/new", "新位置", 7, 20, 300L, false)
+            val incomingTie = localTie.copy(chapterTitle = "冲突", page = 4, pageCount = 5, completed = true)
+            val incomingOld = localNewer.copy(page = 1, completed = false, lastReadAt = 350L)
+            val bytes = ReaderBackupManager.encode(emptyList(), listOf(imported), MangaReadingMode.VERTICAL,
+                listOf(incomingNew, incomingTie, incomingOld))
+            val result = ReaderBackupManager.restoreToDatabase(db, bytes.inputStream())
+            assertEquals(1, result.report.workProgressMerged)
+            assertEquals(1, result.report.chapterProgressMerged)
+            assertEquals(0, result.report.worksAdded)
+            val restored = requireNotNull(dao.get(local.id))
+            assertEquals(local.copy(lastChapterUrl = "/new", lastChapterTitle = "新位置",
+                page = 7, pageCount = 20, lastReadAt = 300L), restored)
+            assertEquals(localTie, dao.getChapterProgress(local.id, "/tie"))
+            assertEquals(localNewer, dao.getChapterProgress(local.id, "/local-newer"))
+            assertEquals(incomingNew, dao.getChapterProgress(local.id, "/new"))
+            val equalTimeConflict = ReaderBackupManager.encode(emptyList(),
+                listOf(imported.copy(lastChapterUrl = "/equal", lastChapterTitle = "冲突位置", page = 0)),
+                MangaReadingMode.VERTICAL)
+            val equal = ReaderBackupManager.restoreToDatabase(db, equalTimeConflict.inputStream())
+            assertEquals(BackupMergeReport(0, 0, 0, 0), equal.report)
+            val oldBackup = ReaderBackupManager.encode(emptyList(), listOf(local), MangaReadingMode.VERTICAL)
+            assertEquals(BackupMergeReport(0, 0, 0, 0),
+                ReaderBackupManager.restoreToDatabase(db, oldBackup.inputStream()).report)
+            assertEquals(BackupMergeReport(0, 0, 0, 0),
+                ReaderBackupManager.restoreToDatabase(db, bytes.inputStream()).report)
+            assertEquals(restored, dao.get(local.id))
+            assertEquals(3, dao.getAllChapterProgress().size)
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test fun damagedOrUntrustedBackupCannotPartiallyMutateDatabase() = runBlocking {
+        val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+        val db = Room.inMemoryDatabaseBuilder(ctx, ReaderDatabase::class.java).build()
+        try {
+            val dao = db.libraryDao()
+            val existing = LibraryWork.create("MANGA", "existing", "Fixture", "/local", "Existing title", null)
+                .copy(favorite = true, category = "保留", lastChapterUrl = "/local/1",
+                    lastChapterTitle = "第一话", page = 2, pageCount = 10, lastReadAt = 100L)
+            val progress = MangaChapterProgress(existing.id, "/local/1", "第一话", 2, 10, 100L, false)
+            dao.insert(existing)
+            dao.putChapterProgress(progress)
+            val incoming = LibraryWork.create("NOVEL", "new", "Fixture", "/new", "P55 migration title", null)
+            val bytes = ReaderBackupManager.encode(emptyList(), listOf(incoming), MangaReadingMode.RTL)
+            val tampered = bytes.decodeToString().replace("P55 migration title", "P55 corrupted title").encodeToByteArray()
+            assertFalse(bytes.contentEquals(tampered))
+            for (invalid in listOf(tampered, bytes.copyOf(bytes.size / 2))) {
+                assertTrue(runCatching { ReaderBackupManager.restoreToDatabase(db, invalid.inputStream()) }.isFailure)
+                assertEquals(listOf(existing), dao.getAllOnce())
+                assertEquals(listOf(progress), dao.getAllChapterProgress())
+                assertTrue(db.sourceDao().getAll().isEmpty())
+            }
+            val trusted = SourceRecordEntity(
+                id = "source", sourceKey = "source", name = "Fixture", sourceUrl = "https://migration.invalid/",
+                declaredType = 0, originalEnabled = true, enabled = false, classification = "NOVEL_LEGADO",
+                verificationState = "CONTENT_PASSED", rawJson = "{}", sourcePackHash = "fixture",
+                sourceIndex = 0, importedAtEpochMs = 1L
+            )
+            assertTrue(runCatching { db.mergeBackup(listOf(trusted), listOf(incoming)) }.isFailure)
+            assertEquals(listOf(existing), dao.getAllOnce())
+            assertEquals(listOf(progress), dao.getAllChapterProgress())
+            assertTrue(db.sourceDao().getAll().isEmpty())
+        } finally {
+            db.close()
+        }
     }
 }
