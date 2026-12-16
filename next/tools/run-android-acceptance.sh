@@ -263,10 +263,10 @@ run_process_death_pair() {
     adb logcat -c >/dev/null 2>&1 || true
     if [[ "$rc" == 0 ]]; then
         timeout --signal=TERM --kill-after=15s 360s adb shell am instrument -w -r \
-            "-e class=$selectors" \
-            -e liveNetwork=true \
-            -e mangaProcessDeathPhase=prepare \
-            -e mangaProcessDeathVerifyPhase=pre-force-stop \
+            -e class "$selectors" \
+            -e liveNetwork true \
+            -e mangaProcessDeathPhase prepare \
+            -e mangaProcessDeathVerifyPhase pre-force-stop \
             "$instrumentation" 2>&1 | tee "$out/gradle.log" || rc=$?
     fi
     adb logcat -d -s MangaAcceptance:I '*:S' > "$out/live-evidence.log" 2>&1 || true
