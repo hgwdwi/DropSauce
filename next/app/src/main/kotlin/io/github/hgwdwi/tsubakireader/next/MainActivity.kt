@@ -772,8 +772,17 @@ private fun TsubakiNextApp(
         work: LibraryWork? = mangaWork,
     ): MangaReaderProgressWriter.ReaderToken {
         val record = createResumeRecord(session, page, work)
-        return mangaProgressWriter.beginReader(record).also {
-            readerState.mangaReaderToken.value = it
+        var enqueuedToken: MangaReaderProgressWriter.ReaderToken? = null
+        return try {
+            mangaProgressWriter.beginReader(record) { token ->
+                enqueuedToken = token
+                readerState.mangaReaderToken.value = token
+            }
+        } catch (error: Exception) {
+            if (readerState.mangaReaderToken.value === enqueuedToken) {
+                readerState.mangaReaderToken.value = null
+            }
+            throw error
         }
     }
 
@@ -789,8 +798,10 @@ private fun TsubakiNextApp(
         session.pages.size,
     )
 
-    LaunchedEffect(extensionStartupBusy, sources, loadedMihonSourceIds, mangaReaderSession) {
-        if (extensionStartupBusy || mangaReaderSession != null) return@LaunchedEffect
+    LaunchedEffect(extensionStartupBusy, sources, loadedMihonSourceIds, mangaReaderSession, mangaBusy) {
+        // Defer automatic restoration while a user-initiated manga operation is in flight.
+        // mangaBusy is a key so a failed manual open will retry restoration when it becomes idle.
+        if (extensionStartupBusy || mangaReaderSession != null || mangaBusy) return@LaunchedEffect
         val pending = withContext(Dispatchers.IO) { database.mangaReaderResumeDao().get() }
             ?: return@LaunchedEffect
         if (!pending.active) return@LaunchedEffect
@@ -814,6 +825,12 @@ private fun TsubakiNextApp(
                 val restoredWork = pending.workId?.let { workId ->
                     withContext(Dispatchers.IO) { database.libraryDao().get(workId) }
                 }
+                val restoreToken = beginResumeSession(restored.session, restored.page, restoredWork)
+                // A manual open may have won while restoration was loading pages or committing
+                // the resume row. Never replace that newer reader with the stale restored session.
+                if (mangaBusy || mangaReaderSession != null ||
+                    readerState.mangaReaderToken.value !== restoreToken
+                ) return@LaunchedEffect
                 MangaReaderStore.persistMode(
                     appContext,
                     runCatching { MangaReadingMode.valueOf(pending.readingMode) }
@@ -833,8 +850,6 @@ private fun TsubakiNextApp(
                 mangaChapters = restored.chapters
                 mangaPages = restored.session.pages
                 mangaResumePage = restored.page
-                val nextRecord = createResumeRecord(restored.session, restored.page, restoredWork)
-                readerState.mangaReaderToken.value = mangaProgressWriter.beginReader(nextRecord)
                 mangaReaderSession = restored.session
                 mangaStatusMessage = when {
                     restored.usedOfflineFallback -> "已从离线章节恢复上次阅读位置"

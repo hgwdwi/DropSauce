@@ -108,9 +108,15 @@ class MangaReaderProgressWriter(
             ))
         }
 
-    suspend fun beginReader(record: MangaReaderResumeEntity): ReaderToken {
+    suspend fun beginReader(
+        record: MangaReaderResumeEntity,
+        onTokenEnqueued: (ReaderToken) -> Unit = {},
+    ): ReaderToken {
         val (token, completion) = enqueueOpen(record)
         try {
+            // Publish the identity before the first suspension. A newer open can therefore
+            // supersede this one without an older completion overwriting the UI's active token.
+            onTokenEnqueued(token)
             completion.await()
         } catch (error: Exception) {
             synchronized(lock) {
