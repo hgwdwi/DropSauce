@@ -2,6 +2,7 @@ package io.github.hgwdwi.tsubakireader.next
 
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.os.Build
 import android.os.Debug
 import android.os.SystemClock
 import android.util.Log
@@ -1770,7 +1771,7 @@ class MangaReaderUiTest {
             val warmP95 = percentileMs(warmLatenciesMs, 0.95)
             Log.i(
                 "MangaAcceptance",
-                "MANGA_READER_PERF pages=100 firstPaintMs=$firstPaintMs " +
+                "MANGA_READER_PERF device=${Build.MODEL} api=${Build.VERSION.SDK_INT} pages=100 firstPaintMs=$firstPaintMs " +
                     "coldP50Ms=$coldP50 coldP95Ms=$coldP95 " +
                     "warmP50Ms=$warmP50 warmP95Ms=$warmP95 " +
                     "peakReservedUnits=${peakReservedUnits.get()} maxReservedUnits=${scheduler.maxPixelUnits} " +
