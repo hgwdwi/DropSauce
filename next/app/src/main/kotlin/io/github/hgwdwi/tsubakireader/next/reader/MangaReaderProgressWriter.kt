@@ -67,7 +67,7 @@ class MangaReaderProgressWriter(
                                     mutation.record.chapterUrl,
                                     mutation.record.chapterTitle,
                                     mutation.record.page,
-                                    mutation.record.pageCount,
+                                    mutation.pageCount,
                                     timestamp,
                                 )
                             }
@@ -106,12 +106,14 @@ class MangaReaderProgressWriter(
     fun enqueueProgress(
         record: MangaReaderResumeEntity,
         work: LibraryWork?,
+        pageCount: Int,
     ): kotlinx.coroutines.Deferred<Unit> =
         enqueue(Mutation.Progress(
             generation = generation.get(),
             requestedAtEpochMs = record.updatedAtEpochMs,
             record = record,
             work = work,
+            pageCount = pageCount,
             completion = CompletableDeferred(),
         ))
 
@@ -153,6 +155,7 @@ class MangaReaderProgressWriter(
             override val requestedAtEpochMs: Long,
             val record: MangaReaderResumeEntity,
             val work: LibraryWork?,
+            val pageCount: Int,
             override val completion: CompletableDeferred<Unit>,
         ) : Mutation
 
