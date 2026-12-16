@@ -1513,8 +1513,10 @@ private fun TsubakiNextApp(
             mangaStatusMessage = "该离线章节缺少恢复元数据，无法独立打开"
             return
         }
+        // Claim the reader operation before yielding so repeated taps cannot enqueue
+        // overlapping offline chapter opens in the same Compose frame.
+        mangaBusy = true
         scope.launch {
-            mangaBusy = true
             mangaStatusMessage = "正在从本地离线文件打开章节……"
             try {
                 val session = withContext(Dispatchers.IO) {
