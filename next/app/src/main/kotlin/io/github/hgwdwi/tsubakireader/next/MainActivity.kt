@@ -566,6 +566,22 @@ private fun TsubakiNextApp(
     var acceptanceTitle by remember { mutableStateOf("") }
     var acceptanceChapter by remember { mutableStateOf("") }
     var mangaBusy by remember { mutableStateOf(false) }
+    // A true->false busy pulse may be coalesced into one Compose frame. Persist
+    // an epoch across both edges so even a very fast failed operation invalidates
+    // the old effect and requests exactly one new restoration when idle.
+    var mangaRestoreEpoch by remember { mutableStateOf(0L) }
+    fun setMangaOperationBusy(value: Boolean) {
+        if (mangaBusy != value) {
+            mangaRestoreEpoch += 1L
+            mangaBusy = value
+        }
+    }
+    fun setLibraryOperationBusy(value: Boolean) {
+        if (libraryBusy != value) {
+            mangaRestoreEpoch += 1L
+            libraryBusy = value
+        }
+    }
     var mangaStatusMessage by remember { mutableStateOf("") }
     var mangaSearchResults by remember { mutableStateOf(emptyList<MangaSearchHit>()) }
     var mangaSearchQuery by remember { mutableStateOf("") }
@@ -791,15 +807,24 @@ private fun TsubakiNextApp(
         session.pages.size,
     )
 
-    LaunchedEffect(extensionStartupBusy, sources, loadedMihonSourceIds, mangaReaderSession, mangaBusy) {
-        // Defer automatic restoration while a user-initiated manga operation is in flight.
-        // mangaBusy is a key so a failed manual open will retry restoration when it becomes idle.
-        if (extensionStartupBusy || mangaReaderSession != null || mangaBusy) return@LaunchedEffect
+    val requestedRestoreEpoch = mangaRestoreEpoch
+    LaunchedEffect(
+        extensionStartupBusy, sources, loadedMihonSourceIds, mangaReaderSession,
+        mangaBusy, libraryBusy, requestedRestoreEpoch,
+    ) {
+        // Do not rely on recomposition or cancellation reaching a blocking source
+        // immediately. Compare the captured epoch with the live operation state
+        // before committing or applying a returned reader.
+        fun stillCurrent() = requestedRestoreEpoch == mangaRestoreEpoch &&
+            !extensionStartupBusy && !mangaBusy && !libraryBusy && mangaReaderSession == null
+        if (!stillCurrent()) return@LaunchedEffect
         val pending = withContext(Dispatchers.IO) { database.mangaReaderResumeDao().get() }
             ?: return@LaunchedEffect
-        if (!pending.active) return@LaunchedEffect
+        if (!pending.active || !stillCurrent()) return@LaunchedEffect
+        Log.d("MangaAcceptance", "MANGA_STARTUP_RESTORE_ATTEMPT epoch=$requestedRestoreEpoch")
 
         val sourceRows = withContext(Dispatchers.IO) { database.sourceDao().getAll() }
+        if (!stillCurrent()) return@LaunchedEffect
         val restorer = MangaReaderSessionRestorer(
             findSource = { sourceId -> sourceRows.firstOrNull { it.id == sourceId } },
             engineFor = { source ->
@@ -813,17 +838,32 @@ private fun TsubakiNextApp(
                 offlineChapterStore.loadPageRefs(key)
             },
         )
-        when (val restored = withContext(Dispatchers.IO) { restorer.restore(pending) }) {
+        val restored = withContext(Dispatchers.IO) { restorer.restore(pending) }
+        if (!stillCurrent()) return@LaunchedEffect
+        when (restored) {
             is MangaReaderRestoreResult.Restored -> {
                 val restoredWork = pending.workId?.let { workId ->
                     withContext(Dispatchers.IO) { database.libraryDao().get(workId) }
                 }
-                val restoreToken = beginResumeSession(restored.session, restored.page, restoredWork)
-                // A manual open may have won while restoration was loading pages or committing
-                // the resume row. Never replace that newer reader with the stale restored session.
-                if (mangaBusy || mangaReaderSession != null ||
-                    readerState.mangaReaderToken.value !== restoreToken
-                ) return@LaunchedEffect
+                // The durable row must still be the same one that this attempt read.
+                // This additionally guards an explicit close or another resume write.
+                val latest = withContext(Dispatchers.IO) { database.mangaReaderResumeDao().get() }
+                if (!stillCurrent() || latest != pending) return@LaunchedEffect
+                val restoreToken = try {
+                    beginResumeSession(restored.session, restored.page, restoredWork)
+                } catch (error: kotlinx.coroutines.CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    if (stillCurrent()) {
+                        mangaStatusMessage = "上次阅读恢复记录保存失败；原书架进度仍保留"
+                        Log.w("MangaAcceptance", "MANGA_STARTUP_RESTORE_COMMIT_FAILED", error)
+                    }
+                    return@LaunchedEffect
+                }
+                // No stale success or failure may replace a newer manual reader.
+                if (!stillCurrent() || readerState.mangaReaderToken.value !== restoreToken) {
+                    return@LaunchedEffect
+                }
                 MangaReaderStore.persistMode(
                     appContext,
                     runCatching { MangaReadingMode.valueOf(pending.readingMode) }
@@ -1127,7 +1167,7 @@ private fun TsubakiNextApp(
         val title = acceptanceTitle.trim()
         val chapter = acceptanceChapter.trim()
         if (listOf(query, title, chapter).any { it.isBlank() || it.length > 256 }) return
-        mangaBusy = true
+        setMangaOperationBusy(true)
         scope.launch {
             try {
                 clearMangaReadingState()
@@ -1141,7 +1181,7 @@ private fun TsubakiNextApp(
                     else "验收失败：" + report.failedStage + " / " + report.failureCode + "；来源已停用"
             } catch (e: kotlinx.coroutines.CancellationException) { throw e }
             catch (e: Throwable) { mangaStatusMessage = "未能完成或保存验收，请重新测试" }
-            finally { mangaBusy = false }
+            finally { setMangaOperationBusy(false) }
         }
     }
 
@@ -1160,7 +1200,7 @@ private fun TsubakiNextApp(
 
         // Claim the shared manga-operation slot before launching. This makes the guard
         // authoritative even when two UI callbacks arrive before the next recomposition.
-        mangaBusy = true
+        setMangaOperationBusy(true)
         mangaDiscoveryMode = MangaDiscoveryMode.SEARCH
         mangaSearchQuery = query
         mangaSearchPage = 0
@@ -1205,14 +1245,14 @@ private fun TsubakiNextApp(
                 mangaStatusMessage = error.message ?: "漫画搜索失败"
                 Log.e("MangaUiSearch", "FAILED source=${source.id} error=${error.javaClass.simpleName}: ${error.message}", error)
             } finally {
-                mangaBusy = false
+                setMangaOperationBusy(false)
             }
         }
     }
 
     fun runMangaBrowse(source: SourceRecordEntity, mode: MangaDiscoveryMode) {
         if (mode == MangaDiscoveryMode.SEARCH || mangaBusy) return
-        mangaBusy = true
+        setMangaOperationBusy(true)
         mangaDiscoveryMode = mode
         mangaSearchQuery = ""
         mangaSearchPage = 0
@@ -1254,14 +1294,14 @@ private fun TsubakiNextApp(
                     mangaStatusMessage = error.message ?: "漫画列表加载失败"
                 }
             } finally {
-                mangaBusy = false
+                setMangaOperationBusy(false)
             }
         }
     }
 
     fun loadMangaSourceFilters(source: SourceRecordEntity) {
         if (mangaBusy || mangaDiscoveryMode != MangaDiscoveryMode.SEARCH) return
-        mangaBusy = true
+        setMangaOperationBusy(true)
         scope.launch {
             try {
                 val filters = withContext(Dispatchers.IO) {
@@ -1291,7 +1331,7 @@ private fun TsubakiNextApp(
             } catch (error: Exception) {
                 mangaStatusMessage = error.message ?: "读取来源筛选条件失败"
             } finally {
-                mangaBusy = false
+                setMangaOperationBusy(false)
             }
         }
     }
@@ -1311,7 +1351,7 @@ private fun TsubakiNextApp(
         ) return
 
         val nextPage = currentPage + 1
-        mangaBusy = true
+        setMangaOperationBusy(true)
         mangaStatusMessage = "正在加载第 ${nextPage} 页漫画结果……"
         scope.launch {
             try {
@@ -1358,14 +1398,14 @@ private fun TsubakiNextApp(
             } catch (error: Exception) {
                 mangaStatusMessage = error.message ?: "漫画分页加载失败"
             } finally {
-                mangaBusy = false
+                setMangaOperationBusy(false)
             }
         }
     }
 
     fun openManga(source: SourceRecordEntity, hit: MangaSearchHit) {
         if (mangaBusy || libraryBusy || hit.sourceId != source.id) return
-        mangaBusy = true
+        setMangaOperationBusy(true)
         mangaWork = null
         mangaStatusMessage = "正在读取漫画详情和章节……"
         selectedMangaDetail = null
@@ -1407,7 +1447,7 @@ private fun TsubakiNextApp(
             } catch (error: Exception) {
                 mangaStatusMessage = error.message ?: "漫画详情或章节加载失败"
             } finally {
-                mangaBusy = false
+                setMangaOperationBusy(false)
             }
         }
     }
@@ -1425,7 +1465,7 @@ private fun TsubakiNextApp(
         if (chapterIndex < 0 || detail.sourceId != source.id) return
         // Claim the operation synchronously so two taps in the same frame cannot start
         // overlapping chapter loads before Compose has recomposed the disabled controls.
-        mangaBusy = true
+        setMangaOperationBusy(true)
         scope.launch {
             mangaStatusMessage = "正在解析漫画图片列表……"
             mangaPages = emptyList()
@@ -1462,8 +1502,9 @@ private fun TsubakiNextApp(
                 throw error
             } catch (error: Exception) {
                 mangaStatusMessage = error.message ?: "漫画图片解析或阅读记录保存失败"
+                Log.w("MangaAcceptance", "MANGA_MANUAL_CHAPTER_OPEN_FAILED", error)
             } finally {
-                mangaBusy = false
+                setMangaOperationBusy(false)
             }
         }
     }
@@ -1526,7 +1567,7 @@ private fun TsubakiNextApp(
         }
         // Claim the reader operation before yielding so repeated taps cannot enqueue
         // overlapping offline chapter opens in the same Compose frame.
-        mangaBusy = true
+        setMangaOperationBusy(true)
         scope.launch {
             mangaStatusMessage = "正在从本地离线文件打开章节……"
             try {
@@ -1557,7 +1598,7 @@ private fun TsubakiNextApp(
             } catch (error: Exception) {
                 mangaStatusMessage = error.message ?: "无法打开离线章节"
             } finally {
-                mangaBusy = false
+                setMangaOperationBusy(false)
             }
         }
     }
@@ -1576,7 +1617,7 @@ private fun TsubakiNextApp(
     fun verifyFirstMangaImage(source: SourceRecordEntity) {
         if (mangaBusy) return
         val page = mangaPages.firstOrNull() ?: return
-        mangaBusy = true
+        setMangaOperationBusy(true)
         mangaStatusMessage = "正在下载并解码首张漫画图片……"
         scope.launch {
             try {
@@ -1591,7 +1632,7 @@ private fun TsubakiNextApp(
             } catch (error: Exception) {
                 mangaStatusMessage = error.message ?: "首张图片验证失败"
             } finally {
-                mangaBusy = false
+                setMangaOperationBusy(false)
             }
         }
     }
@@ -1616,7 +1657,7 @@ private fun TsubakiNextApp(
         if (libraryBusy || busy || mangaBusy || extensionInstallBusyPackage != null || extensionStartupBusy) return
         val source = workSource(work)
         if (source == null) { libraryMessage = "原来源不可用，保留书架记录"; return }
-        libraryBusy = true
+        setLibraryOperationBusy(true)
         scope.launch {
             try {
                 val dao = database.libraryDao()
@@ -1703,7 +1744,7 @@ private fun TsubakiNextApp(
                 libraryMessage = if (checkOnly) "目录检查完成；仅标记变化，不自动判断新增章节数量" else "作品已打开"
             } catch (e: kotlinx.coroutines.CancellationException) { throw e }
             catch (_: Exception) { libraryMessage = "作品或目录读取失败，原记录保留"; statusMessage = libraryMessage; mangaStatusMessage = libraryMessage }
-            finally { libraryBusy = false }
+            finally { setLibraryOperationBusy(false) }
         }
     }
 
@@ -1717,7 +1758,7 @@ private fun TsubakiNextApp(
             libraryMessage = "书架暂无作品"
             return
         }
-        libraryBusy = true
+        setLibraryOperationBusy(true)
         scope.launch {
             var checked = 0
             var failed = 0
@@ -1763,7 +1804,7 @@ private fun TsubakiNextApp(
                 }
                 libraryMessage = "目录检查完成：成功 $checked 部，失败 $failed 部，来源不可用 $unavailable 部"
             } finally {
-                libraryBusy = false
+                setLibraryOperationBusy(false)
             }
         }
     }
