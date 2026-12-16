@@ -372,7 +372,7 @@ class MangaReaderUiTest {
             pages = engine.pagesFor(chapters[0]),
         )
         val progress = CopyOnWriteArrayList<Pair<String, Int>>()
-        val chapterTransitions = CopyOnWriteArrayList<Pair<String, Int>>()
+        val chapterTransitions = CopyOnWriteArrayList<Triple<String, String, Int>>()
 
         try {
             composeRule.setContent {
@@ -381,8 +381,8 @@ class MangaReaderUiTest {
                         initialSession = session,
                         onClose = {},
                         onProgress = { current, page -> progress += current.chapter.title to page },
-                        onChapterChanged = { current, page ->
-                            chapterTransitions += current.chapter.title to page
+                        onChapterChanged = { previous, current, page ->
+                            chapterTransitions += Triple(previous.chapter.title, current.chapter.title, page)
                         },
                     )
                 }
@@ -419,12 +419,12 @@ class MangaReaderUiTest {
             }
             assertTrue("Next chapter page references were not requested", engine.loadedChapters.contains("第二话"))
             composeRule.waitUntil(5_000) {
-                chapterTransitions.any { (chapter, page) -> chapter == "第二话" && page == 0 } &&
+                chapterTransitions.any { (previous, chapter, page) -> previous == "第一话" && chapter == "第二话" && page == 0 } &&
                     progress.any { (chapter, page) -> chapter == "第二话" && page == 0 }
             }
             assertTrue(
                 "The chapter transition must be emitted before the user advances its first page",
-                chapterTransitions.contains("第二话" to 0),
+                chapterTransitions.contains(Triple("第一话", "第二话", 0)),
             )
             assertTrue("The prior chapter's reading progress must remain recorded",
                 progress.any { (chapter, page) -> chapter == "第一话" && page >= 1 })
@@ -659,8 +659,8 @@ class MangaReaderUiTest {
                         initialSession = session,
                         onClose = {},
                         onProgress = { current, page -> progress += current.chapter.title to page },
-                        onChapterChanged = { current, page ->
-                            chapterTransitions += current.chapter.title to page
+                        onChapterChanged = { previous, current, page ->
+                            chapterTransitions += Triple(previous.chapter.title, current.chapter.title, page)
                         },
                     )
                 }
@@ -687,7 +687,7 @@ class MangaReaderUiTest {
             composeRule.waitUntil(10_000) {
                 composeRule.onAllNodesWithText("第二话").fetchSemanticsNodes().isNotEmpty() &&
                     progress.any { (chapter, _) -> chapter == "第二话" } &&
-                    chapterTransitions.any { (chapter, _) -> chapter == "第二话" }
+                    chapterTransitions.any { (previous, chapter, _) -> previous == "第一话" && chapter == "第二话" }
             }
 
             assertTrue(
