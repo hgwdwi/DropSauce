@@ -14,12 +14,13 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 
 /**
- * Serializes durable manga progress mutations and invalidates queued work from superseded
- * chapters or explicitly closed readers.
+ * Serializes durable manga progress mutations and rejects callbacks for superseded or closed
+ * reader targets before they enter the queue.
  *
- * Tickets are created synchronously on the UI thread and appended to one FIFO channel. A
- * chapter begin or close advances the generation immediately, so older queued page callbacks
- * cannot resurrect a closed reader or overwrite the next chapter when they eventually run.
+ * The lock makes target changes and queue insertion one atomic ordering decision. Events already
+ * queued before a chapter switch or close are allowed to commit in FIFO order; callbacks arriving
+ * after the switch/close are rejected. This preserves the final page before a transition without
+ * allowing a delayed callback to overwrite the new chapter or reactivate a closed reader.
  */
 class MangaReaderProgressWriter(
     scope: CoroutineScope,
@@ -27,17 +28,15 @@ class MangaReaderProgressWriter(
     private val libraryDao: LibraryDao,
     dispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) : Closeable {
-    private val generation = java.util.concurrent.atomic.AtomicLong(0L)
+    private val lock = Any()
+    private var activeTarget: ResumeTarget? = null
+    private var closed = true
     private val queue = Channel<Mutation>(Channel.UNLIMITED)
 
     private val worker = scope.launch(dispatcher) {
         var lastCommittedAt = 0L
         try {
             for (mutation in queue) {
-                if (mutation.generation != generation.get()) {
-                    mutation.completion.complete(Unit)
-                    continue
-                }
                 try {
                     val previousResume = resumeDao.get()
                     val progress = mutation as? Mutation.Progress
@@ -99,33 +98,42 @@ class MangaReaderProgressWriter(
     }
 
     fun enqueueBegin(record: MangaReaderResumeEntity): kotlinx.coroutines.Deferred<Unit> =
-        enqueue(Mutation.Begin(
-            generation = generation.incrementAndGet(),
-            requestedAtEpochMs = record.updatedAtEpochMs,
-            record = record,
-            completion = CompletableDeferred(),
-        ))
+        synchronized(lock) {
+            activeTarget = ResumeTarget.from(record)
+            closed = false
+            enqueue(Mutation.Begin(
+                requestedAtEpochMs = record.updatedAtEpochMs,
+                record = record,
+                completion = CompletableDeferred(),
+            ))
+        }
 
     fun enqueueProgress(
         record: MangaReaderResumeEntity,
         work: LibraryWork?,
         pageCount: Int,
-    ): kotlinx.coroutines.Deferred<Unit> =
-        enqueue(Mutation.Progress(
-            generation = generation.get(),
-            requestedAtEpochMs = record.updatedAtEpochMs,
-            record = record,
-            work = work,
-            pageCount = pageCount,
-            completion = CompletableDeferred(),
-        ))
+    ): kotlinx.coroutines.Deferred<Unit> = synchronized(lock) {
+        if (closed || activeTarget != ResumeTarget.from(record)) {
+            CompletableDeferred(Unit)
+        } else {
+            enqueue(Mutation.Progress(
+                requestedAtEpochMs = record.updatedAtEpochMs,
+                record = record,
+                work = work,
+                pageCount = pageCount,
+                completion = CompletableDeferred(),
+            ))
+        }
+    }
 
     fun enqueueClose(atEpochMs: Long): kotlinx.coroutines.Deferred<Unit> =
-        enqueue(Mutation.Close(
-            generation = generation.incrementAndGet(),
-            requestedAtEpochMs = atEpochMs,
-            completion = CompletableDeferred(),
-        ))
+        synchronized(lock) {
+            closed = true
+            enqueue(Mutation.Close(
+                requestedAtEpochMs = atEpochMs,
+                completion = CompletableDeferred(),
+            ))
+        }
 
     private fun enqueue(mutation: Mutation): kotlinx.coroutines.Deferred<Unit> {
         val sent = queue.trySend(mutation)
@@ -133,28 +141,47 @@ class MangaReaderProgressWriter(
             mutation.completion.completeExceptionally(
                 IllegalStateException("漫画进度写入队列已关闭")
             )
+            closed = true
+            activeTarget = null
         }
         return mutation.completion
     }
 
     override fun close() {
-        queue.close()
+        synchronized(lock) {
+            closed = true
+            activeTarget = null
+            queue.close()
+        }
+    }
+
+    private data class ResumeTarget(
+        val sourceId: String,
+        val sourceRevision: String,
+        val bookKey: String,
+        val chapterUrl: String,
+    ) {
+        companion object {
+            fun from(record: MangaReaderResumeEntity) = ResumeTarget(
+                sourceId = record.sourceId,
+                sourceRevision = record.sourceRevision,
+                bookKey = record.bookKey,
+                chapterUrl = record.chapterUrl,
+            )
+        }
     }
 
     private sealed interface Mutation {
-        val generation: Long
         val requestedAtEpochMs: Long
         val completion: CompletableDeferred<Unit>
 
         data class Begin(
-            override val generation: Long,
             override val requestedAtEpochMs: Long,
             val record: MangaReaderResumeEntity,
             override val completion: CompletableDeferred<Unit>,
         ) : Mutation
 
         data class Progress(
-            override val generation: Long,
             override val requestedAtEpochMs: Long,
             val record: MangaReaderResumeEntity,
             val work: LibraryWork?,
@@ -163,7 +190,6 @@ class MangaReaderProgressWriter(
         ) : Mutation
 
         data class Close(
-            override val generation: Long,
             override val requestedAtEpochMs: Long,
             override val completion: CompletableDeferred<Unit>,
         ) : Mutation
