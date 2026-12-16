@@ -56,12 +56,16 @@ fun MangaReaderScreen(
     onClose: () -> Unit,
     initialPage: Int? = null,
     onProgress: (MangaReaderSession, Int) -> Unit = { _, _ -> },
-    onChapterChanged: ((MangaReaderSession, Int) -> Unit)? = null,
+    onChapterChanged: ((previous: MangaReaderSession, next: MangaReaderSession, page: Int) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val store = remember(context.applicationContext) { MangaReaderStore(context) }
     val offlineStore = remember(context.applicationContext) { MangaOfflineChapterStore(context) }
-    var session by remember(initialSession) { mutableStateOf(initialSession) }
+    // Keep the continuous reader's chapter list alive while the host updates its durable
+    // resume target at each Webtoon boundary. A different book/source still creates a new session.
+    var session by remember(initialSession.source.id, initialSession.revision, initialSession.bookKey) {
+        mutableStateOf(initialSession)
+    }
     var mode by remember { mutableStateOf(store.mode()) }
     var position by remember(session.chapterKey) { mutableStateOf(
         if (session.chapterKey == initialSession.chapterKey && initialPage != null) restorePage(initialPage, session.pages.size)
@@ -81,6 +85,13 @@ fun MangaReaderScreen(
     val scope = rememberCoroutineScope()
     DisposableEffect(store) {
         onDispose { store.dispose() }
+    }
+    LaunchedEffect(initialSession, mode) {
+        // Non-continuous readers follow externally selected chapters immediately. In Webtoon
+        // mode the internal continuous list owns the visible chapter until the user changes mode.
+        if (mode != MangaReadingMode.WEBTOON && session.chapterKey != initialSession.chapterKey) {
+            session = initialSession
+        }
     }
     BackHandler { if (!busy) onClose() }
 
@@ -136,7 +147,7 @@ fun MangaReaderScreen(
                 session = nextSession
                 continuousSession = nextSession
                 continuousPosition = nextPage
-                onChapterChanged?.invoke(nextSession, nextPage)
+                onChapterChanged?.invoke(previous, nextSession, nextPage)
                 onProgress(nextSession, nextPage)
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) { error = "章节加载失败，保留当前章节；可以重试" }
@@ -368,7 +379,7 @@ fun MangaReaderScreen(
                                 zoom = 1f
                                 pan = Offset.Zero
                             }
-                            if (chapterChanged) onChapterChanged?.invoke(active, page)
+                            if (chapterChanged) onChapterChanged?.invoke(continuousSession, active, page)
                             continuousSession = active
                             continuousPosition = page
                             onProgress(active, page)

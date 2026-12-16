@@ -87,6 +87,36 @@ abstract class ReaderDatabase : RoomDatabase() {
     abstract fun libraryDao(): LibraryDao
     abstract fun mangaReaderResumeDao(): MangaReaderResumeDao
 
+    /**
+     * Persists the resume target and shelf chapter progress as one SQLite transaction.
+     * A failed shelf write must roll back the corresponding resume-position update.
+     */
+    suspend fun recordMangaReaderProgress(
+        record: MangaReaderResumeEntity,
+        work: LibraryWork?,
+        pageCount: Int,
+    ): Boolean = withTransaction {
+        if (work != null) {
+            require(record.workId == work.id && record.sourceId == work.sourceId &&
+                record.bookKey == work.detailUrl) {
+                "漫画恢复记录与书架作品不匹配"
+            }
+        }
+        val committedAt = mangaReaderResumeDao().saveIfNewer(record)
+            ?: return@withTransaction false
+        if (work != null) {
+            libraryDao().recordMangaRead(
+                work,
+                record.chapterUrl,
+                record.chapterTitle,
+                record.page,
+                pageCount,
+                committedAt,
+            )
+        }
+        true
+    }
+
     suspend fun mergeBackup(
         sources: List<SourceRecordEntity>,
         works: List<LibraryWork>,
