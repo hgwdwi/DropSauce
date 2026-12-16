@@ -884,10 +884,12 @@ class MangaReaderUiTest {
             val list = composeRule.onNodeWithTag("webtoon-continuous-list")
             // Position the viewport within the three-page look-ahead window while
             // leaving the next chapter outside the visible area.
+            val warmStartedAt = SystemClock.elapsedRealtimeNanos()
             list.performScrollToIndex(pageCount - 3)
             composeRule.waitUntil(15_000) {
                 engine.requestedImageUrls.contains(firstNextUrl)
             }
+            val warmRequestStartedMs = (SystemClock.elapsedRealtimeNanos() - warmStartedAt) / 1_000_000L
             assertEquals(listOf(chapters[1].title), engine.loadedChapters.toList())
             assertTrue("Prewarming must not report a chapter transition", transitions.isEmpty())
             assertTrue("Prewarming must not commit next-chapter progress", progress.none { it.first == 1 })
@@ -899,8 +901,14 @@ class MangaReaderUiTest {
             )
 
             // The encoded cache must satisfy a later visible read without another source request.
+            // This duration includes any remaining in-flight warmup and bitmap decode.
+            val targetPageRequestsBefore = engine.requestedImageUrls.count { it == firstNextUrl }
+            val readStartedAt = SystemClock.elapsedRealtimeNanos()
             runBlocking { store.image(nextSession, 0).recycle() }
-            assertEquals(1, engine.requestedImageUrls.count { it == firstNextUrl })
+            val cacheReadMs = (SystemClock.elapsedRealtimeNanos() - readStartedAt) / 1_000_000L
+            val targetPageRequestsAfter = engine.requestedImageUrls.count { it == firstNextUrl }
+            assertEquals(1, targetPageRequestsBefore)
+            assertEquals(1, targetPageRequestsAfter)
 
             list.performScrollToIndex(0)
             composeRule.waitUntil(10_000) {
@@ -908,6 +916,22 @@ class MangaReaderUiTest {
                     .fetchSemanticsNodes().isNotEmpty()
             }
             assertFalse("The third chapter must remain unloaded", engine.loadedChapters.contains(chapters[2].title))
+            val nextChapterProgressEvents = progress.count { it.first == 1 }
+            val nextChapterTransitions = transitions.count { it == 1 }
+            assertEquals(0, nextChapterProgressEvents)
+            assertEquals(0, nextChapterTransitions)
+            val evidence =
+                "MANGA_READER_BOUNDARY_PERF device=${Build.MODEL} api=${Build.VERSION.SDK_INT} pages=$pageCount " +
+                    "warmRequestStartedMs=$warmRequestStartedMs cacheReadMs=$cacheReadMs " +
+                    "targetPageRequestsBefore=$targetPageRequestsBefore targetPageRequestsAfter=$targetPageRequestsAfter " +
+                    "nextChapterLoads=${engine.loadedChapters.count { it == chapters[1].title }} " +
+                    "thirdChapterLoads=${engine.loadedChapters.count { it == chapters[2].title }} " +
+                    "nextChapterProgressEvents=$nextChapterProgressEvents nextChapterTransitions=$nextChapterTransitions"
+            Log.i("MangaAcceptance", evidence)
+            InstrumentationRegistry.getInstrumentation().sendStatus(
+                0, Bundle().apply { putString("stream", evidence) },
+            )
+            println(evidence)
         } finally {
             runCatching { composeRule.runOnIdle { showReader.value = false } }
             runBlocking {
@@ -2048,13 +2072,17 @@ class MangaReaderUiTest {
                 peakReservedUnits.get() <= scheduler.maxPixelUnits,
             )
 
-            // Revisit a page that was already displayed: its encoded bytes must come from cache.
-            val requestsBeforeWarmRead = engine.imageRequests.get()
+            // Revisit a page that was already displayed. Count requests for that exact URL,
+            // not unrelated speculative downloads that can finish during the cache read.
+            val revisitUrl = session.pages[reachedPage - 1].imageUrl
+            val warmRevisitPageRequestsBefore = engine.requestedImageUrls.count { it == revisitUrl }
             runBlocking { store.image(session, reachedPage - 1).recycle() }
+            val warmRevisitPageRequestsAfter = engine.requestedImageUrls.count { it == revisitUrl }
+            assertTrue("The revisited page must have been fetched before", warmRevisitPageRequestsBefore > 0)
             assertEquals(
-                "Revisiting a decoded page must not issue another network request",
-                requestsBeforeWarmRead,
-                engine.imageRequests.get(),
+                "Revisiting a decoded page must not issue another request for that page",
+                warmRevisitPageRequestsBefore,
+                warmRevisitPageRequestsAfter,
             )
 
             sampling.set(false)
@@ -2063,6 +2091,7 @@ class MangaReaderUiTest {
                 "MANGA_READER_FLICK_PERF device=${Build.MODEL} api=${Build.VERSION.SDK_INT} pages=$pageCount flicks=10 " +
                     "reachedPage=$reachedPage gestureDispatchMs=$gestureDispatchMs settleMs=$settleMs " +
                     "requests=$requestsAfterFlicks warmRevisitRequests=${engine.imageRequests.get()} " +
+                    "warmRevisitPageRequestsBefore=$warmRevisitPageRequestsBefore warmRevisitPageRequestsAfter=$warmRevisitPageRequestsAfter " +
                     "peakReservedUnits=${peakReservedUnits.get()} maxReservedUnits=${scheduler.maxPixelUnits} " +
                     "peakNativePssKb=${peakNativePssKb.get()} peakTotalPssKb=${peakTotalPssKb.get()} " +
                     "composedImages=$composedImages"
