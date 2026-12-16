@@ -32,8 +32,7 @@ class MangaReaderRetainedState : ViewModel() {
     fun progressWriter(database: ReaderDatabase): MangaReaderProgressWriter =
         progressWriter ?: MangaReaderProgressWriter(
             scope = viewModelScope,
-            resumeDao = database.mangaReaderResumeDao(),
-            libraryDao = database.libraryDao(),
+            database = database,
         ).also { progressWriter = it }
 
     override fun onCleared() {
