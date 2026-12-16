@@ -16,6 +16,7 @@ import io.github.hgwdwi.tsubakireader.next.data.filterLibrary
 import io.github.hgwdwi.tsubakireader.next.data.mihonGridColumnCount
 import io.github.hgwdwi.tsubakireader.next.data.chapterFingerprint
 import io.github.hgwdwi.tsubakireader.next.reader.MangaReaderScreen
+import io.github.hgwdwi.tsubakireader.next.reader.MangaReaderProgressWriter
 import io.github.hgwdwi.tsubakireader.next.reader.MangaReaderSession
 import io.github.hgwdwi.tsubakireader.next.reader.MangaReaderStore
 import io.github.hgwdwi.tsubakireader.next.reader.MangaReaderSessionRestorer
@@ -769,17 +770,21 @@ private fun TsubakiNextApp(
         session: MangaReaderSession,
         page: Int,
         work: LibraryWork? = mangaWork,
-    ) {
+    ): MangaReaderProgressWriter.ReaderToken {
         val record = createResumeRecord(session, page, work)
-        mangaProgressWriter.begin(record)
+        return mangaProgressWriter.beginReader(record).also {
+            readerState.mangaReaderToken.value = it
+        }
     }
 
     fun persistResumeProgress(
         session: MangaReaderSession,
         page: Int,
         work: LibraryWork?,
+        token: MangaReaderProgressWriter.ReaderToken,
     ) = mangaProgressWriter.enqueueProgress(
         createResumeRecord(session, page, work),
+        token,
         work,
         session.pages.size,
     )
@@ -829,7 +834,7 @@ private fun TsubakiNextApp(
                 mangaPages = restored.session.pages
                 mangaResumePage = restored.page
                 val nextRecord = createResumeRecord(restored.session, restored.page, restoredWork)
-                mangaProgressWriter.begin(nextRecord)
+                readerState.mangaReaderToken.value = mangaProgressWriter.beginReader(nextRecord)
                 mangaReaderSession = restored.session
                 mangaStatusMessage = when {
                     restored.usedOfflineFallback -> "已从离线章节恢复上次阅读位置"
@@ -1734,26 +1739,38 @@ private fun TsubakiNextApp(
     } ?: -1
 
     val activeReader = mangaReaderSession
+    val activeReaderToken = readerState.mangaReaderToken.value
     if (activeReader != null) {
         TsubakiTheme {
             MangaReaderScreen(activeReader, onClose = {
-                mangaReaderSession = null
-                mangaResumePage = null
-                val closeWrite = mangaProgressWriter.enqueueClose(System.currentTimeMillis())
-                scope.launch {
-                    try {
-                        closeWrite.await()
-                    } catch (error: kotlinx.coroutines.CancellationException) {
-                        throw error
-                    } catch (error: Exception) {
-                        Log.w("MangaProgress", "关闭阅读器时保存恢复状态失败", error)
+                // A callback retained by an old screen must not close a newer reader instance.
+                if (activeReaderToken != null && readerState.mangaReaderToken.value === activeReaderToken) {
+                    mangaReaderSession = null
+                    mangaResumePage = null
+                    readerState.mangaReaderToken.value = null
+                    val closeWrite = mangaProgressWriter.enqueueClose(
+                        activeReaderToken,
+                        System.currentTimeMillis(),
+                    )
+                    scope.launch {
+                        try {
+                            closeWrite.await()
+                        } catch (error: kotlinx.coroutines.CancellationException) {
+                            throw error
+                        } catch (error: Exception) {
+                            Log.w("MangaProgress", "关闭阅读器时保存恢复状态失败", error)
+                        }
                     }
+                } else {
+                    Log.d("MangaProgress", "忽略已过期阅读器关闭回调")
                 }
             }, initialPage = mangaResumePage, onChapterChanged = { previousSession, session, page ->
                     // A chapter boundary is an explicit new resume target. Accept it only
-                    // when the active UI session is still the chapter that triggered the transition.
+                    // when the active reader token and chapter still match the callback origin.
                     val activeSession = mangaReaderSession
-                    if (activeSession != null &&
+                    if (activeReaderToken != null &&
+                        readerState.mangaReaderToken.value === activeReaderToken &&
+                        activeSession != null &&
                         activeSession.source.id == previousSession.source.id &&
                         activeSession.bookKey == previousSession.bookKey &&
                         activeSession.revision == previousSession.revision &&
@@ -1762,7 +1779,10 @@ private fun TsubakiNextApp(
                     ) {
                         mangaReaderSession = session
                         mangaResumePage = page
-                        val beginWrite = mangaProgressWriter.enqueueBegin(createResumeRecord(session, page))
+                        val beginWrite = mangaProgressWriter.enqueueBegin(
+                            createResumeRecord(session, page),
+                            activeReaderToken,
+                        )
                         scope.launch {
                             try {
                                 beginWrite.await()
@@ -1775,9 +1795,11 @@ private fun TsubakiNextApp(
                         }
                     }
                 }, onProgress = { session, page ->
-                    // Reject callbacks from a closed reader, replaced work, or a prior chapter.
+                    // Reject callbacks from a closed or superseded reader, replaced work, or a prior chapter.
                     val activeSession = mangaReaderSession
-                    if (activeSession != null &&
+                    if (activeReaderToken != null &&
+                        readerState.mangaReaderToken.value === activeReaderToken &&
+                        activeSession != null &&
                         activeSession.source.id == session.source.id &&
                         activeSession.bookKey == session.bookKey &&
                         activeSession.revision == session.revision &&
@@ -1788,7 +1810,7 @@ private fun TsubakiNextApp(
                         val work = mangaWork?.takeIf {
                             it.sourceId == session.source.id && it.detailUrl == session.bookKey
                         }
-                        val progressWrite = persistResumeProgress(session, page, work)
+                        val progressWrite = persistResumeProgress(session, page, work, activeReaderToken)
                         scope.launch {
                             try {
                                 progressWrite.await()
