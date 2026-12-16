@@ -270,7 +270,9 @@ run_process_death_pair() {
             "$instrumentation" 2>&1 | tee "$out/gradle.log" || rc=$?
     fi
     adb logcat -d -s MangaAcceptance:I '*:S' > "$out/live-evidence.log" 2>&1 || true
-    if [[ "$rc" == 0 ]] && grep -Eq 'OK \(2 tests?\)' "$out/gradle.log" && \
+    if [[ "$rc" == 0 ]] && grep -Eq 'OK \([0-9]+ tests?\)' "$out/gradle.log" && \
+       grep -q 'zz_nativeSourceFlowsThroughSearchDetailReaderAndProgressResume' "$out/gradle.log" && \
+       grep -q 'forceStoppedProcessRebuildsTheExactOfflineReaderSessionFromRoom' "$out/gradle.log" && \
        ! grep -Eq 'FAILURES!!!|INSTRUMENTATION_FAILED|INSTRUMENTATION_ABORTED' "$out/gradle.log"; then
         echo "MANGA_PROCESS_DEATH_PAIR_TESTS=2/2_PASS" | tee -a "$out/runner.log"
     else
