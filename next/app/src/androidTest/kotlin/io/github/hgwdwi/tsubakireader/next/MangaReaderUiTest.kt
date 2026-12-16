@@ -22,6 +22,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.swipeUp
@@ -245,7 +246,17 @@ class MangaReaderUiTest {
                 composeRule.onAllNodesWithContentDescription(firstTile)
                     .fetchSemanticsNodes().isNotEmpty()
             }
-            val outerContinuousList = composeRule.onNodeWithTag("webtoon-continuous-list")
+            // Position the inner list at the final tile, then wait for its actual bitmap.
+            // A fling can otherwise pass the last tile before its asynchronous decode finishes
+            // and detach it before the test can sample its content description.
+            // The handoff itself below still uses a real touch gesture.
+            composeRule.onNodeWithTag("webtoon-tile-list").performScrollToIndex(info.tileCount - 1)
+            composeRule.waitUntil(15_000) {
+                composeRule.onAllNodesWithContentDescription(lastTile)
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithContentDescription(lastTile).assertIsDisplayed()
+
             fun verticalScrollRange(tag: String): Pair<Float, Float>? = runCatching {
                 val node = composeRule.onAllNodesWithTag(tag).fetchSemanticsNodes().singleOrNull()
                     ?: return@runCatching null
@@ -262,7 +273,6 @@ class MangaReaderUiTest {
                 ?: error("The outer continuous reader must expose its vertical scroll range")
             var innerValueBeforeHandoff = 0f
             var innerMaxBeforeHandoff = 0f
-            var lastTileObserved = false
             var outerHandoffObserved = false
 
             // A single swipe can finish the inner list and hand its remaining delta
@@ -272,9 +282,6 @@ class MangaReaderUiTest {
                 val innerRange = verticalScrollRange("webtoon-tile-list") ?: break
                 innerValueBeforeHandoff = innerRange.first
                 innerMaxBeforeHandoff = innerRange.second
-                lastTileObserved = lastTileObserved ||
-                    composeRule.onAllNodesWithContentDescription(lastTile)
-                        .fetchSemanticsNodes().isNotEmpty()
                 if (innerRange.first >= innerRange.second - 1f) break
 
                 val gesture = runCatching {
@@ -286,9 +293,6 @@ class MangaReaderUiTest {
                 if (innerAfterGesture != null) {
                     innerValueBeforeHandoff = innerAfterGesture.first
                     innerMaxBeforeHandoff = innerAfterGesture.second
-                    lastTileObserved = lastTileObserved ||
-                        composeRule.onAllNodesWithContentDescription(lastTile)
-                            .fetchSemanticsNodes().isNotEmpty()
                 }
 
                 val outerAfterGesture = verticalScrollRange("webtoon-continuous-list")?.first
@@ -328,12 +332,11 @@ class MangaReaderUiTest {
                 remainingInnerScroll <= handoffTolerance,
             )
             assertTrue("The outer continuous reader must consume the handed-off swipe", outerHandoffObserved)
-            assertTrue(
-                "The final inner tile must have been composed before handoff",
-                lastTileObserved ||
-                    composeRule.onAllNodesWithContentDescription(lastTile)
-                        .fetchSemanticsNodes().isNotEmpty(),
-            )
+            // The parent may have moved before the next page's asynchronous decode completes.
+            composeRule.waitUntil(15_000) {
+                composeRule.onAllNodesWithContentDescription(secondPage)
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
             composeRule.onNodeWithContentDescription(secondPage).assertIsDisplayed()
         } finally {
             composeRule.waitForIdle()
