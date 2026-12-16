@@ -6,6 +6,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -45,6 +46,8 @@ import io.github.hgwdwi.tsubakireader.next.source.SourceTestReport
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -431,6 +434,94 @@ class MangaReaderUiTest {
         } finally {
             // Let reader effects finish before clearing their shared on-disk cache.
             composeRule.waitForIdle()
+            runBlocking {
+                store.saveMode(MangaReadingMode.VERTICAL)
+                store.clearCache()
+            }
+        }
+    }
+
+    @Test
+    fun chapterSwitchIsSerializedWhileTheRequestedChapterIsLoading() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val store = MangaReaderStore(context)
+        runBlocking {
+            store.clearCache()
+            store.saveMode(MangaReadingMode.VERTICAL)
+        }
+
+        val unique = System.currentTimeMillis()
+        val loadStarted = CountDownLatch(1)
+        val releaseLoad = CountDownLatch(1)
+        val images = mapOf(
+            0 to png(Color.RED),
+            1 to png(Color.GREEN),
+            2 to png(Color.BLUE),
+        )
+        val engine = ReaderFixtureEngine(
+            images = images,
+            blockedChapterTitle = "第二话",
+            pageLoadStarted = loadStarted,
+            releasePageLoad = releaseLoad,
+        )
+        val source = SourceDescriptor(
+            id = "reader-rapid-switch-fixture-$unique",
+            name = "Rapid switch fixture",
+            baseUrl = "https://reader-rapid-switch.example/",
+            rawConfiguration = "{}",
+            enabled = false,
+        )
+        val chapters = listOf(
+            MangaChapter("第一话", "https://reader-rapid-switch.example/chapter/1", 0),
+            MangaChapter("第二话", "https://reader-rapid-switch.example/chapter/2", 1),
+        )
+        val session = MangaReaderSession(
+            source = source,
+            revision = "rapid-switch-v1-$unique",
+            engine = engine,
+            bookTitle = "快速切章测试",
+            bookKey = "https://reader-rapid-switch.example/comic/$unique",
+            chapters = chapters,
+            chapterIndex = 0,
+            pages = engine.pagesFor(chapters[0]),
+        )
+        val transitions = CopyOnWriteArrayList<String>()
+
+        try {
+            composeRule.setContent {
+                MaterialTheme {
+                    MangaReaderScreen(
+                        initialSession = session,
+                        onClose = {},
+                        onChapterChanged = { _, next, _ -> transitions += next.chapter.title },
+                    )
+                }
+            }
+            composeRule.waitUntil(10_000) {
+                composeRule.onAllNodesWithContentDescription("第 1 页")
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithText("横向从左到右").performClick()
+            composeRule.onNodeWithText("后一列表章").performClick()
+
+            composeRule.waitUntil(10_000) { loadStarted.count == 0L }
+            composeRule.onNodeWithText("后一列表章").assertIsNotEnabled()
+            assertEquals(
+                "Only the first tap may request the chapter while its load is in flight",
+                1,
+                engine.loadedChapters.count { it == "第二话" },
+            )
+
+            releaseLoad.countDown()
+            composeRule.waitUntil(10_000) {
+                composeRule.onAllNodesWithText("第二话").fetchSemanticsNodes().isNotEmpty() &&
+                    transitions.contains("第二话")
+            }
+            assertEquals("One serialized chapter transition must be committed", listOf("第二话"), transitions.toList())
+            assertEquals(1, engine.loadedChapters.count { it == "第二话" })
+        } finally {
+            releaseLoad.countDown()
+            runCatching { composeRule.waitForIdle() }
             runBlocking {
                 store.saveMode(MangaReadingMode.VERTICAL)
                 store.clearCache()
@@ -1558,6 +1649,9 @@ class MangaReaderUiTest {
         private val images: Map<Int, ByteArray>,
         private val pageCount: Int = 3,
         private val failuresBeforeSuccess: Int = 0,
+        private val blockedChapterTitle: String? = null,
+        private val pageLoadStarted: CountDownLatch? = null,
+        private val releasePageLoad: CountDownLatch? = null,
     ) : MangaSourceEngine {
         override val engineId: String = "reader-ui-fixture"
         val loadedChapters = CopyOnWriteArrayList<String>()
@@ -1573,6 +1667,12 @@ class MangaReaderUiTest {
         override suspend fun loadChapters(source: SourceDescriptor, detail: MangaDetail): List<MangaChapter> = error("unused")
         override suspend fun loadPages(source: SourceDescriptor, chapter: MangaChapter): List<MangaPageRef> {
             loadedChapters += chapter.title
+            if (chapter.title == blockedChapterTitle) {
+                pageLoadStarted?.countDown()
+                if (releasePageLoad?.await(10, TimeUnit.SECONDS) == false) {
+                    error("测试章节加载门未及时释放")
+                }
+            }
             return pagesFor(chapter)
         }
 
