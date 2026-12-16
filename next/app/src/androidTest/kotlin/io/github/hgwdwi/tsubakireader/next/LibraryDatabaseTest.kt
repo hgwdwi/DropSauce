@@ -13,6 +13,12 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
+import kotlin.coroutines.CoroutineContext
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -671,4 +677,79 @@ class LibraryDatabaseTest {
         }
     }
 
+
+    @Test
+    fun newerReaderOpenWinsWhenOlderOpenCommitIsDelayed() = runBlocking {
+        val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+        val db = Room.inMemoryDatabaseBuilder(ctx, ReaderDatabase::class.java).build()
+        val dispatcher = MangaReaderWriterGateDispatcher()
+        val writerScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val writer = MangaReaderProgressWriter(
+            scope = writerScope,
+            database = db,
+            dispatcher = dispatcher,
+        )
+        var visibleToken: MangaReaderProgressWriter.ReaderToken? = null
+
+        fun record(chapter: Int, page: Int) = MangaReaderResumeEntity(
+            id = 1,
+            workId = null,
+            sourceId = "startup-restore-race",
+            sourceName = "Fixture",
+            sourceRevision = "race-rev",
+            bookKey = "https://restore-race.invalid/book",
+            bookTitle = "恢复竞态测试",
+            chapterUrl = "https://restore-race.invalid/chapter/${chapter}",
+            chapterTitle = "第${chapter}话",
+            chapterOrder = chapter,
+            page = page,
+            readingMode = "LTR",
+            active = true,
+            updatedAtEpochMs = 1_000L + chapter,
+        )
+
+        try {
+            // Hold the Room writer before it can commit either open. Both UI token publications
+            // must therefore happen while the durable operations are still pending.
+            val olderOpen = async(start = CoroutineStart.UNDISPATCHED) {
+                writer.beginReader(record(1, 0)) { token -> visibleToken = token }
+            }
+            val olderToken = requireNotNull(visibleToken)
+            assertFalse("The older Room open must still be pending behind the test gate", olderOpen.isCompleted)
+
+            val newerOpen = async(start = CoroutineStart.UNDISPATCHED) {
+                writer.beginReader(record(2, 0)) { token -> visibleToken = token }
+            }
+            val newerToken = requireNotNull(visibleToken)
+            assertNotSame("Every open must publish a distinct reader lifetime", olderToken, newerToken)
+            assertSame("The newer manual open must own the visible token immediately", newerToken, visibleToken)
+            assertFalse("Neither durable open may complete before the gate is released", olderOpen.isCompleted)
+            assertFalse("Neither durable open may complete before the gate is released", newerOpen.isCompleted)
+
+            dispatcher.release()
+
+            // The older database completion arrives first, but it must not republish its token.
+            assertSame(olderToken, olderOpen.await())
+            assertSame(newerToken, newerOpen.await())
+            assertSame("A delayed older completion must not replace the newer UI token", newerToken, visibleToken)
+
+            val afterOpens = requireNotNull(db.mangaReaderResumeDao().get())
+            assertEquals("The newer chapter must be the final durable resume target", record(2, 0).chapterUrl, afterOpens.chapterUrl)
+
+            // A callback retained by the older reader is rejected after the newer open wins.
+            writer.enqueueProgress(record(1, 1), olderToken, null, 3).await()
+            assertEquals(record(2, 0).chapterUrl, requireNotNull(db.mangaReaderResumeDao().get()).chapterUrl)
+
+            writer.enqueueProgress(record(2, 1), newerToken, null, 3).await()
+            val latest = requireNotNull(db.mangaReaderResumeDao().get())
+            assertEquals(record(2, 1).chapterUrl, latest.chapterUrl)
+            assertEquals(1, latest.page)
+        } finally {
+            dispatcher.release()
+            writer.close()
+            writerScope.cancel()
+            db.close()
+            dispatcher.close()
+        }
+    }
 }
