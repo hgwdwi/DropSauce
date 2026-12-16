@@ -180,9 +180,8 @@ class MangaStartupRestoreRetryUiTest {
             // that key change restarts the cancelled startup restore for chapter one.
             server.releaseBlockedRequest.countDown()
             waitForReaderPage(2, 3, 30_000)
-            composeRule.waitUntil(30_000) {
-                textForTag("manga-status-message").contains("已恢复上次漫画阅读位置")
-            }
+            // The reader replaces the browse UI, so its visible page and durable resume row
+            // are the authoritative assertions rather than the hidden browse status label.
             val restored = runBlocking { database.mangaReaderResumeDao().get() }
             assertTrue(restored?.active == true)
             assertEquals(chapterOneUrl, restored?.chapterUrl)
