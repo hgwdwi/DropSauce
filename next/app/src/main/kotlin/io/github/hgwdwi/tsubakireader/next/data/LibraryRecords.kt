@@ -152,7 +152,7 @@ abstract class MangaReaderResumeDao {
      * and reject stale callbacks from a previous source, work, source revision, or chapter.
      */
     @Transaction
-    open suspend fun saveIfNewer(record: MangaReaderResumeEntity): Boolean {
+    open suspend fun saveIfNewer(record: MangaReaderResumeEntity): Long? {
         val previous = get()
         val sameResumeTarget = previous != null &&
             previous.sourceId == record.sourceId &&
@@ -164,9 +164,9 @@ abstract class MangaReaderResumeDao {
         ) {
             val timestamp = maxOf(record.updatedAtEpochMs, (previous?.updatedAtEpochMs ?: 0L) + 1L)
             put(record.copy(id = 1, active = true, updatedAtEpochMs = timestamp))
-            return true
+            return timestamp
         }
-        return false
+        return null
     }
 }
 
