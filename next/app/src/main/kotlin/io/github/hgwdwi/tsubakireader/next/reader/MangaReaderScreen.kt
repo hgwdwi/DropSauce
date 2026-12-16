@@ -350,6 +350,11 @@ fun MangaReaderScreen(
                                 zoom = if (index == position) zoom else 1f,
                                 pan = if (index == position) pan else Offset.Zero,
                                 transformEnabled = index == position,
+                                requestPriority = if (list.layoutInfo.visibleItemsInfo.any { it.index == index }) {
+                                    ReaderImageRequestPriority.VISIBLE
+                                } else {
+                                    ReaderImageRequestPriority.PREFETCH
+                                },
                                 onTransform = { nextZoom, nextPan ->
                                     zoom = nextZoom
                                     pan = nextPan
@@ -387,6 +392,12 @@ fun MangaReaderScreen(
                     )
                 } else {
                     val pager = rememberPagerState(initialPage = readerPageIndex) { readerPageCount }
+                    LaunchedEffect(pager) {
+                        // A swipe invalidates stale prefetch before the pager settles on its new page.
+                        snapshotFlow { pager.currentPage }.distinctUntilChanged().collect {
+                            store.cancelPrefetch()
+                        }
+                    }
                     LaunchedEffect(pager, mode, session.pages.size) {
                         // Re-map the current logical page when switching between single pages and spreads.
                         // rememberPagerState keeps its old page index when only pageCount changes.
@@ -416,6 +427,11 @@ fun MangaReaderScreen(
                                 zoom = zoom,
                                 pan = pan,
                                 transformEnabled = index == readerPageIndex,
+                                requestPriority = if (pager.layoutInfo.visiblePagesInfo.any { it.index == index }) {
+                                    ReaderImageRequestPriority.VISIBLE
+                                } else {
+                                    ReaderImageRequestPriority.PREFETCH
+                                },
                                 onTransform = { nextZoom, nextPan ->
                                     zoom = nextZoom
                                     pan = nextPan
@@ -430,6 +446,11 @@ fun MangaReaderScreen(
                                 zoom = if (index == position) zoom else 1f,
                                 pan = if (index == position) pan else Offset.Zero,
                                 transformEnabled = index == position,
+                                requestPriority = if (pager.layoutInfo.visiblePagesInfo.any { it.index == index }) {
+                                    ReaderImageRequestPriority.VISIBLE
+                                } else {
+                                    ReaderImageRequestPriority.PREFETCH
+                                },
                                 onTransform = { nextZoom, nextPan ->
                                     zoom = nextZoom
                                     pan = nextPan
@@ -583,6 +604,13 @@ private fun MangaContinuousReader(
                     item.pageIndex == activePage,
                 onTransform = onTransform,
                 pageDescription = "${item.session.chapter.title} · 第 ${pageNumber} 页",
+                requestPriority = if (listState.layoutInfo.visibleItemsInfo.any {
+                    it.key == "${item.session.chapterKey}:${item.pageIndex}"
+                }) {
+                    ReaderImageRequestPriority.VISIBLE
+                } else {
+                    ReaderImageRequestPriority.PREFETCH
+                },
             )
         }
         item(key = "webtoon-continuous-footer") {
@@ -619,6 +647,7 @@ private fun MangaDoublePageSpread(
     zoom: Float,
     pan: Offset,
     transformEnabled: Boolean,
+    requestPriority: ReaderImageRequestPriority,
     onTransform: (Float, Offset) -> Unit,
 ) {
     val pages = visualSpreadPageIndices(spreadIndex, session.pages.size, mode.isRightToLeft)
@@ -688,6 +717,7 @@ private fun MangaDoublePageSpread(
                 ReaderImage(
                     store, session, pages.single(), vertical = false, zoom = 1f,
                     modifier = Modifier.weight(1f),
+                    requestPriority = requestPriority,
                 )
                 if (!placeOnRight) Spacer(Modifier.weight(1f))
             }
@@ -697,6 +727,7 @@ private fun MangaDoublePageSpread(
                     ReaderImage(
                         store, session, page, vertical = false, zoom = 1f,
                         modifier = Modifier.weight(1f),
+                        requestPriority = requestPriority,
                     )
                 }
             }
@@ -732,6 +763,7 @@ private fun ReaderImage(
     pan: Offset = Offset.Zero,
     transformEnabled: Boolean = false,
     onTransform: ((Float, Offset) -> Unit)? = null,
+    requestPriority: ReaderImageRequestPriority = ReaderImageRequestPriority.VISIBLE,
 ) {
     var image by remember(session.chapterKey, index) { mutableStateOf<ReaderBitmapLease?>(null) }
     var tiledPage by remember(session.chapterKey, index) { mutableStateOf<TiledReaderPage?>(null) }
@@ -740,16 +772,23 @@ private fun ReaderImage(
     var retry by remember(session.chapterKey, index) { mutableStateOf(0) }
     var viewportSize by remember(session.chapterKey, index) { mutableStateOf(IntSize.Zero) }
 
-    LaunchedEffect(session.chapterKey, index, retry, vertical) {
-        // A page entering the composed/visible window has priority over speculative work.
-        store.cancelPrefetch()
+    LaunchedEffect(session.chapterKey, index, retry, vertical, requestPriority) {
         failed = false
         failureMessage = ""
         image = null
         tiledPage = null
         try {
             val bytes = withContext(Dispatchers.IO) {
-                store.imageBytes(session, index, refresh = retry > 0)
+                store.imageBytesForReader(
+                    session,
+                    index,
+                    refresh = retry > 0,
+                    priority = requestPriority,
+                )
+            }
+            if (requestPriority == ReaderImageRequestPriority.PREFETCH) {
+                // Keep encoded bytes warm; allocate a native Bitmap only after the page enters the viewport.
+                return@LaunchedEffect
             }
             val info = withContext(Dispatchers.IO) { MangaImageDecoder.inspect(bytes) }
             val loaded = if (vertical && info.requiresTiling) {
@@ -757,26 +796,33 @@ private fun ReaderImage(
                     tiledPage = TiledReaderPage(bytes, info, session.cacheKey(index))
                 )
             } else {
-                val lease = decodeReaderBitmap(
+                val lease = decodeReaderBitmapForPriority(
+                    priority = requestPriority,
                     expectedPixels = MangaImageDecoder.estimatedPeakDecodePixels(info),
                     retainedPixels = MangaImageDecoder.estimatedRetainedBitmapPixels(info),
                 ) {
                     MangaImageDecoder.decode(bytes)
                 }
-                ReaderImageLoadResult(bitmap = lease)
+                lease?.let { ReaderImageLoadResult(bitmap = it) }
             }
-            image = loaded.bitmap
-            tiledPage = loaded.tiledPage
+            if (loaded != null) {
+                image = loaded.bitmap
+                tiledPage = loaded.tiledPage
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: OfflineChapterImageUnavailableException) {
-            failed = true
-            failureMessage = e.message
-                ?: "离线章节图片缺失或损坏，请返回离线管理重新下载该章节"
+            if (requestPriority == ReaderImageRequestPriority.VISIBLE) {
+                failed = true
+                failureMessage = e.message
+                    ?: "离线章节图片缺失或损坏，请返回离线管理重新下载该章节"
+            }
         } catch (e: Exception) {
-            failed = true
-            failureMessage = e.message?.takeIf { it.isNotBlank() }
-                ?: "第 ${session.pages[index].pageNumber + 1} 页加载失败"
+            if (requestPriority == ReaderImageRequestPriority.VISIBLE) {
+                failed = true
+                failureMessage = e.message?.takeIf { it.isNotBlank() }
+                    ?: "第 ${session.pages[index].pageNumber + 1} 页加载失败"
+            }
         }
     }
 
@@ -1012,6 +1058,11 @@ private fun TiledReaderImage(
                     info = page.info,
                     tileIndex = tileIndex,
                     pageDescription = pageDescription,
+                    requestPriority = if (state.layoutInfo.visibleItemsInfo.any { it.index == tileIndex }) {
+                        ReaderImageRequestPriority.VISIBLE
+                    } else {
+                        ReaderImageRequestPriority.PREFETCH
+                    },
                 )
             }
         }
@@ -1024,6 +1075,7 @@ private fun ReaderImageTile(
     info: MangaImageInfo,
     tileIndex: Int,
     pageDescription: String,
+    requestPriority: ReaderImageRequestPriority,
 ) {
     var lease by remember(bytes, tileIndex) { mutableStateOf<ReaderBitmapLease?>(null) }
     var failed by remember(bytes, tileIndex) { mutableStateOf(false) }
@@ -1031,18 +1083,21 @@ private fun ReaderImageTile(
     val expectedHeight = info.sourceHeightForTile(tileIndex)
     val expectedAspectRatio = info.sourceWidth.toFloat() / expectedHeight.toFloat()
 
-    LaunchedEffect(bytes, tileIndex, retry) {
+    LaunchedEffect(bytes, tileIndex, retry, requestPriority) {
         lease = null
         failed = false
         try {
             val tilePixels = info.decodedWidth.toLong() * info.decodedHeightForTile(tileIndex)
-            lease = decodeReaderBitmap(expectedPixels = tilePixels) {
+            lease = decodeReaderBitmapForPriority(
+                priority = requestPriority,
+                expectedPixels = tilePixels,
+            ) {
                 MangaImageDecoder.decodeRegion(bytes, info, tileIndex)
             }
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
-            failed = true
+            failed = requestPriority == ReaderImageRequestPriority.VISIBLE
         }
     }
 
