@@ -222,6 +222,9 @@ PY
         grep -q 'LIVE_MIHON_INSTALL_CONFIRM_CANCEL_PASS package=' "$out/live-evidence.log" || rc=1
         grep -q 'third_party_executed=NO' "$out/live-evidence.log" || rc=1
     fi
+    if [[ "$cls" == "MangaReaderUiTest" ]]; then
+        grep -q 'MANGA_READER_PERF pages=100 firstPaintMs=' "$out/live-evidence.log" || rc=1
+    fi
     printf '%s_EXIT=%s\n' "$cls" "$rc" | tee -a next/acceptance/RESULT.txt
     if [[ "$rc" != 0 ]]; then overall=1; fi
 }
@@ -292,7 +295,7 @@ run_class MangaReaderStoreTest 24
 run_class MangaPageLoadSchedulerTest 4
 run_class MangaImageDecoderTest 6
 run_class MangaOfflineChapterStoreTest 4
-run_class MangaReaderUiTest 17
+run_class MangaReaderUiTest 18
 run_process_death_pair
 pair_out="next/acceptance/MangaProcessDeathPair"
 if grep -q "MANGA_FORCE_STOP_PREPARED .*offline=YES" "$pair_out/live-evidence.log" &&
