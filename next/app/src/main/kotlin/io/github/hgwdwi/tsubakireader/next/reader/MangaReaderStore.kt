@@ -134,18 +134,31 @@ class MangaReaderStore(context: Context) {
      *
      * A striped per-key mutex coalesces duplicate requests for the same page, while a
      * priority-aware scheduler bounds simultaneous network fetches and admits visible pages first.
-     * Cache metadata and pruning     * remain protected by a short global lock; that lock is never held while waiting for
-     * a source or decoding a Bitmap.
+     * Cache metadata and pruning remain protected by a short global lock; that lock is never held
+     * while waiting for a source or decoding a Bitmap.
      */
     suspend fun imageBytes(
         session: MangaReaderSession,
         position: Int,
         refresh: Boolean = false,
-    ): ByteArray = imageBytesInternal(
+    ): ByteArray = imageBytesForReader(
         session = session,
         position = position,
         refresh = refresh,
         priority = ReaderImageRequestPriority.VISIBLE,
+    )
+
+    /** Loads encoded bytes at the priority assigned by the reader viewport. */
+    internal suspend fun imageBytesForReader(
+        session: MangaReaderSession,
+        position: Int,
+        refresh: Boolean = false,
+        priority: ReaderImageRequestPriority,
+    ): ByteArray = imageBytesInternal(
+        session = session,
+        position = position,
+        refresh = refresh,
+        priority = priority,
     )
 
     private suspend fun imageBytesInternal(
