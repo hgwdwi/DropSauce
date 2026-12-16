@@ -235,3 +235,24 @@ internal suspend fun decodeReaderBitmap(
         }
     }
 }
+
+
+/**
+ * Speculative pages warm the encoded cache but must not allocate native Bitmaps until
+ * they enter the viewport. Visible pages retain the normal weighted-memory lease.
+ */
+internal suspend fun decodeReaderBitmapForPriority(
+    priority: ReaderImageRequestPriority,
+    expectedPixels: Long = ReaderImageDecodeScheduler.PIXEL_UNIT,
+    retainedPixels: Long = expectedPixels,
+    scheduler: ReaderImageDecodeScheduler = ReaderImageDecodeScheduler.shared,
+    decode: () -> Bitmap,
+): ReaderBitmapLease? {
+    if (priority != ReaderImageRequestPriority.VISIBLE) return null
+    return decodeReaderBitmap(
+        expectedPixels = expectedPixels,
+        retainedPixels = retainedPixels,
+        scheduler = scheduler,
+        decode = decode,
+    )
+}
