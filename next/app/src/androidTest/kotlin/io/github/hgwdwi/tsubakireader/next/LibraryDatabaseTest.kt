@@ -509,7 +509,14 @@ class LibraryDatabaseTest {
         )
         try {
             val firstChapter = record(1, 0)
-            val firstReaderToken = writer.beginReader(firstChapter)
+            var firstEnqueuedToken: MangaReaderProgressWriter.ReaderToken? = null
+            val firstReaderToken = writer.beginReader(firstChapter) { token ->
+                firstEnqueuedToken = token
+            }
+            assertTrue(
+                "The UI must receive the token before beginReader suspends for its database commit",
+                firstReaderToken === firstEnqueuedToken,
+            )
 
             // Same-millisecond callbacks must retain event order and persist the final page.
             val pageOne = writer.enqueueProgress(record(1, 1), firstReaderToken, work, 5)
