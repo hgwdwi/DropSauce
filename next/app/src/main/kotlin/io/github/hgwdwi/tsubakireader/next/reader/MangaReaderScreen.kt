@@ -136,7 +136,7 @@ fun MangaReaderScreen(
                 session = nextSession
                 continuousSession = nextSession
                 continuousPosition = nextPage
-                onChapterChanged?.invoke(nextSession, nextPage)
+                onChapterChanged?.invoke(previous, nextSession, nextPage)
                 onProgress(nextSession, nextPage)
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) { error = "章节加载失败，保留当前章节；可以重试" }
