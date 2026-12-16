@@ -1,0 +1,138 @@
+name: Tsubaki Reader Next protected test signing
+
+on:
+  workflow_dispatch:
+    inputs:
+      candidate_head:
+        description: Exact 40-hex candidate head (must be reachable from protected ref)
+        required: true
+        type: string
+      ci_run:
+        description: Exact CI / API 35 run ID
+        required: true
+        type: string
+      api36_run:
+        description: Exact API 36 run ID
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: tsubaki-protected-test-signing
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Require a protected branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF_TYPE" = branch
+          test "$GITHUB_REF_PROTECTED" = true
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Run audit and signing policy unit tests
+        run: |
+          python3 release-tools/test_verify_reader_candidate.py
+          python3 release-tools/test_verify_apk_upgrade.py
+          python3 release-tools/test_sign_verified_candidate.py
+      - name: Authenticate and validate existing exact candidate
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CANDIDATE_HEAD: ${{ inputs.candidate_head }}
+          CI_RUN: ${{ inputs.ci_run }}
+          API36_RUN: ${{ inputs.api36_run }}
+        run: |
+          set -euo pipefail
+          [[ "$CANDIDATE_HEAD" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$CI_RUN" =~ ^[1-9][0-9]*$ ]]
+          [[ "$API36_RUN" =~ ^[1-9][0-9]*$ ]]
+          # Do not sign unmerged or unreachable PR code.
+          git cat-file -e "${CANDIDATE_HEAD}^{commit}"
+          git merge-base --is-ancestor "$CANDIDATE_HEAD" "$GITHUB_SHA"
+          mkdir -p "$RUNNER_TEMP/candidate-audit"
+          python3 release-tools/verify_reader_candidate.py collect \
+            --repo "$GITHUB_REPOSITORY" --head "$CANDIDATE_HEAD" \
+            --ci-run "$CI_RUN" --api36-run "$API36_RUN" \
+            --artifact-dir "$RUNNER_TEMP/candidate-audit/raw" \
+            --snapshot "$RUNNER_TEMP/candidate-audit/snapshot.json"
+          python3 release-tools/verify_reader_candidate.py audit \
+            --snapshot "$RUNNER_TEMP/candidate-audit/snapshot.json" \
+            --artifact-dir "$RUNNER_TEMP/candidate-audit/raw" \
+            --report "$RUNNER_TEMP/candidate-audit/report.json"
+          CHECKOUT_SHA="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["checks"]["build"]["git_sha"])' "$RUNNER_TEMP/candidate-audit/report.json")"
+          [[ "$CHECKOUT_SHA" =~ ^[0-9a-f]{40}$ ]]
+          git cat-file -e "${CHECKOUT_SHA}^{commit}"
+          git merge-base --is-ancestor "$CHECKOUT_SHA" "$GITHUB_SHA"
+          mkdir -p "$RUNNER_TEMP/verified-signing-input/raw"
+          cp "$RUNNER_TEMP/candidate-audit/report.json" "$RUNNER_TEMP/verified-signing-input/report.json"
+          ARTIFACT_ID="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["checks"]["build"]["artifact_id"])' "$RUNNER_TEMP/candidate-audit/report.json")"
+          [[ "$ARTIFACT_ID" =~ ^[1-9][0-9]*$ ]]
+          cp "$RUNNER_TEMP/candidate-audit/raw/$ARTIFACT_ID.zip" "$RUNNER_TEMP/verified-signing-input/raw/"
+      - name: Transfer only the audited public build and report
+        uses: actions/upload-artifact@v4
+        with:
+          name: tsubaki-verified-signing-input
+          path: ${{ runner.temp }}/verified-signing-input/
+          if-no-files-found: error
+          retention-days: 2
+
+  sign:
+    needs: audit
+    if: ${{ github.ref_type == 'branch' && github.ref_protected }}
+    environment: tsubaki-test-signing
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: tsubaki-verified-signing-input
+          path: ${{ runner.temp }}/verified-signing-input
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Set up official Android SDK tools
+        uses: android-actions/setup-android@v3
+        with:
+          packages: build-tools;37.0.0
+      - name: Sign and verify the protected test identity
+        shell: bash
+        env:
+          CANDIDATE_HEAD: ${{ inputs.candidate_head }}
+          TSUBAKI_TEST_KEYSTORE_B64: ${{ secrets.TSUBAKI_TEST_KEYSTORE_B64 }}
+          TSUBAKI_TEST_STORE_PASSWORD: ${{ secrets.TSUBAKI_TEST_STORE_PASSWORD }}
+          TSUBAKI_TEST_KEY_PASSWORD: ${{ secrets.TSUBAKI_TEST_KEY_PASSWORD }}
+          TSUBAKI_TEST_KEY_ALIAS: ${{ vars.TSUBAKI_TEST_KEY_ALIAS }}
+          TSUBAKI_TEST_SIGNER_SHA256: ${{ vars.TSUBAKI_TEST_SIGNER_SHA256 }}
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT}}"
+          BT="$SDK_ROOT/build-tools/37.0.0"
+          test -x "$BT/apksigner" && test -x "$BT/aapt" && test -x "$BT/zipalign"
+          python3 release-tools/sign_verified_candidate.py \
+            --report "$RUNNER_TEMP/verified-signing-input/report.json" \
+            --artifact-dir "$RUNNER_TEMP/verified-signing-input/raw" \
+            --repository "$GITHUB_REPOSITORY" --head "$CANDIDATE_HEAD" \
+            --output "$RUNNER_TEMP/signed-test-output" \
+            --apksigner "$BT/apksigner" --aapt "$BT/aapt" --zipalign "$BT/zipalign"
+      - name: Upload verified test artifact only (not a release)
+        uses: actions/upload-artifact@v4
+        with:
+          name: tsubaki-stable-test-apk-${{ github.run_id }}
+          path: ${{ runner.temp }}/signed-test-output/
+          if-no-files-found: error
+          retention-days: 14

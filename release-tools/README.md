@@ -78,3 +78,86 @@ Future repeatable signed builds require a persistent private signing key held
 outside the repository in protected credentials and a pinned public certificate
 fingerprint. Do not commit or log private keys or passwords. Existing APKs
 signed with different keys cannot be made interchangeable by the new gate.
+
+## Persistent test identity (P54)
+
+The **manual-only** workflow `.github/workflows/tsubaki-stable-test-signing.yml`
+does not run on PRs, merge branches, upload GitHub Releases or publish to Play.
+It consumes existing exact CI/API36 artifacts. The unprivileged audit job
+requires complete release readiness and matches the candidate head and
+tested checkout to commits reachable from the protected workflow ref. The
+signing job runs only after the audit passes, under the protected
+`tsubaki-test-signing` environment with the official SDK build tools.
+The audit does not use the signing secrets. A PR synthetic merge checkout that
+is not reachable from the protected branch is intentionally blocked; collect
+fresh exact runs on trusted commits instead of bypassing this check.
+
+Maintainer setup (never send private material in chat, source control, or logs):
+
+- Establish a reviewed protected branch and a GitHub deployment environment
+  restricted to that specific branch, with appropriate required reviewers.
+  Review this workflow before enabling credentials. The manual workflow must
+  exist on the default branch before dispatch.
+- Create and preserve a dedicated **test-only** PKCS#12 signing key outside
+  the repository, with a secure offline backup. Do not use a production/Play
+  signing key here; the input APK remains debuggable.
+- Populate environment secrets `TSUBAKI_TEST_KEYSTORE_B64` (base64-encoded
+  PKCS#12), `TSUBAKI_TEST_STORE_PASSWORD`, `TSUBAKI_TEST_KEY_PASSWORD` and
+  environment variables `TSUBAKI_TEST_KEY_ALIAS`,
+  `TSUBAKI_TEST_SIGNER_SHA256` (64 hexadecimal SHA-256 certificate fingerprint).
+  The GitHub secret size limit is respected by the wrapper; raw keystore must
+  fit within 36 KiB and its encoded value within 48 KiB.
+  Obtain and independently verify the fingerprint before storing the pin.
+- Start the manual workflow with the exact candidate head and two completed
+  workflow run IDs. No signing credentials are exposed to the audit or
+  ordinary Android PR CI. The signing step uses a temporary 0600 keystore,
+  passes passwords via environment references, verifies the old signature,
+  package/version/debug status and new APK pin with official tooling, and
+  exports only a verified APK and public provenance/checksum files.
+- First stable-signed artifact is **not compatible with the old ephemeral
+  debug keys**. There is no automatic migration, no uninstall, no release,
+  and no claim of device acceptance on the re-signed artifact. Before any
+  recommendation to install over a prior stable version, run
+  `verify_apk_upgrade.py` and a real in-place upgrade test, including an
+  application data integrity check.
+
+Local verification:
+~~~powershell
+python release-tools/test_sign_verified_candidate.py
+~~~
+
+These tests exercise audit binding, archive tampering, missing credentials,
+signer mismatch, output isolation and no-overwrite behavior via fixture
+archives and mocked SDK processes. Real Android SDK signing and an actual
+protected-environment dispatch are still required. Do not fake these checks
+by emitting a success result when SDK tools or secrets are absent.
+
+### Data migration quality gate for first stable installation
+
+The existing `ReaderBackupManager` already provides a portable SHA-256-checked
+backup of library entries, categories, reading mode and per-chapter manga
+progress (including Mihon-source-linked library entries). Its unit tests
+cover round-trip, legacy defaults, checksum rejection, and omission of
+executable extensions. Source trust is deliberately reset; extensions are
+not embedded. Downloads/offline image caches and extension binary/settings
+are not promised by the portable format.
+
+Before users are offered migration from a different signing identity, verify
+on **disposable test devices**:
+1. Seed a novel and a manga with favorite/category metadata, multiple chapter
+   progress records (including a completed chapter), and non-default reader
+   mode; export a backup using the old build.
+2. Inspect/decode the saved backup and retain its bytes independently before
+   changing the disposable installation.
+3. Install the stable-key build into a clean disposable profile, restore the
+   backup through the normal user-facing import flow, and compare all fields.
+4. Ensure imported source trust is reset and missing extensions do not erase
+   works/history. Confirm a malformed backup is rejected with no partial
+   database mutation; confirm a saved backup can be imported twice without
+   accidental duplication or loss.
+5. On a subsequent stable-key build, use the upgrade preflight and actual
+   in-place install; launch and compare stored progress and data after restart.
+
+Report clean migration and in-place upgrade as separate evidence. Do not
+instruct users to uninstall a live installation before backup/restore
+compatibility has been verified.
