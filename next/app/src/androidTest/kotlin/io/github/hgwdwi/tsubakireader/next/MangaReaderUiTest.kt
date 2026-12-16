@@ -58,6 +58,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -819,6 +820,101 @@ class MangaReaderUiTest {
                 store.saveMode(MangaReadingMode.VERTICAL)
                 store.clearCache()
             }
+        }
+    }
+
+    @Test
+    fun webtoonBoundaryWarmsFirstPageWithoutAdvancingResumeOrLoadingThirdChapter() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val store = MangaReaderStore(context)
+        runBlocking {
+            store.clearCache()
+            store.saveMode(MangaReadingMode.WEBTOON)
+        }
+
+        val pageCount = 12
+        val unique = System.currentTimeMillis()
+        val images = (0 until pageCount).associateWith { png(Color.CYAN) }
+        val engine = ReaderFixtureEngine(images, pageCount = pageCount)
+        val source = SourceDescriptor(
+            id = "webtoon-boundary-fixture-$unique",
+            name = "Webtoon boundary fixture",
+            baseUrl = "https://webtoon-boundary.example/",
+            rawConfiguration = "{}",
+            enabled = false,
+        )
+        val chapters = (1..3).map { number ->
+            MangaChapter("边界第 $number 话", "https://webtoon-boundary.example/chapter/$number", number - 1)
+        }
+        val session = MangaReaderSession(
+            source = source,
+            revision = "boundary-v1-$unique",
+            engine = engine,
+            bookTitle = "章节首图预热测试",
+            bookKey = "https://webtoon-boundary.example/comic/$unique",
+            chapters = chapters,
+            chapterIndex = 0,
+            pages = engine.pagesFor(chapters[0]),
+        )
+        val nextSession = session.withChapter(1, engine.pagesFor(chapters[1]))
+        val firstNextUrl = nextSession.pages.first().imageUrl
+        val progress = CopyOnWriteArrayList<Pair<Int, Int>>()
+        val transitions = CopyOnWriteArrayList<Int>()
+        val showReader = mutableStateOf(true)
+
+        try {
+            composeRule.setContent {
+                if (showReader.value) {
+                    MaterialTheme {
+                        MangaReaderScreen(
+                            initialSession = session,
+                            onClose = {},
+                            onProgress = { current, page -> progress += current.chapterIndex to page },
+                            onChapterChanged = { _, next, _ -> transitions += next.chapterIndex },
+                        )
+                    }
+                }
+            }
+            composeRule.waitUntil(15_000) {
+                composeRule.onAllNodesWithContentDescription("边界第 1 话 · 第 1 页")
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            assertTrue("Do not resolve a distant next chapter", engine.loadedChapters.isEmpty())
+
+            val list = composeRule.onNodeWithTag("webtoon-continuous-list")
+            // Position the viewport within the three-page look-ahead window while
+            // leaving the next chapter outside the visible area.
+            list.performScrollToIndex(pageCount - 3)
+            composeRule.waitUntil(15_000) {
+                engine.requestedImageUrls.contains(firstNextUrl)
+            }
+            assertEquals(listOf(chapters[1].title), engine.loadedChapters.toList())
+            assertTrue("Prewarming must not report a chapter transition", transitions.isEmpty())
+            assertTrue("Prewarming must not commit next-chapter progress", progress.none { it.first == 1 })
+            assertEquals(0, store.restore(nextSession))
+            assertTrue(
+                "The warm chapter's first bitmap should not be active yet",
+                composeRule.onAllNodesWithContentDescription("边界第 2 话 · 第 1 页")
+                    .fetchSemanticsNodes().isEmpty(),
+            )
+
+            // The encoded cache must satisfy a later visible read without another source request.
+            runBlocking { store.image(nextSession, 0).recycle() }
+            assertEquals(1, engine.requestedImageUrls.count { it == firstNextUrl })
+
+            list.performScrollToIndex(0)
+            composeRule.waitUntil(10_000) {
+                composeRule.onAllNodesWithContentDescription("边界第 1 话 · 第 1 页")
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            assertFalse("The third chapter must remain unloaded", engine.loadedChapters.contains(chapters[2].title))
+        } finally {
+            runCatching { composeRule.runOnIdle { showReader.value = false } }
+            runBlocking {
+                store.saveMode(MangaReadingMode.VERTICAL)
+                store.clearCache()
+            }
+            store.dispose()
         }
     }
 
@@ -2003,6 +2099,7 @@ class MangaReaderUiTest {
         override val engineId: String = "reader-ui-fixture"
         val loadedChapters = CopyOnWriteArrayList<String>()
         val imageRequests = AtomicInteger()
+        val requestedImageUrls = CopyOnWriteArrayList<String>()
 
         fun pagesFor(chapter: MangaChapter) = (0 until pageCount).map { index ->
             MangaPageRef(index, "${chapter.url}/page-${index + 1}.png")
@@ -2024,6 +2121,7 @@ class MangaReaderUiTest {
         }
 
         override suspend fun fetchImage(source: SourceDescriptor, page: MangaPageRef): ByteArray {
+            requestedImageUrls += page.imageUrl
             if (imageRequests.incrementAndGet() <= failuresBeforeSuccess) error("临时网络中断")
             val index = page.imageUrl.substringAfterLast("page-").substringBefore(".png").toInt() - 1
             return images.getValue(index)
