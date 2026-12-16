@@ -35,7 +35,24 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
         with:
-          packages: platform-tools platforms;android-37.0 build-tools;37.0.0 cmake;3.31.6 ndk;28.2.13676358
+          packages: platform-tools platforms;android-37.0 build-tools;37.0.0 cmake;3.31.6
+      - name: Install Android NDK with retry for transient archive failures
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT}}"
+          SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)"
+          test -x "$SDKMANAGER"
+          for attempt in 1 2 3; do
+            if "$SDKMANAGER" --install "ndk;28.2.13676358" &&
+              [[ -f "$SDK_ROOT/ndk/28.2.13676358/source.properties" ]]; then
+              exit 0
+            fi
+            rm -rf "$SDK_ROOT/ndk/28.2.13676358" "$SDK_ROOT/temp"
+            if [[ "$attempt" -lt 3 ]]; then sleep $((attempt * 10)); fi
+          done
+          echo "NDK installation failed after 3 attempts" >&2
+          exit 1
 
       - name: Add Android 37 SDK path alias for AGP
         shell: bash
