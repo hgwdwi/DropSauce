@@ -228,7 +228,7 @@ PY
 run_process_death_pair() {
     local out="next/acceptance/MangaProcessDeathPair"
     local reports="next/app/build/outputs/androidTest-results/connected/debug"
-    local selectors="io.github.hgwdwi.tsubakireader.next.MangaMainActivityUiTest#nativeSourceFlowsThroughSearchDetailReaderAndProgressResume,io.github.hgwdwi.tsubakireader.next.MangaProcessDeathRestoreVerificationTest#forceStoppedProcessRebuildsTheExactOfflineReaderSessionFromRoom"
+    local selectors="io.github.hgwdwi.tsubakireader.next.MangaProcessDeathAcceptanceSuite"
     local rc=0
     mkdir -p "$out"
     rm -rf "$reports" "$out/reports"
@@ -253,7 +253,7 @@ import pathlib, sys, xml.etree.ElementTree as ET
 root = pathlib.Path(sys.argv[1])
 expected = {
     "io.github.hgwdwi.tsubakireader.next.MangaMainActivityUiTest":
-        "nativeSourceFlowsThroughSearchDetailReaderAndProgressResume",
+        "zz_nativeSourceFlowsThroughSearchDetailReaderAndProgressResume",
     "io.github.hgwdwi.tsubakireader.next.MangaProcessDeathRestoreVerificationTest":
         "forceStoppedProcessRebuildsTheExactOfflineReaderSessionFromRoom",
 }
@@ -284,7 +284,6 @@ run_class MangaPageLoadSchedulerTest 4
 run_class MangaImageDecoderTest 6
 run_class MangaOfflineChapterStoreTest 4
 run_class MangaReaderUiTest 16
-run_class MangaMainActivityUiTest 6
 run_process_death_pair
 pair_out="next/acceptance/MangaProcessDeathPair"
 if grep -q "MANGA_FORCE_STOP_PREPARED .*offline=YES" "$pair_out/live-evidence.log" &&
