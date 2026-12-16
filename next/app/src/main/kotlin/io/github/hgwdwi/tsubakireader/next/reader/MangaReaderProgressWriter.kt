@@ -1,8 +1,7 @@
 package io.github.hgwdwi.tsubakireader.next.reader
 
-import io.github.hgwdwi.tsubakireader.next.data.LibraryDao
 import io.github.hgwdwi.tsubakireader.next.data.LibraryWork
-import io.github.hgwdwi.tsubakireader.next.data.MangaReaderResumeDao
+import io.github.hgwdwi.tsubakireader.next.data.ReaderDatabase
 import io.github.hgwdwi.tsubakireader.next.data.MangaReaderResumeEntity
 import java.io.Closeable
 import kotlinx.coroutines.CancellationException
@@ -24,14 +23,15 @@ import kotlinx.coroutines.launch
  */
 class MangaReaderProgressWriter(
     scope: CoroutineScope,
-    private val resumeDao: MangaReaderResumeDao,
-    private val libraryDao: LibraryDao,
+    private val database: ReaderDatabase,
     dispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) : Closeable {
     private val lock = Any()
     private var activeTarget: ResumeTarget? = null
     private var closed = true
     private val queue = Channel<Mutation>(Channel.UNLIMITED)
+    private val resumeDao get() = database.mangaReaderResumeDao()
+    private val libraryDao get() = database.libraryDao()
 
     private val worker = scope.launch(dispatcher) {
         var lastCommittedAt = 0L
@@ -60,19 +60,11 @@ class MangaReaderProgressWriter(
                             resumeDao.begin(mutation.record.copy(updatedAtEpochMs = timestamp))
                         }
                         is Mutation.Progress -> {
-                            val accepted = resumeDao.saveIfNewer(
-                                mutation.record.copy(updatedAtEpochMs = timestamp)
+                            database.recordMangaReaderProgress(
+                                mutation.record.copy(updatedAtEpochMs = timestamp),
+                                mutation.work,
+                                mutation.pageCount,
                             )
-                            if (accepted && mutation.work != null) {
-                                libraryDao.recordMangaRead(
-                                    mutation.work,
-                                    mutation.record.chapterUrl,
-                                    mutation.record.chapterTitle,
-                                    mutation.record.page,
-                                    mutation.pageCount,
-                                    timestamp,
-                                )
-                            }
                         }
                         is Mutation.Close -> resumeDao.markInactive(timestamp)
                     }
