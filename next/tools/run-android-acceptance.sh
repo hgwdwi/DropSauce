@@ -227,51 +227,58 @@ PY
 }
 run_process_death_pair() {
     local out="next/acceptance/MangaProcessDeathPair"
-    local reports="next/app/build/outputs/androidTest-results/connected/debug"
+    local app_id="io.github.hgwdwi.tsubakireader.next"
+    local app_apk="next/app/build/outputs/apk/debug/app-debug.apk"
+    local test_apk="next/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk"
     local selectors="io.github.hgwdwi.tsubakireader.next.MangaProcessDeathAcceptanceSuite"
+    local instrumentation=""
     local rc=0
     mkdir -p "$out"
-    rm -rf "$reports" "$out/reports"
-    printf 'TEST_PAIR=MangaMainActivityUiTest#nativeSourceFlowsThroughSearchDetailReaderAndProgressResume,MangaProcessDeathRestoreVerificationTest#forceStoppedProcessRebuildsTheExactOfflineReaderSessionFromRoom TIMEOUT_SECONDS=360\n' | tee "$out/runner.log"
+    rm -rf "$out/reports"
+    printf 'TEST_PAIR=MangaProcessDeathAcceptanceSuite TIMEOUT_SECONDS=360\n' | tee "$out/runner.log"
     if ! wait_for_android_device; then
         echo "ANDROID_DEVICE_NOT_READY_BEFORE_PROCESS_DEATH_PAIR=1" | tee -a "$out/runner.log"
+        rc=1
     fi
+
+    # Gradle's connectedAndroidTest lifecycle may remove the target APK after a test task.
+    # Install both APKs explicitly and invoke AndroidJUnitRunner directly so the target package
+    # and its Room/offline data remain installed when the host shell performs force-stop/relaunch.
+    if [[ "$rc" == 0 ]]; then
+        adb install -r "$app_apk" > "$out/install-app.log" 2>&1 || rc=$?
+    fi
+    if [[ "$rc" == 0 ]]; then
+        adb install -r "$test_apk" > "$out/install-test.log" 2>&1 || rc=$?
+    fi
+    if [[ "$rc" == 0 ]]; then
+        instrumentation="$(adb shell pm list instrumentation | tr -d '\r' | awk -v target="(target=$app_id)" 'index($0, target) > 0 { sub(/^instrumentation:/, ""); sub(/ .*/, ""); print; exit }')"
+        if [[ -z "$instrumentation" ]]; then
+            echo "PROCESS_DEATH_INSTRUMENTATION_NOT_FOUND target=$app_id" | tee -a "$out/runner.log"
+            adb shell pm list instrumentation > "$out/instrumentations.log" 2>&1 || true
+            rc=1
+        fi
+    fi
+
     adb logcat -G 8M >/dev/null 2>&1 || true
     adb logcat -c >/dev/null 2>&1 || true
-    timeout --signal=TERM --kill-after=15s 360s ./gradlew -p next --no-daemon :app:connectedDebugAndroidTest \
-        "-Pandroid.testInstrumentationRunnerArguments.class=$selectors" \
-        -Pandroid.testInstrumentationRunnerArguments.liveNetwork=true \
-        -Pandroid.testInstrumentationRunnerArguments.mangaProcessDeathPhase=prepare \
-        -Pandroid.testInstrumentationRunnerArguments.mangaProcessDeathVerifyPhase=pre-force-stop \
-        2>&1 | tee "$out/gradle.log" || rc=$?
-    adb logcat -d -s MangaAcceptance:I '*:S' > "$out/live-evidence.log" 2>&1 || true
-    if [[ -d "$reports" ]]; then
-        cp -a "$reports" "$out/reports"
+    if [[ "$rc" == 0 ]]; then
+        timeout --signal=TERM --kill-after=15s 360s adb shell am instrument -w -r \
+            -e class "$selectors" \
+            -e liveNetwork true \
+            -e mangaProcessDeathPhase prepare \
+            -e mangaProcessDeathVerifyPhase pre-force-stop \
+            "$instrumentation" 2>&1 | tee "$out/gradle.log" || rc=$?
     fi
-    python3 - "$out/reports" <<'PY' || rc=1
-import pathlib, sys, xml.etree.ElementTree as ET
-root = pathlib.Path(sys.argv[1])
-expected = {
-    "io.github.hgwdwi.tsubakireader.next.MangaMainActivityUiTest":
-        "zz_nativeSourceFlowsThroughSearchDetailReaderAndProgressResume",
-    "io.github.hgwdwi.tsubakireader.next.MangaProcessDeathRestoreVerificationTest":
-        "forceStoppedProcessRebuildsTheExactOfflineReaderSessionFromRoom",
-}
-found = {name: 0 for name in expected}
-failures = []
-for path in root.rglob("TEST-*.xml"):
-    for case in ET.parse(path).iter("testcase"):
-        class_name = case.attrib.get("classname", "")
-        method = case.attrib.get("name", "")
-        if class_name in expected and method == expected[class_name]:
-            found[class_name] += 1
-            if any(case.find(tag) is not None for tag in ("failure", "error", "skipped")):
-                failures.append(f"{class_name}#{method}")
-for class_name, count in found.items():
-    assert count == 1, f"{class_name}: expected exactly one selected test, got {count}"
-assert not failures, "non-passing selected tests: " + ", ".join(failures)
-print("MANGA_PROCESS_DEATH_PAIR_TESTS=2/2_PASS")
-PY
+    adb logcat -d -s MangaAcceptance:I '*:S' > "$out/live-evidence.log" 2>&1 || true
+    if [[ "$rc" == 0 ]] && grep -Eq 'OK \([0-9]+ tests?\)' "$out/gradle.log" && \
+       grep -q 'zz_nativeSourceFlowsThroughSearchDetailReaderAndProgressResume' "$out/gradle.log" && \
+       grep -q 'forceStoppedProcessRebuildsTheExactOfflineReaderSessionFromRoom' "$out/gradle.log" && \
+       ! grep -Eq 'FAILURES!!!|INSTRUMENTATION_FAILED|INSTRUMENTATION_ABORTED' "$out/gradle.log"; then
+        echo "MANGA_PROCESS_DEATH_PAIR_TESTS=2/2_PASS" | tee -a "$out/runner.log"
+    else
+        echo "MANGA_PROCESS_DEATH_PAIR_TESTS=FAIL" | tee -a "$out/runner.log"
+        rc=1
+    fi
     printf 'MangaProcessDeathPair_EXIT=%s\n' "$rc" | tee -a next/acceptance/RESULT.txt
     if [[ "$rc" != 0 ]]; then overall=1; fi
 }
