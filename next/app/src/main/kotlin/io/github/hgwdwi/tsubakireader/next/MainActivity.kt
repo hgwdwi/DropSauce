@@ -1412,25 +1412,22 @@ private fun TsubakiNextApp(
         val chapterSnapshot = mangaChapters.toList()
         val chapterIndex = chapterSnapshot.indexOfFirst { it.url == chapter.url }
         if (chapterIndex < 0 || detail.sourceId != source.id) return
+        // Claim the operation synchronously so two taps in the same frame cannot start
+        // overlapping chapter loads before Compose has recomposed the disabled controls.
+        mangaBusy = true
         scope.launch {
-            mangaBusy = true
             mangaStatusMessage = "正在解析漫画图片列表……"
             mangaPages = emptyList()
             mangaPreviewBitmap = null
-            runCatching {
-                withContext(Dispatchers.IO) {
+            try {
+                val loaded = withContext(Dispatchers.IO) {
                     val engine = mangaEngineFor(source)
                     val storedPages = offlineChapterStore.loadPageRefs(offlineKey)
                     val pages = storedPages ?: engine.loadPages(descriptor(source), chapter)
                     val progress = database.libraryDao().getChapterProgress(work.id, chapter.url)
                     Triple(pages, progress, engine) to (storedPages != null)
                 }
-            }.onSuccess { loaded ->
-                val normalized = runCatching { normalizeReaderPages(loaded.first.first) }.getOrElse {
-                    mangaStatusMessage = it.message ?: "页面列表无效"
-                    mangaBusy = false
-                    return@launch
-                }
+                val normalized = normalizeReaderPages(loaded.first.first)
                 val session = MangaReaderSession(
                     descriptor(source), source.sourcePackHash, loaded.first.third,
                     detail.title, work.detailUrl, chapterSnapshot, chapterIndex, normalized
@@ -1440,6 +1437,9 @@ private fun TsubakiNextApp(
                     .coerceIn(0, session.pages.lastIndex)
                 mangaPages = normalized
                 mangaResumePage = resumePage
+                // This database commit can fail independently of page loading. Keep it inside
+                // the same try/finally so a failed open always releases mangaBusy and lets the
+                // startup restore effect retry the still-active previous resume target.
                 beginResumeSession(session, resumePage, work)
                 mangaReaderSession = session
                 mangaStatusMessage = if (loaded.second) {
@@ -1447,10 +1447,13 @@ private fun TsubakiNextApp(
                 } else {
                     "已打开漫画阅读器，共 ${normalized.size} 页；正常阅读不会替代逐源验收"
                 }
-            }.onFailure { error ->
-                mangaStatusMessage = error.message ?: "漫画图片解析失败"
+            } catch (error: kotlinx.coroutines.CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                mangaStatusMessage = error.message ?: "漫画图片解析或阅读记录保存失败"
+            } finally {
+                mangaBusy = false
             }
-            mangaBusy = false
         }
     }
 
