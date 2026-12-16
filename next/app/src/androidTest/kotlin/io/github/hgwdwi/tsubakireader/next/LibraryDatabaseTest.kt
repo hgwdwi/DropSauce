@@ -516,8 +516,17 @@ class LibraryDatabaseTest {
             val pageTwo = writer.enqueueProgress(record(1, 2), work, 5)
             pageOne.await()
             pageTwo.await()
-            assertEquals(2, db.mangaReaderResumeDao().get()?.page)
-            assertEquals(2, db.libraryDao().getChapterProgress(work.id, firstChapter.chapterUrl)?.page)
+            val committedResume = requireNotNull(db.mangaReaderResumeDao().get())
+            val committedChapterProgress = requireNotNull(
+                db.libraryDao().getChapterProgress(work.id, firstChapter.chapterUrl)
+            )
+            assertEquals(2, committedResume.page)
+            assertEquals(2, committedChapterProgress.page)
+            assertEquals(
+                "Resume and shelf chapter progress must share the same commit timestamp",
+                committedResume.updatedAtEpochMs,
+                committedChapterProgress.lastReadAt,
+            )
 
             // A page queued before the chapter boundary is valid and must be committed first.
             val finalOldChapterPage = writer.enqueueProgress(record(1, 3), work, 5)
