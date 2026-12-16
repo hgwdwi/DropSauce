@@ -588,8 +588,8 @@ class LibraryDatabaseTest {
             scope = writerScope,
             database = db,
         )
-        val invalidWork = LibraryWork.create(
-            family = "NOVEL",
+        val work = LibraryWork.create(
+            family = "MANGA",
             sourceId = "source-atomic-progress",
             sourceName = "Fixture",
             detailUrl = "https://atomic.invalid/book",
@@ -598,12 +598,12 @@ class LibraryDatabaseTest {
         )
         fun record(page: Int) = MangaReaderResumeEntity(
             id = 1,
-            workId = invalidWork.id,
-            sourceId = invalidWork.sourceId,
-            sourceName = invalidWork.sourceName,
+            workId = work.id,
+            sourceId = work.sourceId,
+            sourceName = work.sourceName,
             sourceRevision = "atomic-rev",
-            bookKey = invalidWork.detailUrl,
-            bookTitle = invalidWork.title,
+            bookKey = work.detailUrl,
+            bookTitle = work.title,
             chapterUrl = "https://atomic.invalid/chapter/1",
             chapterTitle = "第一话",
             chapterOrder = 1,
@@ -614,15 +614,29 @@ class LibraryDatabaseTest {
         )
         try {
             writer.begin(record(0))
-            val failedProgress = writer.enqueueProgress(record(3), invalidWork, 5)
+            val initialResume = requireNotNull(db.mangaReaderResumeDao().get())
+            // Fail after LibraryDao.remember() inserts the work, but before chapter progress
+            // is committed. The enclosing ReaderDatabase transaction must roll back all rows.
+            db.openHelper.writableDatabase.execSQL(
+                """
+                CREATE TRIGGER fail_manga_chapter_progress
+                BEFORE INSERT ON manga_chapter_progress
+                BEGIN
+                    SELECT RAISE(ABORT, 'injected chapter progress write failure');
+                END
+                """.trimIndent()
+            )
+            val failedProgress = writer.enqueueProgress(record(3), work, 5)
             val failure = runCatching { failedProgress.await() }.exceptionOrNull()
-            assertNotNull("A non-manga shelf write must fail", failure)
+            assertNotNull("The injected chapter progress write must fail", failure)
 
             val persistedResume = requireNotNull(db.mangaReaderResumeDao().get())
-            assertTrue(persistedResume.active)
-            assertEquals("A failed shelf transaction must roll back the resume page", 0, persistedResume.page)
-            assertNull(db.libraryDao().get(invalidWork.id))
-            assertNull(db.libraryDao().getChapterProgress(invalidWork.id, record(3).chapterUrl))
+            assertEquals("The resume row must roll back exactly", initialResume, persistedResume)
+            assertNull("The shelf work insert must roll back", db.libraryDao().get(work.id))
+            assertNull(
+                "No chapter progress may survive the failed transaction",
+                db.libraryDao().getChapterProgress(work.id, record(3).chapterUrl)
+            )
         } finally {
             writer.close()
             writerScope.cancel()
