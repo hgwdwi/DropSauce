@@ -650,17 +650,20 @@ class MangaReaderUiTest {
         )
         val progress = CopyOnWriteArrayList<Pair<String, Int>>()
         val chapterTransitions = CopyOnWriteArrayList<Triple<String, String, Int>>()
+        val activeSession = mutableStateOf(session)
         val secondSession = session.withChapter(1, engine.pagesFor(chapters[1]))
 
         try {
             composeRule.setContent {
                 MaterialTheme {
                     MangaReaderScreen(
-                        initialSession = session,
+                        initialSession = activeSession.value,
                         onClose = {},
                         onProgress = { current, page -> progress += current.chapter.title to page },
                         onChapterChanged = { previous, current, page ->
                             chapterTransitions += Triple(previous.chapter.title, current.chapter.title, page)
+                            // Mirror MainActivity: the host updates the durable resume target.
+                            activeSession.value = current
                         },
                     )
                 }
@@ -694,6 +697,10 @@ class MangaReaderUiTest {
                 "Crossing into the next webtoon chapter must emit a resume-target transition",
                 chapterTransitions.any { (previous, chapter, _) -> previous == "第一话" && chapter == "第二话" },
             )
+            // The host's resume target changes at the boundary, but continuous scrolling must
+            // retain the earlier chapter so readers can scroll back without losing their place.
+            list.performScrollToNode(hasContentDescription("第一话 · 第 5 页"))
+            composeRule.onNodeWithContentDescription("第一话 · 第 5 页").assertIsDisplayed()
             assertTrue(
                 "The first chapter progress must advance independently before crossing the boundary",
                 store.restore(session) >= 1,
