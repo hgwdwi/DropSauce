@@ -151,7 +151,12 @@ class MangaReaderStoreTest {
         val unrelated = sparseFile("notes.txt", 500L, 5_000L)
 
         try {
-            val evicted = pruneReaderCacheFiles(directory, maxBytes = 100L)
+            val evicted = pruneReaderCacheFiles(
+                directory,
+                maxBytes = 100L,
+                nowMillis = 5_000L,
+                stalePartAgeMillis = 2_000L,
+            )
 
             assertEquals(listOf("oldest.img", "middle.img"), evicted)
             assertFalse(oldest.exists())
@@ -161,6 +166,58 @@ class MangaReaderStoreTest {
             assertTrue("Unrelated files must not be pruned", unrelated.exists())
         } finally {
             directory.deleteRecursively()
+        }
+    }
+
+    @Test fun readerStoreStartupRemovesOrphanedPartialWritesButKeepsActiveWrites() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val now = System.currentTimeMillis()
+        val fixtureDirectory = File(context.cacheDir, "reader-cache-partial-fixture")
+        fixtureDirectory.deleteRecursively()
+        assertTrue(fixtureDirectory.mkdirs())
+
+        val orphaned = File(fixtureDirectory, "orphaned.part").apply {
+            writeBytes(byteArrayOf(1, 2, 3))
+            assertTrue(setLastModified(now - DEFAULT_STALE_PART_AGE_MILLIS - 1_000L))
+        }
+        val active = File(fixtureDirectory, "active.part").apply {
+            writeBytes(byteArrayOf(4, 5, 6))
+            assertTrue(setLastModified(now))
+        }
+
+        val readerCache = File(context.cacheDir, "manga-reader-v1")
+        assertTrue(readerCache.mkdirs() || readerCache.isDirectory)
+        val suffix = System.nanoTime().toString()
+        val startupOrphan = File(readerCache, "startup-orphan-$suffix.part").apply {
+            writeBytes(byteArrayOf(7, 8, 9))
+            assertTrue(setLastModified(now - DEFAULT_STALE_PART_AGE_MILLIS - 1_000L))
+        }
+        val startupActive = File(readerCache, "startup-active-$suffix.part").apply {
+            writeBytes(byteArrayOf(10, 11, 12))
+            assertTrue(setLastModified(now))
+        }
+
+        var store: MangaReaderStore? = null
+        try {
+            pruneReaderCacheFiles(
+                fixtureDirectory,
+                maxBytes = 1024L,
+                nowMillis = now,
+                stalePartAgeMillis = DEFAULT_STALE_PART_AGE_MILLIS,
+            )
+            assertFalse("An abandoned partial write must be removed", orphaned.exists())
+            assertTrue("A recent partial write may still be active", active.exists())
+
+            store = MangaReaderStore(context)
+            withTimeout(5_000) {
+                while (startupOrphan.exists()) delay(20)
+            }
+            assertTrue("Startup cleanup must not remove a recent active write", startupActive.exists())
+        } finally {
+            store?.dispose()
+            fixtureDirectory.deleteRecursively()
+            startupOrphan.delete()
+            startupActive.delete()
         }
     }
 
