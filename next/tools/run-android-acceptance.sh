@@ -228,6 +228,11 @@ PY
             echo "MANGA_READER_PERF_EVIDENCE_MISSING=1" | tee -a "$out/runner.log"
             rc=1
         fi
+        if ! grep -q 'MANGA_READER_FLICK_PERF device=.* pages=120 flicks=10 ' "$out/live-evidence.log" &&
+           ! grep -q 'MANGA_READER_FLICK_PERF device=.* pages=120 flicks=10 ' "$out/gradle.log"; then
+            echo "MANGA_READER_FLICK_PERF_EVIDENCE_MISSING=1" | tee -a "$out/runner.log"
+            rc=1
+        fi
     fi
     printf '%s_EXIT=%s\n' "$cls" "$rc" | tee -a next/acceptance/RESULT.txt
     if [[ "$rc" != 0 ]]; then overall=1; fi
@@ -299,7 +304,7 @@ run_class MangaReaderStoreTest 24
 run_class MangaPageLoadSchedulerTest 4
 run_class MangaImageDecoderTest 6
 run_class MangaOfflineChapterStoreTest 4
-run_class MangaReaderUiTest 18
+run_class MangaReaderUiTest 19
 run_process_death_pair
 pair_out="next/acceptance/MangaProcessDeathPair"
 if grep -q "MANGA_FORCE_STOP_PREPARED .*offline=YES" "$pair_out/live-evidence.log" &&
